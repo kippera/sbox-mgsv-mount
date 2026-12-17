@@ -13,6 +13,9 @@
 //   tack, D-Dog's coat over a near-white base), 1 replaces (dirt and wear on environment pieces)
 import sbox.surface.v1;
 
+// Layers the game puts on the mesh's second uv set (its "_NrmUV_", "_NrmLyMskUV_" and "_MaskUV_" techniques: rocks,
+// cliffs, D-Dog's coat) read i.Uv2, which the engine streams when F_SECONDARY_UV is on.
+[StreamWhen( Stream.SecondaryUv, SecondaryUv )]
 public struct Fox : ISurface
 {
 	[Feature, AlphaTest] bool AlphaTest;
@@ -20,6 +23,7 @@ public struct Fox : ISurface
 	[Feature, Blend( BlendMode.Additive )] bool Additive;
 	[Feature, TwoSided] bool RenderBackfaces;
 	[Feature] bool Layered;
+	[Feature] bool SecondaryUv;
 	bool Unlit;
 
 	[Srgb, TextureAttribute( "RepresentativeTexture" )] Texture2D Color;
@@ -32,6 +36,8 @@ public struct Fox : ISurface
 	float AlphaTestReference = 0.5;
 	float4 LayerUv = float4( 1, 1, 0, 0 );
 	float LayerBlend = 0;
+	bool LayerOnUv2;
+	bool MaskOnUv2;
 
 	public void Evaluate( SurfaceInput i, inout SurfaceOutput o )
 	{
@@ -47,9 +53,11 @@ public struct Fox : ISurface
 		if ( Layered )
 		{
 			// A repeated uv: its gradients scale with it, so the layer's mip is right in every pass
-			float2 layerUv = i.Uv * LayerUv.xy + LayerUv.zw;
+			// (on the second uv set the first set's gradients stand in: a mip off at worst)
+			float2 layerBase = SecondaryUv && LayerOnUv2 ? i.Uv2 : i.Uv;
+			float2 layerUv = layerBase * LayerUv.xy + LayerUv.zw;
 			float3 layer = i.SampleGrad( Layer, layerUv, i.UvDdx * LayerUv.xy, i.UvDdy * LayerUv.xy ).rgb;
-			float mask = i.Sample( LayerMask, i.Uv ).r;
+			float mask = i.Sample( LayerMask, SecondaryUv && MaskOnUv2 ? i.Uv2 : i.Uv ).r;
 			albedo = lerp( albedo, lerp( albedo * layer, layer, LayerBlend ), mask );
 		}
 

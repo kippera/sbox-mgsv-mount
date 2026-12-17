@@ -183,12 +183,13 @@ namespace FoxEngine.Formats
 			["mbd"] = "Mother Base ...? (unknown)",
 			["uss"] = "US soldier (Ground Zeroes)?", ["bkr"] = "unknown (Ground Zeroes)", ["dar"] = "unknown (Ground Zeroes)", ["gns"] = "unknown (Ground Zeroes)",
 			["hgh"] = "unknown", ["ooc"] = "Ocelot? (its model uses Ocelot's face and hair textures)", ["vlt"] = "unknown", ["avr"] = "Avatar stage?",
-			// Animals (guesses from the names, as the game's animal codes)
-			["zbr"] = "Zebra?", ["wlf"] = "Wolf?", ["jcl"] = "Jackal?", ["dnk"] = "Donkey?", ["got"] = "Goat?",
-			["bor"] = "Boar?", ["ber"] = "Bear?", ["okp"] = "Okapi?", ["rat"] = "Rat?", ["rvn"] = "Raven?",
+			// Animals: from the names and the game's rig for each (bor, csm, kkl, nbn and got all use tpp_goat.frig, the game's
+			// livestock; the user confirmed bor0 is a goat). The rest are guesses from the names.
+			["zbr"] = "Zebra?", ["wlf"] = "Wolf?", ["jcl"] = "Jackal?", ["dnk"] = "Donkey?", ["got"] = "Goat",
+			["bor"] = "Boer goat", ["ber"] = "Bear?", ["okp"] = "Okapi?", ["rat"] = "Rat?", ["rvn"] = "Raven?",
 			["lyc"] = "African wild dog (Lycaon)?", ["whl"] = "Whale?", ["btf"] = "Butterfly?", ["pgn"] = "Pigeon?",
-			["stk"] = "Stork?", ["vpr"] = "Viper (snake)?", ["hnb"] = "Honey badger?", ["nbn"] = "Nubian (goat)?",
-			["kkl"] = "unknown animal?", ["csm"] = "unknown animal?", ["cns"] = "unknown animal?", ["ctn"] = "unknown animal?",
+			["stk"] = "Stork?", ["vpr"] = "Viper (snake)?", ["hnb"] = "Honey badger?", ["nbn"] = "Nubian goat",
+			["kkl"] = "Karakul sheep", ["csm"] = "Cashmere goat", ["cns"] = "unknown dog-like animal (dog rig)?", ["ctn"] = "unknown animal?",
 			["emt"] = "unknown animal?", ["equ"] = "Horse (equus)?", ["apk"] = "unknown animal?", ["mte"] = "unknown?",
 		};
 	}

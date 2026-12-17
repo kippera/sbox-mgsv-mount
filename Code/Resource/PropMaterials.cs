@@ -41,7 +41,7 @@ internal sealed class PropMaterials( FoxMount mount )
 
 		// The layer: off unless its colour is found and the mask (when the material has one) is too
 		FtexSource layer = null, layerMask = null;
-		bool layered = surface.LayerMode != PropLayerMode.None && !surface.LayerNeedsSecondUv && surface.Layer is not null;
+		bool layered = surface.LayerMode != PropLayerMode.None && surface.Layer is not null;
 		if ( layered )
 		{
 			layer = surface.Override( "Layer_Tex_SRGB" ) ?? library.Find( surface.Layer, package );
@@ -51,7 +51,7 @@ internal sealed class PropMaterials( FoxMount mount )
 			layered = layer is not null && ( surface.LayerMask is null || layerMask is not null );
 		}
 		var uv = surface.LayerUv;
-		var layerKey = layered ? $"{layer.Key}|{layerMask?.Key}|{(int)surface.LayerMode}|{uv.X}|{uv.Y}|{uv.Z}|{uv.W}" : "";
+		var layerKey = layered ? $"{layer.Key}|{layerMask?.Key}|{(int)surface.LayerMode}|{uv.X}|{uv.Y}|{uv.Z}|{uv.W}|{surface.LayerOnSecondUv}|{surface.MaskOnSecondUv}" : "";
 
 		var key = $"{color?.Key}|{normal?.Key}|{specular?.Key}|{(int)surface.Blend}|{surface.TwoSided}|{surface.Unlit}|{layerKey}";
 		lock ( materials )
@@ -65,6 +65,10 @@ internal sealed class PropMaterials( FoxMount mount )
 		material.SetFeature( "F_ADDITIVE", surface.Blend == PropBlend.Additive ? 1 : 0 );
 		material.SetFeature( "F_RENDER_BACKFACES", surface.TwoSided ? 1 : 0 );
 		material.SetFeature( "F_LAYERED", layered ? 1 : 0 );
+		// The mesh streams its second uv set for these (PropBatch / CharacterBatch Uvs2)
+		material.SetFeature( "F_SECONDARY_UV", layered && surface.LayerNeedsSecondUv ? 1 : 0 );
+		material.Set( "g_bLayerOnUv2", layered && surface.LayerOnSecondUv );
+		material.Set( "g_bMaskOnUv2", layered && surface.MaskOnSecondUv );
 		material.Set( "g_bUnlit", surface.Unlit );
 		material.Set( "g_tColor", Load( color, problems ) ?? Texture.White );
 		// x in alpha, y in green: 128 in both is a flat surface

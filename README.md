@@ -15,10 +15,10 @@ Only what has been checked in s&box counts as supported; offline checks alone ar
 | [Metal Gear Solid V: Ground Zeroes](https://store.steampowered.com/app/311340) | `mgsvgz` | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ | ⚠️ |
 
 Models and Materials are static props (stage 1), checked in s&box on 2026-12-17 for both games. Materials are partial:
-"layer" materials whose layer sits on the second UV set (579 TPP and 107 GZ surfaces, mostly rocks, cliffs and
-buildings, plus D-Dog's coat) still draw only their base colour, and 21 TPP models stay white because the game dresses
-them from tables the mount doesn't read yet (avatar, some bosses, Mother Base glass). Layered materials on the first
-UV set and default form variations (animal coats, weapon paint, horse gear) were checked in s&box on 2026-12-17.
+"layer" materials on the second UV set (579 TPP and 107 GZ surfaces: rocks, cliffs, buildings, D-Dog's coat) are drawn
+since 2026-12-17 but not yet seen in s&box, and 21 TPP models stay white because the game dresses them from tables the
+mount doesn't read yet (avatar, some bosses, Mother Base glass). Layered materials on the first UV set and default
+form variations (animal coats, weapon paint, horse gear) were checked in s&box on 2026-12-17.
 On the Props page, people still also appear as the separate pieces the game stores (a body without its head, hair or
 chosen outfit parts).
 
@@ -86,7 +86,8 @@ How props are built:
   stored. Cut-out, alpha-blended, additive, two-sided and unlit surfaces follow the mesh's render flags.
   - **Paint layers:** `Layer_Tex_SRGB` through `LayerMask_Tex_LIN` (mask in red), at the layer's own UV repeat and shift:
     `LayerMul` techniques multiply (`base × lerp( 1, layer, mask )`), `LayerBl` ones blend (`lerp( base, layer, mask )`).
-    Layers on the second UV set aren't drawn yet.
+    Layers and masks on the second UV set ("_NrmUV_", "_NrmLyMskUV_", "_MaskUV_" techniques) read it through
+    `F_SECONDARY_UV`; the mesh streams it only for those surfaces.
   - **Form variations:** the game dresses many models at runtime (animal coats, weapon paint, horse gear). The TPP mount
     reads every `.fv2` and applies each model's default variation (its `default/` file, else the closest name in the
     mirrored `fova` folder; 438 models). GZ needs none.

@@ -24,6 +24,7 @@ internal sealed class PropLoader( PackagedFile file ) : ResourceLoader<FoxMount>
 		[VertexLayout.Normal] public Vector3 Normal;
 		[VertexLayout.Tangent] public Vector4 Tangent;
 		[VertexLayout.TexCoord] public Vector2 Uv;
+		[VertexLayout.TexCoord( 1 )] public Vector2 Uv2;
 	}
 
 	/// <summary>Loads slower than this are logged, so a stall in the spawn menu can be traced to a model.</summary>
@@ -77,6 +78,8 @@ internal sealed class PropLoader( PackagedFile file ) : ResourceLoader<FoxMount>
 					Normal = ToEngine( batch.Normals[i] ),
 					Tangent = new Vector4( t.X, t.Y, t.Z, t.W ),
 					Uv = new Vector2( batch.Uvs[i].X, batch.Uvs[i].Y ),
+					// The second uv set, filled only for layers that need it
+					Uv2 = i < batch.Uvs2.Count ? new Vector2( batch.Uvs2[i].X, batch.Uvs2[i].Y ) : Vector2.Zero,
 				};
 			}
 

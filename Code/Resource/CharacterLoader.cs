@@ -25,6 +25,7 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 		[VertexLayout.Normal] public Vector3 Normal;
 		[VertexLayout.Tangent] public Vector4 Tangent;
 		[VertexLayout.TexCoord] public Vector2 Uv;
+		[VertexLayout.TexCoord( 1 )] public Vector2 Uv2;
 		[VertexLayout.BlendIndices] public Color32 Bones;
 		[VertexLayout.BlendWeight] public Color32 Weights;
 	}
@@ -89,6 +90,8 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 					Normal = ToEngine( source.Normals[i] ),
 					Tangent = new Vector4( t.X, t.Y, t.Z, t.W ),
 					Uv = new Vector2( source.Uvs[i].X, source.Uvs[i].Y ),
+					// The second uv set, filled only for layers that need it
+					Uv2 = i < source.Uvs2.Count ? new Vector2( source.Uvs2[i].X, source.Uvs2[i].Y ) : Vector2.Zero,
 				};
 				(vertices[i].Bones, vertices[i].Weights) = Pack( batch, i );
 			}
@@ -149,10 +152,28 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 			if ( body.Parent < 0 ) continue;
 			var child = new Transform( ToEngine( geometry.Bones[body.Bone].Position ), Rotation.Identity );
 			var parent = new Transform( ToEngine( geometry.Bones[layout.Bodies[body.Parent].Bone].Position ), Rotation.Identity );
-			var frame = new Transform( Vector3.Zero, Rotation.FromToRotation( Vector3.Up, ToEngine( body.JointAxis ) ) );
+			var frame = new Transform( Vector3.Zero, JointRotation( ToEngine( body.JointAxis ) ) );
 			builder.AddBallJoint( i, body.Parent, frame, parent.ToLocal( child.ToWorld( frame ) ), false )
 				.WithSwingLimit( body.Swing ).WithTwistLimit( body.TwistMin, body.TwistMax );
 		}
+	}
+
+	/// <summary>
+	/// The rotation taking up (+Z) to a joint's axis. FromToRotation is undefined for an axis pointing straight down (any
+	/// half turn would do) and returns NaN, which the physics refuses: animals' legs hang exactly vertical. Turn about X
+	/// there, and fall back to no rotation for anything else that isn't a finite unit quaternion.
+	/// </summary>
+	static Rotation JointRotation( Vector3 axis )
+	{
+		if ( axis.LengthSquared < 1e-8f ) return Rotation.Identity;
+		axis = axis.Normal;
+		float along = Vector3.Dot( Vector3.Up, axis );
+		if ( along > 0.9999f ) return Rotation.Identity;
+		if ( along < -0.9999f ) return Rotation.FromAxis( Vector3.Forward, 180f );
+
+		var rotation = Rotation.FromToRotation( Vector3.Up, axis );
+		bool finite = float.IsFinite( rotation.x ) && float.IsFinite( rotation.y ) && float.IsFinite( rotation.z ) && float.IsFinite( rotation.w );
+		return finite ? rotation.Normal : Rotation.Identity;
 	}
 
 	/// <summary>A vertex's four influences as byte bone indices and byte weights summing to 255.</summary>
