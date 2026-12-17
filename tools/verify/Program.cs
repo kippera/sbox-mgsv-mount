@@ -26,6 +26,16 @@ using FoxEngine.Formats;
 ///                     (FOVA_FILTER=text; FOVA_EVIDENCE=1 compares against the game's own tables)
 ///   PROPS=1           PropProbe: run the mount's prop conversion (meshes, materials, collision, textures) over every
 ///                     .fmdl (PROPS_RENDER=a,b + PROPS_OUT=dir renders models with their colour, layers and form variations composited)
+///   FOXDATA=1         FoxDataProbe: parse every .fox2/.parts, then what each character .parts lists (FOXDATA_FILTER,
+///                     FOXDATA_DUMP=path, FOXDATA_LIST=text, FOXDATA_DICT=file, FOXDATA_KNOWN=0, FOXDATA_LIMIT=n)
+///   TABLES=1          TablesProbe: the soldier face/body Lua tables and the recipes built from them (TABLES_FACES=n,
+///                     TABLES_BONES=a,b, TABLES_LUA=path|all, TABLES_PARTS=text, TABLES_QUIET=1)
+///   CHARACTERS=1      CharacterProbe: build test recipes into merged skinned models plus ragdolls (CHARACTER_RECIPE,
+///                     CHARACTER_ONLY, CHARACTER_DICT, CHARACTER_BONES, CHARACTER_GROUPS, CHARACTER_RENDER + CHARACTER_OUT,
+///                     CHARACTER_FIND, CHARACTER_ALL=text sweeps every matching model)
+///   CATALOG=1         CatalogProbe: the mount's character list (CharacterCatalog): counts per group and source, duplicate
+///                     and missing-file checks, timing (CATALOG_LIST=text, CATALOG_BUILD=n|text builds recipes,
+///                     CATALOG_RENDER=a,b + CATALOG_OUT=dir renders catalogue entries)
 /// </summary>
 static class Program
 {
@@ -182,6 +192,10 @@ static class Program
 		failures += FmdlProbe.Run( game, index, names );
 		failures += PropProbe.Run( game, index, names );
 		failures += FovaProbe.Run( game, index, names );
+		failures += FoxDataProbe.Run( game, index, names );
+		failures += TablesProbe.Run( game, index, names );
+		failures += CharacterProbe.Run( game, index, names );
+		failures += CatalogProbe.Run( game, index, names );
 		if ( Env( "READALL" ) == "1" ) failures += ReadAll( game, index, names );
 		return failures;
 	}

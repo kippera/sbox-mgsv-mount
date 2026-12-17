@@ -70,6 +70,9 @@ namespace FoxEngine.Formats
 		public readonly List<uint> HideMeshGroups = new List<uint>();
 		public readonly List<uint> ShowMeshGroups = new List<uint>();
 
+		/// <summary>Models the variation attaches (a soldier's head, hair or gear), in file order: bound to bones or at a connection point.</summary>
+		public readonly List<FovaAttachment> Attachments = new List<FovaAttachment>();
+
 		public override string ToString() => $"{Variation} ({Rule}, {Textures.Count} textures)";
 	}
 
@@ -102,6 +105,7 @@ namespace FoxEngine.Formats
 		readonly List<FormVariationRef> variations = new List<FormVariationRef>();
 		readonly Dictionary<uint, List<(FormVariationRef Variation, FovaTextureSwap Swap)>> byMaterial = new Dictionary<uint, List<(FormVariationRef, FovaTextureSwap)>>();
 		readonly Dictionary<string, List<FormVariationRef>> byFolder = new Dictionary<string, List<FormVariationRef>>( StringComparer.OrdinalIgnoreCase );
+		readonly Dictionary<string, FormVariationRef> byPath = new Dictionary<string, FormVariationRef>( StringComparer.OrdinalIgnoreCase );
 		readonly LinkedList<(string Path, PftxsFile Bundle)> bundles = new LinkedList<(string, PftxsFile)>();
 		const int MaxBundles = 8;
 		bool loaded;
@@ -160,6 +164,7 @@ namespace FoxEngine.Formats
 				foreach ( var variation in variations )
 				{
 					variation.Stem = StemOf( variation.Path );
+					if ( !byPath.ContainsKey( variation.Path ) ) byPath.Add( variation.Path, variation );
 					try
 					{
 						var bytes = variation.File != null ? packages.ReadMemory( variation.File ) : variation.Location.Read();
@@ -275,6 +280,31 @@ namespace FoxEngine.Formats
 			return result;
 		}
 
+		/// <summary>The variation at a path ("/Assets/tpp/fova/chara/svs/svs0_rfl_v00_a.fv2", any case), or null when the game has none.</summary>
+		public FormVariationRef Find( string path )
+		{
+			EnsureLoaded();
+			return path != null && byPath.TryGetValue( path, out var variation ) ? variation : null;
+		}
+
+		/// <summary>
+		/// What one specific variation does to a model, the way <see cref="FindDefault"/> describes a default: its fixed
+		/// changes plus the first option of each choice (texture swaps aimed at the model's materials, mesh groups to hide
+		/// and show, attached models). Null when the variation isn't found or didn't parse. The mesh group and attachment
+		/// lists are the variation's whatever the model holds; callers match the groups by name.
+		/// </summary>
+		public FovaDefault Describe( string variationPath, FmdlFile model, PackageInfo modelPackage = null )
+		{
+			if ( model == null ) throw new ArgumentNullException( nameof( model ) );
+			var variation = Find( variationPath );
+			if ( variation == null || variation.Data == null ) return null;
+			var result = new FovaDefault { Variation = variation, Rule = "named" };
+			Apply( variation, variation.Data.Fixed, model, modelPackage, result );
+			foreach ( var choice in variation.Data.Choices )
+				if ( choice.Options.Count > 0 ) Apply( variation, choice.Options[0], model, modelPackage, result );
+			return result;
+		}
+
 		/// <summary>
 		/// <see cref="FindDefault"/> for a model in the package index, read by path. False when the model isn't found or
 		/// has no default variation.
@@ -356,6 +386,7 @@ namespace FoxEngine.Formats
 		{
 			result.HideMeshGroups.AddRange( change.HideMeshGroups );
 			result.ShowMeshGroups.AddRange( change.ShowMeshGroups );
+			result.Attachments.AddRange( change.Attachments );
 			foreach ( var swap in change.Textures )
 			{
 				if ( swap.IsParameter )

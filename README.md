@@ -19,8 +19,12 @@ Models and Materials are static props (stage 1), checked in s&box on 2026-12-17 
 buildings, plus D-Dog's coat) still draw only their base colour, and 21 TPP models stay white because the game dresses
 them from tables the mount doesn't read yet (avatar, some bosses, Mother Base glass). Layered materials on the first
 UV set and default form variations (animal coats, weapon paint, horse gear) were checked in s&box on 2026-12-17.
-People appear as separate pieces (a body without its head, hair or chosen outfit parts): the game assembles them from
-several models and tables, which is stage 2.
+On the Props page, people still also appear as the separate pieces the game stores (a body without its head, hair or
+chosen outfit parts).
+
+Assembled people and animals (stage 2) are ❔: 396 TPP and 21 GZ characters, each one model on one merged skeleton
+with a ragdoll, all built offline with no errors and seven checked in offline renders, but not yet seen in s&box. They
+have no animation or behaviour yet, so NPCs stay ❌: the NPCs page spawns them as ragdolls.
 
 What the features above are built on:
 
@@ -33,7 +37,11 @@ What the features above are built on:
 | `.fmdl` | Model | ✅ | ✅ | Static props from the meshes the game draws by default (LOD0). All 6,886 TPP and 754 GZ models convert offline with no errors; not yet seen in s&box. |
 | `.ftex` / `.ftexs` | Texture | ✅ | ✅ | Every texture converts offline (TPP 26,414 including 4,152 found only in `.pftxs`; GZ 4,047); every texture a prop uses is found. Not yet loaded in s&box. |
 | `.pftxs` | Texture bundle | ❔ | ❔ | Read for the TPP textures the archives lack (the bundle next to the model's package). GZ's hold nothing new. |
-| `.fv2`, `.parts`, `.frig` | Character assembly, skeleton | ❌ | ❌ | Stage 2 |
+| `.parts`, `.fox2` (DataSet) | Character parts, map data | ❔ | ❔ | Every copy parses offline (TPP 3,892 `.parts` and 75,967 `.fox2`, GZ 337 and 516), with no layout mismatches. The character list reads the `.parts` under `/chara/`: main model, cover models (a prisoner's head), rig. GZ scrambles its strings; the index's paths name all but 75. |
+| `.fv2` | Form variation (outfit) | ❔ | ➖ | On assembled people: mesh groups shown and hidden, textures swapped, and models bound to bones attached (heads, hair, armour). Random choices (cap, gear, camouflage, iris) take their first option. Models hung at connection points (glasses, held items) are left out. GZ needs none for its people. |
+| Soldier tables (`.lua`) | Faces and outfits for generic people | ❔ | ➖ | `Soldier2FaceAndBodyData.lua` and the id tables, run by a small sandboxed Lua reader (data only): 300 outfits and 510 faces give 277 dressed people. GZ has no tables. |
+| `.frig`, `.frdv` | Animation rig, helper bones | ❌ | ❌ | Named in each character's recipe for stage 3; not read yet. People use their models' own skeletons. |
+| `.fcnp`, `.ph` | Connection points, game ragdoll physics | ❌ | ❌ | Not read: gear at connection points is left out, and ragdolls are fitted to the skin instead. |
 | `.mtar` / `.gani` | Animation | ❌ | ❌ | Stage 3 |
 | `.fox2`, `.lba`, `.htre`, `.tre2` | Map data | ❌ | ❌ | Stage 4 |
 | `.veh` / `.vdp` | Vehicle setup | ❌ | ❌ | Stage 6 |
@@ -58,7 +66,8 @@ Expanding a game the first time indexes it (TPP takes a few seconds on the first
 | 5 | Ground Zeroes | `Assets/tpp/environ/object/guantanamo/fence/gntn_fenc001/scenes/gntn_fenc001_brbw001` | Chain-link fence with barbed wire: the mesh and wire are cut out (see-through between the wires) and visible from both sides. |
 
 Also worth a glance: a drum (`.../guantanamo/drum/gntn_drum002/scenes/gntn_drum002`, rolls), and anything under
-`Assets/tpp/chara` (characters load as static meshes in their bind pose until stage 2).
+`Assets/tpp/chara` (the separate character pieces, as static meshes in their bind pose; the assembled people are under
+`characters/`, see stage 2).
 
 What to report: anything mirrored, inside out (see-through from outside) or the wrong way up; surfaces that look
 embossed the wrong way (bolts sunk in instead of raised: the normal map's green channel); white, black or
@@ -91,6 +100,64 @@ How props are built:
   10 in TPP, 1 in GZ) and GZ's one model whose path is unknown. They are still loadable by path. 7 TPP and 5 GZ listed
   models have nothing drawn by default (e.g. debris pieces only shown when something breaks) and load empty.
 
+## Stage 2: how to test
+
+Install with `tools/install.sh`, restart s&box and start a Sandbox game. Each person or animal is in the spawn menu twice:
+
+- **NPCs page**, under **Games**, the game's name: one entry per character, by title. It spawns the character standing
+  in its bind pose (arms out), and it falls as a ragdoll. This is the main thing to test.
+- **Props page**, under the game, folder `characters/<group>` (`soldiers`, `prisoners`, `mother_base_staff`,
+  `civilians`, `main_characters`, `player_outfits`, `animals`, `other_people`): the same character, by its id, as one
+  rigid prop in its bind pose (a single hull, so it stands, tips over or slides as a whole).
+
+The NPCs page lists 396 TPP and 21 GZ entries. Titles name the folder code's character, and a `?` marks a name that is
+a guess. Entries from `.parts` files end with the file's name, e.g. "Quiet (qui0_main0_def_v00)".
+
+| # | Game | NPCs page title | Props page path (under the game) | What it is |
+| --- | --- | --- | --- | --- |
+| 1 | The Phantom Pain | Snake (the player) (sna0_main0_def) | `characters/player_outfits/sna0_main0_def` | Body plus Snake's face (with eye patch and hair) and bionic arm, joined from three models |
+| 2 | The Phantom Pain | Kazuhira Miller (kaz0_main0_def_v00) | `characters/main_characters/kaz0_main0_def_v00` | One model with its own head; beret, long coat |
+| 3 | The Phantom Pain | Quiet (qui0_main0_def_v00) | `characters/main_characters/qui0_main0_def_v00` | Body plus an empty harness cover model; hair on a ponytail |
+| 4 | The Phantom Pain | Soviet soldier (A), rifleman 00, male | `characters/soldiers/svs0_rfl_v00_a` | Body dressed by its outfit variation (helmet, gas mask, webbing) plus a table face (head `cm_m0_head0_v017`) |
+| 5 | The Phantom Pain | Mother Base staff (Diamond Dogs, combat) 00, male | `characters/mother_base_staff/dds5_main0_v00` | Body plus a table face; tiger-stripe fatigues |
+| 6 | The Phantom Pain | Prisoner (Afghanistan) 00, male | `characters/prisoners/prs2_main0_v00` | Barefoot prisoner plus a table face |
+| 7 | Ground Zeroes | US soldier (Ground Zeroes)? (uss0_main0_def_v00) | `characters/soldiers/uss0_main0_def_v00` | One model: poncho, cap, own head |
+
+What to look at:
+
+- **Head:** attached at the neck, the right size, facing forward, no gap or floating face. For 1, 4, 5 and 6 the head
+  is a separate model joined by bone names.
+- **Hair and headgear:** hair present (Snake, Quiet, Miller), the soldier's helmet and gas mask sit on the head.
+- **Outfit pieces:** nothing doubled (two sets of webbing, a cap inside a helmet), nothing missing (Snake's left
+  forearm is the red bionic arm).
+- **Textures:** skin, faces and clothes textured, not white or checkerboard. Snake's eye patch and the soldier's
+  gas mask lenses are drawn.
+- **Ragdoll (NPCs page):** falls naturally, no explosion or jitter; arms, legs and head stay attached, bend at the joints
+  without folding through the body. Push it with the physics gun.
+- **Prop (Props page):** stands upright on its feet, about 72 in tall.
+- **Animals:** try a bear, horse or dog under `characters/animals`: whole coat, ragdoll legs.
+
+What to report: the title of anything wrong, with what you saw (missing or misplaced head, hair or gear; white
+surfaces; limbs that stretch, detach or twist; ragdolls that shake or fly off). `logs/sbox.log` lines starting
+`MGSV TPP mount:` / `MGSV GZ mount:` give the character count and how long the list took (built once, then reopened
+with the saved index), and name any character that failed to build, has problems, or took over half a second.
+
+How people are built:
+
+- **The list** (`CharacterCatalog`): the soldier tables' outfits, each with a face and hair for its region and sex,
+  then every character `.parts` file whose body the tables don't already dress. A `.parts` body with no head of its
+  own gets one: the player's bodies Snake's face and arm (women: a female table face), anyone else the first table face
+  of their sex. It is built when the index is (about 1.5 s for TPP) and kept with it in s&box's cache.
+- **One model per character** (`CharacterBuilder`): the body's skeleton plus any bones the other pieces add, matched by
+  their hashed names; each piece's vertices moved onto the body's bones as the game binds them; meshes the game draws by
+  default after the variations, at the highest detail. Skeletons are kept to 256 bones (bones that move nothing are
+  dropped first).
+- **Ragdoll** (`CharacterRagdoll`): capsules fitted to the skin around pelvis, spine, chest, head, arms and legs (up to
+  16), ball joints with limits guessed per joint, weight from height (75 kg at 1.75 m). Animals get bodies by shape and
+  weight from their volume.
+- **Not yet:** animation and behaviour (stage 3), gear at connection points, random outfit choices (the first option
+  is always used), material parameters from variations, and GZ variations.
+
 ## Scripts
 
 - `tools/build.sh` compiles the mount with s&box's own compiler (same API whitelist as the game) and its shader with
@@ -99,7 +166,9 @@ How props are built:
 - `tools/verify.sh` checks the game files offline, without starting s&box. It compiles `Code/Formats/*.cs` together
   with `tools/verify/*.cs` into a console tool. `SKIP_BUILD=1` skips the s&box build first. Probes are switched on
   with environment variables (listed in `tools/verify/Program.cs`): `INDEX=1`, `FTEX=1`, `FMDL=1` and `PROPS=1`
-  (`PROPS_TEX=1` also converts every texture the props use).
+  (`PROPS_TEX=1` also converts every texture the props use); for characters `FOXDATA=1` (.parts/.fox2), `TABLES=1`
+  (soldier tables), `CHARACTERS=1` (test recipes) and `CATALOG=1` (the mount's character list; `CATALOG_BUILD=1000`
+  builds every character, `CATALOG_RENDER=a,b CATALOG_OUT=dir` exports renders).
 
 Game folders default to the 2 TB Steam library; override with `TPP_DIR`, `GZ_DIR` and `SBOX_DIR`.
 
@@ -110,7 +179,8 @@ C# 9 with no s&box types: the same files compile in both places.
 ## Layout
 
 - `Code/Formats/` holds the file format readers and the engine-neutral prop conversion, with no s&box dependencies.
-- `Code/Resource/` holds the s&box loaders: models (`PropLoader`), textures (`FtexLoader`) and materials.
+- `Code/Resource/` holds the s&box loaders: models (`PropLoader`), people (`CharacterLoader`, `CharacterPrefab`),
+  textures (`FtexLoader`) and materials.
 - `Assets/shaders/fox.shader` is the prop shader.
 - `Code/Mounts/Tpp`, `Code/Mounts/Gz` hold one `BaseGameMount` per game, as in Facepunch's SourceEngine mount project.
 - `Assets/dictionary/` holds community path dictionaries. The archives name files by hash only; see

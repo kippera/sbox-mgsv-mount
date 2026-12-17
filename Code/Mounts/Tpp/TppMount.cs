@@ -73,10 +73,11 @@ public sealed class TppMount : FoxMount
 		foreach ( var note in notes ) Log.Info( $"MGSV TPP mount: {note}" );
 		string source = Dictionaries.Fingerprint( GameLayout.QarDictionary, GameLayout.FpkDictionary );
 
-		if ( MountIndex.TryLoad( Ident, source, paths, fileSystem, out var files, out var packages, out var reason ) )
+		if ( MountIndex.TryLoad( Ident, source, paths, fileSystem, out var files, out var packages, out var reason, out var stamp ) )
 		{
 			Files = files;
 			Packages = packages;
+			IndexStamp = stamp;
 			Log.Info( $"MGSV TPP mount: reopened from the saved index in {timer.ElapsedMilliseconds} ms: {Files.Archives.Count} archives, "
 				+ $"{Files.Count} files, {Files.Named.Count} named, {Files.Shadowed} hidden by patches; {Packages.Packages.Count} packages, "
 				+ $"{Packages.TotalFiles} files inside ({Packages.Count} distinct paths)" );
@@ -122,7 +123,9 @@ public sealed class TppMount : FoxMount
 		long packagesMs = timer.ElapsedMilliseconds - archivesMs;
 
 		// An archive that failed to open would make the saved list differ from the layout every time; don't save then.
-		long saved = Files.Archives.Count == paths.Count ? MountIndex.Save( Ident, source, Files, Packages ) : -1;
+		string stamp = null;
+		long saved = Files.Archives.Count == paths.Count ? MountIndex.Save( Ident, source, Files, Packages, out stamp ) : -1;
+		IndexStamp = stamp;
 
 		Log.Info( $"MGSV TPP mount: indexed in {timer.ElapsedMilliseconds} ms (archives {archivesMs} ms, packages {packagesMs} ms"
 			+ ( saved >= 0 ? $", {saved / 1024} KB saved" : ", not saved" ) + $"): {Files.Archives.Count}/{paths.Count} archives, "

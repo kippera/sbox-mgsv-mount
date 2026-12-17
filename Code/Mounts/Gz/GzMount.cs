@@ -52,10 +52,11 @@ public sealed class GzMount : FoxMount
 		var paths = GameLayout.GzArchives( fileSystem.FileExists ).Where( IsArchive ).ToList();
 		string source = Dictionaries.Fingerprint( GameLayout.QarDictionary, GameLayout.GzsDictionary, GameLayout.FpkDictionary );
 
-		if ( MountIndex.TryLoad( Ident, source, paths, fileSystem, out var files, out var packages, out var reason ) )
+		if ( MountIndex.TryLoad( Ident, source, paths, fileSystem, out var files, out var packages, out var reason, out var stamp ) )
 		{
 			Files = files;
 			Packages = packages;
+			IndexStamp = stamp;
 			Log.Info( $"MGSV GZ mount: reopened from the saved index in {timer.ElapsedMilliseconds} ms: {Files.Archives.Count} archives, "
 				+ $"{Files.Count} files, {Files.Named.Count} named; {Packages.Packages.Count} packages, {Packages.TotalFiles} files inside "
 				+ $"({Packages.Count} distinct paths, {Packages.Unnamed} unnamed)" );
@@ -100,7 +101,9 @@ public sealed class GzMount : FoxMount
 		foreach ( var error in errors.Take( 20 ) ) Log.Warning( $"MGSV GZ mount: package skipped: {error}" );
 		long packagesMs = timer.ElapsedMilliseconds - archivesMs;
 
-		long saved = Files.Archives.Count == paths.Count ? MountIndex.Save( Ident, source, Files, Packages ) : -1;
+		string stamp = null;
+		long saved = Files.Archives.Count == paths.Count ? MountIndex.Save( Ident, source, Files, Packages, out stamp ) : -1;
+		IndexStamp = stamp;
 
 		Log.Info( $"MGSV GZ mount: indexed in {timer.ElapsedMilliseconds} ms (archives {archivesMs} ms, packages {packagesMs} ms"
 			+ ( saved >= 0 ? $", {saved / 1024} KB saved" : ", not saved" ) + $"): {Files.Archives.Count} archives, {Files.Count} files, "

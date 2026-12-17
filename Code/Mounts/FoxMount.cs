@@ -37,6 +37,15 @@ public abstract class FoxMount : BaseGameMount
 	internal static FmdlNames ModelNames => modelNames.Value;
 	static readonly Lazy<FmdlNames> modelNames = new( FmdlNames.CreateDefault );
 
+	/// <summary>The game's people and animals, registered as models and spawn-menu NPCs (see <see cref="RegisterCharacters"/>).</summary>
+	internal CharacterCatalog Characters { get; private set; }
+
+	/// <summary>
+	/// The saved index's stamp (<see cref="MountIndex.Stamp"/>), set by the game's Mount before <see cref="RegisterResources"/>;
+	/// null when the index couldn't be saved. The character list is kept under it.
+	/// </summary>
+	private protected string IndexStamp { get; set; }
+
 	/// <summary>Short name for log lines, e.g. "MGSV TPP mount".</summary>
 	internal abstract string LogName { get; }
 
@@ -51,7 +60,9 @@ public abstract class FoxMount : BaseGameMount
 	/// <summary>
 	/// Registers every model in the packages and every named texture, once <see cref="Files"/> and <see cref="Packages"/>
 	/// are set. Textures are helpers (hidden from the asset browser); models are listed on the spawn menu's Props page
-	/// under the game, by folder, except the obvious non-props <see cref="PropCatalog.IsHidden"/> picks out.
+	/// under the game, by folder, except the obvious non-props <see cref="PropCatalog.IsHidden"/> picks out and the
+	/// head, face and hair models the assembled people wear (<see cref="CharacterCatalog.CoveredPieces"/>). Then the
+	/// assembled people themselves (<see cref="RegisterCharacters"/>).
 	/// </summary>
 	protected void RegisterResources( MountContext context )
 	{
@@ -61,6 +72,21 @@ public abstract class FoxMount : BaseGameMount
 		// short-lived task pump, and a GameTask finishing after Mount returns posts back to the disposed pump and crashes.
 		Variations = UsesFormVariations ? new FormVariationLibrary( Files, Packages ) : null;
 		var taken = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
+
+		// The character list first: the pieces it puts on people stay off the Props page
+		long charactersMs = timer.ElapsedMilliseconds;
+		bool reused = false;
+		try
+		{
+			Characters = MountIndex.Characters( Ident, IndexStamp, Files, Packages, out reused );
+		}
+		catch ( Exception e )
+		{
+			Log.Warning( e, $"{LogName}: couldn't build the character list; no assembled people this time" );
+			Characters = new CharacterCatalog();
+		}
+		charactersMs = timer.ElapsedMilliseconds - charactersMs;
+		var worn = Characters.CoveredPieces();
 
 		// Textures in the archives, then the few inside packages; first copy of a path wins
 		int textures = 0;
@@ -78,13 +104,60 @@ public abstract class FoxMount : BaseGameMount
 		{
 			var path = PropCatalog.ResourcePath( file.Path, file.Named );
 			if ( !taken.Add( path + ".vmdl" ) ) continue;
-			bool hide = PropCatalog.IsHidden( file.Path, file.Named );
+			bool hide = PropCatalog.IsHidden( file.Path, file.Named ) || worn.Contains( file.Path );
 			if ( hide ) hidden++;
 			context.Add( ResourceType.Model, path, new PropLoader( file ) { Flags = hide ? ResourceFlags.DeveloperOnly : default } );
 			models++;
 		}
 
-		Log.Info( $"{LogName}: registered {models} models ({hidden} hidden from the spawn menu) and {textures} textures in {timer.ElapsedMilliseconds} ms" );
+		int people = RegisterCharacters( context, taken );
+
+		Log.Info( $"{LogName}: registered {models} models ({hidden} hidden from the spawn menu, {worn.Count} of them heads, faces and hair the people wear), "
+			+ $"{textures} textures and {people} people in {timer.ElapsedMilliseconds} ms (character list {( reused ? "reopened" : "built" )} in {charactersMs} ms: {Characters})" );
+		foreach ( var problem in Characters.Problems.Distinct().Take( 10 ) ) Log.Info( $"{LogName}: character list: {problem}" );
+	}
+
+	/// <summary>
+	/// Each person and animal in <see cref="Characters"/> twice:
+	/// <list type="bullet">
+	/// <item>a model at <c>mount://&lt;ident&gt;/&lt;id&gt;.vmdl</c> (<see cref="CharacterLoader"/>), listed on the Props page
+	/// under "characters/&lt;group&gt;" by file name: it spawns standing in its bind pose as one rigid prop, and its
+	/// "ragdoll.vmdl" child is the jointed version;</item>
+	/// <item>an NPC prefab at <c>mount://&lt;ident&gt;/npcs/&lt;group&gt;/&lt;title&gt;.prefab</c> (<see cref="CharacterPrefab"/>),
+	/// listed on the NPCs page under the game by title: it spawns that ragdoll, which falls.</item>
+	/// </list>
+	/// Returns how many were registered.
+	/// </summary>
+	int RegisterCharacters( MountContext context, HashSet<string> taken )
+	{
+		int count = 0;
+		foreach ( var recipe in Characters.Recipes )
+		{
+			if ( !taken.Add( recipe.Id + ".vmdl" ) ) continue;
+			context.Add( ResourceType.Model, recipe.Id, new CharacterLoader( recipe ) );
+
+			string group = Slug( recipe.Group ?? "other" );
+			string name = Slug( recipe.Title ?? System.IO.Path.GetFileName( recipe.Id ) );
+			string prefab = $"npcs/{group}/{name}";
+			for ( int n = 2; !taken.Add( prefab + ".prefab" ); n++ ) prefab = $"npcs/{group}/{name}_{n}";
+			var loader = new CharacterPrefab( recipe, $"mount://{Ident}/{recipe.Id}.vmdl" );
+			loader.Tags.Add( "npc" );
+			context.Add( ResourceType.PrefabFile, prefab, loader );
+			count++;
+		}
+		return count;
+	}
+
+	/// <summary>"Soviet soldier (A), rifleman 00, male" as "soviet_soldier_a_rifleman_00_male".</summary>
+	static string Slug( string text )
+	{
+		var builder = new System.Text.StringBuilder( text.Length );
+		foreach ( char c in text.ToLowerInvariant() )
+		{
+			if ( char.IsAsciiLetterOrDigit( c ) ) builder.Append( c );
+			else if ( builder.Length > 0 && builder[^1] != '_' ) builder.Append( '_' );
+		}
+		return builder.ToString().TrimEnd( '_' );
 	}
 
 	bool AddTexture( MountContext context, FtexSource source, string gamePath, HashSet<string> taken )
@@ -122,6 +195,8 @@ public abstract class FoxMount : BaseGameMount
 	{
 		lock ( textureLoaders ) textureLoaders.Clear();
 		materials.Clear();
+		Characters = null;
+		IndexStamp = null;
 		Textures = null;
 		Variations = null;
 	}
