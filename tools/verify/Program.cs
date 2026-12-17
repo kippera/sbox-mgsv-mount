@@ -36,6 +36,10 @@ using FoxEngine.Formats;
 ///   CATALOG=1         CatalogProbe: the mount's character list (CharacterCatalog): counts per group and source, duplicate
 ///                     and missing-file checks, timing (CATALOG_LIST=text, CATALOG_BUILD=n|text builds recipes,
 ///                     CATALOG_RENDER=a,b + CATALOG_OUT=dir renders catalogue entries)
+///   ATTACH=1          AttachProbe: .fcnp census, connection-point attachments per character (ATTACH_FILTER, ATTACH_QUIET,
+///                     ATTACH_ADD, ATTACH_RENDER + ATTACH_OUT, ATTACH_FCNP, ATTACH_MODEL)
+///   DRESS=1           DressProbe: models still white after their default variation and what TableDressing does about
+///                     them (DRESS_FILTER, DRESS_RENDER + DRESS_OUT, DRESS_AVATAR=1)
 /// </summary>
 static class Program
 {
@@ -196,6 +200,8 @@ static class Program
 		failures += TablesProbe.Run( game, index, names );
 		failures += CharacterProbe.Run( game, index, names );
 		failures += CatalogProbe.Run( game, index, names );
+		failures += AttachProbe.Run( game, index, names );
+		failures += DressProbe.Run( game, index, names );
 		if ( Env( "READALL" ) == "1" ) failures += ReadAll( game, index, names );
 		return failures;
 	}

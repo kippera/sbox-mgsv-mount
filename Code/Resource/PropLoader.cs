@@ -42,7 +42,10 @@ internal sealed class PropLoader( PackagedFile file ) : ResourceLoader<FoxMount>
 			// Textures the game swaps in at runtime (animal coats, weapon paint); a failure here only costs the swap
 			try
 			{
-				PropBuilder.ApplyVariation( geometry, Host.Variations?.FindDefault( file.Path, model, file.Package ) );
+				var fova = Host.Variations?.FindDefault( file.Path, model, file.Package );
+				PropBuilder.ApplyVariation( geometry, fova );
+				// Then the colours the game fills in from outside the model (TableDressing), so they win
+				PropBuilder.ApplyVariation( geometry, Host.Dressing?.Find( file.Path, model, file.Package, fova )?.Variation );
 			}
 			catch ( Exception e )
 			{

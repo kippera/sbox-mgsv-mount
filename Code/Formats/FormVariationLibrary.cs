@@ -60,7 +60,7 @@ namespace FoxEngine.Formats
 		/// <summary>Why this one was picked: "default folder", "same name", "same prefix" or "same family", plus ", alternative finish" for a "_cam"/"_clv" one (see <see cref="FormVariationLibrary.FindDefault"/>).</summary>
 		public string Rule;
 
-		/// <summary>Every texture swap aimed at one of the model's materials (the fixed part plus the first option of each choice), in file order.</summary>
+		/// <summary>Every texture swap aimed at one of the model's materials (the fixed part plus the option worn of each choice, see <see cref="FovaOutfit.Pick"/>), in file order.</summary>
 		public readonly List<FovaTexture> Textures = new List<FovaTexture>();
 
 		/// <summary>Vector parameters the variation sets: material index, parameter role (e.g. "MatParamIndex_0", or the StrCode32 in hex), value.</summary>
@@ -72,6 +72,9 @@ namespace FoxEngine.Formats
 
 		/// <summary>Models the variation attaches (a soldier's head, hair or gear), in file order: bound to bones or at a connection point.</summary>
 		public readonly List<FovaAttachment> Attachments = new List<FovaAttachment>();
+
+		/// <summary>The equipment worn and any looks picked, e.g. "helmet none, chest rig 0" (<see cref="FovaOutfit.Describe"/>); empty when the variation has no such choice.</summary>
+		public string Outfit = "";
 
 		public override string ToString() => $"{Variation} ({Rule}, {Textures.Count} textures)";
 	}
@@ -274,9 +277,8 @@ namespace FoxEngine.Formats
 			if ( best == null ) return null;
 
 			var result = new FovaDefault { Variation = best, Rule = RuleNames[bestRank % RuleNames.Length] + ( bestRank >= RuleNames.Length ? ", alternative finish" : "" ) };
-			Apply( best, best.Data.Fixed, model, modelPackage, result );
-			foreach ( var choice in best.Data.Choices )
-				if ( choice.Options.Count > 0 ) Apply( best, choice.Options[0], model, modelPackage, result );
+			foreach ( var change in FovaOutfit.Applied( best.Data, null ) ) Apply( best, change, model, modelPackage, result );
+			result.Outfit = FovaOutfit.Describe( best.Data, null );
 			return result;
 		}
 
@@ -289,19 +291,20 @@ namespace FoxEngine.Formats
 
 		/// <summary>
 		/// What one specific variation does to a model, the way <see cref="FindDefault"/> describes a default: its fixed
-		/// changes plus the first option of each choice (texture swaps aimed at the model's materials, mesh groups to hide
-		/// and show, attached models). Null when the variation isn't found or didn't parse. The mesh group and attachment
-		/// lists are the variation's whatever the model holds; callers match the groups by name.
+		/// changes plus, of each choice, the option <see cref="FovaOutfit.Pick"/> gives for <paramref name="picks"/> (by
+		/// choice kind; null for the defaults: the first look, the plain soldier's equipment). That is texture swaps aimed
+		/// at the model's materials, mesh groups to hide and show, attached models. Null when the variation isn't found or
+		/// didn't parse. The mesh group and attachment lists are the variation's whatever the model holds; callers match
+		/// the groups by name.
 		/// </summary>
-		public FovaDefault Describe( string variationPath, FmdlFile model, PackageInfo modelPackage = null )
+		public FovaDefault Describe( string variationPath, FmdlFile model, PackageInfo modelPackage = null, IReadOnlyDictionary<int, int> picks = null )
 		{
 			if ( model == null ) throw new ArgumentNullException( nameof( model ) );
 			var variation = Find( variationPath );
 			if ( variation == null || variation.Data == null ) return null;
 			var result = new FovaDefault { Variation = variation, Rule = "named" };
-			Apply( variation, variation.Data.Fixed, model, modelPackage, result );
-			foreach ( var choice in variation.Data.Choices )
-				if ( choice.Options.Count > 0 ) Apply( variation, choice.Options[0], model, modelPackage, result );
+			foreach ( var change in FovaOutfit.Applied( variation.Data, picks ) ) Apply( variation, change, model, modelPackage, result );
+			result.Outfit = FovaOutfit.Describe( variation.Data, picks );
 			return result;
 		}
 
@@ -353,7 +356,7 @@ namespace FoxEngine.Formats
 			return path != null && path.IndexOf( "/flat/", StringComparison.OrdinalIgnoreCase ) >= 0 && path.IndexOf( "_white", StringComparison.OrdinalIgnoreCase ) >= 0;
 		}
 
-		/// <summary>How many of the placeholder materials get a real (not flat) Base_Tex_SRGB from the applied part (fixed plus first options).</summary>
+		/// <summary>How many of the placeholder materials get a real (not flat) Base_Tex_SRGB from the applied part (fixed plus the options worn by default).</summary>
 		int Covers( FormVariationFile data, HashSet<uint> placeholders )
 		{
 			var covered = new HashSet<uint>();
@@ -366,9 +369,7 @@ namespace FoxEngine.Formats
 					if ( path == null || path.IndexOf( "/flat/", StringComparison.OrdinalIgnoreCase ) < 0 ) covered.Add( swap.Material );
 				}
 			}
-			Check( data.Fixed );
-			foreach ( var choice in data.Choices )
-				if ( choice.Options.Count > 0 ) Check( choice.Options[0] );
+			foreach ( var change in FovaOutfit.Applied( data, null ) ) Check( change );
 			return covered.Count;
 		}
 

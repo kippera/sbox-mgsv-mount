@@ -10,13 +10,23 @@ namespace FoxEngine.Formats
 		public int Id;
 
 		/// <summary>
-		/// Column 2 (unnamed in the game). Community notes read 0..3 as a race group for random male faces; 16+ are
-		/// special faces (mission characters, headgear). Kept as stored.
+		/// Column 2 (unnamed in the game). For the ordinary faces it is a race group: male 0..3, female 32..35 (32 plus
+		/// the same group). The face textures each group uses agree: male 0 and 1 and female 32 use the "cm_w" skin
+		/// set, male 2 and female 34 "cm_b", male 3 and female 35 "cm_y". TppEneFova's hostage setup asks the engine for
+		/// race 0 in Afghanistan, Mother Base and Cyprus and race 2 in Africa. 16 and up are special faces (headgear,
+		/// mission characters). Kept as stored.
 		/// </summary>
 		public int Kind;
 
 		/// <summary>True for a female face (column 3: 0 male, 1 female).</summary>
 		public bool Female;
+
+		/// <summary>
+		/// Column 4 (unnamed): 1 on the faces made for one mission's or quest's character (ids 600 and up, the ones
+		/// TppEneFova names one at a time), 0 on the ordinary faces the game hands out at random. Unique faces are never
+		/// given to generic people here.
+		/// </summary>
+		public bool Unique;
 
 		/// <summary>The .fv2 that attaches the head model (faceFova), or null.</summary>
 		public string FaceModel;
@@ -31,8 +41,10 @@ namespace FoxEngine.Formats
 		public string HairDeco;
 
 		/// <summary>
-		/// Column 9 (unnamed). Ranges 0..4, which matches the five hand-skin options of the soldier body variations
-		/// (svs0_hand0_def_c00..c04): very likely the skin tone the body's hands get. Unverified; -1 when unset.
+		/// Column 9 (unnamed). Ranges 0..4 like the five hand-skin options of the soldier body variations
+		/// (svs0_hand0_def_c00..c04, lightest to darkest), but it doesn't follow the face's skin: every one of the 104
+		/// "cm_b" (dark-skinned) male faces has 1 while light-skinned faces have 0, 1, 3 and 4. So its meaning is unknown
+		/// and nothing here uses it. Kept as stored; -1 when unset.
 		/// </summary>
 		public int SkinTone = -1;
 
@@ -235,7 +247,7 @@ namespace FoxEngine.Formats
 			catch ( LuaDataException e ) { problems.Add( $"{FaceGroupScript}: {e.Message}" ); }
 		}
 
-		/// <summary>faceDefinition rows: {faceId, kind, gender, ?, faceFova, faceDecoFova, hairFova, hairDecoFova, skin, ?, ?, uiTexture, ...}.</summary>
+		/// <summary>faceDefinition rows: {faceId, kind, gender, unique, faceFova, faceDecoFova, hairFova, hairDecoFova, skin, ?, ?, uiTexture, ...}.</summary>
 		static void ReadFaces( SoldierTableSet set, LuaTable rows, List<string> problems )
 		{
 			if ( rows == null ) { problems.Add( "faceDefinition: missing" ); return; }
@@ -247,6 +259,7 @@ namespace FoxEngine.Formats
 					Id = id,
 					Kind = LuaData.Int( row.Get( 2 ) ) ?? -1,
 					Female = LuaData.Int( row.Get( 3 ) ) == 1,
+					Unique = LuaData.Int( row.Get( 4 ) ) == 1,
 					FaceModel = set.Entry( "faceFova", row.Get( 5 ) ),
 					FaceDeco = set.Entry( "faceDecoFova", row.Get( 6 ) ),
 					Hair = set.Entry( "hairFova", row.Get( 7 ) ),

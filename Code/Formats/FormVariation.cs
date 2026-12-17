@@ -67,10 +67,13 @@ namespace FoxEngine.Formats
 	}
 
 	/// <summary>
-	/// A set of alternatives (TPP "variable data", GZ entries): the game applies one of <see cref="Options"/>, picked at
-	/// run time (e.g. random per soldier). <see cref="Kind"/> is the stored type byte; <see cref="Flag"/> the second byte
-	/// (GZ: 1 = the mesh groups are shown, 0 = hidden; TPP: always 2, and an option's mesh groups are read as shown,
-	/// which is unverified).
+	/// A set of alternatives (TPP "variable data", GZ entries): the game applies at most one of <see cref="Options"/>,
+	/// picked at run time. <see cref="Kind"/> is the stored type byte. In TPP it says what picks the option
+	/// (<see cref="FovaOutfit"/>): below 200 a look chosen at random per person (clothes 1-18, skin 100, eyes 110), 200
+	/// and up a soldier's equipment, worn only when the game gives him that gear (200 cap, 201 helmet, 202 night-vision
+	/// goggles, 203 gas mask, 205 throat cover, 210 chest rig, 211 body armour; checked by rendering each on the Soviet
+	/// and PF bodies). <see cref="Flag"/> is the second byte (GZ: 1 = the mesh groups are shown, 0 = hidden; TPP: 2, or
+	/// 3 on a few looks, meaning unknown; an option's mesh groups are shown, which the renders bear out).
 	/// </summary>
 	public sealed class FovaChoice
 	{
@@ -175,7 +178,7 @@ namespace FoxEngine.Formats
 				for ( int o = 0; o < options; o++ )
 				{
 					var change = new FovaChange();
-					// An option names one list of mesh groups; every TPP entry's flag is 2, so they are taken as shown (unverified)
+					// An option names one list of mesh groups to show (seen in renders: each equipment option shows its gear)
 					ReadFv2Change( ref r, ref optionPos, change, 0, groups, textures, boneCount, cnpCount );
 					choice.Options.Add( change );
 				}

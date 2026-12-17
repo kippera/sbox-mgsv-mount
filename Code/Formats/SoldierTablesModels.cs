@@ -170,6 +170,121 @@ namespace FoxEngine.Formats
 
 			static uint Code32( string name, ulong hash ) => hash != 0 ? (uint)hash : name != null ? FormVariationFile.StrCode32( name ) : 0;
 
+			readonly Dictionary<string, int> headVertices = new Dictionary<string, int>( StringComparer.OrdinalIgnoreCase );
+
+			/// <summary>
+			/// How many vertices of a model's drawn meshes are mostly weighted to the head bone (SKL_004_HEAD) or a bone below
+			/// it, leaving out headgear and the mouth interior (see <see cref="IsHeadgear"/>): a few hundred or more means the
+			/// model has a head of its own (a child soldier's body, an infected prisoner, an XOF soldier's masked head, a named
+			/// character). With <paramref name="variationPath"/>, that variation's mesh groups are switched first, as the
+			/// builder does (fixed changes, then the first option of each choice). 0 when the model can't be read. Cached.
+			/// </summary>
+			public int HeadVertices( string modelPath, string variationPath = null )
+			{
+				string key = modelPath + "|" + variationPath;
+				if ( headVertices.TryGetValue( key, out int known ) ) return known;
+				int count = 0;
+				try
+				{
+					var data = Read( modelPath );
+					if ( data != null ) count = CountHeadVertices( FmdlFile.Read( data, HeadNames ), Variation( variationPath ) );
+				}
+				catch ( Exception e ) when ( e is InvalidDataException || e is ArgumentException || e is IndexOutOfRangeException )
+				{
+					count = 0;
+				}
+				headVertices[key] = count;
+				return count;
+			}
+
+			int CountHeadVertices( FmdlFile model, FormVariationFile variation )
+			{
+				var visible = new bool[model.MeshGroups.Count];
+				for ( int g = 0; g < visible.Length; g++ ) visible[g] = !model.MeshGroups[g].Invisible;
+				if ( variation != null )
+				{
+					var changes = new List<FovaChange> { variation.Fixed };
+					foreach ( var choice in variation.Choices )
+						if ( choice.Options.Count > 0 ) changes.Add( choice.Options[0] );
+					foreach ( var change in changes )
+						for ( int g = 0; g < visible.Length; g++ )
+						{
+							uint code = (uint)model.MeshGroups[g].NameHash;
+							if ( change.HideMeshGroups.Contains( code ) ) visible[g] = false;
+							if ( change.ShowMeshGroups.Contains( code ) ) visible[g] = true;
+						}
+				}
+
+				var head = new bool[model.Bones.Count];
+				for ( int i = 0; i < model.Bones.Count; i++ )
+				{
+					int parent = model.Bones[i].Parent;
+					head[i] = model.Bones[i].NameHash == HeadBone || ( parent >= 0 && parent < i && head[parent] );
+				}
+				int count = 0;
+				foreach ( var mesh in model.Meshes )
+				{
+					if ( !Drawn( model, mesh, visible ) || mesh.BoneIndices == null || mesh.BoneWeights == null ) continue;
+					if ( mesh.BoneGroup < 0 || mesh.BoneGroup >= model.BoneGroups.Count || mesh.VertexCount == 0 ) continue;
+					if ( IsHeadgear( BaseTexture( model, mesh ) ) ) continue;
+					var group = model.BoneGroups[mesh.BoneGroup];
+					int per = mesh.BoneIndices.Length / mesh.VertexCount;
+					for ( int v = 0; v < mesh.VertexCount; v++ )
+					{
+						int best = 0;
+						for ( int k = 1; k < per; k++ ) if ( mesh.BoneWeights[v * per + k] > mesh.BoneWeights[v * per + best] ) best = k;
+						int local = mesh.BoneIndices[v * per + best];
+						if ( local < group.Length && group[local] < head.Length && head[group[local]] ) count++;
+					}
+				}
+				return count;
+			}
+
+			/// <summary>The file name of a mesh's colour texture (Base_Tex_SRGB), lower case, or null when it can't be told.</summary>
+			string BaseTexture( FmdlFile model, FmdlMesh mesh )
+			{
+				if ( mesh.Material < 0 || mesh.Material >= model.Materials.Count ) return null;
+				var slot = model.Materials[mesh.Material].FindTexture( "Base_Tex_SRGB" );
+				if ( slot == null || slot.Texture < 0 || slot.Texture >= model.Textures.Count ) return null;
+				var texture = model.Textures[slot.Texture];
+				string name = texture.FtexPath ?? texture.FileName;
+				if ( name == null && FmdlTextureResolver.TryResolve( texture, index, out var location ) ) name = location.Entry.Name;
+				return name == null ? null : Stem( name ).ToLowerInvariant();
+			}
+
+			/// <summary>
+			/// True for colour textures that dress a head rather than being one, by the game's own naming: helmets and head
+			/// equipment ("_helm", "_eqhd"), caps and items ("_item", "_eqit"), the soldier hoods and straps ("_bdst",
+			/// "_eqst"), hair, the mouth interior every body model carries ("cm_mout") and flat placeholder colours
+			/// ("cm_flat_"). Checked against the table bodies: without these, a cap or hood made a headless Soviet officer
+			/// (svs0_unq) and a helmet a PF soldier count as having their own head.
+			/// </summary>
+			static bool IsHeadgear( string texture )
+			{
+				if ( texture == null ) return false;
+				foreach ( var part in HeadgearNames )
+					if ( texture.Contains( part ) ) return true;
+				return false;
+			}
+
+			static readonly string[] HeadgearNames = { "_helm", "_eqhd", "_item", "_eqit", "_bdst", "_eqst", "hair", "cm_mout", "cm_flat_" };
+
+			/// <summary>A mesh is drawn when it isn't a shadow caster and its group and every group above it are visible.</summary>
+			static bool Drawn( FmdlFile model, FmdlMesh mesh, bool[] visible )
+			{
+				if ( mesh.Has( FmdlMeshFlags.ShadowOnly ) ) return false;
+				int group = mesh.MeshGroup;
+				for ( int depth = 0; group >= 0 && group < visible.Length && depth < 64; depth++ )
+				{
+					if ( !visible[group] ) return false;
+					group = model.MeshGroups[group].Parent;
+				}
+				return true;
+			}
+
+			static readonly ulong HeadBone = FmdlNames.Hash( "SKL_004_HEAD" );
+			static readonly FmdlNames HeadNames = FmdlNames.CreateDefault();
+
 			/// <summary>The .parts whose main model is this .fmdl, or null. Reads every .parts under /Assets/tpp/parts/chara/ once.</summary>
 			public SoldierParts PartsFor( string modelPath )
 			{

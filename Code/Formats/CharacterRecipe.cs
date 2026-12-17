@@ -33,12 +33,21 @@ namespace FoxEngine.Formats
 		/// </summary>
 		public readonly List<string> Variations = new List<string>();
 
+		/// <summary>
+		/// The option to wear for a choice in <see cref="Variations"/>, by choice kind (<see cref="FovaChoice.Kind"/>):
+		/// the option's index, or <see cref="FovaOutfit.None"/> (-1) for none. A kind not listed takes
+		/// <see cref="FovaOutfit.Pick"/>'s default: the first option of a look (clothes, skin, eyes), and for equipment
+		/// (kinds 200 and up: helmet, cap, goggles, gas mask, chest rig, armour) the plain soldier's set. Empty for most
+		/// recipes. E.g. { 201: 0 } puts the steel helmet on (200 is the cap).
+		/// </summary>
+		public readonly SortedDictionary<int, int> Choices = new SortedDictionary<int, int>();
+
 		/// <summary>The .frig the game animates this character with, when known (stage 3 uses it); null otherwise.</summary>
 		public string Rig;
 
 		/// <summary>Where the recipe came from, for messages: a .parts path, a table row, a hand-written entry.</summary>
 		public string Source;
 
-		public override string ToString() => $"{Id} ({Models.Count} models, {Variations.Count} variations, from {Source})";
+		public override string ToString() => $"{Id} ({Models.Count} models, {Variations.Count} variations{( Choices.Count > 0 ? $", {Choices.Count} choices" : "" )}, from {Source})";
 	}
 }

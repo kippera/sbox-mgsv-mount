@@ -16,9 +16,13 @@ Only what has been checked in s&box counts as supported; offline checks alone ar
 
 Models and Materials are static props (stage 1), checked in s&box on 2026-12-17 for both games. Materials are partial:
 "layer" materials on the second UV set (579 TPP and 107 GZ surfaces: rocks, cliffs, buildings, D-Dog's coat) are drawn
-since 2026-12-17 but not yet seen in s&box, and 21 TPP models stay white because the game dresses them from tables the
-mount doesn't read yet (avatar, some bosses, Mother Base glass). Layered materials on the first UV set and default
-form variations (animal coats, weapon paint, horse gear) were checked in s&box on 2026-12-17.
+since 2026-12-17 but not yet seen in s&box. Of the 21 TPP models whose colour stayed the white placeholder after their
+default variation, the avatar, its hair, the chopper's photo wall and the prologue photo (a stand-in: the game renders
+that one at run time) are now dressed from the game's own data (`TableDressing`, since 2026-12-17, not yet seen in
+s&box); Mother Base light panels, mirror cracks and a glass board are white by design; five never draw their white
+slots; Volgin's fire pillar effect stays white (its look comes from an effect file the mount doesn't read). Layered
+materials on the first UV set and default form variations (animal coats, weapon paint, horse gear) were checked in
+s&box on 2026-12-17.
 On the Props page, people still also appear as the separate pieces the game stores (a body without its head, hair or
 chosen outfit parts).
 
@@ -39,10 +43,11 @@ What the features above are built on:
 | `.ftex` / `.ftexs` | Texture | ✅ | ✅ | Every texture converts offline (TPP 26,414 including 4,152 found only in `.pftxs`; GZ 4,047); every texture a prop uses is found. Not yet loaded in s&box. |
 | `.pftxs` | Texture bundle | ❔ | ❔ | Read for the TPP textures the archives lack (the bundle next to the model's package). GZ's hold nothing new. |
 | `.parts`, `.fox2` (DataSet) | Character parts, map data | ❔ | ❔ | Every copy parses offline (TPP 3,892 `.parts` and 75,967 `.fox2`, GZ 337 and 516), with no layout mismatches. The character list reads the `.parts` under `/chara/`: main model, cover models (a prisoner's head), rig. GZ scrambles its strings; the index's paths name all but 75. |
-| `.fv2` | Form variation (outfit) | ❔ | ➖ | On assembled people: mesh groups shown and hidden, textures swapped, and models bound to bones attached (heads, hair, armour). Random choices (cap, gear, camouflage, iris) take their first option. Models hung at connection points (glasses, held items) are left out. GZ needs none for its people. |
-| Soldier tables (`.lua`) | Faces and outfits for generic people | ❔ | ➖ | `Soldier2FaceAndBodyData.lua` and the id tables, run by a small sandboxed Lua reader (data only): 300 outfits and 510 faces give 277 dressed people. GZ has no tables. |
+| `.fv2` | Form variation (outfit) | ❔ | ➖ | On assembled people: mesh groups shown and hidden, textures swapped, and models attached (heads, hair, armour on bones; glasses and berets at connection points). Looks (clothes, skin, eyes) take their first option; soldier equipment (cap, helmet, night-vision goggles, gas mask, armour, throat cover) is off unless the recipe asks, the chest rig on, so each soldier wears one outfit. GZ needs none for its people. |
+| Soldier tables (`.lua`) | Faces and outfits for generic people | ❔ | ➖ | `Soldier2FaceAndBodyData.lua` and the id tables, run by a small sandboxed Lua reader (data only): 300 outfits and 510 faces give 277 dressed people, faces spread across them from each kind's own pool (region, sex; unique faces never reused). GZ has no tables. |
 | `.frig`, `.frdv` | Animation rig, helper bones | ❌ | ❌ | Named in each character's recipe for stage 3; not read yet. People use their models' own skeletons. |
-| `.fcnp`, `.ph` | Connection points, game ragdoll physics | ❌ | ❌ | Not read: gear at connection points is left out, and ragdolls are fitted to the skin instead. |
+| `.fcnp` | Connection points | ❔ | ❔ | Every file parses offline (TPP 820, GZ 75). Models a .parts or variation hangs at a point (Miller's sunglasses, a beret, D-Dog's knife) are placed rigidly on the point's bone: 8 TPP and 2 GZ characters. |
+| `.ph` | Game ragdoll physics | ❌ | ❌ | Not read: ragdolls are fitted to the skin instead. |
 | `.mtar` / `.gani` | Animation | ❌ | ❌ | Stage 3 |
 | `.fox2`, `.lba`, `.htre`, `.tre2` | Map data | ❌ | ❌ | Stage 4 |
 | `.veh` / `.vdp` | Vehicle setup | ❌ | ❌ | Stage 6 |
@@ -139,6 +144,24 @@ What to look at:
 - **Prop (Props page):** stands upright on its feet, about 72 in tall.
 - **Animals:** try a bear, horse or dog under `characters/animals`: whole coat, ragdoll legs.
 
+## Polish: how to test
+
+Fixes since stage 2 was confirmed (2026-12-17), each checked offline only. Install, restart s&box, and spawn these from the
+NPCs page:
+
+| # | Game | NPCs page title | What to look for |
+| --- | --- | --- | --- |
+| 1 | The Phantom Pain | Soviet soldier (B), machine gunner 00, male | One outfit: bare head, no cap inside a helmet, no goggles, gas mask or armour vest stacked on; ammo belts across the chest. The same goes for any Soviet or PF soldier. |
+| 2 | The Phantom Pain | Child soldier 00, male | A child's own head under the cap, in proportion to the body (about 1.44 m tall), with no adult face or beard poking through. |
+| 3 | The Phantom Pain | Soviet soldier (A), rifleman 00, male, then rifleman 01 | Two different faces (before, every soldier of a kind shared one), each sitting on the neck at the right size. |
+| 4 | The Phantom Pain | Kazuhira Miller (kaz2_main0_def_v00) | Aviator sunglasses on the nose and eyes, not floating or sunk into the face. |
+| 5 | Ground Zeroes | Diamond Dogs soldier / Mother Base staff (dds2_main0_def_v00) | Glasses on the face. |
+| 6 | The Phantom Pain | Player avatar (custom face) (avm0_main0_def_v00) | A face (it had Snake's) with dark hair, not white. The avatar's body model is a bare upper body (about 0.65 m), as the game stores it. |
+
+Also worth a glance: "D-Dog? (ddg0_main1_def_v00)" has a knife on the right of its harness; "Soviet soldier, unique outfit
+072, male" wears sunglasses. On the Props page, `Assets/tpp/mecha/uth/Scenes/uth0_pho00_def` (the chopper's photo
+wall) shows photos instead of grey cards.
+
 What to report: the title of anything wrong, with what you saw (missing or misplaced head, hair or gear; white
 surfaces; limbs that stretch, detach or twist; ragdolls that shake or fly off). `logs/sbox.log` lines starting
 `MGSV TPP mount:` / `MGSV GZ mount:` give the character count and how long the list took (built once, then reopened
@@ -147,18 +170,23 @@ with the saved index), and name any character that failed to build, has problems
 How people are built:
 
 - **The list** (`CharacterCatalog`): the soldier tables' outfits, each with a face and hair for its region and sex,
-  then every character `.parts` file whose body the tables don't already dress. A `.parts` body with no head of its
-  own gets one: the player's bodies Snake's face and arm (women: a female table face), anyone else the first table face
-  of their sex. It is built when the index is (about 1.5 s for TPP) and kept with it in s&box's cache.
+  then every character `.parts` file whose body the tables don't already dress. Faces are spread across recipes by a
+  stable hash of the recipe's name, from the pool the game uses for that kind of person. Bodies that carry their own
+  head keep it and get no table face: child soldiers, infected prisoners, XOF (wss0) and dds0_main1. A `.parts` body
+  with no head of its own gets one: the avatar the avatar editor's first skin, face and hair, the other player bodies
+  Snake's face and arm (women: a female table face), anyone else a table face of their sex. It is built when the index
+  is (about 2 s for TPP) and kept with it in s&box's cache.
 - **One model per character** (`CharacterBuilder`): the body's skeleton plus any bones the other pieces add, matched by
   their hashed names; each piece's vertices moved onto the body's bones as the game binds them; meshes the game draws by
-  default after the variations, at the highest detail. Skeletons are kept to 256 bones (bones that move nothing are
-  dropped first).
+  default after the variations, at the highest detail. Then the colours the game fills in from outside a model
+  (`TableDressing`) and the models hung at connection points (`CharacterAttachments`: rigid, 100% on their point's
+  bone). Skeletons are kept to 256 bones (bones that move nothing are dropped first).
 - **Ragdoll** (`CharacterRagdoll`): capsules fitted to the skin around pelvis, spine, chest, head, arms and legs (up to
   16), ball joints with limits guessed per joint, weight from height (75 kg at 1.75 m). Animals get bodies by shape and
   weight from their volume.
-- **Not yet:** animation and behaviour (stage 3), gear at connection points, random outfit choices (the first option
-  is always used), material parameters from variations, and GZ variations.
+- **Not yet:** animation and behaviour (stage 3); outfit choices beyond the plain one (no recipe asks for a helmet or gas
+  mask yet, and looks always take their first option, so dark-skinned faces get the lightest hands); material
+  parameters from variations; GZ variations.
 
 ## Scripts
 
@@ -170,7 +198,8 @@ How people are built:
   with environment variables (listed in `tools/verify/Program.cs`): `INDEX=1`, `FTEX=1`, `FMDL=1` and `PROPS=1`
   (`PROPS_TEX=1` also converts every texture the props use); for characters `FOXDATA=1` (.parts/.fox2), `TABLES=1`
   (soldier tables), `CHARACTERS=1` (test recipes) and `CATALOG=1` (the mount's character list; `CATALOG_BUILD=1000`
-  builds every character, `CATALOG_RENDER=a,b CATALOG_OUT=dir` exports renders).
+  builds every character, `CATALOG_BUILD=all` all of them, `CATALOG_RENDER=a,b CATALOG_OUT=dir` exports renders),
+  `ATTACH=1` (connection points and the models hung at them) and `DRESS=1` (white-placeholder models and their dressing).
 
 Game folders default to the 2 TB Steam library; override with `TPP_DIR`, `GZ_DIR` and `SBOX_DIR`.
 

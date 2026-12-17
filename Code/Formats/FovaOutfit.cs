@@ -1,0 +1,105 @@
+using System;
+using System.Collections.Generic;
+
+namespace FoxEngine.Formats
+{
+	/// <summary>
+	/// Which option of each <see cref="FovaChoice"/> a variation is worn with: one coherent outfit instead of every
+	/// alternative at once.
+	/// <para>
+	/// A TPP .fv2's "variable" entries are of two sorts, told apart by their type byte (<see cref="FovaChoice.Kind"/>):
+	/// <list type="bullet">
+	/// <item>below 200, looks the game picks one of at random per person: kinds 1 to 18 switch clothes (sleeves, hood,
+	/// gloves, trousers, pouches) or camouflage layers, 100 the skin colour, 110 the eyes. One option always applies;
+	/// the first is used unless a recipe says otherwise.</item>
+	/// <item>200 and up, equipment the game puts on per soldier from its mission settings (TppEnemy.lua's power settings
+	/// HELMET, NVG, GAS_MASK, SOFT_ARMOR, sent as "SetWearEquip"): each option shows that piece of gear. Only soldier
+	/// variations (svs, pfs, wss, chd, ddr) have them. Applying the first option of every one, as the mount did before,
+	/// put a helmet, a cap, night-vision goggles, a gas mask and two kinds of chest gear on every soldier together.</item>
+	/// </list>
+	/// What each equipment kind is was worked out from the mesh groups it shows on the Soviet (svs0_main0_def) and PF
+	/// (pfs0_main0_def) bodies, rendered one at a time (see <see cref="Equipment"/>).
+	/// </para>
+	/// Engine-neutral and immutable.
+	/// </summary>
+	public static class FovaOutfit
+	{
+		/// <summary>Equipment kinds this low and up are worn only when chosen.</summary>
+		public const int FirstEquipment = 200;
+
+		/// <summary>The option index that means "none of the options" in a choice list.</summary>
+		public const int None = -1;
+
+		/// <summary>
+		/// The equipment kinds known, with what they show and the option worn by default (<see cref="None"/> for gear a
+		/// plain soldier goes without). A kind not listed is worn only when a recipe asks for it.
+		/// </summary>
+		public static readonly IReadOnlyDictionary<int, (string Name, int Default)> Equipment = new Dictionary<int, (string, int)>
+		{
+			[200] = ("cap", None),
+			[201] = ("helmet", None),
+			[202] = ("night-vision goggles", None),
+			[203] = ("gas mask", None),
+			[205] = ("throat cover", None),
+			[210] = ("chest rig", 0),
+			[211] = ("body armour", None),
+		};
+
+		/// <summary>True for a choice the game makes per soldier from its equipment rather than at random.</summary>
+		public static bool IsEquipment( int kind ) => kind >= FirstEquipment;
+
+		/// <summary>A short name for a choice kind, for messages: "helmet", "look 3", "skin", "eyes" or "equipment 2xx".</summary>
+		public static string Name( int kind )
+		{
+			if ( Equipment.TryGetValue( kind, out var known ) ) return known.Name;
+			if ( IsEquipment( kind ) ) return "equipment " + kind;
+			if ( kind == 100 ) return "skin";
+			if ( kind == 110 ) return "eyes";
+			return "look " + kind;
+		}
+
+		/// <summary>
+		/// The option of <paramref name="choice"/> to apply, or <see cref="None"/>: the recipe's pick for its kind when
+		/// <paramref name="picks"/> has one (an index past the last option counts as none), else the first option for a
+		/// look and the listed default for equipment.
+		/// </summary>
+		public static int Pick( FovaChoice choice, IReadOnlyDictionary<int, int> picks )
+		{
+			if ( choice == null ) throw new ArgumentNullException( nameof( choice ) );
+			int option;
+			if ( picks != null && picks.TryGetValue( choice.Kind, out int picked ) ) option = picked;
+			else if ( IsEquipment( choice.Kind ) ) option = Equipment.TryGetValue( choice.Kind, out var known ) ? known.Default : None;
+			else option = 0;
+			return option >= 0 && option < choice.Options.Count ? option : None;
+		}
+
+		/// <summary>The changes a variation makes with these picks: its fixed part, then the picked option of each choice.</summary>
+		public static IEnumerable<FovaChange> Applied( FormVariationFile file, IReadOnlyDictionary<int, int> picks )
+		{
+			if ( file == null ) yield break;
+			yield return file.Fixed;
+			foreach ( var choice in file.Choices )
+			{
+				int option = Pick( choice, picks );
+				if ( option != None ) yield return choice.Options[option];
+			}
+		}
+
+		/// <summary>
+		/// The picks as text, e.g. "helmet 0, chest rig none": every equipment kind the variation has, with the option
+		/// applied, plus any look the recipe set. Empty when the variation has neither.
+		/// </summary>
+		public static string Describe( FormVariationFile file, IReadOnlyDictionary<int, int> picks )
+		{
+			if ( file == null ) return "";
+			var parts = new List<string>();
+			foreach ( var choice in file.Choices )
+			{
+				if ( !IsEquipment( choice.Kind ) && ( picks == null || !picks.ContainsKey( choice.Kind ) ) ) continue;
+				int option = Pick( choice, picks );
+				parts.Add( $"{Name( choice.Kind )} {( option == None ? "none" : option.ToString() )}" );
+			}
+			return string.Join( ", ", parts );
+		}
+	}
+}

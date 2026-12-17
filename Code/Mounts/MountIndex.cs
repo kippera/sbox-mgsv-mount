@@ -19,8 +19,9 @@ static class MountIndex
 	/// <summary>
 	/// A game's character list: the saved one when it was built from the index with this <paramref name="stamp"/>,
 	/// otherwise built now (1 to 3 s) and saved under the stamp. A null stamp (the index wasn't saved) builds without saving.
+	/// <paramref name="dressing"/> (TPP; may give null) gives the avatar its own face and hair; it is only asked for when the list is built.
 	/// </summary>
-	public static CharacterCatalog Characters( string ident, string stamp, FileIndex files, PackageIndex packages, out bool reused )
+	public static CharacterCatalog Characters( string ident, string stamp, FileIndex files, PackageIndex packages, Func<TableDressing> dressing, out bool reused )
 	{
 		reused = false;
 		if ( stamp != null )
@@ -39,7 +40,7 @@ static class MountIndex
 			}
 		}
 
-		var catalog = CharacterCatalog.Build( files, packages );
+		var catalog = CharacterCatalog.Build( files, packages, null, dressing?.Invoke() );
 		if ( stamp != null )
 		{
 			try

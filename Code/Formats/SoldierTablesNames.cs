@@ -35,7 +35,9 @@ namespace FoxEngine.Formats
 			("pfs0", "PF soldier", "Soldiers", "mafr", false, true),
 			("pfa0", "PF armoured soldier", "Soldiers", "mafr", false, true),
 			("wss", "XOF soldier", "Soldiers", null, false, true),
-			("chd", "Child soldier", "Soldiers", "mafr", false, true),
+			// Children carry their own heads in the body model (chd0/1/2_main0_def); their variations pick one. An adult
+			// table face on top made them look big-headed. BuildRecipes also checks every body's head vertices.
+			("chd", "Child soldier", "Soldiers", "mafr", false, false),
 			("prs2", "Prisoner (Afghanistan)", "Prisoners", "afgh", false, true),
 			("prs3", "Prisoner (Afghanistan)", "Prisoners", "afgh", true, true),
 			("prs5", "Prisoner (Africa)", "Prisoners", "mafr", false, true),

@@ -209,7 +209,15 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 			{
 				if ( byMount.TryGetValue( mount.Ident, out var known ) && known.Packages == mount.Packages && known.Variations == mount.Variations )
 					return known.Builder;
-				var builder = new CharacterBuilder( mount.Packages, mount.Variations, FoxMount.ModelNames );
+				// The dressing follows the variations (both are remade together). GZ scrambles the strings in its .parts, so the
+				// models they hang at connection points (a staff member's glasses) need the known paths' names (built once; the whole GZ character list takes under half a second)
+				FoxDataNames partsNames = null;
+				if ( mount.Packages.Unnamed > 0 )
+				{
+					partsNames = new FoxDataNames();
+					partsNames.AddKnownPaths( mount.Files, mount.Packages );
+				}
+				var builder = new CharacterBuilder( mount.Packages, mount.Variations, FoxMount.ModelNames, mount.Dressing, partsNames );
 				byMount[mount.Ident] = (mount.Packages, mount.Variations, builder);
 				return builder;
 			}

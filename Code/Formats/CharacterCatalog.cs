@@ -16,12 +16,15 @@ namespace FoxEngine.Formats
 	/// <item><b>Character .parts files</b> under /Assets/tpp/parts/chara/ whose name says they describe a whole person or
 	/// animal ("..._main0_def_v00.parts", "_plym", "_enef"...): the main model, plus the models it draws over it (cover
 	/// models such as a prisoner's head). A person whose models have no head (fewer than <see cref="HeadVertexMinimum"/>
-	/// vertices on the head bone) gets one: the player's bodies Snake's face and bionic arm, anyone else the first face
-	/// the soldier tables give their sex. A .parts whose body a table recipe already dresses is left out.</item>
+	/// vertices on the head bone) gets one: the player's bodies Snake's face and bionic arm, anyone else a face from the
+	/// soldier tables for their sex, picked by the .parts name (<see cref="SoldierTables.PickFaces"/>). A .parts whose
+	/// body a table recipe already dresses is left out.</item>
 	/// </list>
-	/// Models a .parts or variation hangs at a connection point (glasses, eye patches, held items) are left out; the
-	/// recipe's <see cref="CharacterRecipe.Source"/> names them. Ground Zeroes has no soldier tables and no form
-	/// variations the mount reads, so its list is its .parts files alone.
+	/// Models a .parts or variation hangs at a connection point (glasses, eye patches, held items) aren't listed: the
+	/// builder places them (<see cref="CharacterAttachments"/>, which reads the .parts path at the start of
+	/// <see cref="CharacterRecipe.Source"/>). The avatar's body is dressed as the avatar editor's first look (its skin, face
+	/// and hair variations, <see cref="TableDressing.RecipeVariationsFor"/>) rather than with Snake's face. Ground Zeroes
+	/// has no soldier tables and no form variations the mount reads, so its list is its .parts files alone.
 	/// <para>
 	/// Building reads the tables, every character .parts and about 300 models (1 to 3 s), so the mounts keep the result
 	/// with their saved index (<see cref="Save"/>, <see cref="Load"/>).
@@ -30,10 +33,10 @@ namespace FoxEngine.Formats
 	public sealed class CharacterCatalog
 	{
 		/// <summary>Bumped whenever the rules change, so saved catalogues are rebuilt.</summary>
-		public const int Version = 2;
+		public const int Version = 4;
 
 		/// <summary>A model with fewer vertices than this whose strongest weight is the head bone (or below) has no head of its own.</summary>
-		public const int HeadVertexMinimum = 200;
+		public const int HeadVertexMinimum = SoldierTables.OwnHeadMinimum;
 
 		/// <summary>The recipes, tables first, then .parts in path order. Ids are unique.</summary>
 		public readonly List<CharacterRecipe> Recipes = new List<CharacterRecipe>();
@@ -80,9 +83,10 @@ namespace FoxEngine.Formats
 		/// <summary>
 		/// Builds the catalogue. Never throws for missing or damaged game data: what can't be used goes to
 		/// <see cref="Problems"/>. <paramref name="names"/> names the hashed strings Ground Zeroes' .parts store (see
-		/// <see cref="FoxDataNames.AddKnownPaths"/>); null builds them from the index when needed.
+		/// <see cref="FoxDataNames.AddKnownPaths"/>); null builds them from the index when needed. <paramref name="dressing"/>
+		/// (The Phantom Pain) gives the avatar its own face and hair; without it the avatar wears Snake's face.
 		/// </summary>
-		public static CharacterCatalog Build( FileIndex index, PackageIndex packages, FoxDataNames names = null )
+		public static CharacterCatalog Build( FileIndex index, PackageIndex packages, FoxDataNames names = null, TableDressing dressing = null )
 		{
 			var timer = Stopwatch.StartNew();
 			var catalog = new CharacterCatalog();
@@ -114,7 +118,6 @@ namespace FoxEngine.Formats
 				names.AddKnownPaths( index, packages );
 			}
 			var seenModels = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
-			var heads = new Dictionary<string, int>( StringComparer.OrdinalIgnoreCase );
 			foreach ( var file in partsFiles )
 			{
 				PartsFile parts;
@@ -128,7 +131,7 @@ namespace FoxEngine.Formats
 					catalog.PartsSkipped++;
 					continue;
 				}
-				var recipe = catalog.FromParts( parts, tables, resolver, heads, dressedBodies, seenModels );
+				var recipe = catalog.FromParts( parts, tables, resolver, dressedBodies, seenModels, packages, dressing );
 				if ( recipe != null && catalog.Add( recipe, ids ) ) catalog.FromPartsFiles++;
 			}
 
@@ -154,8 +157,8 @@ namespace FoxEngine.Formats
 		}
 
 		/// <summary>A recipe from one .parts file, or null when it is left out (counted).</summary>
-		CharacterRecipe FromParts( PartsFile parts, SoldierTableSet tables, SoldierTables.Resolver resolver, Dictionary<string, int> heads,
-			HashSet<string> dressedBodies, HashSet<string> seenModels )
+		CharacterRecipe FromParts( PartsFile parts, SoldierTableSet tables, SoldierTables.Resolver resolver, HashSet<string> dressedBodies,
+			HashSet<string> seenModels, PackageIndex packages, TableDressing dressing )
 		{
 			var main = parts.MainModel;
 			string body = main?.ModelFile;
@@ -181,6 +184,8 @@ namespace FoxEngine.Formats
 				{
 					if ( !recipe.Models.Contains( model.ModelFile ) ) recipe.Models.Add( model.ModelFile );
 				}
+				// Hung at a connection point: the builder places it from the .parts (CharacterAttachments)
+				else if ( model.Kind == "ConnectModelDescription" ) continue;
 				else leftOut.Add( SoldierTables.Stem( model.ModelFile ) + ( model.ConnectDestination != null ? " at " + model.ConnectDestination : "" ) );
 			}
 			if ( !seenModels.Add( string.Join( ";", recipe.Models ).ToLowerInvariant() ) )
@@ -196,9 +201,19 @@ namespace FoxEngine.Formats
 			bool player = !animal && ( PlayerCodes.Contains( code ) || stem.IndexOf( "_ply", StringComparison.OrdinalIgnoreCase ) >= 0 );
 			bool female = kind.Female || stem.EndsWith( "_f_v00", StringComparison.OrdinalIgnoreCase ) || stem.IndexOf( "_f_", StringComparison.OrdinalIgnoreCase ) >= 0;
 
-			// A person with no head of their own gets one
+			// The avatar wears the avatar editor's first skin, face and hair (its body has no head); plus Snake's arm, as other player bodies
 			string headNote = null;
-			if ( !animal && recipe.Models.Sum( m => HeadVertices( resolver, m, heads ) ) < HeadVertexMinimum )
+			var avatar = dressing != null && !animal && packages.TryGet( body, out var bodyFile ) ? dressing.RecipeVariationsFor( body, bodyFile.Package ) : null;
+			if ( avatar != null && avatar.Count > 0 )
+			{
+				recipe.Variations.AddRange( avatar );
+				if ( resolver.Exists( SnakeArm ) ) recipe.Models.Add( SnakeArm );
+				headNote = "the avatar editor's first skin, face and hair (TppDefine.lua) and Snake's arm";
+				HeadsAdded++;
+			}
+
+			// A person with no head of their own gets one
+			else if ( !animal && recipe.Models.Sum( m => resolver.HeadVertices( m ) ) < HeadVertexMinimum )
 			{
 				if ( player && !female && resolver.Exists( SnakeFace ) )
 				{
@@ -208,8 +223,8 @@ namespace FoxEngine.Formats
 				}
 				else if ( tables != null )
 				{
-					var faceKind = new BodyKind { Female = female, NeedsHead = true, Region = kind.Region };
-					var face = SoldierTables.PickFaces( tables, faceKind, 1 ).FirstOrDefault();
+					var faceKind = new BodyKind { Title = kind.Title, Group = kind.Group, Female = female, NeedsHead = true, Region = kind.Region };
+					var face = SoldierTables.PickFaces( tables, faceKind, 1, stem ).FirstOrDefault();
 					if ( face != null && AddFace( recipe, face, resolver ) ) headNote = $"face {face.Id} from the soldier tables added (the model has no head)";
 				}
 				if ( headNote != null ) HeadsAdded++;
@@ -229,7 +244,7 @@ namespace FoxEngine.Formats
 			recipe.Id = $"characters/{group.ToLowerInvariant().Replace( ' ', '_' )}/{stem.ToLowerInvariant()}";
 			recipe.Source = parts.Path
 				+ ( headNote != null ? "; " + headNote : "" )
-				+ ( leftOut.Count > 0 ? "; left out, hung at connection points: " + string.Join( ", ", leftOut ) : "" );
+				+ ( leftOut.Count > 0 ? "; left out: " + string.Join( ", ", leftOut ) : "" );
 			return recipe;
 		}
 
@@ -248,53 +263,6 @@ namespace FoxEngine.Formats
 			}
 			return any;
 		}
-
-		/// <summary>
-		/// Vertices of a model's default-visible meshes whose strongest weight is the head bone (SKL_004_HEAD) or one
-		/// below it; 0 when the model can't be read.
-		/// </summary>
-		static int HeadVertices( SoldierTables.Resolver resolver, string path, Dictionary<string, int> cache )
-		{
-			if ( cache.TryGetValue( path, out int known ) ) return known;
-			int count = 0;
-			try
-			{
-				var data = resolver.Read( path );
-				if ( data != null )
-				{
-					var model = FmdlFile.Read( data, HeadNames );
-					var head = new bool[model.Bones.Count];
-					for ( int i = 0; i < model.Bones.Count; i++ )
-					{
-						int parent = model.Bones[i].Parent;
-						head[i] = model.Bones[i].NameHash == HeadBone || ( parent >= 0 && parent < i && head[parent] );
-					}
-					foreach ( var mesh in model.Meshes )
-					{
-						if ( !model.IsVisibleByDefault( mesh ) || mesh.BoneIndices == null || mesh.BoneWeights == null ) continue;
-						if ( mesh.BoneGroup < 0 || mesh.BoneGroup >= model.BoneGroups.Count || mesh.VertexCount == 0 ) continue;
-						var group = model.BoneGroups[mesh.BoneGroup];
-						int per = mesh.BoneIndices.Length / mesh.VertexCount;
-						for ( int v = 0; v < mesh.VertexCount; v++ )
-						{
-							int best = 0;
-							for ( int k = 1; k < per; k++ ) if ( mesh.BoneWeights[v * per + k] > mesh.BoneWeights[v * per + best] ) best = k;
-							int local = mesh.BoneIndices[v * per + best];
-							if ( local < group.Length && group[local] < head.Length && head[group[local]] ) count++;
-						}
-					}
-				}
-			}
-			catch ( Exception e ) when ( e is InvalidDataException || e is ArgumentException || e is IndexOutOfRangeException )
-			{
-				count = 0;
-			}
-			cache[path] = count;
-			return count;
-		}
-
-		static readonly ulong HeadBone = FmdlNames.Hash( "SKL_004_HEAD" );
-		static readonly FmdlNames HeadNames = FmdlNames.CreateDefault();
 
 		/// <summary>
 		/// Models that only make sense as part of a person: every head, face and hair model some recipe adds to a body
@@ -317,8 +285,8 @@ namespace FoxEngine.Formats
 
 		/// <summary>
 		/// The catalogue as text: a header line with <see cref="Version"/> and <paramref name="stamp"/> (what it was built
-		/// from), then per recipe an "R" line (id, title, group, rig, source) and its "M" (model) and "V" (variation)
-		/// lines, tab separated.
+		/// from), then per recipe an "R" line (id, title, group, rig, source) and its "M" (model), "V" (variation) and "C"
+		/// (choice kind and option, <see cref="CharacterRecipe.Choices"/>) lines, tab separated.
 		/// </summary>
 		public byte[] Save( string stamp )
 		{
@@ -330,6 +298,7 @@ namespace FoxEngine.Formats
 					.Append( '\t' ).Append( Clean( recipe.Rig ) ).Append( '\t' ).Append( Clean( recipe.Source ) ).Append( '\n' );
 				foreach ( var model in recipe.Models ) text.Append( "M\t" ).Append( Clean( model ) ).Append( '\n' );
 				foreach ( var variation in recipe.Variations ) text.Append( "V\t" ).Append( Clean( variation ) ).Append( '\n' );
+				foreach ( var choice in recipe.Choices ) text.Append( "C\t" ).Append( choice.Key ).Append( '\t' ).Append( choice.Value ).Append( '\n' );
 			}
 			return Encoding.UTF8.GetBytes( text.ToString() );
 		}
@@ -359,6 +328,9 @@ namespace FoxEngine.Formats
 						break;
 					case "V" when fields.Length == 2 && current != null:
 						current.Variations.Add( fields[1] );
+						break;
+					case "C" when fields.Length == 3 && current != null && int.TryParse( fields[1], out int kind ) && int.TryParse( fields[2], out int option ):
+						current.Choices[kind] = option;
 						break;
 					default:
 						return null;

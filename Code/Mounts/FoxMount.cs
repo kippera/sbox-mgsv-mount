@@ -28,6 +28,13 @@ public abstract class FoxMount : BaseGameMount
 	internal FormVariationLibrary Variations { get; private set; }
 
 	/// <summary>
+	/// Fills the flat-white colours the game dresses from outside a model (the avatar's hair, the chopper's photo wall;
+	/// see <see cref="TableDressing"/>), for props and people. Made on first use; null when <see cref="Variations"/> is.
+	/// </summary>
+	internal TableDressing Dressing => dressing?.Value;
+	Lazy<TableDressing> dressing;
+
+	/// <summary>
 	/// Whether props get their default form variation's textures. TPP needs it (animal coats and weapon paint are
 	/// white placeholders without it); GZ's variation paths are scrambled and no GZ model needs one.
 	/// </summary>
@@ -71,6 +78,7 @@ public abstract class FoxMount : BaseGameMount
 		// Read on first use (about half a second, once). Not started in the background from here: s&box runs Mount in a
 		// short-lived task pump, and a GameTask finishing after Mount returns posts back to the disposed pump and crashes.
 		Variations = UsesFormVariations ? new FormVariationLibrary( Files, Packages ) : null;
+		dressing = Variations is null ? null : new Lazy<TableDressing>( CreateDressing, isThreadSafe: true );
 		var taken = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
 
 		// The character list first: the pieces it puts on people stay off the Props page
@@ -78,7 +86,7 @@ public abstract class FoxMount : BaseGameMount
 		bool reused = false;
 		try
 		{
-			Characters = MountIndex.Characters( Ident, IndexStamp, Files, Packages, out reused );
+			Characters = MountIndex.Characters( Ident, IndexStamp, Files, Packages, () => Dressing, out reused );
 		}
 		catch ( Exception e )
 		{
@@ -115,6 +123,21 @@ public abstract class FoxMount : BaseGameMount
 		Log.Info( $"{LogName}: registered {models} models ({hidden} hidden from the spawn menu, {worn.Count} of them heads, faces and hair the people wear), "
 			+ $"{textures} textures and {people} people in {timer.ElapsedMilliseconds} ms (character list {( reused ? "reopened" : "built" )} in {charactersMs} ms: {Characters})" );
 		foreach ( var problem in Characters.Problems.Distinct().Take( 10 ) ) Log.Info( $"{LogName}: character list: {problem}" );
+	}
+
+	/// <summary>The dressing, with the soldier tables' body order to break ties when they can be read.</summary>
+	TableDressing CreateDressing()
+	{
+		SoldierTableSet tables = null;
+		try
+		{
+			tables = SoldierTables.Read( Files, new List<string>() );
+		}
+		catch ( Exception e ) when ( e is InvalidDataException or LuaDataException or ArgumentException or IndexOutOfRangeException or InvalidCastException )
+		{
+			Log.Info( $"{LogName}: soldier tables unreadable for the table dressing ({e.Message}); ties go by name" );
+		}
+		return new TableDressing( Files, Packages, Variations, Textures, tables );
 	}
 
 	/// <summary>
@@ -199,5 +222,6 @@ public abstract class FoxMount : BaseGameMount
 		IndexStamp = null;
 		Textures = null;
 		Variations = null;
+		dressing = null;
 	}
 }

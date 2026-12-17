@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 
 namespace FoxEngine.Formats
 {
@@ -11,8 +12,9 @@ namespace FoxEngine.Formats
 	/// person together at runtime, but once, ahead of time:
 	/// <list type="number">
 	/// <item><b>Pieces.</b> Every recipe model, read from the package index by path. Variations can attach more models
-	/// (a soldier's face variation attaches the head, hair variations the hair): those bound to bones join as pieces too;
-	/// ones at a connection point ("CNP_...") are left out for now.</item>
+	/// (a soldier's face variation attaches the head, hair variations the hair): those bound to bones join as pieces too.
+	/// Models hung at a connection point ("CNP_...": glasses, a beret, D-Dog's knife), named by the recipe's .parts or
+	/// by the variations applied, are added last by <see cref="CharacterAttachments"/>, rigid on their point's bone.</item>
 	/// <item><b>Skeleton.</b> The main body's bones, in order, then every other piece's bones that the body lacks. Every
 	/// MGSV model names its bones with the same StrCode64 hashes ("SKL_004_HEAD"), so pieces are matched by hash. A bone
 	/// the body lacks joins under its own parent (itself matched or added), placed at that parent plus its own offset
@@ -23,7 +25,13 @@ namespace FoxEngine.Formats
 	/// that is exact; it is baked into the vertices here, so the result needs no bone merging at spawn time.</item>
 	/// <item><b>Variations.</b> Per piece: the mesh groups' own visibility flags, then the piece's default variation
 	/// (<see cref="FormVariationLibrary.FindDefault"/>, as props get) unless a recipe variation targets the piece, then
-	/// the recipe's variations in order (fixed changes plus the first option of each choice). Hide and show lists switch groups by name (StrCode32); texture
+	/// the recipe's variations in order, then the piece's <see cref="TableDressing"/> (colours the game fills in from
+	/// outside the model: the avatar's hair, the chopper's photo wall). A variation never hides or shows groups of a
+	/// model it attaches itself (the avatar's face variation hides the body's own head group, which is also the root
+	/// group of the face it brings). Of each variation: its fixed changes, then one option of each choice
+	/// (<see cref="FovaOutfit.Pick"/> with <see cref="CharacterRecipe.Choices"/>): the first look, and of a soldier's
+	/// equipment (helmet, cap, goggles, gas mask, chest rig, armour) only what the recipe asks for or a plain soldier
+	/// wears, never every alternative at once. Hide and show lists switch groups by name (StrCode32); texture
 	/// swaps replace a material's texture by role. A mesh draws when it isn't a shadow proxy and its group and every
 	/// parent group are visible.</item>
 	/// <item><b>Meshes.</b> Highest level of detail only, converted to s&amp;box space like props
@@ -40,6 +48,8 @@ namespace FoxEngine.Formats
 		readonly PackageIndex packages;
 		readonly FormVariationLibrary variations;
 		readonly FmdlNames names;
+		readonly TableDressing dressing;
+		readonly CharacterAttachments attachments;
 		readonly object gate = new object();
 		Dictionary<ulong, PackagedFile> modelsByHash;
 
@@ -47,11 +57,15 @@ namespace FoxEngine.Formats
 		/// <param name="variations">The game's form variations; null for a game without (Ground Zeroes): recipe variations
 		/// are then reported as not found and only each model's own group flags count.</param>
 		/// <param name="names">Material and role names models are read with, plus any bone names known; may be null.</param>
-		public CharacterBuilder( PackageIndex packages, FormVariationLibrary variations, FmdlNames names )
+		/// <param name="dressing">Fills the flat-white colours the game dresses from outside the model; null for none (Ground Zeroes).</param>
+		/// <param name="partsNames">Names for the hashed strings of Ground Zeroes' .parts, for their connection-point models; may be null.</param>
+		public CharacterBuilder( PackageIndex packages, FormVariationLibrary variations, FmdlNames names, TableDressing dressing = null, FoxDataNames partsNames = null )
 		{
 			this.packages = packages ?? throw new ArgumentNullException( nameof( packages ) );
 			this.variations = variations;
 			this.names = names ?? FmdlNames.CreateDefault();
+			this.dressing = dressing;
+			attachments = new CharacterAttachments( packages, variations, this.names, partsNames );
 		}
 
 		/// <summary>
@@ -82,7 +96,7 @@ namespace FoxEngine.Formats
 				bool dressed = false;
 				foreach ( var path in recipe.Variations )
 				{
-					var described = variations.Describe( path, piece.Model, piece.File.Package );
+					var described = variations.Describe( path, piece.Model, piece.File.Package, recipe.Choices );
 					if ( described == null )
 					{
 						if ( p == 0 ) geometry.Problems.Add( $"variation {path} not found" );
@@ -99,10 +113,18 @@ namespace FoxEngine.Formats
 				var own = variations.FindDefault( piece.Path, piece.Model, piece.File.Package );
 				if ( own != null && !dressed ) list.Insert( 0, own );
 				else if ( own != null ) piece.Variations.Add( $"default {Path.GetFileName( own.Variation.Path )} ({own.Rule}) skipped: the recipe's variations dress this model" );
+
+				// Last, the colours the game fills in from outside the model, judged on what the list above leaves white
+				var dressedBy = dressing?.Find( piece.Path, piece.Model, piece.File.Package, Combined( piece, list ) );
+				if ( dressedBy?.Variation != null ) list.Add( dressedBy.Variation );
 			}
 
 			MergeSkeleton( geometry );
 			for ( int p = 0; p < geometry.Pieces.Count; p++ ) AddMeshes( geometry, p, changes[p] );
+
+			// Models hung at connection points, from the .parts and from the variations just applied (the chosen options only).
+			// Before pruning, so their carrying bones count as used, and before standing on the origin, so they are raised too.
+			attachments.Attach( geometry, changes.SelectMany( c => c ) );
 
 			if ( geometry.Bones.Count > MaxBones ) Prune( geometry );
 			if ( geometry.Bones.Count > MaxBones ) Fold( geometry );
@@ -143,7 +165,7 @@ namespace FoxEngine.Formats
 			return true;
 		}
 
-		/// <summary>Adds the models a recipe variation binds to bones (connection-point attachments are noted and skipped).</summary>
+		/// <summary>Adds the models a recipe variation binds to bones (connection-point ones are left to <see cref="CharacterAttachments"/>).</summary>
 		void Attach( CharacterGeometry geometry, FovaDefault variation )
 		{
 			foreach ( var attachment in variation.Attachments )
@@ -155,11 +177,8 @@ namespace FoxEngine.Formats
 					geometry.Problems.Add( $"{variation.Variation.Path} attaches model {attachment.Model:x16}, which isn't in the packages" );
 					continue;
 				}
-				if ( attachment.ConnectPoint != 0 )
-				{
-					geometry.Problems.Add( $"{variation.Variation.Path} attaches {file.Path} at connection point {attachment.ConnectPoint:x8}; connection points aren't read yet, left out" );
-					continue;
-				}
+				// Hung at a connection point: CharacterAttachments places it once the skeleton is merged
+				if ( attachment.ConnectPoint != 0 ) continue;
 				AddPiece( geometry, file.Path, variation.Variation.Path );
 			}
 		}
@@ -420,13 +439,18 @@ namespace FoxEngine.Formats
 			for ( int g = 0; g < visible.Length; g++ ) visible[g] = !model.MeshGroups[g].Invisible;
 			foreach ( var change in changes )
 			{
-				int hidden = Switch( model, visible, change.HideMeshGroups, false );
-				int shown = Switch( model, visible, change.ShowMeshGroups, true );
+				// A variation's hide and show lists are for the model it dresses, never for one it attaches itself
+				bool attachedByThis = AttachedBy( piece, change );
+				int hidden = attachedByThis ? 0 : Switch( model, visible, change.HideMeshGroups, false );
+				int shown = attachedByThis ? 0 : Switch( model, visible, change.ShowMeshGroups, true );
 				int textures = 0;
 				foreach ( var swap in change.Textures ) if ( swap.Material >= 0 && swap.Material < model.Materials.Count ) textures++;
 				if ( hidden + shown + textures == 0 && change.Rule == "named" ) continue;
 				string stem = Path.GetFileName( change.Variation.Path );
-				piece.Variations.Add( $"{( change.Rule == "named" ? "recipe" : "default" )} {stem} ({change.Rule}): {hidden} groups hidden, {shown} shown, {textures} textures" );
+				string kind = change.Rule == "named" ? "recipe" : change.Rule == TableDressing.Rule ? "dressing" : "default";
+				piece.Variations.Add( $"{kind} {stem} ({change.Rule}): {hidden} groups hidden, {shown} shown, {textures} textures"
+					+ ( attachedByThis ? " (groups left alone: this variation attached the model)" : "" )
+					+ ( change.Outfit.Length > 0 ? $"; wearing {change.Outfit}" : "" ) );
 			}
 			piece.GroupVisible = visible;
 
@@ -473,6 +497,35 @@ namespace FoxEngine.Formats
 						piece.TextureSwaps++;
 					}
 				}
+		}
+
+		/// <summary>True when the piece is a model this variation attached (its hide and show lists aren't meant for it).</summary>
+		static bool AttachedBy( CharacterPiece piece, FovaDefault change ) =>
+			change?.Variation?.Path != null && string.Equals( piece.AddedBy, change.Variation.Path, StringComparison.OrdinalIgnoreCase );
+
+		/// <summary>
+		/// A piece's change list so far as one variation, for <see cref="TableDressing.Find"/>: the texture swaps in order (the
+		/// last one per material wins), and every group's visibility after the list (as <see cref="AddMeshes"/> applies it)
+		/// as hide and show lists. Null when the list is empty.
+		/// </summary>
+		static FovaDefault Combined( CharacterPiece piece, List<FovaDefault> list )
+		{
+			if ( list.Count == 0 ) return null;
+			if ( list.Count == 1 && !AttachedBy( piece, list[0] ) ) return list[0];
+			var model = piece.Model;
+			var visible = new bool[model.MeshGroups.Count];
+			for ( int g = 0; g < visible.Length; g++ ) visible[g] = !model.MeshGroups[g].Invisible;
+			var combined = new FovaDefault { Variation = list[list.Count - 1].Variation, Rule = "combined" };
+			foreach ( var change in list )
+			{
+				combined.Textures.AddRange( change.Textures );
+				if ( AttachedBy( piece, change ) ) continue;
+				Switch( model, visible, change.HideMeshGroups, false );
+				Switch( model, visible, change.ShowMeshGroups, true );
+			}
+			for ( int g = 0; g < visible.Length; g++ )
+				( visible[g] ? combined.ShowMeshGroups : combined.HideMeshGroups ).Add( (uint)model.MeshGroups[g].NameHash );
+			return combined;
 		}
 
 		/// <summary>True when a variation swaps a texture of the model's materials or switches one of its mesh groups.</summary>

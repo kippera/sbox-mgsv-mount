@@ -56,13 +56,16 @@ namespace FoxEngine.Formats
 				}
 				if ( !done.Add( found.Model + "|" + body.Variation ) ) continue;
 
-				var faces = PickFaces( tables, kind, 1 + ( kind.Group == "Soldiers" ? extraFaces : 0 ) );
+				// A body that brings its own head (the child soldiers: TppEneFova gives them their own .parts and body
+				// variations, and the variation picks one of the heads in the body model) gets no table face on top
+				string stem = body.Name ?? Stem( body.Variation );
+				if ( kind.NeedsHead && resolver.HeadVertices( found.Model, body.Variation ) >= OwnHeadMinimum ) kind.NeedsHead = false;
+				var faces = PickFaces( tables, kind, 1 + ( kind.Group == "Soldiers" ? extraFaces : 0 ), stem );
 				for ( int i = 0; i < Math.Max( 1, faces.Count ); i++ )
 				{
 					var face = i < faces.Count ? faces[i] : null;
 					var recipe = Assemble( body, kind, found, face, resolver, problems );
 					if ( recipe == null ) continue;
-					string stem = body.Name ?? Stem( body.Variation );
 					recipe.Id = $"characters/{Slug( kind.Group )}/{stem}" + ( i > 0 ? $"_face{face.Id}" : "" );
 					if ( !ids.Add( recipe.Id ) ) recipe.Id += "_" + body.Id;
 					recipe.Title = kind.Title + ( kind.Female ? ", female" : ", male" ) + ( i > 0 ? $" (face {face.Id})" : "" );
@@ -106,7 +109,7 @@ namespace FoxEngine.Formats
 
 			recipe.Source = $"bodyFova {body.Variation} (body {body.Id}{( body.Name != null ? " " + body.Name : "" )}), model by {found.Rule}"
 				+ ( found.Parts != null ? $" ({found.Parts.Path})" : "" )
-				+ ( face != null && kind.NeedsHead ? $", face {face.Id}" : "" )
+				+ ( face != null && kind.NeedsHead ? $", face {face.Id}" : !kind.NeedsHead ? ", own head" : "" )
 				+ ( gear.Count > 0 ? $"; left out, hung at connection points: {string.Join( ", ", gear )}" : "" );
 			return recipe;
 		}
@@ -222,38 +225,98 @@ namespace FoxEngine.Formats
 
 		static readonly System.Text.RegularExpressions.Regex VersionSuffix = new System.Text.RegularExpressions.Regex( @"_v\d+$" );
 
-		/// <summary>Faces for a body: from its region's face groups when it has one, else the first faces of its sex.</summary>
-		internal static List<SoldierFace> PickFaces( SoldierTableSet tables, BodyKind kind, int count )
+		/// <summary>A body with at least this many vertices on its head bones (after its variation) has a head of its own and gets no table face.</summary>
+		public const int OwnHeadMinimum = 200;
+
+		/// <summary>
+		/// Faces for a body: <paramref name="count"/> different faces from <see cref="FacePool"/>. The first is picked by a
+		/// stable hash of <paramref name="key"/> (the recipe's name), so people of the same kind get different faces and the
+		/// list comes out the same on every run; further faces are spread evenly through the pool after it. Without a key,
+		/// the pool's first faces. Empty for a body that needs no head.
+		/// </summary>
+		internal static List<SoldierFace> PickFaces( SoldierTableSet tables, BodyKind kind, int count, string key = null )
 		{
 			var picked = new List<SoldierFace>();
-			if ( !kind.NeedsHead ) return picked;
+			if ( !kind.NeedsHead || count <= 0 ) return picked;
+			var pool = FacePool( tables, kind );
+			if ( pool.Count == 0 ) return picked;
+			int start = key == null ? 0 : (int)( StableHash( key ) % (uint)pool.Count );
+			int step = key == null ? 1 : Math.Max( 1, pool.Count / count );
+			for ( int i = 0; i < count && picked.Count < pool.Count; i++ )
+			{
+				var face = pool[( start + i * step ) % pool.Count];
+				if ( !picked.Contains( face ) ) picked.Add( face );
+			}
+			return picked;
+		}
 
-			bool Usable( SoldierFace face ) => face != null && face.Female == kind.Female && face.FaceModel != null && face.FaceDeco != null
+		/// <summary>
+		/// Every face a body of this kind may wear, in a fixed order, following the game's own rules where it has them:
+		/// <list type="bullet">
+		/// <item>Never a face the game keeps for one character (<see cref="SoldierFace.Unique"/>), a headgear face (the
+		/// balaclava table and kinds 16 and up), a face of the other sex, or a woman's face without hair.</item>
+		/// <item>Soldiers: their map's face groups (TppEnemyFaceGroup: AFGAN_GRP_00..14 for the Soviets, the
+		/// AFRICA_GRPnnn_B/W pairs for the PF), as TppEneFova hands them to each map's soldiers.</item>
+		/// <item>XOF: faces 0 to 5, the pool TppEneFova sets for Cyprus, the only map with XOF soldiers.</item>
+		/// <item>Prisoners: the race TppEneFova's hostage setup asks for by default, 0 in Afghanistan and 2 in Africa
+		/// (<see cref="SoldierFace.Kind"/>); prisoners in Diamond Dogs fatigues, the infected and the Cyprus hospital's
+		/// people get race 0 like the Mother Base and Cyprus hostages.</item>
+		/// <item>Everyone else (Mother Base staff, who are recruited from every map): every ordinary face of their sex.</item>
+		/// </list>
+		/// A rule that leaves nothing falls back to every ordinary face of the sex, then any usable face.
+		/// </summary>
+		public static List<SoldierFace> FacePool( SoldierTableSet tables, BodyKind kind )
+		{
+			var pool = new List<SoldierFace>();
+			var seen = new HashSet<int>();
+			bool Usable( SoldierFace face ) => face != null && face.Female == kind.Female && !face.Unique && face.FaceModel != null && face.FaceDeco != null
 				&& !tables.FaceTypes.ContainsKey( face.Id ) && ( !kind.Female || face.Hair != null );
-
 			void Take( IEnumerable<int> ids )
 			{
 				foreach ( var id in ids )
-				{
-					if ( picked.Count >= count ) return;
-					if ( tables.Faces.TryGetValue( id, out var face ) && Usable( face ) && !picked.Contains( face ) ) picked.Add( face );
-				}
+					if ( tables.Faces.TryGetValue( id, out var face ) && Usable( face ) && seen.Add( id ) ) pool.Add( face );
 			}
+			var ordinary = tables.Faces.Values.Where( IsOrdinary ).ToList();
 
-			if ( kind.Region == "afgh" )
-				for ( int g = 0; g < 15 && picked.Count < count; g++ )
-					if ( tables.FaceGroups.TryGetValue( $"AFGAN_GRP_{g:00}", out var group ) ) Take( group.Take( 1 + count / 15 ) );
-			if ( kind.Region == "mafr" )
-				for ( int g = 0; g < 30 && picked.Count < count; g++ )
+			if ( kind.Group == "Soldiers" && kind.Region == "afgh" )
+				for ( int g = 0; g < 15; g++ )
+					if ( tables.FaceGroups.TryGetValue( $"AFGAN_GRP_{g:00}", out var group ) ) Take( group );
+			if ( kind.Group == "Soldiers" && kind.Region == "mafr" )
+				for ( int g = 0; g < 30; g++ )
 					foreach ( var race in new[] { "B", "W" } )
-						if ( tables.FaceGroups.TryGetValue( $"AFRICA_GRP{g:000}_{race}", out var group ) ) Take( group.Take( 1 ) );
-			// Anyone else (and regions whose groups ran short, such as the women, who are in no group): the ordinary
-			// faces in id order; in Africa those whose skin textures are the "cm_b..." set first
-			var ordinary = tables.Faces.Values.Where( f => ( f.Kind >= 0 && f.Kind <= 3 ) || ( f.Female && f.Kind >= 32 && f.Kind <= 35 ) );
-			if ( kind.Region == "mafr" ) Take( ordinary.Where( f => Stem( f.FaceDeco )?.StartsWith( "cm_b" ) == true ).Select( f => f.Id ) );
-			Take( ordinary.Select( f => f.Id ) );
-			Take( tables.Faces.Keys );
-			return picked;
+						if ( tables.FaceGroups.TryGetValue( $"AFRICA_GRP{g:000}_{race}", out var group ) ) Take( group );
+			if ( kind.Group == "Soldiers" && kind.Region == null && kind.Title?.StartsWith( "XOF", StringComparison.Ordinal ) == true )
+				Take( Enumerable.Range( 0, 6 ) );
+			if ( kind.Group == "Prisoners" || kind.Group == "Civilians" )
+			{
+				int race = kind.Region == "mafr" ? 2 : 0;
+				Take( ordinary.Where( f => Race( f ) == race ).Select( f => f.Id ) );
+			}
+			if ( pool.Count == 0 ) Take( ordinary.Select( f => f.Id ) );
+			if ( pool.Count == 0 ) Take( tables.Faces.Keys );
+			return pool;
+		}
+
+		/// <summary>An ordinary face: one of the race groups the game hands out at random (male kinds 0..3, female 32..35), not a unique one.</summary>
+		public static bool IsOrdinary( SoldierFace face ) => !face.Unique && ( face.Female ? face.Kind >= 32 && face.Kind <= 35 : face.Kind >= 0 && face.Kind <= 3 );
+
+		/// <summary>A face's race group, 0..3 for men and women alike (see <see cref="SoldierFace.Kind"/>); -1 for special faces.</summary>
+		public static int Race( SoldierFace face ) => IsOrdinary( face ) ? ( face.Female ? face.Kind - 32 : face.Kind ) : -1;
+
+		/// <summary>FNV-1a of the lower-cased text: the same on every run and platform (string.GetHashCode isn't).</summary>
+		static uint StableHash( string text )
+		{
+			uint hash = 2166136261;
+			foreach ( char c in text.ToLowerInvariant() )
+			{
+				hash ^= c;
+				hash *= 16777619;
+			}
+			// Mix the low bits, which the modulo uses, with the high ones
+			hash ^= hash >> 15;
+			hash *= 0x2c1b3c6d;
+			hash ^= hash >> 12;
+			return hash;
 		}
 
 		static string Slug( string group ) => group.ToLowerInvariant().Replace( ' ', '_' );

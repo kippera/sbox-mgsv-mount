@@ -12,8 +12,9 @@ using FoxEngine.Formats;
 ///                         counts per group and source, the problems, and a save/load round trip of the cached text
 ///   CATALOG_LIST=text     print every recipe whose id, title, group or source contains text ("all" for every one)
 ///   CATALOG_BUILD=n|text  also build recipes into merged models and ragdolls (CharacterBuilder, CharacterRagdoll): the
-///                         first n, or those whose id or title contains text; exceptions, empty models and skeletons over
-///                         256 bones fail
+///                         first n, "all", or those whose id or title contains text; exceptions, empty models and skeletons
+///                         over 256 bones fail. TPP builds as the mount does: with the table dressing and connection-point
+///                         attachments; each built line names the attached models and dressed pieces
 ///   CATALOG_RENDER=a,b    write these recipes (ids or parts of ids, first match each) as OBJ + PNG for render.py into
 ///   CATALOG_OUT=dir       CATALOG_OUT (CharacterProbe's layout, plus "&lt;id&gt;_ragdoll.obj"). Never into the project
 /// Returns the number of failures.
@@ -29,7 +30,25 @@ public static class CatalogProbe
 		var packages = PackageScanner.Build( index, game == "gz" ? names : null, out _, ( n, body ) => Parallel.For( 0, n, body ) );
 		Console.WriteLine( $"{game}: catalog: package index {watch.ElapsedMilliseconds} ms" );
 
-		var catalog = CharacterCatalog.Build( index, packages );
+		// As the mount: TPP's table dressing gives the avatar its face and hair, and dresses pieces when building
+		FormVariationLibrary variations = null;
+		TextureLibrary library = new TextureLibrary( index, packages );
+		TableDressing dressing = null;
+		if ( game == "tpp" )
+		{
+			variations = new FormVariationLibrary( index, packages );
+			variations.EnsureLoaded();
+			dressing = new TableDressing( index, packages, variations, library, SoldierTables.Read( index, new List<string>() ) );
+		}
+		// GZ's .parts store hashed strings; the mount names them from the known paths (the builder needs them for connected models)
+		FoxDataNames partsNames = null;
+		if ( packages.Unnamed > 0 )
+		{
+			partsNames = new FoxDataNames();
+			partsNames.AddKnownPaths( index, packages );
+		}
+		watch.Restart();
+		var catalog = CharacterCatalog.Build( index, packages, partsNames, dressing );
 		Console.WriteLine( $"{game}: catalog: built in {catalog.Milliseconds} ms: {catalog}" );
 		foreach ( var problem in catalog.Problems.Distinct().Take( 30 ) ) Console.WriteLine( $"{game}: catalog: problem: {problem}" );
 
@@ -60,7 +79,7 @@ public static class CatalogProbe
 		var loaded = CharacterCatalog.Load( saved, "probe" );
 		bool same = loaded != null && loaded.Recipes.Count == catalog.Recipes.Count && loaded.Recipes.Zip( catalog.Recipes, ( a, b ) =>
 			a.Id == b.Id && a.Title == b.Title && a.Group == b.Group && a.Rig == b.Rig && a.Source == b.Source
-			&& a.Models.SequenceEqual( b.Models ) && a.Variations.SequenceEqual( b.Variations ) ).All( x => x );
+			&& a.Models.SequenceEqual( b.Models ) && a.Variations.SequenceEqual( b.Variations ) && a.Choices.SequenceEqual( b.Choices ) ).All( x => x );
 		Console.WriteLine( $"{game}: catalog: saved {saved.Length / 1024} KB, reloaded in {watch.ElapsedMilliseconds} ms: {( same ? "same" : "DIFFERENT" )}; "
 			+ $"wrong stamp {( CharacterCatalog.Load( saved, "other" ) == null ? "refused" : "ACCEPTED" )}" );
 		if ( !same ) failures++;
@@ -71,6 +90,7 @@ public static class CatalogProbe
 				Console.WriteLine( $"{game}: catalog: {recipe.Id}  \"{recipe.Title}\"  [{recipe.Group}]  rig {recipe.Rig ?? "-"}" );
 				Console.WriteLine( $"{game}: catalog:     models {string.Join( " ", recipe.Models.Select( SoldierTables.Stem ) )}" );
 				if ( recipe.Variations.Count > 0 ) Console.WriteLine( $"{game}: catalog:     variations {string.Join( " ", recipe.Variations.Select( SoldierTables.Stem ) )}" );
+				if ( recipe.Choices.Count > 0 ) Console.WriteLine( $"{game}: catalog:     choices {string.Join( " ", recipe.Choices.Select( c => $"{c.Key}:{c.Value}" ) )}" );
 				Console.WriteLine( $"{game}: catalog:     from {recipe.Source}" );
 			}
 
@@ -78,11 +98,10 @@ public static class CatalogProbe
 		var render = Env( "CATALOG_RENDER" );
 		if ( build != null || render != null )
 		{
-			var variations = game == "tpp" ? new FormVariationLibrary( index, packages ) : null;
-			variations?.EnsureLoaded();
-			var builder = new CharacterBuilder( packages, variations, FmdlNames.CreateDefault() );
+			var builder = new CharacterBuilder( packages, variations, FmdlNames.CreateDefault(), dressing, partsNames );
 			var picked = new List<CharacterRecipe>();
-			if ( build != null )
+			if ( build == "all" ) picked.AddRange( catalog.Recipes );
+			else if ( build != null )
 				picked.AddRange( int.TryParse( build, out int first ) ? catalog.Recipes.Take( first ) : catalog.Recipes.Where( r => Contains( r.Id, build ) || Contains( r.Title, build ) ) );
 			var toRender = new List<CharacterRecipe>();
 			if ( render != null )
@@ -90,7 +109,6 @@ public static class CatalogProbe
 					if ( catalog.Recipes.FirstOrDefault( r => Contains( r.Id, key.Trim() ) ) is { } match ) { toRender.Add( match ); if ( !picked.Contains( match ) ) picked.Add( match ); }
 					else { Console.WriteLine( $"{game}: catalog: ! no recipe matches '{key}'" ); failures++; }
 
-			var library = new TextureLibrary( index, packages );
 			long slowest = 0;
 			string slowestId = null;
 			foreach ( var recipe in picked )
@@ -107,6 +125,10 @@ public static class CatalogProbe
 					Console.WriteLine( $"{game}: catalog: built {recipe.Id}: {verdict}, {geometry.Pieces.Count} pieces, {geometry.Bones.Count} bones, {geometry.Batches.Count} meshes, "
 						+ $"{geometry.TriangleCount} triangles, height {( geometry.Max.Z - geometry.Min.Z ) * 0.0254f:0.00} m, ragdoll {ragdoll.Bodies.Count} bodies {ragdoll.TotalMass:0} kg, {ms} ms"
 						+ ( geometry.Problems.Count > 0 ? "; " + string.Join( "; ", geometry.Problems.Distinct().Take( 3 ) ) : "" ) );
+					var attached = geometry.Pieces.Where( p => p.AddedBy != null && p.AddedBy.StartsWith( "attachment", StringComparison.Ordinal ) ).Select( p => SoldierTables.Stem( p.Path ) ).ToList();
+					var dressed = geometry.Pieces.Where( p => p.Variations.Any( v => v.StartsWith( "dressing", StringComparison.Ordinal ) ) ).Select( p => SoldierTables.Stem( p.Path ) ).ToList();
+					if ( attached.Count + dressed.Count > 0 )
+						Console.WriteLine( $"{game}: catalog:     {( attached.Count > 0 ? "attached " + string.Join( " ", attached ) : "" )}{( attached.Count > 0 && dressed.Count > 0 ? "; " : "" )}{( dressed.Count > 0 ? "dressed " + string.Join( " ", dressed ) : "" )}" );
 					if ( toRender.Contains( recipe ) && Env( "CATALOG_OUT" ) is { } outDir ) CharacterProbe.Export( recipe, geometry, ragdoll, library, outDir );
 				}
 				catch ( Exception e )
