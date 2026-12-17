@@ -12,11 +12,12 @@ Only what has been checked in s&box counts as supported; offline checks alone ar
 | Game | Ident | Maps | NPCs | Weapons | Vehicles | Models | Anims | Sounds | Materials |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | [Metal Gear Solid V: The Phantom Pain](https://store.steampowered.com/app/287700) | `mgsvtpp` | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ | ⚠️ |
-| [Metal Gear Solid V: Ground Zeroes](https://store.steampowered.com/app/311340) | `mgsvgz` | ❌ | ❌ | ❌ | ❌ | ❔ | ❌ | ❌ | ❔ |
+| [Metal Gear Solid V: Ground Zeroes](https://store.steampowered.com/app/311340) | `mgsvgz` | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ | ⚠️ |
 
-Models and Materials are static props (stage 1). TPP props were checked in s&box on 2026-12-17 and look right; textures that
-only live in `.pftxs` bundles (horses, some weapons) were missing in that test because the name dictionaries didn't load,
-fixed since but not yet re-checked. GZ props weren't listed in that test for the same reason.
+Models and Materials are static props (stage 1), checked in s&box on 2026-12-17 for both games. Materials are partial:
+"layer" materials (base colour multiplied by a second colour texture through a mask; horse gear, many weapons and
+characters) draw only their base, and models whose colour the game swaps in at runtime through form variations
+(`.fv2`/`.fova`: animal coats, weapon camo) show the game's white placeholder.
 
 What the features above are built on:
 
@@ -26,8 +27,8 @@ What the features above are built on:
 | `.g0s` | Archive | ➖ | ✅ | 2 archives, 16,222 files, 99.7% named. `data_00.g0s` is a video. |
 | `.fpk` / `.fpkd` | Package | ❔ | ❔ | Every package in both games parses offline (33,620 packages, 210,256 files inside). |
 | Path dictionaries | File names | ✅ | ✅ | `Assets/dictionary`, compiled into the mount at build time (`tools/embed/dictionaries.py`). |
-| `.fmdl` | Model | ✅ | ❔ | Static props from the meshes the game draws by default (LOD0). All 6,886 TPP and 754 GZ models convert offline with no errors; not yet seen in s&box. |
-| `.ftex` / `.ftexs` | Texture | ✅ | ❔ | Every texture converts offline (TPP 26,414 including 4,152 found only in `.pftxs`; GZ 4,047); every texture a prop uses is found. Not yet loaded in s&box. |
+| `.fmdl` | Model | ✅ | ✅ | Static props from the meshes the game draws by default (LOD0). All 6,886 TPP and 754 GZ models convert offline with no errors; not yet seen in s&box. |
+| `.ftex` / `.ftexs` | Texture | ✅ | ✅ | Every texture converts offline (TPP 26,414 including 4,152 found only in `.pftxs`; GZ 4,047); every texture a prop uses is found. Not yet loaded in s&box. |
 | `.pftxs` | Texture bundle | ❔ | ❔ | Read for the TPP textures the archives lack (the bundle next to the model's package). GZ's hold nothing new. |
 | `.fv2`, `.parts`, `.frig` | Character assembly, skeleton | ❌ | ❌ | Stage 2 |
 | `.mtar` / `.gani` | Animation | ❌ | ❌ | Stage 3 |
