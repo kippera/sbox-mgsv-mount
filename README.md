@@ -1,13 +1,37 @@
 # Fox Engine mount for s&box
 
-Mounts Metal Gear Solid V from the installed Steam games, reading their own archives:
+Mounts Metal Gear Solid V from the installed Steam games, reading their own archives. Private project: the game data
+stays in the game folders; nothing extracted from it is committed or published.
 
-| Mount ident | Game | Steam app | Archives |
-|---|---|---|---|
-| `mgsvtpp` | The Phantom Pain | 287700 | `master/**/*.dat` (SQAR) |
-| `mgsvgz` | Ground Zeroes | 311340 | `data_0*.g0s` |
+## Status
 
-Private project. The game data stays in the game folders; nothing extracted from it is committed or published.
+✅ supported · ⚠️ partial · ❌ not supported · ➖ not applicable · ❔ unverified
+
+Only what has been checked in s&box counts as supported; offline checks alone are noted as ❔.
+
+| Game | Ident | Maps | NPCs | Weapons | Models | Anims | Sounds | Materials |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| [Metal Gear Solid V: The Phantom Pain](https://store.steampowered.com/app/287700) | `mgsvtpp` | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| [Metal Gear Solid V: Ground Zeroes](https://store.steampowered.com/app/311340) | `mgsvgz` | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+
+What the features above are built on:
+
+| Format | What it is | TPP | GZ | Notes |
+| --- | --- | --- | --- | --- |
+| `.dat` (SQAR) | Archive | ✅ | ➖ | 15 archives, 129,672 files, all named. SnakeBite installs read the vanilla backups. |
+| `.g0s` | Archive | ➖ | ✅ | 2 archives, 16,222 files, 99.7% named. `data_00.g0s` is a video. |
+| `.fpk` / `.fpkd` | Package | ❔ | ❔ | Every package in both games parses offline (33,620 packages, 210,256 files inside). |
+| Path dictionaries | File names | ✅ | ✅ | Loaded from the mount's `Assets/dictionary` at mount time. |
+| `.fmdl` | Model | ❌ | ❌ | Stage 1 |
+| `.ftex` / `.ftexs` | Texture | ❌ | ❌ | Stage 1 |
+| `.fv2`, `.parts`, `.frig` | Character assembly, skeleton | ❌ | ❌ | Stage 2 |
+| `.mtar` / `.gani` | Animation | ❌ | ❌ | Stage 3 |
+| `.fox2`, `.lba`, `.htre`, `.tre2` | Map data | ❌ | ❌ | Stage 4 |
+| `.sbp` / `.wem` / `.bnk` | Sound | ❌ | ❌ | Not planned yet |
+
+In s&box a mount is indexed the first time something uses it: expand the game under **Games** on the spawn menu's
+Props page, or pick it on the menu's maps page. The log (`logs/sbox.log`) then shows `MGSV TPP mount: …` /
+`MGSV GZ mount: …` with file counts and timing.
 
 ## Scripts
 
