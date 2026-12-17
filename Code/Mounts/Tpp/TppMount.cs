@@ -47,26 +47,22 @@ public sealed class TppMount : BaseGameMount
 		var paths = GameLayout.TppArchives( fileSystem.FileExists, Subfolders, out var notes );
 		foreach ( var note in notes ) Log.Info( $"MGSV TPP mount: {note}" );
 
-		// Reading an archive's table touches every entry's header, so open them side by side on worker threads,
-		// then add them in priority order. Mount can't be async (s&box forbids MountContext there), so wait here.
-		var archives = new QarArchive[paths.Count];
-		GameTask.WaitAll( Enumerable.Range( 0, paths.Count ).Select( i => GameTask.RunInThreadAsync( () =>
+		// s&box indexes mounts on first use, off the main thread, so open the archives one after another here
+		// (its docs ask Mount not to wait on other engine work). Highest priority first.
+		Files = new FileIndex();
+		foreach ( var path in paths )
 		{
 			try
 			{
-				var archive = new QarArchive( fileSystem.OpenRead( paths[i] ), paths[i] );
+				var archive = new QarArchive( fileSystem.OpenRead( path ), path );
 				GameLayout.NameTppEntries( archive, Names );
-				archives[i] = archive;
+				Files.Add( archive );
 			}
 			catch ( Exception e )
 			{
-				Log.Warning( e, $"MGSV TPP mount: couldn't open {paths[i]}" );
+				Log.Warning( e, $"MGSV TPP mount: couldn't open {path}" );
 			}
-		} ) ).ToArray() );
-
-		Files = new FileIndex();
-		foreach ( var archive in archives )
-			if ( archive is not null ) Files.Add( archive );
+		}
 
 		Log.Info( $"MGSV TPP mount: {Files.Archives.Count}/{paths.Count} archives, {Files.Count} files, {Files.Named.Count} named, "
 			+ $"{Files.Shadowed} hidden by patches; {Names.QarNameCount} dictionary names; {timer.ElapsedMilliseconds} ms" );
