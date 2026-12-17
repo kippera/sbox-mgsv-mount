@@ -5,7 +5,7 @@ namespace FoxEngine.Formats
 {
 	/// <summary>
 	/// One file inside a Fox Engine archive. Archives identify files by a 64-bit path hash; the real path is only known
-	/// when a dictionary names it (see <see cref="Dictionary"/>), so <see cref="Name"/> may be null.
+	/// when a dictionary names it (see <see cref="NameDictionary"/>), so <see cref="Name"/> may be null.
 	/// </summary>
 	public sealed class ArchiveEntry
 	{
