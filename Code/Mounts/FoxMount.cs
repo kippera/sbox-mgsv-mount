@@ -57,16 +57,9 @@ public abstract class FoxMount : BaseGameMount
 	{
 		var timer = System.Diagnostics.Stopwatch.StartNew();
 		Textures = new TextureLibrary( Files, Packages );
+		// Read on first use (about half a second, once). Not started in the background from here: s&box runs Mount in a
+		// short-lived task pump, and a GameTask finishing after Mount returns posts back to the disposed pump and crashes.
 		Variations = UsesFormVariations ? new FormVariationLibrary( Files, Packages ) : null;
-		if ( Variations is { } variations )
-		{
-			// Parsing every variation takes about a second; start now so the first prop doesn't wait (nothing waits on this)
-			_ = GameTask.RunInThreadAsync( () =>
-			{
-				try { variations.EnsureLoaded(); }
-				catch ( Exception e ) { Log.Warning( e, $"{LogName}: couldn't read the form variations" ); }
-			} );
-		}
 		var taken = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
 
 		// Textures in the archives, then the few inside packages; first copy of a path wins
