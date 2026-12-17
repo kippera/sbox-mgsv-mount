@@ -1,0 +1,21 @@
+{
+  "Title": "Fox Engine",
+  "Type": "mount",
+  "Org": "local",
+  "Ident": "foxengine",
+  "Schema": 1,
+  "IncludeSourceFiles": false,
+  "Resources": null,
+  "PublishUsedAssetsOnly": false,
+  "PackageReferences": [],
+  "EditorReferences": null,
+  "Mounts": [
+    "mgsvtpp",
+    "mgsvgz"
+  ],
+  "IsStandaloneOnly": false,
+  "Metadata": {
+    "ParentPackage": "facepunch.sandbox",
+    "StartupScene": "scenes/sandbox.scene"
+  }
+}
