@@ -18,8 +18,9 @@ Models and Materials are static props (stage 1), checked in s&box on 2026-12-17 
 "layer" materials whose layer sits on the second UV set (579 TPP and 107 GZ surfaces, mostly rocks, cliffs and
 buildings, plus D-Dog's coat) still draw only their base colour, and 21 TPP models stay white because the game dresses
 them from tables the mount doesn't read yet (avatar, some bosses, Mother Base glass). Layered materials on the first
-UV set and default form variations (animal coats, weapon paint, horse gear) were added after the s&box check and are
-verified offline only.
+UV set and default form variations (animal coats, weapon paint, horse gear) were checked in s&box on 2026-12-17.
+People appear as separate pieces (a body without its head, hair or chosen outfit parts): the game assembles them from
+several models and tables, which is stage 2.
 
 What the features above are built on:
 
