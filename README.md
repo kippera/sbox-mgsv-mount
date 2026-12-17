@@ -9,10 +9,10 @@ stays in the game folders; nothing extracted from it is committed or published.
 
 Only what has been checked in s&box counts as supported; offline checks alone are noted as ❔.
 
-| Game | Ident | Maps | NPCs | Weapons | Models | Anims | Sounds | Materials |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| [Metal Gear Solid V: The Phantom Pain](https://store.steampowered.com/app/287700) | `mgsvtpp` | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| [Metal Gear Solid V: Ground Zeroes](https://store.steampowered.com/app/311340) | `mgsvgz` | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Game | Ident | Maps | NPCs | Weapons | Vehicles | Models | Anims | Sounds | Materials |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| [Metal Gear Solid V: The Phantom Pain](https://store.steampowered.com/app/287700) | `mgsvtpp` | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| [Metal Gear Solid V: Ground Zeroes](https://store.steampowered.com/app/311340) | `mgsvgz` | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
 
 What the features above are built on:
 
@@ -27,6 +27,7 @@ What the features above are built on:
 | `.fv2`, `.parts`, `.frig` | Character assembly, skeleton | ❌ | ❌ | Stage 2 |
 | `.mtar` / `.gani` | Animation | ❌ | ❌ | Stage 3 |
 | `.fox2`, `.lba`, `.htre`, `.tre2` | Map data | ❌ | ❌ | Stage 4 |
+| `.veh` / `.vdp` | Vehicle setup | ❌ | ❌ | Stage 6 |
 | `.sbp` / `.wem` / `.bnk` | Sound | ❌ | ❌ | Not planned yet |
 
 In s&box a mount is indexed the first time something uses it: expand the game under **Games** on the spawn menu's
@@ -68,6 +69,7 @@ backup exists, so mods don't leak into the mount. See `docs/STAGE0_RESEARCH.md`.
 3. Animation (`.mtar`/`.gani`), then NPCs.
 4. Maps: Ground Zeroes' Camp Omega first, then Mother Base, then the open world with block streaming.
 5. Weapons: models, ammo GameResources, stats from the game's Lua tables.
+6. Vehicles: drivable jeeps, trucks and APCs from their vehicle setup files.
 
 ## References
 
