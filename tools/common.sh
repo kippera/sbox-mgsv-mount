@@ -25,11 +25,13 @@ build_mount() {
 	local out="$1"
 	mkdir -p "$out"
 	rm -f "$out/$dll"
+	# The dictionaries are compiled into the assembly (see tools/embed/dictionaries.py)
+	python3 -I "$project/tools/embed/dictionaries.py" "$project"
 	(cd "$sbox" && sbox_dotnet bin/managed/ProjectBuild.dll --project "$project/.sbproj" --out "$out") 2>&1 \
 		| grep -v -E "NullStaticReferences|Source2Shutdown|ShutdownSource2Logging" || true
 	[ -f "$out/$dll" ] || { echo "Build failed" >&2; exit 1; }
 
-	# Shaders compile next to their source (*.shader_c, git-ignored); the build gets the compiled ones and the dictionaries
+	# Shaders compile next to their source (*.shader_c, git-ignored); the build gets only the compiled ones
 	find "$project/Assets" -name '*_c' -delete
 	(cd "$sbox" && sbox_dotnet bin/managed/ShaderCompiler.dll -slang -assets "$project/Assets") 2>&1 \
 		| grep -v -E "NullStaticReferences|Source2Shutdown|ShutdownSource2Logging" || true
@@ -37,5 +39,6 @@ build_mount() {
 	rm -rf "$out/Assets"
 	cp -r "$project/Assets" "$out/Assets"
 	find "$out/Assets" -name '*.shader' -delete
+	rm -rf "$out/Assets/dictionary"
 	return 0
 }

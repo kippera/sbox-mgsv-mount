@@ -86,6 +86,7 @@ public sealed class TppMount : FoxMount
 		}
 
 		RegisterResources( context );
+		Dictionaries.Release();
 		IsMounted = Files.Count > 0;
 		return Task.CompletedTask;
 	}

@@ -67,6 +67,7 @@ public sealed class GzMount : FoxMount
 		}
 
 		RegisterResources( context );
+		Dictionaries.Release();
 		IsMounted = Files.Count > 0;
 		return Task.CompletedTask;
 	}

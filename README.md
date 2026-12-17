@@ -11,10 +11,12 @@ Only what has been checked in s&box counts as supported; offline checks alone ar
 
 | Game | Ident | Maps | NPCs | Weapons | Vehicles | Models | Anims | Sounds | Materials |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| [Metal Gear Solid V: The Phantom Pain](https://store.steampowered.com/app/287700) | `mgsvtpp` | ❌ | ❌ | ❌ | ❌ | ❔ | ❌ | ❌ | ❔ |
+| [Metal Gear Solid V: The Phantom Pain](https://store.steampowered.com/app/287700) | `mgsvtpp` | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ | ⚠️ |
 | [Metal Gear Solid V: Ground Zeroes](https://store.steampowered.com/app/311340) | `mgsvgz` | ❌ | ❌ | ❌ | ❌ | ❔ | ❌ | ❌ | ❔ |
 
-Models and Materials are static props (stage 1): every model converts offline, nothing has been looked at in s&box yet.
+Models and Materials are static props (stage 1). TPP props were checked in s&box on 2026-12-17 and look right; textures that
+only live in `.pftxs` bundles (horses, some weapons) were missing in that test because the name dictionaries didn't load,
+fixed since but not yet re-checked. GZ props weren't listed in that test for the same reason.
 
 What the features above are built on:
 
@@ -23,9 +25,9 @@ What the features above are built on:
 | `.dat` (SQAR) | Archive | ✅ | ➖ | 15 archives, 129,672 files, all named. SnakeBite installs read the vanilla backups. |
 | `.g0s` | Archive | ➖ | ✅ | 2 archives, 16,222 files, 99.7% named. `data_00.g0s` is a video. |
 | `.fpk` / `.fpkd` | Package | ❔ | ❔ | Every package in both games parses offline (33,620 packages, 210,256 files inside). |
-| Path dictionaries | File names | ✅ | ✅ | Loaded from the mount's `Assets/dictionary` at mount time. |
-| `.fmdl` | Model | ❔ | ❔ | Static props from the meshes the game draws by default (LOD0). All 6,886 TPP and 754 GZ models convert offline with no errors; not yet seen in s&box. |
-| `.ftex` / `.ftexs` | Texture | ❔ | ❔ | Every texture converts offline (TPP 26,414 including 4,152 found only in `.pftxs`; GZ 4,047); every texture a prop uses is found. Not yet loaded in s&box. |
+| Path dictionaries | File names | ✅ | ✅ | `Assets/dictionary`, compiled into the mount at build time (`tools/embed/dictionaries.py`). |
+| `.fmdl` | Model | ✅ | ❔ | Static props from the meshes the game draws by default (LOD0). All 6,886 TPP and 754 GZ models convert offline with no errors; not yet seen in s&box. |
+| `.ftex` / `.ftexs` | Texture | ✅ | ❔ | Every texture converts offline (TPP 26,414 including 4,152 found only in `.pftxs`; GZ 4,047); every texture a prop uses is found. Not yet loaded in s&box. |
 | `.pftxs` | Texture bundle | ❔ | ❔ | Read for the TPP textures the archives lack (the bundle next to the model's package). GZ's hold nothing new. |
 | `.fv2`, `.parts`, `.frig` | Character assembly, skeleton | ❌ | ❌ | Stage 2 |
 | `.mtar` / `.gani` | Animation | ❌ | ❌ | Stage 3 |

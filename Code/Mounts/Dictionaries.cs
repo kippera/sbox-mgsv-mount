@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using FoxEngine.Formats;
@@ -5,30 +6,50 @@ using FoxEngine.Formats;
 namespace FoxEngine.Mounts;
 
 /// <summary>
-/// Loads the path dictionaries shipped in the mount's Assets/dictionary folder. The archives only store path hashes,
-/// so without these the files can't be named. Assets are served without the "Assets/" prefix.
+/// The path dictionaries. The archives only store path hashes, so without these the files can't be named. They are
+/// compiled into the assembly (Code/Generated, made from Assets/dictionary at build time) rather than read from the
+/// mount's Assets folder: FileSystem.Mounted doesn't serve that folder while a game is loading, which is when s&box
+/// first mounts.
 /// </summary>
 static class Dictionaries
 {
-	/// <summary>The dictionary's lines, or an empty list (with a warning saying why) when it can't be read.</summary>
-	public static List<string> Lines( string path )
+	static readonly Dictionary<string, string> unpacked = new();
+
+	/// <summary>A dictionary's full text, or empty (with a warning) when it isn't embedded or can't be unpacked.</summary>
+	static string Text( string path )
 	{
-		try
+		lock ( unpacked )
 		{
-			if ( !FileSystem.Mounted.FileExists( path ) )
+			if ( unpacked.TryGetValue( path, out var text ) ) return text;
+
+			text = "";
+			try
 			{
-				Log.Warning( $"Fox Engine mount: {path} not found in the mounted file system; files stay unnamed" );
-				return new List<string>();
+				if ( EmbeddedDictionaries.Packed.TryGetValue( path, out var packed ) )
+				{
+					using var source = new MemoryStream( Convert.FromBase64String( packed ) );
+					using var inflate = new DeflateStream( source, CompressionMode.Decompress );
+					using var output = new MemoryStream();
+					inflate.CopyTo( output );
+					text = Encoding.UTF8.GetString( output.ToArray() );
+				}
+				else
+				{
+					Log.Warning( $"Fox Engine mount: {path} isn't embedded; files stay unnamed" );
+				}
+			}
+			catch ( Exception e )
+			{
+				Log.Warning( e, $"Fox Engine mount: couldn't unpack {path}; files stay unnamed" );
 			}
 
-			return GameLayout.Lines( FileSystem.Mounted.ReadAllText( path ) );
-		}
-		catch ( Exception e )
-		{
-			Log.Warning( e, $"Fox Engine mount: couldn't read {path}; files stay unnamed" );
-			return new List<string>();
+			unpacked[path] = text;
+			return text;
 		}
 	}
+
+	/// <summary>The dictionary's lines (empty when it is missing).</summary>
+	public static List<string> Lines( string path ) => GameLayout.Lines( Text( path ) );
 
 	/// <summary>The QAR and FPK name dictionaries for The Phantom Pain.</summary>
 	public static NameDictionary Load()
@@ -48,25 +69,19 @@ static class Dictionaries
 	}
 
 	/// <summary>
-	/// SHA-256 of the given dictionaries' text (a missing file counts as empty), for tying a saved index to the names it
-	/// was built with: a changed dictionary means a rebuild. Reading and hashing the 4.7 MB takes a few tens of ms.
+	/// SHA-256 of the given dictionaries' text (a missing one counts as empty), tying a saved index to the names it was
+	/// built with: a changed dictionary means a rebuild.
 	/// </summary>
 	public static string Fingerprint( params string[] paths )
 	{
 		var text = new StringBuilder();
-		foreach ( var path in paths )
-		{
-			text.Append( path ).Append( '\n' );
-			try
-			{
-				if ( FileSystem.Mounted.FileExists( path ) ) text.Append( FileSystem.Mounted.ReadAllText( path ) );
-			}
-			catch ( Exception e ) when ( e is IOException or UnauthorizedAccessException )
-			{
-				text.Append( "unreadable" );
-			}
-			text.Append( '\0' );
-		}
+		foreach ( var path in paths ) text.Append( path ).Append( '\n' ).Append( Text( path ) ).Append( '\0' );
 		return Convert.ToHexString( SHA256.HashData( Encoding.UTF8.GetBytes( text.ToString() ) ) );
+	}
+
+	/// <summary>Drops the unpacked text (a few MB) once the mount no longer needs it.</summary>
+	public static void Release()
+	{
+		lock ( unpacked ) unpacked.Clear();
 	}
 }
