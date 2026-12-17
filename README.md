@@ -22,9 +22,10 @@ form variations (animal coats, weapon paint, horse gear) were checked in s&box o
 On the Props page, people still also appear as the separate pieces the game stores (a body without its head, hair or
 chosen outfit parts).
 
-Assembled people and animals (stage 2) are ❔: 396 TPP and 21 GZ characters, each one model on one merged skeleton
-with a ragdoll, all built offline with no errors and seven checked in offline renders, but not yet seen in s&box. They
-have no animation or behaviour yet, so NPCs stay ❌: the NPCs page spawns them as ragdolls.
+Assembled people and animals (stage 2): 396 TPP and 21 GZ characters, each one model on one merged skeleton with a
+ragdoll, standing on their origin (feet at Z = 0) so player-model swaps fit. Checked in s&box on 2026-12-17: spawned
+from the NPCs page as ragdolls and used as swapped player models. They have no animation or behaviour yet, so NPCs and
+Anims stay ❌.
 
 What the features above are built on:
 
