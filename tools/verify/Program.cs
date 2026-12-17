@@ -22,8 +22,10 @@ using FoxEngine.Formats;
 ///                     (INDEX_FULL=1 unpacks every package, INDEX_LOADONLY=1 times a cache reload, INDEX_DIR=folder)
 ///   FTEX=1            FtexProbe: convert every .ftex to DDS (FTEX_FPK=1, FTEX_PFTXS=1, FTEX_DUMP=path, FTEX_OUT=dir, ...)
 ///   FMDL=1            FmdlProbe: parse every .fmdl (FMDL_DICT, FMDL_LIST, FMDL_DUMP + FMDL_OUT, FMDL_LOD, FMDL_TOP)
+///   FOVA=1            FovaProbe: parse every .fv2/.fova, the default variation of each white-placeholder model
+///                     (FOVA_FILTER=text; FOVA_EVIDENCE=1 compares against the game's own tables)
 ///   PROPS=1           PropProbe: run the mount's prop conversion (meshes, materials, collision, textures) over every
-///                     .fmdl (PROPS_RENDER=a,b + PROPS_OUT=dir renders models with their base colour textures)
+///                     .fmdl (PROPS_RENDER=a,b + PROPS_OUT=dir renders models with their colour, layers and form variations composited)
 /// </summary>
 static class Program
 {
@@ -179,6 +181,7 @@ static class Program
 		failures += FtexProbe.Run( game, index, names );
 		failures += FmdlProbe.Run( game, index, names );
 		failures += PropProbe.Run( game, index, names );
+		failures += FovaProbe.Run( game, index, names );
 		if ( Env( "READALL" ) == "1" ) failures += ReadAll( game, index, names );
 		return failures;
 	}

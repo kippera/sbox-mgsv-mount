@@ -38,6 +38,15 @@ internal sealed class PropLoader( PackagedFile file ) : ResourceLoader<FoxMount>
 		{
 			var model = FmdlFile.Read( Host.Packages.ReadMemory( file ).Span, FoxMount.ModelNames );
 			geometry = PropBuilder.Build( model );
+			// Textures the game swaps in at runtime (animal coats, weapon paint); a failure here only costs the swap
+			try
+			{
+				PropBuilder.ApplyVariation( geometry, Host.Variations?.FindDefault( file.Path, model, file.Package ) );
+			}
+			catch ( Exception e )
+			{
+				Log.Warning( e, $"{Host.LogName}: couldn't apply the form variation of {file}" );
+			}
 			physics = PropPhysics.Build( geometry, file.Path );
 		}
 		catch ( Exception e )

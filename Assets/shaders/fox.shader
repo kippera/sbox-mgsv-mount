@@ -6,6 +6,11 @@
 //             is the direction of the mesh's second tangent (the mount builds tangents that way), so it is used as is.
 //             NormalGreen = -1 flips it should that ever turn out wrong in game.
 //   Specular  "_srm": red specular amount, green roughness (bright is rough), blue metalness (bright is metal)
+// Layered materials (F_LAYERED, the game's "LayerMul" / "LayerBl" techniques) paint a second colour over the base:
+//   Layer     "Layer_Tex_SRGB", read at uv * LayerUv.xy + LayerUv.zw (the material's repeat and shift)
+//   LayerMask "LayerMask_Tex_LIN": red is where the layer goes (its other channels steer detail normals, unused here)
+//   colour = lerp( base, lerp( base * layer, layer, LayerBlend ), mask ): LayerBlend 0 multiplies (camouflage, horse
+//   tack, D-Dog's coat over a near-white base), 1 replaces (dirt and wear on environment pieces)
 import sbox.surface.v1;
 
 public struct Fox : ISurface
@@ -14,14 +19,19 @@ public struct Fox : ISurface
 	[Feature, Blend( BlendMode.Alpha )] bool Translucent;
 	[Feature, Blend( BlendMode.Additive )] bool Additive;
 	[Feature, TwoSided] bool RenderBackfaces;
+	[Feature] bool Layered;
 	bool Unlit;
 
 	[Srgb, TextureAttribute( "RepresentativeTexture" )] Texture2D Color;
 	Texture2D Normal;
 	Texture2D Specular;
+	[Srgb] Texture2D Layer;
+	Texture2D LayerMask;
 
 	float NormalGreen = 1;
 	float AlphaTestReference = 0.5;
+	float4 LayerUv = float4( 1, 1, 0, 0 );
+	float LayerBlend = 0;
 
 	public void Evaluate( SurfaceInput i, inout SurfaceOutput o )
 	{
@@ -33,7 +43,17 @@ public struct Fox : ISurface
 		tangentNormal.y *= NormalGreen;
 		o.Normal = i.ToWorld( tangentNormal );
 
-		o.Albedo = color.rgb * i.VertexTint.rgb;
+		float3 albedo = color.rgb;
+		if ( Layered )
+		{
+			// A repeated uv: its gradients scale with it, so the layer's mip is right in every pass
+			float2 layerUv = i.Uv * LayerUv.xy + LayerUv.zw;
+			float3 layer = i.SampleGrad( Layer, layerUv, i.UvDdx * LayerUv.xy, i.UvDdy * LayerUv.xy ).rgb;
+			float mask = i.Sample( LayerMask, i.Uv ).r;
+			albedo = lerp( albedo, lerp( albedo * layer, layer, LayerBlend ), mask );
+		}
+
+		o.Albedo = albedo * i.VertexTint.rgb;
 		o.Opacity = i.VertexTint.a * ( AlphaTest || Translucent || Additive ? color.a : 1 );
 		o.AlphaTestReference = AlphaTestReference;
 		o.Roughness = Unlit ? 1 : specular.g;

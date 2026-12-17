@@ -13,6 +13,12 @@ namespace FoxEngine.Resource;
 /// The mesh's render flags pick the shader's features: cut-out ("F_ALPHA_TEST"), alpha blended ("F_TRANSLUCENT"),
 /// additive ("F_ADDITIVE"), two-sided ("F_RENDER_BACKFACES"), and unlit for the game's "constant" shaders.
 /// </para>
+/// <para>
+/// Layered materials ("F_LAYERED") also get the paint layer, its mask and the layer's UV transform; see
+/// <see cref="PropSurface"/>. A material with a layer but no mask slot takes the layer everywhere (D-Dog's and the
+/// prisoners' skin techniques have none); a layer or mask the game lacks, or one meant for the second UV set, which
+/// the mount doesn't stream yet, leaves the base colour as it is.
+/// </para>
 /// </summary>
 internal sealed class PropMaterials( FoxMount mount )
 {
@@ -26,14 +32,28 @@ internal sealed class PropMaterials( FoxMount mount )
 	public Material Get( PropSurface surface, PackageInfo package, List<string> problems )
 	{
 		var library = mount.Textures;
-		var color = library.Find( surface.Color, package );
-		var normal = library.Find( surface.Normal, package );
-		var specular = library.Find( surface.Specular, package );
+		var color = surface.Override( "Base_Tex_SRGB" ) ?? library.Find( surface.Color, package );
+		var normal = surface.Override( "NormalMap_Tex_NRM" ) ?? library.Find( surface.Normal, package );
+		var specular = surface.Override( "SpecularMap_Tex_LIN" ) ?? library.Find( surface.Specular, package );
 		if ( surface.Color is not null && color is null ) problems.Add( $"colour texture {Describe( surface.Color )} not found" );
 		if ( surface.Normal is not null && normal is null ) problems.Add( $"normal map {Describe( surface.Normal )} not found" );
 		if ( surface.Specular is not null && specular is null ) problems.Add( $"specular map {Describe( surface.Specular )} not found" );
 
-		var key = $"{color?.Key}|{normal?.Key}|{specular?.Key}|{(int)surface.Blend}|{surface.TwoSided}|{surface.Unlit}";
+		// The layer: off unless its colour is found and the mask (when the material has one) is too
+		FtexSource layer = null, layerMask = null;
+		bool layered = surface.LayerMode != PropLayerMode.None && !surface.LayerNeedsSecondUv && surface.Layer is not null;
+		if ( layered )
+		{
+			layer = surface.Override( "Layer_Tex_SRGB" ) ?? library.Find( surface.Layer, package );
+			layerMask = surface.Override( "LayerMask_Tex_LIN" ) ?? library.Find( surface.LayerMask, package );
+			if ( layer is null ) problems.Add( $"layer texture {Describe( surface.Layer )} not found" );
+			if ( surface.LayerMask is not null && layerMask is null ) problems.Add( $"layer mask {Describe( surface.LayerMask )} not found" );
+			layered = layer is not null && ( surface.LayerMask is null || layerMask is not null );
+		}
+		var uv = surface.LayerUv;
+		var layerKey = layered ? $"{layer.Key}|{layerMask?.Key}|{(int)surface.LayerMode}|{uv.X}|{uv.Y}|{uv.Z}|{uv.W}" : "";
+
+		var key = $"{color?.Key}|{normal?.Key}|{specular?.Key}|{(int)surface.Blend}|{surface.TwoSided}|{surface.Unlit}|{layerKey}";
 		lock ( materials )
 		{
 			if ( materials.TryGetValue( key, out var cached ) ) return cached;
@@ -44,12 +64,21 @@ internal sealed class PropMaterials( FoxMount mount )
 		material.SetFeature( "F_TRANSLUCENT", surface.Blend == PropBlend.Translucent ? 1 : 0 );
 		material.SetFeature( "F_ADDITIVE", surface.Blend == PropBlend.Additive ? 1 : 0 );
 		material.SetFeature( "F_RENDER_BACKFACES", surface.TwoSided ? 1 : 0 );
+		material.SetFeature( "F_LAYERED", layered ? 1 : 0 );
 		material.Set( "g_bUnlit", surface.Unlit );
 		material.Set( "g_tColor", Load( color, problems ) ?? Texture.White );
 		// x in alpha, y in green: 128 in both is a flat surface
 		material.Set( "g_tNormal", Load( normal, problems ) ?? Flat( "normal", new Color32( 128, 128, 128, 128 ) ) );
 		// No specular map: some shine, fairly rough, not metal
 		material.Set( "g_tSpecular", Load( specular, problems ) ?? Flat( "specular", new Color32( 128, 170, 0, 255 ) ) );
+		// No layer: white over a black mask leaves the base as it is in either mode
+		var layerTexture = layered ? Load( layer, problems ) : null;
+		var maskTexture = layered && layerMask is not null ? Load( layerMask, problems ) : null;
+		if ( layered && ( layerTexture is null || ( layerMask is not null && maskTexture is null ) ) ) layerTexture = maskTexture = null;
+		material.Set( "g_tLayer", layerTexture ?? Texture.White );
+		material.Set( "g_tLayerMask", maskTexture ?? ( layerTexture is not null ? Texture.White : Flat( "black", new Color32( 0, 0, 0, 255 ) ) ) );
+		material.Set( "g_vLayerUv", new Vector4( uv.X, uv.Y, uv.Z, uv.W ) );
+		material.Set( "g_flLayerBlend", surface.LayerMode == PropLayerMode.Blend ? 1f : 0f );
 		material.Set( "g_flNormalGreen", 1f );
 		material.Set( "g_flAlphaTestReference", 0.5f );
 

@@ -15,9 +15,11 @@ Only what has been checked in s&box counts as supported; offline checks alone ar
 | [Metal Gear Solid V: Ground Zeroes](https://store.steampowered.com/app/311340) | `mgsvgz` | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ | ⚠️ |
 
 Models and Materials are static props (stage 1), checked in s&box on 2026-12-17 for both games. Materials are partial:
-"layer" materials (base colour multiplied by a second colour texture through a mask; horse gear, many weapons and
-characters) draw only their base, and models whose colour the game swaps in at runtime through form variations
-(`.fv2`/`.fova`: animal coats, weapon camo) show the game's white placeholder.
+"layer" materials whose layer sits on the second UV set (579 TPP and 107 GZ surfaces, mostly rocks, cliffs and
+buildings, plus D-Dog's coat) still draw only their base colour, and 21 TPP models stay white because the game dresses
+them from tables the mount doesn't read yet (avatar, some bosses, Mother Base glass). Layered materials on the first
+UV set and default form variations (animal coats, weapon paint, horse gear) were added after the s&box check and are
+verified offline only.
 
 What the features above are built on:
 
@@ -71,9 +73,15 @@ How props are built:
   offline renders.
 - **Materials:** the mount's own shader (`Assets/shaders/fox.shader`) reads the game's colour (`_bsm`), normal
   (`_nrm`, x in alpha, y in green) and specular (`_srm`: red specular, green roughness, blue metalness) textures as
-  stored. Cut-out, alpha-blended, additive, two-sided and unlit surfaces follow the mesh's render flags. Detail
-  normals, paint layers, dirt and the game's material-parameter tables are not used yet. Missing textures fall back to
-  white / flat / mid-rough. Textures are loaded at most 2048 px across.
+  stored. Cut-out, alpha-blended, additive, two-sided and unlit surfaces follow the mesh's render flags.
+  - **Paint layers:** `Layer_Tex_SRGB` through `LayerMask_Tex_LIN` (mask in red), at the layer's own UV repeat and shift:
+    `LayerMul` techniques multiply (`base × lerp( 1, layer, mask )`), `LayerBl` ones blend (`lerp( base, layer, mask )`).
+    Layers on the second UV set aren't drawn yet.
+  - **Form variations:** the game dresses many models at runtime (animal coats, weapon paint, horse gear). The TPP mount
+    reads every `.fv2` and applies each model's default variation (its `default/` file, else the closest name in the
+    mirrored `fova` folder; 438 models). GZ needs none.
+  - Not used yet: detail normals, dirt and blood, and the game's material-parameter tables. Missing textures fall back
+    to white / flat / mid-rough. Textures are loaded at most 2048 px across.
 - **Collision and weight:** one convex hull of the solid surface for props up to 100 in long; bigger ones get surface
   slabs (as in the Fallout 3 mount) so doorways and truck beds stay open. Bullets hit the exact surface. Weight is the
   hull's volume times a density guessed from the name (hollow props 150 kg/m³, wood 250, metal containers and drums

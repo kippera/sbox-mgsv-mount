@@ -18,6 +18,8 @@ public sealed class TppMount : FoxMount
 
 	internal override string LogName => "MGSV TPP mount";
 
+	protected override bool UsesFormVariations => true;
+
 	BaseFileSystem fileSystem;
 	readonly object namesGate = new();
 	NameDictionary names;

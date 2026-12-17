@@ -21,6 +21,19 @@ namespace FoxEngine.Formats
 		Additive = 3,
 	}
 
+	/// <summary>How a material's paint layer ("Layer_Tex_SRGB", where "LayerMask_Tex_LIN" says) goes over its base colour.</summary>
+	public enum PropLayerMode
+	{
+		/// <summary>No layer.</summary>
+		None = 0,
+
+		/// <summary>Techniques "..._LayerMul_...": the base colour times the layer, where the mask is set (camouflage, paint).</summary>
+		Multiply = 1,
+
+		/// <summary>Techniques "..._LayerBl_..." and "..._LayerSRGBBl_...": the layer instead of the base colour, where the mask is set.</summary>
+		Blend = 2,
+	}
+
 	/// <summary>
 	/// How one mesh of a model is drawn: which of the model's material instances, its blend mode and the three textures a
 	/// prop material uses. Fox Engine keeps blending, cut-out and two-sidedness on the mesh, not the material, so two meshes
@@ -28,9 +41,15 @@ namespace FoxEngine.Formats
 	/// <para>
 	/// Texture roles: "Base_Tex_SRGB" (or "Base_Tex_LIN" on water and some glass) is the colour, alpha the opacity;
 	/// "NormalMap_Tex_NRM" the normal map (x in alpha, y in green, DirectX convention); "SpecularMap_Tex_LIN" the "_srm"
-	/// map (red specular, green roughness, blue metalness). Detail ("SubNormal"), layer, dirt and material-parameter maps
-	/// are left out for now; their UV repeat parameters only ever scale those secondary maps (checked on every material
-	/// in both games), so the main maps use the mesh's first UV set as stored.
+	/// map (red specular, green roughness, blue metalness). Their UV repeat parameters only ever scale secondary maps
+	/// (checked on every material in both games), so the main maps use the mesh's first UV set as stored.
+	/// </para>
+	/// <para>
+	/// Layered techniques ("..._LayerMul_...", "..._LayerBl_...", "..._LayerSRGBBl_...") add a paint layer
+	/// ("Layer_Tex_SRGB", read at uv * repeat + shift) where the mask's red channel ("LayerMask_Tex_LIN") says: multiplied
+	/// into the base colour, or blended over it. Horse tack, D-Dog's coat and vehicle paint keep their colour there over a
+	/// near-white base. The mask's other channels belong to the detail normals. Detail normals ("SubNormal"), runtime dirt
+	/// and blood ("Dirty_Tex_LIN"), incidence and material-parameter maps are still left out.
 	/// </para>
 	/// </summary>
 	public sealed class PropSurface
@@ -40,6 +59,9 @@ namespace FoxEngine.Formats
 
 		/// <summary>The material's Fox shader name, e.g. "fox_3ddf_basic" (null when the name isn't known).</summary>
 		public string Shader;
+
+		/// <summary>The material's technique, e.g. "fox3DDF_Blin_LayerMul_LNM" (null when the name isn't known).</summary>
+		public string Technique;
 
 		public PropBlend Blend;
 
@@ -51,6 +73,48 @@ namespace FoxEngine.Formats
 
 		/// <summary>The textures, or null when the material has none in that role.</summary>
 		public FmdlTexture Color, Normal, Specular;
+
+		/// <summary>The material's paint layer ("Layer_Tex_SRGB") and where it goes ("LayerMask_Tex_LIN"); null when it has none.</summary>
+		public FmdlTexture Layer, LayerMask;
+
+		/// <summary>
+		/// Textures the game swaps in at runtime (the model's default form variation), by role name ("Base_Tex_SRGB",
+		/// "NormalMap_Tex_NRM", "SpecularMap_Tex_LIN", "Layer_Tex_SRGB", "LayerMask_Tex_LIN"); they win over the model's
+		/// own. Null when nothing is swapped.
+		/// </summary>
+		public Dictionary<string, FtexSource> Overrides;
+
+		/// <summary>The swapped-in texture for a role, or null.</summary>
+		public FtexSource Override( string role )
+		{
+			FtexSource source;
+			return Overrides != null && Overrides.TryGetValue( role, out source ) ? source : null;
+		}
+
+		/// <summary>How the layer combines with the base colour (None when the technique has no layer).</summary>
+		public PropLayerMode LayerMode;
+
+		/// <summary>
+		/// Where the layer is read: uv * (X, Y) + (Z, W), from "URepeat_UV", "VRepeat_UV", "UShift_UV" and "VShift_UV".
+		/// The base, normal, specular and mask maps use the mesh's first UV set as stored.
+		/// </summary>
+		public Vector4 LayerUv = new Vector4( 1, 1, 0, 0 );
+
+		/// <summary>
+		/// The technique reads the mask from the mesh's second UV set: "..._MaskUV_...", and "..._NrmUV_..." /
+		/// "..._NrmLyMskUV_...", which keep the normal map, layer and mask on a second, unique unwrap while the base colour
+		/// tiles on the first (checked against the textures' UV islands on rocks, D-Dog's coat and Mother Base floors).
+		/// </summary>
+		public bool MaskOnSecondUv;
+
+		/// <summary>The technique reads the layer from the second UV set ("..._NrmUV_...", "..._NrmLyMskUV_...").</summary>
+		public bool LayerOnSecondUv;
+
+		/// <summary>
+		/// The layer needs the second UV set, which the mount doesn't stream to the GPU yet: such surfaces are drawn with their
+		/// base colour alone (reading the mask on the first set would scatter the layer at random).
+		/// </summary>
+		public bool LayerNeedsSecondUv => LayerMode != PropLayerMode.None && ( MaskOnSecondUv || LayerOnSecondUv );
 
 		/// <summary>Takes part in collision: solid surfaces and cut-outs, but not two-sided cards (foliage) or anything see-through.</summary>
 		public bool Solid => Blend == PropBlend.Opaque || ( Blend == PropBlend.AlphaTest && !TwoSided );
@@ -66,6 +130,7 @@ namespace FoxEngine.Formats
 			{
 				Material = mesh.Material,
 				Shader = material?.Shader,
+				Technique = material?.Technique,
 				TwoSided = mesh.Has( FmdlMeshFlags.TwoSided ),
 				Unlit = mesh.Has( FmdlMeshFlags.Unlit ),
 			};
@@ -78,8 +143,43 @@ namespace FoxEngine.Formats
 				surface.Color = TextureOf( model, material, "Base_Tex_SRGB" ) ?? TextureOf( model, material, "Base_Tex_LIN" );
 				surface.Normal = TextureOf( model, material, "NormalMap_Tex_NRM" );
 				surface.Specular = TextureOf( model, material, "SpecularMap_Tex_LIN" );
+				ReadLayer( model, material, surface );
 			}
 			return surface;
+		}
+
+		/// <summary>The layer textures and their UV transform, for the layered techniques.</summary>
+		static void ReadLayer( FmdlFile model, FmdlMaterialInstance material, PropSurface surface )
+		{
+			surface.LayerMode = LayerModeOf( material.Technique );
+			if ( surface.LayerMode == PropLayerMode.None ) return;
+			surface.Layer = TextureOf( model, material, "Layer_Tex_SRGB" );
+			surface.LayerMask = TextureOf( model, material, "LayerMask_Tex_LIN" );
+			string technique = material.Technique ?? "";
+			bool unique = Has( technique, "NrmUV" ) || Has( technique, "NrmLyMskUV" );
+			surface.MaskOnSecondUv = unique || Has( technique, "MaskUV" );
+			surface.LayerOnSecondUv = unique;
+			surface.LayerUv = new Vector4(
+				Parameter( material, "URepeat_UV", 1 ), Parameter( material, "VRepeat_UV", 1 ),
+				Parameter( material, "UShift_UV", 0 ), Parameter( material, "VShift_UV", 0 ) );
+		}
+
+		/// <summary>The layer mode a technique name says ("fox3DDF_Blin_LayerMul_LNM" → Multiply), None for unknown names.</summary>
+		public static PropLayerMode LayerModeOf( string technique )
+		{
+			if ( technique == null ) return PropLayerMode.None;
+			if ( technique.IndexOf( "LayerMul", StringComparison.Ordinal ) >= 0 ) return PropLayerMode.Multiply;
+			if ( technique.IndexOf( "LayerBl", StringComparison.Ordinal ) >= 0 || technique.IndexOf( "LayerSRGBBl", StringComparison.Ordinal ) >= 0 ) return PropLayerMode.Blend;
+			return PropLayerMode.None;
+		}
+
+		static bool Has( string text, string part ) => text.IndexOf( part, StringComparison.Ordinal ) >= 0;
+
+		static float Parameter( FmdlMaterialInstance material, string role, float fallback )
+		{
+			var parameter = material.FindParameter( role );
+			float value = parameter == null ? fallback : parameter.Value.X;
+			return float.IsFinite( value ) ? value : fallback;
 		}
 
 		static FmdlTexture TextureOf( FmdlFile model, FmdlMaterialInstance material, string role )
@@ -99,6 +199,12 @@ namespace FoxEngine.Formats
 		/// <summary>Tangent along increasing U; w is +1 when normal × tangent points along increasing V, else -1.</summary>
 		public readonly List<Vector4> Tangents = new List<Vector4>();
 		public readonly List<Vector2> Uvs = new List<Vector2>();
+
+		/// <summary>
+		/// The second UV set (zero where a mesh has none), filled only for surfaces whose layer reads it
+		/// (<see cref="PropSurface.LayerNeedsSecondUv"/>), for when the loader streams it.
+		/// </summary>
+		public readonly List<Vector2> Uvs2 = new List<Vector2>();
 		public readonly List<int> Indices = new List<int>();
 	}
 
@@ -136,6 +242,29 @@ namespace FoxEngine.Formats
 	/// </summary>
 	public static class PropBuilder
 	{
+		/// <summary>
+		/// Puts the textures a default form variation swaps in onto the surfaces of the materials it names, the way the game
+		/// dresses a model at runtime (animal coats, weapon paint). Swaps whose texture can't be found are left out.
+		/// Returns how many surface textures were replaced.
+		/// </summary>
+		public static int ApplyVariation( PropGeometry geometry, FovaDefault variation )
+		{
+			if ( variation == null ) return 0;
+			int applied = 0;
+			foreach ( var batch in geometry.Batches )
+			{
+				var surface = batch.Surface;
+				foreach ( var swap in variation.Textures )
+				{
+					if ( swap.Material != surface.Material || swap.Source == null || swap.Role == null ) continue;
+					if ( surface.Overrides == null ) surface.Overrides = new Dictionary<string, FtexSource>();
+					surface.Overrides[swap.Role] = swap.Source;
+					applied++;
+				}
+			}
+			return applied;
+		}
+
 		public static PropGeometry Build( FmdlFile model )
 		{
 			var geometry = new PropGeometry();
@@ -164,6 +293,7 @@ namespace FoxEngine.Formats
 				int first = batch.Positions.Count;
 				int count = mesh.Positions.Length;
 				var uvs = mesh.Uvs[0];
+				var uvs2 = surface.LayerNeedsSecondUv ? mesh.Uvs[1] : null;
 				for ( int i = 0; i < count; i++ )
 				{
 					var position = FmdlCoordinates.Position( mesh.Positions[i] );
@@ -172,6 +302,7 @@ namespace FoxEngine.Formats
 					float length = normal.Length();
 					batch.Normals.Add( length > 1e-6f ? normal / length : Vector3.UnitZ );
 					batch.Uvs.Add( uvs != null && i < uvs.Length ? uvs[i] : Vector2.Zero );
+					if ( surface.LayerNeedsSecondUv ) batch.Uvs2.Add( uvs2 != null && i < uvs2.Length ? uvs2[i] : Vector2.Zero );
 					min = Vector3.Min( min, position );
 					max = Vector3.Max( max, position );
 				}

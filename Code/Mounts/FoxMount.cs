@@ -24,6 +24,15 @@ public abstract class FoxMount : BaseGameMount
 	/// <summary>Finds the textures models refer to (archives, packages, the .pftxs next to a model's package).</summary>
 	internal TextureLibrary Textures { get; private set; }
 
+	/// <summary>The game's form variations, used to dress props the way the game does by default (null when unused).</summary>
+	internal FormVariationLibrary Variations { get; private set; }
+
+	/// <summary>
+	/// Whether props get their default form variation's textures. TPP needs it (animal coats and weapon paint are
+	/// white placeholders without it); GZ's variation paths are scrambled and no GZ model needs one.
+	/// </summary>
+	protected virtual bool UsesFormVariations => false;
+
 	/// <summary>The material and texture role names models are read with (Phantom Pain stores only their hashes).</summary>
 	internal static FmdlNames ModelNames => modelNames.Value;
 	static readonly Lazy<FmdlNames> modelNames = new( FmdlNames.CreateDefault );
@@ -48,6 +57,16 @@ public abstract class FoxMount : BaseGameMount
 	{
 		var timer = System.Diagnostics.Stopwatch.StartNew();
 		Textures = new TextureLibrary( Files, Packages );
+		Variations = UsesFormVariations ? new FormVariationLibrary( Files, Packages ) : null;
+		if ( Variations is { } variations )
+		{
+			// Parsing every variation takes about a second; start now so the first prop doesn't wait (nothing waits on this)
+			_ = GameTask.RunInThreadAsync( () =>
+			{
+				try { variations.EnsureLoaded(); }
+				catch ( Exception e ) { Log.Warning( e, $"{LogName}: couldn't read the form variations" ); }
+			} );
+		}
 		var taken = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
 
 		// Textures in the archives, then the few inside packages; first copy of a path wins
@@ -111,5 +130,6 @@ public abstract class FoxMount : BaseGameMount
 		lock ( textureLoaders ) textureLoaders.Clear();
 		materials.Clear();
 		Textures = null;
+		Variations = null;
 	}
 }
