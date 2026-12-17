@@ -18,7 +18,7 @@ namespace FoxEngine.Formats
 	/// <remarks>
 	/// GZ's data_00.g0s is not an archive at all but an ASF (WMV) video; <see cref="IsG0s"/> tells them apart.
 	/// </remarks>
-	public sealed class G0sArchive : IFoxArchive
+	public sealed class G0sArchive : IStreamArchive
 	{
 		/// <summary>Second footer word of every g0s archive.</summary>
 		const uint FooterMagic = 0x71610000;
@@ -59,6 +59,16 @@ namespace FoxEngine.Formats
 		/// <inheritdoc/>
 		public IReadOnlyList<ArchiveEntry> Entries => entries;
 
+		/// <inheritdoc/>
+		public long Length { get; }
+
+		/// <summary>
+		/// MD5 of the 20-byte footer plus the whole entry table as stored. The table holds every file's hash, offset and
+		/// size, which is everything this reader keeps, so reopening an archive whose fingerprint matches gives the same
+		/// entries.
+		/// </summary>
+		public byte[] Fingerprint { get; }
+
 		/// <summary>
 		/// Reads the footer and the entry table. Nothing else is read until <see cref="Read"/> is called.
 		/// <see cref="ArchiveEntry.Size"/> is the size the table records, which is the stored size: keyed entries (in
@@ -74,9 +84,14 @@ namespace FoxEngine.Formats
 			if ( !TryReadFooter( stream, out count, out tableBlock ) )
 				throw new InvalidDataException( name + " is not a g0s archive" );
 
-			var table = new byte[count * RecordSize];
+			Length = stream.Length;
+			var raw = new byte[count * RecordSize + FooterSize];
 			stream.Position = (long)tableBlock * 16;
-			stream.ReadExactly( table );
+			stream.ReadExactly( raw.AsSpan( 0, (int)count * RecordSize ) );
+			stream.Position = stream.Length - FooterSize;
+			stream.ReadExactly( raw.AsSpan( (int)count * RecordSize ) );
+			Fingerprint = Hashing.Md5( raw );
+			var table = raw;
 
 			entries = new List<ArchiveEntry>( (int)count );
 			blockOffsets = new uint[count];
@@ -226,6 +241,109 @@ namespace FoxEngine.Formats
 			return data;
 		}
 
+		/// <inheritdoc/>
+		/// <remarks>Reads the archive 16 KB at a time and unscrambles as it goes, so only what the caller reads is read.</remarks>
+		public Stream OpenRead( ArchiveEntry entry )
+		{
+			return new EntryStream( this, blockOffsets[entry.Index] * 16L, storedSizes[entry.Index] );
+		}
+
+		/// <summary>
+		/// One entry's data, unscrambled piece by piece. A keyed entry's 8-byte header (magic, key) is consumed up front and
+		/// the keyed layer's running value is carried across pieces, which start a multiple of 4 bytes into the data.
+		/// </summary>
+		sealed class EntryStream : Stream
+		{
+			const int PieceSize = 16384;
+
+			readonly G0sArchive archive;
+			readonly long position;
+			readonly long size;
+			readonly byte[] piece = new byte[PieceSize];
+			long next;
+			int pieceOffset, pieceLength;
+
+			bool keyed;
+			long keyedEnd;
+			uint step, value;
+
+			public EntryStream( G0sArchive archive, long position, long size )
+			{
+				this.archive = archive;
+				this.position = position;
+				this.size = size;
+				if ( size < 8 )
+					return;
+
+				var head = new byte[8];
+				archive.ReadUnscrambled( position, head, 8 );
+				if ( BinaryPrimitives.ReadUInt32LittleEndian( head ) != KeyedMagic )
+					return;
+
+				uint key = BinaryPrimitives.ReadUInt32LittleEndian( head.AsSpan( 4 ) );
+				keyed = true;
+				next = 8;
+				keyedEnd = 8 + (size - 8) / 4 * 4;
+				step = 69069 * key;
+				value = key | ( ( key ^ 0xFFFFCDEC ) << 16 );
+			}
+
+			public override bool CanRead => true;
+			public override bool CanSeek => false;
+			public override bool CanWrite => false;
+			public override long Length => keyed ? size - 8 : size;
+
+			public override long Position
+			{
+				get => next - (keyed ? 8 : 0) - (pieceLength - pieceOffset);
+				set => throw new NotSupportedException();
+			}
+
+			public override int Read( byte[] buffer, int offset, int count )
+			{
+				if ( pieceOffset == pieceLength )
+				{
+					int n = (int)Math.Min( PieceSize, size - next );
+					if ( n <= 0 )
+						return 0;
+					archive.ReadUnscrambled( position + next, piece, n );
+					for ( int i = 0; keyed && i + 4 <= n && next + i + 4 <= keyedEnd; i += 4 )
+					{
+						var word = piece.AsSpan( i, 4 );
+						BinaryPrimitives.WriteUInt32LittleEndian( word, BinaryPrimitives.ReadUInt32LittleEndian( word ) ^ value );
+						value = 3 * ( step + 23023 * value );
+					}
+					next += n;
+					pieceOffset = 0;
+					pieceLength = n;
+				}
+
+				int copy = Math.Min( count, pieceLength - pieceOffset );
+				Buffer.BlockCopy( piece, pieceOffset, buffer, offset, copy );
+				pieceOffset += copy;
+				return copy;
+			}
+
+			public override void Flush()
+			{
+			}
+
+			public override long Seek( long offset, SeekOrigin origin ) => throw new NotSupportedException();
+			public override void SetLength( long value ) => throw new NotSupportedException();
+			public override void Write( byte[] buffer, int offset, int count ) => throw new NotSupportedException();
+		}
+
+		/// <summary>Reads <paramref name="count"/> bytes at an absolute position and removes the outer layer.</summary>
+		void ReadUnscrambled( long position, byte[] buffer, int count )
+		{
+			lock ( gate )
+			{
+				stream.Position = position;
+				stream.ReadExactly( buffer.AsSpan( 0, count ) );
+			}
+			Unscramble( buffer, count, (uint)position );
+		}
+
 		/// <summary>
 		/// The outer layer every entry has. Each byte is XORed with bits 16-23 of (its position in the archive ×
 		/// 6339797), worked in 32 bits. GzsTool's DeEncryptQar spells this out per 8-byte block plus a tail; it
@@ -233,9 +351,14 @@ namespace FoxEngine.Formats
 		/// </summary>
 		static void Unscramble( byte[] data, uint position )
 		{
+			Unscramble( data, data.Length, position );
+		}
+
+		static void Unscramble( byte[] data, int count, uint position )
+		{
 			const uint Step = 6339797;
 			uint state = position * Step;
-			for ( int i = 0; i < data.Length; i++ )
+			for ( int i = 0; i < count; i++ )
 			{
 				data[i] ^= (byte)( state >> 16 );
 				state += Step;

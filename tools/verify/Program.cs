@@ -17,6 +17,13 @@ using FoxEngine.Formats;
 ///   LIST=text         list named files whose path contains text (LIMIT=n, default 200)
 ///   FPK=path          list one package's entries and references
 ///   EXTRACT=path      write a file to OUT (default: the current folder); "pkg.fpk:inner/name.fmdl" extracts from a package
+/// Format probes (each in its own file, each documents its options in its header; several can run in one go):
+///   INDEX=1           IndexProbe: rebuild the index as the mount does, save and reload the cache, damage tests
+///                     (INDEX_FULL=1 unpacks every package, INDEX_LOADONLY=1 times a cache reload, INDEX_DIR=folder)
+///   FTEX=1            FtexProbe: convert every .ftex to DDS (FTEX_FPK=1, FTEX_PFTXS=1, FTEX_DUMP=path, FTEX_OUT=dir, ...)
+///   FMDL=1            FmdlProbe: parse every .fmdl (FMDL_DICT, FMDL_LIST, FMDL_DUMP + FMDL_OUT, FMDL_LOD, FMDL_TOP)
+///   PROPS=1           PropProbe: run the mount's prop conversion (meshes, materials, collision, textures) over every
+///                     .fmdl (PROPS_RENDER=a,b + PROPS_OUT=dir renders models with their base colour textures)
 /// </summary>
 static class Program
 {
@@ -166,7 +173,14 @@ static class Program
 		var types = index.Files.GroupBy( f => f.Entry.Extension ?? "?" ).OrderByDescending( g => g.Count() );
 		Console.WriteLine( $"{game}: types: " + string.Join( ", ", types.Select( g => $"{g.Key} {g.Count()}" ) ) );
 
-		return Env( "READALL" ) == "1" ? ReadAll( game, index, names ) : 0;
+		// Each probe does nothing unless its own variable is set
+		int failures = 0;
+		failures += IndexProbe.Run( game, index, names );
+		failures += FtexProbe.Run( game, index, names );
+		failures += FmdlProbe.Run( game, index, names );
+		failures += PropProbe.Run( game, index, names );
+		if ( Env( "READALL" ) == "1" ) failures += ReadAll( game, index, names );
+		return failures;
 	}
 
 	/// <summary>Reads every visible file and every package's inner files, checking magics.</summary>

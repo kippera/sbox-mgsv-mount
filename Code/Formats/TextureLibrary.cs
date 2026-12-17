@@ -1,0 +1,173 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+
+namespace FoxEngine.Formats
+{
+	/// <summary>Where one .ftex can be read from: an archive entry, a file inside an fpk, or a texture inside a .pftxs.</summary>
+	public sealed class FtexSource
+	{
+		/// <summary>The .ftex path when known (always for archive files the dictionary names, and inside packages).</summary>
+		public string Path;
+
+		/// <summary>The archive hash of the .ftex (TPP: QAR hash; GZ: g0s hash), 0 when only the path is known.</summary>
+		public ulong Hash;
+
+		/// <summary>Exactly one of these is set.</summary>
+		public FileLocation Location;
+		public PackagedFile Packaged;
+		public PftxsEntry Pftxs;
+
+		/// <summary>Where it came from, for messages.</summary>
+		public string Origin;
+
+		/// <summary>Identifies the texture across models (the same .ftex found twice gives the same key).</summary>
+		public string Key => Hash != 0 ? Hash.ToString( "x16" ) : ( Path ?? "" ).ToLowerInvariant();
+
+		public override string ToString() => Path ?? Hash.ToString( "x16" );
+	}
+
+	/// <summary>
+	/// Finds the .ftex files models refer to and turns them into DDS files. A reference is looked up, in order:
+	/// <list type="number">
+	/// <item>in the archives (<see cref="FmdlTextureResolver"/>): about 97% of TPP's references and all of GZ's;</item>
+	/// <item>inside the packages, by path (a few textures ship inside an fpk);</item>
+	/// <item>in the .pftxs next to the model's package ("x.fpk" → "x.pftxs"): TPP keeps about 4,000 textures only in these
+	/// preload bundles (the .ftex and its small levels; the large levels stay in the archives). Every unresolved TPP
+	/// reference has such a sibling. Parsed bundles are kept in a small cache.</item>
+	/// </list>
+	/// Thread-safe. Engine-neutral.
+	/// </summary>
+	public sealed class TextureLibrary
+	{
+		readonly FileIndex index;
+		readonly PackageIndex packages;
+		readonly IFoxArchive qar;
+		readonly object gate = new object();
+		readonly LinkedList<(string Path, Dictionary<string, PftxsEntry> Entries)> bundles = new LinkedList<(string, Dictionary<string, PftxsEntry>)>();
+		const int MaxBundles = 6;
+
+		public TextureLibrary( FileIndex index, PackageIndex packages )
+		{
+			this.index = index;
+			this.packages = packages;
+			foreach ( var archive in index.Archives )
+				if ( archive is QarArchive ) { qar = archive; break; }
+		}
+
+		/// <summary>The archive copy of an .ftex.</summary>
+		public static FtexSource FromArchive( FileLocation location ) =>
+			new FtexSource { Location = location, Hash = location.Entry.Hash, Path = location.Entry.Name, Origin = location.Archive.Name };
+
+		/// <summary>An .ftex inside a package.</summary>
+		public static FtexSource FromPackage( PackagedFile file ) =>
+			new FtexSource { Packaged = file, Path = file.Path, Origin = file.Package.Label };
+
+		/// <summary>
+		/// The .ftex a model's texture reference means, or null when the game has none. <paramref name="modelPackage"/> is
+		/// the package the model was read from (may be null).
+		/// </summary>
+		public FtexSource Find( FmdlTexture texture, PackageInfo modelPackage )
+		{
+			if ( texture == null ) return null;
+
+			FileLocation location;
+			if ( FmdlTextureResolver.TryResolve( texture, index, out location ) ) return FromArchive( location );
+
+			PackagedFile packaged;
+			if ( texture.FtexPath != null && packages != null && packages.TryGet( texture.FtexPath, out packaged ) ) return FromPackage( packaged );
+
+			var bundle = Bundle( modelPackage );
+			if ( bundle == null ) return null;
+			PftxsEntry entry;
+			ulong hash = FmdlTextureResolver.FtexHash( texture );
+			if ( hash != 0 && bundle.TryGetValue( hash.ToString( "x16" ), out entry ) )
+				return new FtexSource { Pftxs = entry, Hash = hash, Path = texture.FtexPath, Origin = Hashing.StripExtension( modelPackage.Path ) + ".pftxs" };
+			if ( texture.FtexPath != null && bundle.TryGetValue( Hashing.StripExtension( texture.FtexPath ).ToLowerInvariant(), out entry ) )
+				return new FtexSource { Pftxs = entry, Path = texture.FtexPath, Origin = Hashing.StripExtension( modelPackage.Path ) + ".pftxs" };
+			return null;
+		}
+
+		/// <summary>
+		/// The texture as a DDS file (header plus mip chain), its largest levels left out down to <paramref name="maxSize"/>
+		/// pixels (0: all). Null for cube maps and volume textures, which props don't use. Throws
+		/// <see cref="InvalidDataException"/> on damaged data.
+		/// </summary>
+		public byte[] ToDds( FtexSource source, int maxSize, out FtexFile ftex )
+		{
+			byte[] bytes;
+			Func<int, byte[]> sides;
+			if ( source.Location != null )
+			{
+				bytes = source.Location.Read();
+				sides = FtexLookup.SideFiles( index, source.Location );
+			}
+			else if ( source.Packaged != null )
+			{
+				var file = source.Packaged;
+				bytes = packages.Read( file );
+				sides = FtexLookup.SideFiles( index, file.Path, path =>
+				{
+					PackagedFile side;
+					return packages.TryGet( file.Package.Path ?? "", path, out side ) ? packages.Read( side ) : null;
+				} );
+			}
+			else if ( source.Pftxs != null )
+			{
+				var entry = source.Pftxs;
+				bytes = entry.Ftex;
+				sides = number =>
+				{
+					byte[] side;
+					if ( entry.SideFiles.TryGetValue( number, out side ) ) return side;
+					FileLocation location;
+					if ( entry.Hash != 0 && qar != null ) return index.TryGet( FtexLookup.SideFileHash( qar, entry.Hash, number ), out location ) ? location.Read() : null;
+					if ( entry.Path != null ) return index.TryGet( entry.Path + "." + number + ".ftexs", out location ) ? location.Read() : null;
+					return null;
+				};
+			}
+			else throw new InvalidOperationException( "Texture source has nothing to read" );
+
+			ftex = FtexFile.Read( bytes );
+			if ( ftex.TextureType != FtexTextureType.Texture2D ) return null;
+			int skipped;
+			return ftex.ToDds( sides, maxSize, out skipped );
+		}
+
+		/// <summary>The textures in the .pftxs next to a package, by hash (hex) or by lower-case path without extension.</summary>
+		Dictionary<string, PftxsEntry> Bundle( PackageInfo package )
+		{
+			string packagePath = package?.Path;
+			if ( packagePath == null ) return null;
+			string path = Hashing.StripExtension( packagePath ) + ".pftxs";
+
+			lock ( gate )
+			{
+				for ( var node = bundles.First; node != null; node = node.Next )
+				{
+					if ( !string.Equals( node.Value.Path, path, StringComparison.OrdinalIgnoreCase ) ) continue;
+					bundles.Remove( node );
+					bundles.AddFirst( node );
+					return node.Value.Entries;
+				}
+			}
+
+			FileLocation location;
+			if ( !index.TryGet( path, out location ) ) return null;
+			var file = PftxsFile.Read( location.Read() );
+			var entries = new Dictionary<string, PftxsEntry>();
+			foreach ( var entry in file.Entries )
+			{
+				if ( entry.Hash != 0 ) entries[entry.Hash.ToString( "x16" )] = entry;
+				if ( entry.Path != null ) entries[entry.Path.ToLowerInvariant()] = entry;
+			}
+
+			lock ( gate )
+			{
+				bundles.AddFirst( (path, entries) );
+				while ( bundles.Count > MaxBundles ) bundles.RemoveLast();
+			}
+			return entries;
+		}
+	}
+}

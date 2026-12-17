@@ -58,11 +58,18 @@ namespace FoxEngine.Formats
 	/// The data is XOR-scrambled (see <see cref="QarCrypto"/>), may carry a second key-based layer, and is zlib-compressed
 	/// when the two recorded sizes differ. Only the table is read up front; files are read on demand, from any thread.
 	/// </para>
+	/// <para>
+	/// Opening reads one 32-byte entry header per file, which is slow across a whole game (130,000 small reads spread over
+	/// 23 GB). An archive can instead be reopened from entries saved earlier (see <see cref="IndexCache"/>): only the
+	/// header and table are read, and they must hash to the saved <see cref="Fingerprint"/>. Every read also rechecks
+	/// the entry header that sits just before the file's data, so a stale entry can never return the wrong bytes.
+	/// </para>
 	/// </summary>
-	public sealed class QarArchive : IFoxArchive
+	public sealed class QarArchive : IStreamArchive
 	{
 		const uint Magic = 0x52415153; // "SQAR"
 		const int EntryHeaderSize = 32;
+		const int HeaderSize = 32;
 
 		readonly Stream stream;
 		readonly bool leaveOpen;
@@ -85,16 +92,87 @@ namespace FoxEngine.Formats
 		/// <summary>Format version: 1 for The Phantom Pain and MGO3.</summary>
 		public uint Version { get; }
 
+		/// <inheritdoc/>
+		public long Length { get; }
+
+		/// <summary>
+		/// MD5 of the 32-byte archive header plus the whole entry table as stored. The table holds every file's hash and
+		/// start block, so rewriting the archive (as SnakeBite or a game update does) changes it unless every file keeps
+		/// both; the per-read header check covers that last case.
+		/// </summary>
+		public byte[] Fingerprint { get; }
+
+		/// <summary>
+		/// Set when a read found an entry header that no longer matches what was indexed: the file changed on disk since
+		/// the entries were read or cached. Reads of such entries throw; the caller should drop its index cache.
+		/// </summary>
+		public bool ChangedOnDisk { get; private set; }
+
+		// Start of each file's entry header, from the table (sorted).
+		readonly long[] tableOffsets;
+
 		/// <summary>Reads the header and entry table. The archive keeps the stream and disposes it unless <paramref name="leaveOpen"/>.</summary>
 		public QarArchive( Stream stream, string name, bool leaveOpen = false )
+			: this( stream, name, leaveOpen, out _ )
 		{
+			// Each entry header plus the first 8 data bytes (which hold a layer 2 header, if any). The offsets are
+			// sorted, so the reads go forwards through the archive.
+			var buffer = new byte[EntryHeaderSize + 8];
+			foreach ( long offset in tableOffsets )
+			{
+				int read = ReadAt( offset, buffer, 0, buffer.Length );
+				if ( read < EntryHeaderSize )
+					throw new InvalidDataException( $"{name}: entry header at {offset} runs past the end" );
+				AddEntry( ParseEntry( buffer, read, offset ) );
+			}
+		}
+
+		/// <summary>
+		/// Reopens an archive from entries saved earlier (<see cref="QarEntries"/> of an archive opened the slow way, in the
+		/// same order). Reads only the header and table; throws <see cref="InvalidDataException"/> when they don't hash to
+		/// <paramref name="fingerprint"/>, when the saved entries don't sit where the table puts them, or when a sample of
+		/// entry headers differs from the saved values. <see cref="ArchiveEntry.Name"/> starts out null.
+		/// </summary>
+		public QarArchive( Stream stream, string name, IReadOnlyList<QarEntry> cachedEntries, byte[] fingerprint, bool leaveOpen = false )
+			: this( stream, name, leaveOpen, out _ )
+		{
+			if ( fingerprint == null || !Fingerprint.AsSpan().SequenceEqual( fingerprint ) )
+				throw new InvalidDataException( $"{name}: header or entry table changed since the entries were saved" );
+			if ( cachedEntries.Count != tableOffsets.Length )
+				throw new InvalidDataException( $"{name}: {cachedEntries.Count} saved entries for {tableOffsets.Length} in the table" );
+
+			for ( int i = 0; i < cachedEntries.Count; i++ )
+			{
+				var qar = cachedEntries[i];
+				qar.MetaFlag = (qar.Hash & Hashing.MetaFlag) != 0;
+				qar.Compressed = qar.UncompressedSize != qar.StoredSize;
+				if ( qar.DataOffset - EntryHeaderSize != tableOffsets[i] || qar.DataHash == null || qar.DataHash.Length != 16
+					|| qar.DataOffset + qar.StoredSize > Length )
+					throw new InvalidDataException( $"{name}: saved entry {i} doesn't match the table" );
+				AddEntry( qar );
+			}
+
+			// A few real entry headers must still say what was saved.
+			int samples = Math.Min( 8, qarEntries.Count );
+			for ( int i = 0; i < samples; i++ )
+			{
+				int index = samples == 1 ? 0 : (int)((long)i * (qarEntries.Count - 1) / (samples - 1));
+				if ( !HeaderMatches( qarEntries[index] ) )
+					throw new InvalidDataException( $"{name}: entry header {index} changed since the entries were saved" );
+			}
+		}
+
+		/// <summary>Reads and checks the archive header and entry table; fills everything but the entries.</summary>
+		QarArchive( Stream stream, string name, bool leaveOpen, out bool unused )
+		{
+			unused = false;
 			this.stream = stream;
 			this.leaveOpen = leaveOpen;
 			Name = name;
+			Length = stream.Length;
 
-			var header = new byte[32];
-			ReadAt( 0, header, 0, header.Length );
-			if ( ReadUInt32( header, 0 ) != Magic )
+			var header = new byte[HeaderSize];
+			if ( ReadAt( 0, header, 0, header.Length ) != HeaderSize || ReadUInt32( header, 0 ) != Magic )
 				throw new InvalidDataException( $"{name}: not an SQAR archive" );
 
 			Flags = ReadUInt32( header, 4 ) ^ QarCrypto.Mask1;
@@ -105,25 +183,20 @@ namespace FoxEngine.Formats
 			if ( fileCount > 1000000 )
 				throw new InvalidDataException( $"{name}: implausible file count {fileCount}" );
 
+			var raw = new byte[HeaderSize + fileCount * 8];
+			Buffer.BlockCopy( header, 0, raw, 0, HeaderSize );
+			if ( ReadAt( HeaderSize, raw, HeaderSize, (int)fileCount * 8 ) != fileCount * 8 )
+				throw new InvalidDataException( $"{name}: entry table runs past the end" );
+			Fingerprint = Hashing.Md5( raw );
+
 			var tableData = new byte[fileCount * 8];
-			ReadAt( header.Length, tableData, 0, tableData.Length );
+			Buffer.BlockCopy( raw, HeaderSize, tableData, 0, tableData.Length );
 			ulong[] table = QarCrypto.DecryptTable( tableData, (int)fileCount, Version );
 
-			// Visit the entry headers in file order so the reads go forwards through the archive.
-			var offsets = new long[fileCount];
+			tableOffsets = new long[fileCount];
 			for ( int i = 0; i < fileCount; i++ )
-				offsets[i] = (long)(table[i] >> 40) << blockShift;
-			Array.Sort( offsets );
-
-			// Each entry header plus the first 8 data bytes (which hold a layer 2 header, if any).
-			var buffer = new byte[EntryHeaderSize + 8];
-			foreach ( long offset in offsets )
-			{
-				int read = ReadAt( offset, buffer, 0, buffer.Length );
-				if ( read < EntryHeaderSize )
-					throw new InvalidDataException( $"{name}: entry header at {offset} runs past the end" );
-				AddEntry( ParseEntry( buffer, read, offset ) );
-			}
+				tableOffsets[i] = (long)(table[i] >> 40) << blockShift;
+			Array.Sort( tableOffsets );
 		}
 
 		/// <summary>True when the stream starts with "SQAR". The stream's position is left unchanged.</summary>
@@ -178,17 +251,69 @@ namespace FoxEngine.Formats
 
 		/// <summary>
 		/// The entry's stored bytes with only layer 1 removed; layer 2 and compression are still on. For an uncompressed
-		/// file this is what <see cref="QarEntry.DataHash"/> covers.
+		/// file this is what <see cref="QarEntry.DataHash"/> covers. The entry header in front of the data is read in the
+		/// same go and must still match <paramref name="qar"/>.
 		/// </summary>
 		public byte[] ReadStored( QarEntry qar )
 		{
-			var data = new byte[qar.StoredSize];
-			int read = ReadAt( qar.DataOffset, data, 0, data.Length );
-			if ( read != data.Length )
+			var buffer = new byte[EntryHeaderSize + qar.StoredSize];
+			int read = ReadAt( qar.DataOffset - EntryHeaderSize, buffer, 0, buffer.Length );
+			if ( read != buffer.Length )
 				throw new InvalidDataException( $"{Name}: file {qar.Hash:x16} runs past the end of the archive" );
+			CheckHeader( buffer, qar );
 
+			var data = new byte[qar.StoredSize];
+			Buffer.BlockCopy( buffer, EntryHeaderSize, data, 0, data.Length );
 			QarCrypto.DecryptLayer1( data, 0, data.Length, Version, (uint)qar.Hash, qar.DataHash );
 			return data;
+		}
+
+		/// <inheritdoc/>
+		/// <remarks>
+		/// The stream removes both scrambling layers and unpacks as it goes, reading the archive 16 KB at a time, so only
+		/// as much is read as the caller asks for. It does not check the zlib checksum (use <see cref="Read"/> for that).
+		/// </remarks>
+		public Stream OpenRead( ArchiveEntry entry )
+		{
+			QarEntry qar = qarEntries[entry.Index];
+			var header = new byte[EntryHeaderSize];
+			if ( ReadAt( qar.DataOffset - EntryHeaderSize, header, 0, header.Length ) != header.Length )
+				throw new InvalidDataException( $"{Name}: file {qar.Hash:x16} runs past the end of the archive" );
+			CheckHeader( header, qar );
+
+			var raw = new QarEntryStream( this, qar );
+			if ( !qar.Compressed )
+				return raw;
+
+			// zlib = 2-byte header + raw deflate + 4-byte checksum; DeflateStream wants the raw part.
+			int cmf = raw.ReadByte(), flags = raw.ReadByte();
+			if ( cmf < 0 || flags < 0 || (cmf & 0x0F) != 8 || (flags & 0x20) != 0 )
+				throw new InvalidDataException( $"{Name}: file {entry.Hash:x16} is not zlib data" );
+			return new DeflateStream( raw, CompressionMode.Decompress );
+		}
+
+		/// <summary>Throws (and sets <see cref="ChangedOnDisk"/>) when the raw entry header at the start of <paramref name="buffer"/> isn't <paramref name="qar"/>'s.</summary>
+		void CheckHeader( byte[] buffer, QarEntry qar )
+		{
+			var actual = ParseEntry( buffer, EntryHeaderSize, qar.DataOffset - EntryHeaderSize );
+			if ( actual.Hash == qar.Hash && actual.StoredSize == qar.StoredSize && actual.UncompressedSize == qar.UncompressedSize
+				&& actual.DataHash.AsSpan().SequenceEqual( qar.DataHash ) )
+				return;
+
+			ChangedOnDisk = true;
+			throw new InvalidDataException( $"{Name}: file {qar.Hash:x16} changed on disk since the archive was indexed" );
+		}
+
+		/// <summary>True when the entry header on disk still matches <paramref name="qar"/>, including its layer 2 header.</summary>
+		bool HeaderMatches( QarEntry qar )
+		{
+			var buffer = new byte[EntryHeaderSize + 8];
+			int read = ReadAt( qar.DataOffset - EntryHeaderSize, buffer, 0, buffer.Length );
+			if ( read < EntryHeaderSize )
+				return false;
+			var actual = ParseEntry( buffer, read, qar.DataOffset - EntryHeaderSize );
+			return actual.Hash == qar.Hash && actual.StoredSize == qar.StoredSize && actual.UncompressedSize == qar.UncompressedSize
+				&& actual.DataHash.AsSpan().SequenceEqual( qar.DataHash ) && actual.Encryption == qar.Encryption && actual.Key == qar.Key;
 		}
 
 		/// <inheritdoc/>
@@ -314,7 +439,7 @@ namespace FoxEngine.Formats
 		}
 
 		// One positioned read under the lock, so several threads can share the stream.
-		int ReadAt( long offset, byte[] buffer, int index, int count )
+		internal int ReadAt( long offset, byte[] buffer, int index, int count )
 		{
 			lock ( stream )
 			{

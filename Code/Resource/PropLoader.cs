@@ -1,0 +1,105 @@
+using FoxEngine.Formats;
+using FoxEngine.Mounts;
+
+namespace FoxEngine.Resource;
+
+/// <summary>
+/// An .fmdl as a static prop model: every mesh the game draws by default, at its highest level of detail, one mesh per
+/// look (see <see cref="PropBuilder"/>), with collision worked out from its solid surface and a weight from its hull
+/// volume (see <see cref="PropPhysics"/>). Bullets hit the exact surface (a trace mesh). A model with nothing to draw
+/// (a shadow caster, a helper) loads empty rather than failing.
+/// <para>
+/// Loading is synchronous on the caller's thread. Reading and converting the model is engine-neutral and could run on a
+/// worker, but GameTask.RunInThreadAsync posts its completion back to the calling thread's context, so a main-thread
+/// load that waited on it would never finish; and the spawn menu can wait on a load synchronously (the Fallout 3 mount
+/// hit this). Most of the time goes into the textures, which are loaded at most <see cref="FoxMount.MaxTextureSize"/>
+/// across and shared between models.
+/// </para>
+/// </summary>
+internal sealed class PropLoader( PackagedFile file ) : ResourceLoader<FoxMount>
+{
+	struct Vertex
+	{
+		[VertexLayout.Position] public Vector3 Position;
+		[VertexLayout.Normal] public Vector3 Normal;
+		[VertexLayout.Tangent] public Vector4 Tangent;
+		[VertexLayout.TexCoord] public Vector2 Uv;
+	}
+
+	/// <summary>Loads slower than this are logged, so a stall in the spawn menu can be traced to a model.</summary>
+	const long SlowMs = 500;
+
+	protected override object Load()
+	{
+		var timer = System.Diagnostics.Stopwatch.StartNew();
+		PropGeometry geometry;
+		PropPhysics physics;
+		try
+		{
+			var model = FmdlFile.Read( Host.Packages.ReadMemory( file ).Span, FoxMount.ModelNames );
+			geometry = PropBuilder.Build( model );
+			physics = PropPhysics.Build( geometry, file.Path );
+		}
+		catch ( Exception e )
+		{
+			Log.Warning( e, $"{Host.LogName}: couldn't read model {file}" );
+			throw;
+		}
+		long parseMs = timer.ElapsedMilliseconds;
+
+		var builder = Model.Builder.WithName( Path );
+		if ( geometry.Batches.Count == 0 )
+		{
+			Log.Info( $"{Host.LogName}: {file.Path} has nothing the game draws by default ({geometry.HiddenMeshes} hidden meshes); loaded empty" );
+			return builder.Create();
+		}
+
+		var bounds = new BBox( ToEngine( geometry.Min ), ToEngine( geometry.Max ) );
+		var problems = new List<string>();
+		foreach ( var batch in geometry.Batches )
+		{
+			var vertices = new Vertex[batch.Positions.Count];
+			for ( int i = 0; i < vertices.Length; i++ )
+			{
+				var t = batch.Tangents[i];
+				vertices[i] = new Vertex
+				{
+					Position = ToEngine( batch.Positions[i] ),
+					Normal = ToEngine( batch.Normals[i] ),
+					Tangent = new Vector4( t.X, t.Y, t.Z, t.W ),
+					Uv = new Vector2( batch.Uvs[i].X, batch.Uvs[i].Y ),
+				};
+			}
+
+			var mesh = new Mesh( Host.GetMaterial( batch.Surface, file.Package, problems ) );
+			mesh.CreateVertexBuffer<Vertex>( vertices.Length, vertices );
+			mesh.CreateIndexBuffer( batch.Indices.Count, batch.Indices );
+			mesh.Bounds = bounds;
+			builder.AddMesh( mesh );
+		}
+
+		AddPhysics( builder, geometry, physics );
+
+		var result = builder.Create();
+		foreach ( var problem in problems.Distinct().Take( 8 ) ) Log.Warning( $"{Host.LogName}: {file.Path}: {problem}" );
+		if ( timer.ElapsedMilliseconds > SlowMs )
+			Log.Info( $"{Host.LogName}: {file.Path} took {timer.ElapsedMilliseconds} ms (model {parseMs} ms, the rest textures and materials): "
+				+ $"{geometry.Batches.Count} meshes, {geometry.TriangleCount} triangles, {physics.Pieces.Count} collision pieces" );
+		return result;
+	}
+
+	/// <summary>Collision hulls (or surface slabs for big props), the exact surface for traces, the weight and the surface type.</summary>
+	static void AddPhysics( ModelBuilder builder, PropGeometry geometry, PropPhysics physics )
+	{
+		if ( physics.Pieces.Count == 0 ) return;
+		if ( physics.Surface is not null ) builder.WithSurface( physics.Surface );
+		builder.WithMass( physics.Mass );
+		foreach ( var piece in physics.Pieces )
+			builder.AddCollisionHull( piece.Select( ToEngine ).ToList() );
+
+		if ( geometry.SolidIndices.Count > 0 )
+			builder.AddTraceMesh( geometry.SolidPoints.Select( ToEngine ).ToList(), geometry.SolidIndices );
+	}
+
+	static Vector3 ToEngine( System.Numerics.Vector3 v ) => new( v.X, v.Y, v.Z );
+}

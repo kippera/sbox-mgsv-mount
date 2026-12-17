@@ -28,7 +28,14 @@ build_mount() {
 	(cd "$sbox" && sbox_dotnet bin/managed/ProjectBuild.dll --project "$project/.sbproj" --out "$out") 2>&1 \
 		| grep -v -E "NullStaticReferences|Source2Shutdown|ShutdownSource2Logging" || true
 	[ -f "$out/$dll" ] || { echo "Build failed" >&2; exit 1; }
+
+	# Shaders compile next to their source (*.shader_c, git-ignored); the build gets the compiled ones and the dictionaries
+	find "$project/Assets" -name '*_c' -delete
+	(cd "$sbox" && sbox_dotnet bin/managed/ShaderCompiler.dll -slang -assets "$project/Assets") 2>&1 \
+		| grep -v -E "NullStaticReferences|Source2Shutdown|ShutdownSource2Logging" || true
+	[ -f "$project/Assets/shaders/fox.shader_c" ] || { echo "Shader build failed" >&2; exit 1; }
 	rm -rf "$out/Assets"
-	[ -d "$project/Assets" ] && cp -r "$project/Assets" "$out/Assets"
+	cp -r "$project/Assets" "$out/Assets"
+	find "$out/Assets" -name '*.shader' -delete
 	return 0
 }
