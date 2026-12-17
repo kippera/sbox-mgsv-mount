@@ -129,6 +129,32 @@ namespace FoxEngine.Formats
 		/// <summary>Box around everything drawn (zero when nothing is).</summary>
 		public Vector3 Min, Max;
 
+		/// <summary>
+		/// How far everything was raised (s&amp;box units, along Z) so the lowest drawn point sits at the model's origin. Fox
+		/// models put their origin at the hips; s&amp;box places a character (a player model, an NPC) by its feet. Bone
+		/// <see cref="CharacterBone.FoxPosition"/>s are not raised: stage 3 adds this to the root when it bakes animations.
+		/// </summary>
+		public float GroundOffset;
+
+		/// <summary>Raises everything so the lowest drawn point is at Z = 0 (see <see cref="GroundOffset"/>).</summary>
+		public void StandOnOrigin()
+		{
+			if ( IsEmpty || Max.Z <= Min.Z ) return;
+			float lift = -Min.Z;
+			if ( Math.Abs( lift ) < 1e-4f ) return;
+			var up = new Vector3( 0, 0, lift );
+			foreach ( var bone in Bones ) bone.Position += up;
+			foreach ( var batch in Batches )
+			{
+				var positions = batch.Mesh.Positions;
+				for ( int i = 0; i < positions.Count; i++ ) positions[i] += up;
+			}
+			for ( int i = 0; i < SolidPoints.Count; i++ ) SolidPoints[i] += up;
+			Min += up;
+			Max += up;
+			GroundOffset += lift;
+		}
+
 		/// <summary>The skeleton's bone count before merging (the main body's).</summary>
 		public int BaseBones;
 

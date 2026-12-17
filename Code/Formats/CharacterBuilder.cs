@@ -108,6 +108,9 @@ namespace FoxEngine.Formats
 			if ( geometry.Bones.Count > MaxBones ) Fold( geometry );
 			if ( geometry.Bones.Count > MaxBones )
 				geometry.Problems.Add( $"the merged skeleton has {geometry.Bones.Count} bones, more than the {MaxBones} s&box can skin" );
+
+			// Fox puts the origin at the hips; s&box stands a character on its origin (player models, NPCs)
+			geometry.StandOnOrigin();
 			return geometry;
 		}
 
