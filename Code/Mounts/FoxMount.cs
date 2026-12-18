@@ -56,6 +56,31 @@ public abstract class FoxMount : BaseGameMount
 	/// <summary>Short name for log lines, e.g. "MGSV TPP mount".</summary>
 	internal abstract string LogName { get; }
 
+	/// <summary>Ground Zeroes: its clip names hash the older way and its motion sets differ (see <see cref="MotionCatalog"/>).</summary>
+	internal virtual bool GroundZeroes => false;
+
+	/// <summary>
+	/// The characters' core animations (<see cref="MotionCatalog"/>), read and decoded once per archive and clip for this
+	/// mount and shared by every character on the same rig. Made on first use.
+	/// </summary>
+	internal MotionLibrary Motions
+	{
+		get
+		{
+			lock ( motionsLock )
+				return motions ??= new MotionLibrary( ReadGameFile, GroundZeroes );
+		}
+	}
+	MotionLibrary motions;
+	readonly object motionsLock = new();
+
+	/// <summary>A game file by path, from a package or an archive; null when there's none.</summary>
+	byte[] ReadGameFile( string path )
+	{
+		if ( Packages is { } packages && packages.TryGet( path, out var packaged ) ) return packages.Read( packaged );
+		return Files is { } files && files.TryGet( path, out var location ) ? location.Read() : null;
+	}
+
 	readonly Dictionary<string, FtexLoader> textureLoaders = new();
 	readonly PropMaterials materials;
 
@@ -144,10 +169,12 @@ public abstract class FoxMount : BaseGameMount
 	/// Each person and animal in <see cref="Characters"/> twice:
 	/// <list type="bullet">
 	/// <item>a model at <c>mount://&lt;ident&gt;/&lt;id&gt;.vmdl</c> (<see cref="CharacterLoader"/>), listed on the Props page
-	/// under "characters/&lt;group&gt;" by file name: it spawns standing in its bind pose as one rigid prop, and its
-	/// "ragdoll.vmdl" child is the jointed version;</item>
+	/// under "characters/&lt;group&gt;" by file name: it spawns standing in its bind pose as one rigid prop, carries the
+	/// character's core animations ("idle", "walk", ...: <see cref="MotionCatalog"/>), and its "ragdoll.vmdl" child is the
+	/// jointed version;</item>
 	/// <item>an NPC prefab at <c>mount://&lt;ident&gt;/npcs/&lt;group&gt;/&lt;title&gt;.prefab</c> (<see cref="CharacterPrefab"/>),
-	/// listed on the NPCs page under the game by title: it spawns that ragdoll, which falls.</item>
+	/// listed on the NPCs page under the game by title: it spawns the character standing and playing its idle, and it
+	/// turns into the ragdoll when hurt (characters without animations spawn the ragdoll, which falls).</item>
 	/// </list>
 	/// Returns how many were registered.
 	/// </summary>
@@ -157,7 +184,7 @@ public abstract class FoxMount : BaseGameMount
 		foreach ( var recipe in Characters.Recipes )
 		{
 			if ( !taken.Add( recipe.Id + ".vmdl" ) ) continue;
-			context.Add( ResourceType.Model, recipe.Id, new CharacterLoader( recipe ) );
+			context.Add( ResourceType.Model, recipe.Id, new CharacterLoader( recipe, animate: true ) );
 
 			string group = Slug( recipe.Group ?? "other" );
 			string name = Slug( recipe.Title ?? System.IO.Path.GetFileName( recipe.Id ) );
@@ -219,6 +246,7 @@ public abstract class FoxMount : BaseGameMount
 		lock ( textureLoaders ) textureLoaders.Clear();
 		materials.Clear();
 		Characters = null;
+		lock ( motionsLock ) motions = null;
 		IndexStamp = null;
 		Textures = null;
 		Variations = null;

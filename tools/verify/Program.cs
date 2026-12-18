@@ -40,6 +40,14 @@ using FoxEngine.Formats;
 ///                     ATTACH_ADD, ATTACH_RENDER + ATTACH_OUT, ATTACH_FCNP, ATTACH_MODEL)
 ///   DRESS=1           DressProbe: models still white after their default variation and what TableDressing does about
 ///                     them (DRESS_FILTER, DRESS_RENDER + DRESS_OUT, DRESS_AVATAR=1)
+///   MOTION=1          MotionProbe: every .frig and .mtar, every clip's curves decoded and checked, clips decoded for a
+///                     built skeleton per rig (MOTION_FILTER, MOTION_NAMES, MOTION_DUMP + MOTION_FRAMES, MOTION_IDLES,
+///                     MOTION_MOVES, MOTION_JUMPY, MOTION_RECENTRE, MOTION_CHARACTER, MOTION_EXTRACT)
+///   MOTIONCAT=1       MotionCatalogProbe: the core clip sets (MotionCatalog) found in their archives, which set every
+///                     recipe gets (MOTIONCAT_LIST, MOTIONCAT_EVIDENCE, MOTIONCAT_SKELETON, MOTIONCAT_CLIPS + MOTIONCAT_DICT)
+///   POSE=1            PoseProbe: animation space checks, synthetic clips with known answers, and catalogue clips
+///                     decoded as the mount bakes them, posed and exported (POSE_RECIPE, POSE_CLIP=core#idle,
+///                     POSE_FRAMES=quarters, POSE_OUT, POSE_SWEEP)
 /// </summary>
 static class Program
 {
@@ -202,6 +210,9 @@ static class Program
 		failures += CatalogProbe.Run( game, index, names );
 		failures += AttachProbe.Run( game, index, names );
 		failures += DressProbe.Run( game, index, names );
+		failures += MotionProbe.Run( game, index, names );
+		failures += MotionCatalogProbe.Run( game, index, names );
+		failures += PoseProbe.Run( game, index, names );
 		if ( Env( "READALL" ) == "1" ) failures += ReadAll( game, index, names );
 		return failures;
 	}

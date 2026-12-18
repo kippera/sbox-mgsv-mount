@@ -16,8 +16,15 @@ namespace FoxEngine.Resource;
 /// Register with <c>context.Add( ResourceType.Model, recipe.Id, new CharacterLoader( recipe ) )</c>. Loading is synchronous
 /// on the caller's thread, as for props (see <see cref="PropLoader"/>). A recipe that can't be built (its body missing)
 /// logs why and loads as an empty model rather than throwing.
+/// <para>
+/// With <paramref name="animate"/> the standing model also carries the character's core clips from the mount's
+/// <see cref="FoxMount.Motions"/> (<see cref="MotionCatalog"/>: "idle", "walk", "run", "crouch_idle", "aim_idle" or
+/// "fly", each the game's own clip, named in the log line), baked by <see cref="AnimationBaker"/> and played without an
+/// animation graph. Characters with no motion set (rats, birds, the whale) get none. The ragdoll never carries them: it
+/// takes its first pose from the standing model (<see cref="CharacterRagdollSwitch"/>).
+/// </para>
 /// </summary>
-internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = false ) : ResourceLoader<FoxMount>
+internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = false, bool animate = false ) : ResourceLoader<FoxMount>
 {
 	struct Vertex
 	{
@@ -75,8 +82,13 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 		foreach ( var bone in geometry.Bones )
 			builder.AddBone( bone.Name, ToEngine( bone.Position ), Rotation.Identity, bone.Parent >= 0 ? geometry.Bones[bone.Parent].Name : null );
 
-		var bounds = new BBox( ToEngine( geometry.Min ), ToEngine( geometry.Max ) );
 		var problems = new List<string>();
+		var bounds = new BBox( ToEngine( geometry.Min ), ToEngine( geometry.Max ) );
+		long animationMs = timer.ElapsedMilliseconds;
+		var clips = animate && !ragdoll ? Clips( geometry, problems ) : null;
+		// Moving limbs reach outside the bind pose's box: draw bounds cover every baked frame, so nothing is culled early
+		if ( clips is { Count: > 0 } ) bounds = AnimationBaker.Bounds( geometry, clips, bounds );
+		animationMs = timer.ElapsedMilliseconds - animationMs;
 		foreach ( var batch in geometry.Batches )
 		{
 			var source = batch.Mesh;
@@ -105,13 +117,36 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 
 		if ( ragdoll ) AddRagdoll( builder, geometry, layout );
 		else AddHull( builder, geometry, layout );
+		int baked = 0;
+		if ( clips is { Count: > 0 } )
+		{
+			long bakeMs = timer.ElapsedMilliseconds;
+			baked = AnimationBaker.Add( builder, geometry, clips, problems );
+			animationMs += timer.ElapsedMilliseconds - bakeMs;
+		}
 
 		var result = builder.Create();
+		if ( clips is { Count: > 0 } )
+			Log.Info( $"{Host.LogName}: character {recipe.Id}: {baked} animations in {animationMs} ms ({string.Join( ", ", clips.Select( c => $"{c.Name} = {c.Source}" ) )})" );
 		foreach ( var problem in problems.Distinct().Take( 8 ) ) Log.Warning( $"{Host.LogName}: character {recipe.Id}: {problem}" );
 		if ( timer.ElapsedMilliseconds > SlowMs )
-			Log.Info( $"{Host.LogName}: character {recipe.Id} took {timer.ElapsedMilliseconds} ms (assembly {buildMs} ms, the rest textures and materials): "
+			Log.Info( $"{Host.LogName}: character {recipe.Id} took {timer.ElapsedMilliseconds} ms (assembly {buildMs} ms, the rest textures, materials and animations): "
 				+ $"{geometry.Pieces.Count} models, {geometry.Bones.Count} bones, {geometry.Batches.Count} meshes, {geometry.TriangleCount} triangles" );
 		return result;
+	}
+
+	/// <summary>The character's core clips, decoded for its skeleton; a failure is logged and leaves the model unanimated.</summary>
+	List<AnimationClip> Clips( CharacterGeometry geometry, List<string> problems )
+	{
+		try
+		{
+			return Host.Motions.ClipsFor( recipe, geometry, problems );
+		}
+		catch ( Exception e )
+		{
+			Log.Warning( e, $"{Host.LogName}: character {recipe.Id}: couldn't decode its animations" );
+			return null;
+		}
 	}
 
 	/// <summary>A standing character: one hull of its solid surface (so it can stand), the exact surface for traces, the ragdoll's weight.</summary>

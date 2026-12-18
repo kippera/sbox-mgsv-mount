@@ -33,7 +33,7 @@ namespace FoxEngine.Formats
 	public sealed class CharacterCatalog
 	{
 		/// <summary>Bumped whenever the rules change, so saved catalogues are rebuilt.</summary>
-		public const int Version = 6;
+		public const int Version = 7;
 
 		/// <summary>A model with fewer vertices than this whose strongest weight is the head bone (or below) has no head of its own.</summary>
 		public const int HeadVertexMinimum = SoldierTables.OwnHeadMinimum;
@@ -52,10 +52,26 @@ namespace FoxEngine.Formats
 
 		/// <summary>Character codes of animals (folder names under /Assets/tpp/chara/), from their .parts rigs (tpp_dog, tpp_horse ...) and names.</summary>
 		static readonly HashSet<string> AnimalCodes = new HashSet<string>( StringComparer.OrdinalIgnoreCase )
-		{ "mbd",
+		{ "mbd", "san", "hgh", "vlt", "mte",
 			"ber", "bor", "cns", "csm", "ddg", "dnk", "equ", "got", "hnb", "hrs", "jcl", "kkl", "lyc", "nbn", "okp", "rat", "rvn",
 			"stk", "whl", "wlf", "zbr", "btf", "pgn", "vpr", "apk",
 		};
+
+		/// <summary>
+		/// Names for single models where one character folder holds different animals, from how the game spawns them
+		/// (Mother Base's animal platform data and the motion archives each uses).
+		/// </summary>
+		static readonly Dictionary<string, string> ModelNames = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase )
+		{
+			["ddg1"] = "D-Dog (puppy)", ["mbd1"] = "Eagle", ["got1"] = "Nubian goat",
+		};
+
+		/// <summary>A model path's four-character prefix, e.g. "ddg1" for ".../ddg1_main0_def.fmdl".</summary>
+		static string Prefix( string modelPath )
+		{
+			var file = System.IO.Path.GetFileName( modelPath ?? "" );
+			return file.Length >= 4 ? file.Substring( 0, 4 ) : file;
+		}
 
 		/// <summary>Codes of the player's own bodies and outfits (Snake, the avatar, DLC suits worn by the player).</summary>
 		static readonly HashSet<string> PlayerCodes = new HashSet<string>( StringComparer.OrdinalIgnoreCase )
@@ -233,7 +249,8 @@ namespace FoxEngine.Formats
 				else headNote = "no head found in the model and none added";
 			}
 
-			string name = SoldierTables.CharacterCodes.TryGetValue( code, out var known ) ? known : code;
+			string name = ModelNames.TryGetValue( Prefix( body ), out var byModel ) ? byModel
+				: SoldierTables.CharacterCodes.TryGetValue( code, out var known ) ? known : code;
 			if ( player && female ) name = "Female player outfit";
 			string group = animal ? "Animals"
 				: player ? "Player outfits"

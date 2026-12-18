@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
-using System.Numerics;
 
 namespace FoxEngine.Formats
 {
+	// Inside the namespace: under s&box a file-level using loses to Sandbox's global Vector3
+	using System.Numerics;
+
 	/// <summary>
 	/// One decoded animation, engine-neutral: per bone, a local rotation and (optionally) a local position for every
 	/// frame, in the game's own space (Fox: metres, Y up). Bones are keyed by the same 64-bit name hash the .fmdl
@@ -19,8 +21,8 @@ namespace FoxEngine.Formats
 		/// <summary>Where it came from, for messages: "&lt;mtar path&gt;#&lt;clip index or name&gt;".</summary>
 		public string Source;
 
-		/// <summary>Frames per second (Fox motion is usually 30).</summary>
-		public float FrameRate = 30;
+		/// <summary>Frames per second. MGSV motion plays at 60 (the files don't store it; walk and run pace say 60).</summary>
+		public float FrameRate = 60;
 
 		/// <summary>Number of frames; every track holds exactly this many samples.</summary>
 		public int FrameCount;

@@ -177,22 +177,24 @@ namespace FoxEngine.Formats
 			["mnt"] = "Mantis (Psycho Mantis)?",
 			["paz"] = "Paz?",
 			["chi"] = "Chico?",
-			["san"] = "Sahelanthropus?",
-			["ddg"] = "D-Dog?",
-			["hrs"] = "D-Horse / horses?",
+			["san"] = "Rat",
+			["ddg"] = "D-Dog",
+			["hrs"] = "D-Horse / horse",
 			["olm"] = "Online (FOB) objects: decoys, threat markers?",
 			["cps"] = "Corpses (static)?",
 			["mbd"] = "Bird (Mother Base)",
 			["uss"] = "US soldier (Ground Zeroes)?", ["bkr"] = "unknown (Ground Zeroes)", ["dar"] = "unknown (Ground Zeroes)", ["gns"] = "unknown (Ground Zeroes)",
-			["hgh"] = "unknown", ["ooc"] = "Ocelot? (its model uses Ocelot's face and hair textures)", ["vlt"] = "unknown", ["avr"] = "Avatar stage?",
-			// Animals: from the names and the game's rig for each (bor, csm, kkl, nbn and got all use tpp_goat.frig, the game's
+			["hgh"] = "Rat", ["ooc"] = "Ocelot? (its model uses Ocelot's face and hair textures)", ["vlt"] = "Vulture", ["avr"] = "Avatar stage?",
+			// Animals: from the names, the game's rig for each, and how the game spawns them (Mother Base's animal platforms:
+			// san0, apk0, hgh0/1 are spawned as rats, hnb0 as a bird, mte0/mbd1 and vlt0/1 with the eagle motions).
+			// Before that: (bor, csm, kkl, nbn and got all use tpp_goat.frig, the game's
 			// livestock; the user confirmed bor0 is a goat). The rest are guesses from the names.
 			["zbr"] = "Zebra?", ["wlf"] = "Wolf?", ["jcl"] = "Jackal?", ["dnk"] = "Donkey?", ["got"] = "Goat",
 			["bor"] = "Boer goat", ["ber"] = "Bear?", ["okp"] = "Okapi?", ["rat"] = "Rat?", ["rvn"] = "Raven?",
 			["lyc"] = "African wild dog (Lycaon)?", ["whl"] = "Whale?", ["btf"] = "Butterfly?", ["pgn"] = "Pigeon?",
-			["stk"] = "Stork?", ["vpr"] = "Viper (snake)?", ["hnb"] = "Honey badger?", ["nbn"] = "Nubian goat",
-			["kkl"] = "Karakul sheep", ["csm"] = "Cashmere goat", ["cns"] = "unknown dog-like animal (dog rig)?", ["ctn"] = "unknown animal?",
-			["emt"] = "unknown animal?", ["equ"] = "Horse (equus)?", ["apk"] = "unknown animal?", ["mte"] = "unknown?",
+			["stk"] = "Stork?", ["vpr"] = "Viper (snake)?", ["hnb"] = "Bird", ["nbn"] = "Nubian goat",
+			["kkl"] = "Karakul sheep", ["csm"] = "Cashmere goat", ["cns"] = "Jackal", ["ctn"] = "unknown animal?",
+			["emt"] = "unknown animal?", ["equ"] = "Zebra (equ0)?", ["apk"] = "Rat", ["mte"] = "Eagle",
 		};
 	}
 }

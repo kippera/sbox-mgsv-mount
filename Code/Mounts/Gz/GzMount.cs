@@ -17,6 +17,8 @@ public sealed class GzMount : FoxMount
 
 	internal override string LogName => "MGSV GZ mount";
 
+	internal override bool GroundZeroes => true;
+
 	BaseFileSystem fileSystem;
 
 

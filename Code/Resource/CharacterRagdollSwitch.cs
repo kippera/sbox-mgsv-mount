@@ -1,0 +1,55 @@
+namespace FoxEngine.Resource;
+
+/// <summary>
+/// On a standing, animated character (see <see cref="CharacterPrefab"/>): the first hit swaps it for its ragdoll. A new
+/// object draws <see cref="RagdollModel"/> with <see cref="ModelPhysics"/>, starting from the pose the animation was in
+/// (bones copied from the standing renderer, so it falls from where it stood), takes the hit's push, and the standing
+/// object is destroyed. Damage arrives through the engine's <see cref="Component.IDamageable"/> hook, which the
+/// sandbox's weapons and explosions call.
+/// </summary>
+public sealed class CharacterRagdollSwitch : Component, Component.IDamageable
+{
+	/// <summary>The renderer playing the idle; its bones give the ragdoll its first pose.</summary>
+	[Property] public SkinnedModelRenderer Renderer { get; set; }
+
+	/// <summary>The jointed version of the character's model ("&lt;model&gt;/ragdoll.vmdl").</summary>
+	[Property] public Model RagdollModel { get; set; }
+
+	bool switched;
+
+	void IDamageable.OnDamage( in DamageInfo damage )
+	{
+		if ( IsProxy || switched ) return;
+		switched = true;
+		ToRagdoll( damage.Position, damage.Impulse ?? Vector3.Zero );
+	}
+
+	/// <summary>Replaces this object with the ragdoll, pushed at <paramref name="at"/> by <paramref name="impulse"/> (zero for none).</summary>
+	public void ToRagdoll( Vector3 at, Vector3 impulse )
+	{
+		if ( RagdollModel is null || RagdollModel.IsError || !Renderer.IsValid() ) return;
+
+		var go = new GameObject( true, GameObject.Name ) { NetworkMode = NetworkMode.Object };
+		go.Tags.Add( "ragdoll" );
+		go.WorldTransform = Renderer.WorldTransform;
+
+		var renderer = go.AddComponent<SkinnedModelRenderer>();
+		renderer.Model = RagdollModel;
+		renderer.UseAnimGraph = false;
+
+		var physics = go.AddComponent<ModelPhysics>();
+		physics.Model = RagdollModel;
+		physics.Renderer = renderer;
+		physics.CopyBonesFrom( Renderer, true );
+
+		if ( impulse.LengthSquared > 0 )
+		{
+			// The hit goes to the body nearest to where it landed
+			var nearest = go.GetComponentsInChildren<Rigidbody>().Where( b => b.IsValid() ).MinBy( b => b.WorldPosition.DistanceSquared( at ) );
+			nearest?.ApplyImpulseAt( at, impulse );
+		}
+
+		if ( Networking.IsActive ) go.NetworkSpawn();
+		GameObject.Destroy();
+	}
+}

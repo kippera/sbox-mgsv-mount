@@ -11,8 +11,8 @@ Only what has been checked in s&box counts as supported; offline checks alone ar
 
 | Game | Ident | Maps | NPCs | Weapons | Vehicles | Models | Anims | Sounds | Materials |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| [Metal Gear Solid V: The Phantom Pain](https://store.steampowered.com/app/287700) | `mgsvtpp` | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ | ⚠️ |
-| [Metal Gear Solid V: Ground Zeroes](https://store.steampowered.com/app/311340) | `mgsvgz` | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ | ⚠️ |
+| [Metal Gear Solid V: The Phantom Pain](https://store.steampowered.com/app/287700) | `mgsvtpp` | ❌ | ❌ | ❌ | ❌ | ✅ | ❔ | ❌ | ⚠️ |
+| [Metal Gear Solid V: Ground Zeroes](https://store.steampowered.com/app/311340) | `mgsvgz` | ❌ | ❌ | ❌ | ❌ | ✅ | ❔ | ❌ | ⚠️ |
 
 Models and Materials are static props (stage 1), checked in s&box on 2026-12-17 for both games. Materials are partial:
 "layer" materials on the second UV set (579 TPP and 107 GZ surfaces: rocks, cliffs, buildings, D-Dog's coat) are drawn
@@ -28,8 +28,13 @@ chosen outfit parts).
 
 Assembled people and animals (stage 2): 396 TPP and 21 GZ characters, each one model on one merged skeleton with a
 ragdoll, standing on their origin (feet at Z = 0) so player-model swaps fit. Checked in s&box on 2026-12-17: spawned
-from the NPCs page as ragdolls and used as swapped player models. They have no animation or behaviour yet, so NPCs and
-Anims stay ❌.
+from the NPCs page as ragdolls and used as swapped player models.
+
+Animation (stage 3a, offline only so far, so Anims is ❔ and NPCs stay ❌): each character's model carries a few of the
+game's own looping clips, decoded from its motion archives and baked in: "idle", "walk", "run", "crouch_idle",
+"aim_idle" (soldiers), "fly" (none baked yet). 382 of 396 TPP and 19 of 21 GZ characters get them; rats, birds and the
+whale don't (their archives aren't mapped to bones yet). NPC entries now spawn the character standing and playing its
+idle; the first hit turns it into its ragdoll. There is no behaviour yet: it doesn't walk, turn or react.
 
 What the features above are built on:
 
@@ -45,10 +50,12 @@ What the features above are built on:
 | `.parts`, `.fox2` (DataSet) | Character parts, map data | ❔ | ❔ | Every copy parses offline (TPP 3,892 `.parts` and 75,967 `.fox2`, GZ 337 and 516), with no layout mismatches. The character list reads the `.parts` under `/chara/`: main model, cover models (a prisoner's head), rig. GZ scrambles its strings; the index's paths name all but 75. |
 | `.fv2` | Form variation (outfit) | ❔ | ➖ | On assembled people: mesh groups shown and hidden, textures swapped, and models attached (heads, hair, armour on bones; glasses and berets at connection points). Looks (clothes, skin, eyes) take their first option; soldier equipment (cap, helmet, night-vision goggles, gas mask, armour, throat cover) is off unless the recipe asks, the chest rig on, so each soldier wears one outfit. GZ needs none for its people. |
 | Soldier tables (`.lua`) | Faces and outfits for generic people | ❔ | ➖ | `Soldier2FaceAndBodyData.lua` and the id tables, run by a small sandboxed Lua reader (data only): 300 outfits and 510 faces give 277 dressed people, faces spread across them from each kind's own pool (region, sex; unique faces never reused). GZ has no tables. |
-| `.frig`, `.frdv` | Animation rig, helper bones | ❌ | ❌ | Named in each character's recipe for stage 3; not read yet. People use their models' own skeletons. |
+| `.frig` | Animation rig | ❔ | ❔ | All 9 TPP rigs and GZ's one parse offline. Its units (orientation, local orientation, transform, two-bone and arm IK, animal legs) turn a clip's curves into bone rotations and positions for each character's own skeleton. Sahelanthropus-only unit types are not supported. |
+| `.frdv` | Helper bones (twist, cloth) | ❌ | ❌ | Not read: helper bones keep their rest relative to their parent while animating. |
 | `.fcnp` | Connection points | ❔ | ❔ | Every file parses offline (TPP 820, GZ 75). Models a .parts or variation hangs at a point (Miller's sunglasses, a beret, D-Dog's knife) are placed rigidly on the point's bone: 8 TPP and 2 GZ characters. |
 | `.ph` | Game ragdoll physics | ❌ | ❌ | Not read: ragdolls are fitted to the skin instead. |
-| `.mtar` / `.gani` | Animation | ❌ | ❌ | Stage 3 |
+| `.mtar` | Motion archive | ❔ | ❔ | Every archive parses offline (TPP 390, GZ 13), both layouts: compact (TPP people and four-legged animals) and one FoxData clip each (GZ, TPP birds and faces). Clips are found by the hashed path of their `.gani`. |
+| `.gani` | Animation clip | ❔ | ❔ | Every clip's curves decode offline (TPP 8,074, GZ 3,904): 12-, 13- and 15-bit quaternions, 16- and 32-bit vectors, and their delta forms. Played at 60 fps (the files don't store a rate; walk and run pace fit 60). Root travel is removed so loops play in place. Motion points, events and face shader tracks are skipped. |
 | `.fox2`, `.lba`, `.htre`, `.tre2` | Map data | ❌ | ❌ | Stage 4 |
 | `.veh` / `.vdp` | Vehicle setup | ❌ | ❌ | Stage 6 |
 | `.sbp` / `.wem` / `.bnk` | Sound | ❌ | ❌ | Not planned yet |
@@ -159,7 +166,7 @@ NPCs page:
 | 5 | Ground Zeroes | Diamond Dogs soldier / Mother Base staff (dds2_main0_def_v00) | Glasses on the face. |
 | 6 | The Phantom Pain | Player avatar (custom face) (avm0_main0_def_v00) | A face (it had Snake's) with dark hair, not white. The avatar's body model is a bare upper body (about 0.65 m), as the game stores it. |
 
-Also worth a glance: "D-Dog? (ddg0_main1_def_v00)" has a knife on the right of its harness; "Soviet soldier, unique outfit
+Also worth a glance: "D-Dog (ddg0_main1_def_v00)" has a knife on the right of its harness; "Soviet soldier, unique outfit
 072, male" wears sunglasses. On the Props page, `Assets/tpp/mecha/uth/Scenes/uth0_pho00_def` (the chopper's photo
 wall) shows photos instead of grey cards.
 
@@ -185,9 +192,67 @@ How people are built:
 - **Ragdoll** (`CharacterRagdoll`): capsules fitted to the skin around pelvis, spine, chest, head, arms and legs (up to
   16), ball joints with limits guessed per joint, weight from height (75 kg at 1.75 m). Animals get bodies by shape and
   weight from their volume.
-- **Not yet:** animation and behaviour (stage 3); outfit choices beyond the plain one (no recipe asks for a helmet or gas
+- **Not yet:** behaviour (stage 3b); outfit choices beyond the plain one (no recipe asks for a helmet or gas
   mask yet, and looks always take their first option, so dark-skinned faces get the lightest hands); material
   parameters from variations; GZ variations.
+
+## Stage 3a: how to test
+
+Nothing here has been seen in s&box yet. Install (`tools/install.sh`), restart s&box, and spawn these from the NPCs
+page:
+
+| # | Game | NPCs page title | What it should play |
+| --- | --- | --- | --- |
+| 1 | The Phantom Pain | Soviet soldier (A), rifleman 00, male | A soldier's patrol idle (649 frames, about 11 s): standing, hands held as if on a rifle (there is no rifle), shifting his weight. |
+| 2 | The Phantom Pain | Mother Base staff (Diamond Dogs) 00, male | The same rifle idle: Mother Base staff use the soldier set. |
+| 3 | The Phantom Pain | Snake (the player) (sna0_main0_def) | The player's unarmed idle (150 frames, 2.5 s): relaxed standing, arms down. |
+| 4 | The Phantom Pain | D-Dog (ddg0_main0_def_v00) | A dog's idle (about 8 s): standing on four legs, breathing; the face, eyes and muzzle stay in place. |
+| 5 | The Phantom Pain | D-Horse / horse (hrs0_main0_def_v00) | A horse's idle (4 s): standing, hooves on the floor. |
+| 6 | Ground Zeroes | US soldier (Ground Zeroes)? (uss0_main0_def_alen0) | The GZ soldier's rifle idle (the same motion as #1, from GZ's own archive). |
+
+What to look for:
+
+- **The idle loops smoothly**: no pop or jump when it wraps around, no frozen frames, a natural speed (not slow motion
+  or double speed).
+- **Feet on the floor**: soles on the ground, not sunk in or hovering; the character doesn't slide away from where it
+  was spawned.
+- **No twisting**: elbows, knees and wrists bend the right way; no limb turned inside out, no stretched or exploded
+  mesh. Some pinching at shoulders and elbows is expected (the game's twist bones are not driven).
+- **It still turns into a ragdoll**: shoot or hit it; it should fall from the pose it was in, as the old ragdoll entries
+  did. Push it with the physics gun before that: it slides but stays upright.
+- **Characters without animations** (a rat, a raven, the whale) still spawn as ragdolls that fall.
+- **Props page and player models**: the models under `characters/...` still spawn standing as one rigid prop, and a
+  character used as a swapped player model still stands on the floor (it shows its bind pose there, as before).
+- Optional: on the Props page, a character model's sequences can be tried from the model viewer: "walk" and "run" should
+  step on the spot with alternating legs.
+
+What to report: the title of anything wrong and what you saw (a limb twisted or inside out, feet in the floor or in the
+air, a pop at the loop, the wrong speed, no ragdoll when hit). `logs/sbox.log` has one line per character as it loads,
+`MGSV TPP mount: character <id>: 5 animations in N ms (idle = <archive>#<game clip name>, ...)`, which names the game's
+clip behind each animation and how long decoding and baking took; please include N for a soldier and for Snake.
+
+How animation is done:
+
+- **Which clips** (`MotionCatalog`): a small table of the game's own looping clips per kind of character. Soldiers and
+  Mother Base staff get the TPP soldier's assault-rifle set (`Soldier_common.mtar`: patrol idle, patrol walk, run,
+  crouched ready idle, standing ready idle), other people the player's unarmed set (`player2_resident.mtar`), a few
+  named people their own idle and walk (Ocelot, Quiet, Skull Face, Volgin, Eli, Mantis, the Skulls), animals their own
+  archive's idle, walk and run (dogs, D-Dog and the puppy, horses, bear, goats, zebras). GZ uses its own soldier and
+  player archives.
+- **Decoding** (`Mtar`, `Gani`, `GaniCurves`, `FoxRig`, `MotionDecoder`): each clip's curves are evaluated through the
+  rig's units for the character's own skeleton (IK needs its bone lengths), giving parent-relative rotations and
+  positions in the game's space. Archives and clip curves are read once per mount and shared by every character on the
+  rig (`MotionLibrary`); offline that is about 0.2 s once, then 2 to 20 ms a character.
+- **Baking** (`AnimationBaker`, `CharacterPose`, `AnimationSpace`): the same axis change as the meshes, the root raised
+  by the character's ground offset, and every bone a clip doesn't move kept at its rest. Loops are played in place.
+  Draw bounds grow to cover every frame.
+- **Spawning** (`CharacterPrefab`, `CharacterRagdollSwitch`): the standing model with its idle looping (no animation
+  graph), a box collider on an upright rigid body, and on the first hit a ragdoll object that takes the renderer's pose.
+
+Known limits: turning clips have a bad first frame (none is baked); helper bones (`.frdv`) aren't driven, so shoulders
+and elbows pinch a little; soldiers' hands grip a rifle that isn't there; prisoners and hostages get the standing
+unarmed set, not the game's restrained poses; the horse walk and the player's walk and run may be half cycles (watch for
+a pop at the loop).
 
 ## Scripts
 
@@ -200,7 +265,10 @@ How people are built:
   (`PROPS_TEX=1` also converts every texture the props use); for characters `FOXDATA=1` (.parts/.fox2), `TABLES=1`
   (soldier tables), `CHARACTERS=1` (test recipes) and `CATALOG=1` (the mount's character list; `CATALOG_BUILD=1000`
   builds every character, `CATALOG_BUILD=all` all of them, `CATALOG_RENDER=a,b CATALOG_OUT=dir` exports renders),
-  `ATTACH=1` (connection points and the models hung at them) and `DRESS=1` (white-placeholder models and their dressing).
+  `ATTACH=1` (connection points and the models hung at them) and `DRESS=1` (white-placeholder models and their dressing);
+  for animation `MOTION=1` (every `.frig`, `.mtar` and clip decoded and checked), `MOTIONCAT=1` (the core clip sets and
+  which set each character gets) and `POSE=1` (animation space checks; `POSE_CLIP=core#idle POSE_FRAMES=quarters
+  POSE_OUT=dir` exports posed frames for rendering, `POSE_BAKE=all` decodes every character's clips as the mount does).
 
 Game folders default to the 2 TB Steam library; override with `TPP_DIR`, `GZ_DIR` and `SBOX_DIR`.
 
@@ -211,8 +279,8 @@ C# 9 with no s&box types: the same files compile in both places.
 ## Layout
 
 - `Code/Formats/` holds the file format readers and the engine-neutral prop conversion, with no s&box dependencies.
-- `Code/Resource/` holds the s&box loaders: models (`PropLoader`), people (`CharacterLoader`, `CharacterPrefab`),
-  textures (`FtexLoader`) and materials.
+- `Code/Resource/` holds the s&box loaders: models (`PropLoader`), people (`CharacterLoader`, `CharacterPrefab`,
+  `CharacterRagdollSwitch`), animation baking (`AnimationBaker`), textures (`FtexLoader`) and materials.
 - `Assets/shaders/fox.shader` is the prop shader.
 - `Code/Mounts/Tpp`, `Code/Mounts/Gz` hold one `BaseGameMount` per game, as in Facepunch's SourceEngine mount project.
 - `Assets/dictionary/` holds community path dictionaries. The archives name files by hash only; see
@@ -238,4 +306,7 @@ backup exists, so mods don't leak into the mount. See `docs/STAGE0_RESEARCH.md`.
 ## References
 
 Ported code keeps a header naming its source. MIT: Atvaark/GzsTool, Atvaark/FtexTool, Atvaark/FoxTool,
-BobDoleOwndU/FMDL-Studio-v2, youarebritish/FoxLib. GPL code (the mtar Blender tools) is read for understanding only.
+BobDoleOwndU/FMDL-Studio-v2, youarebritish/FoxLib, kapuragu/FoxEngineTemplates (the `.mtar`, `.gani` and `.frig`
+layouts), jhnzbdev/pes-gani (axis-angle quaternion unpacking). Clip names chosen for `MotionCatalog` come from
+TinManTex/mgsv-lookup-strings. GPL code (the mtar Blender tools) and the unlicensed MtarTool are read for understanding
+only.
