@@ -146,7 +146,8 @@ What to look at:
 
 ## Polish: how to test
 
-Fixes since stage 2 was confirmed (2026-12-17), each checked offline only. Install, restart s&box, and spawn these from the
+Fixes since stage 2 was confirmed; checked in s&box on 2026-12-18 (one outfit per soldier, child heads, face variety,
+glasses, the avatar). Install, restart s&box, and spawn these from the
 NPCs page:
 
 | # | Game | NPCs page title | What to look for |
