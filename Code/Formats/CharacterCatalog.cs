@@ -33,7 +33,7 @@ namespace FoxEngine.Formats
 	public sealed class CharacterCatalog
 	{
 		/// <summary>Bumped whenever the rules change, so saved catalogues are rebuilt.</summary>
-		public const int Version = 4;
+		public const int Version = 5;
 
 		/// <summary>A model with fewer vertices than this whose strongest weight is the head bone (or below) has no head of its own.</summary>
 		public const int HeadVertexMinimum = SoldierTables.OwnHeadMinimum;
@@ -198,6 +198,7 @@ namespace FoxEngine.Formats
 			string stem = SoldierTables.Stem( parts.Path );
 			var kind = SoldierTables.Describe( new SoldierBody { Name = SoldierTables.Stem( body ), Variation = body } );
 			bool animal = AnimalCodes.Contains( code ) || ( parts.Rig != null && parts.Rig.IndexOf( "human", StringComparison.OrdinalIgnoreCase ) < 0 );
+			bool humanRig = parts.Rig != null && parts.Rig.IndexOf( "human", StringComparison.OrdinalIgnoreCase ) >= 0;
 			bool player = !animal && ( PlayerCodes.Contains( code ) || stem.IndexOf( "_ply", StringComparison.OrdinalIgnoreCase ) >= 0 );
 			bool female = kind.Female || stem.EndsWith( "_f_v00", StringComparison.OrdinalIgnoreCase ) || stem.IndexOf( "_f_", StringComparison.OrdinalIgnoreCase ) >= 0;
 
@@ -212,8 +213,9 @@ namespace FoxEngine.Formats
 				HeadsAdded++;
 			}
 
-			// A person with no head of their own gets one
-			else if ( !animal && recipe.Models.Sum( m => resolver.HeadVertices( m ) ) < HeadVertexMinimum )
+			// A person with no head of their own gets one; only bodies on the human rig are people (san0, a small
+			// Sahelanthropus model with no rig, once got a soldier's face)
+			else if ( !animal && humanRig && recipe.Models.Sum( m => resolver.HeadVertices( m ) ) < HeadVertexMinimum )
 			{
 				if ( player && !female && resolver.Exists( SnakeFace ) )
 				{
