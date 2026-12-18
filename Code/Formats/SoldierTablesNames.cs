@@ -182,7 +182,7 @@ namespace FoxEngine.Formats
 			["hrs"] = "D-Horse / horses?",
 			["olm"] = "Online (FOB) objects: decoys, threat markers?",
 			["cps"] = "Corpses (static)?",
-			["mbd"] = "Mother Base ...? (unknown)",
+			["mbd"] = "Bird (Mother Base)",
 			["uss"] = "US soldier (Ground Zeroes)?", ["bkr"] = "unknown (Ground Zeroes)", ["dar"] = "unknown (Ground Zeroes)", ["gns"] = "unknown (Ground Zeroes)",
 			["hgh"] = "unknown", ["ooc"] = "Ocelot? (its model uses Ocelot's face and hair textures)", ["vlt"] = "unknown", ["avr"] = "Avatar stage?",
 			// Animals: from the names and the game's rig for each (bor, csm, kkl, nbn and got all use tpp_goat.frig, the game's

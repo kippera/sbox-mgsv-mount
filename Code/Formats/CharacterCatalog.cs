@@ -33,7 +33,7 @@ namespace FoxEngine.Formats
 	public sealed class CharacterCatalog
 	{
 		/// <summary>Bumped whenever the rules change, so saved catalogues are rebuilt.</summary>
-		public const int Version = 5;
+		public const int Version = 6;
 
 		/// <summary>A model with fewer vertices than this whose strongest weight is the head bone (or below) has no head of its own.</summary>
 		public const int HeadVertexMinimum = SoldierTables.OwnHeadMinimum;
@@ -52,7 +52,7 @@ namespace FoxEngine.Formats
 
 		/// <summary>Character codes of animals (folder names under /Assets/tpp/chara/), from their .parts rigs (tpp_dog, tpp_horse ...) and names.</summary>
 		static readonly HashSet<string> AnimalCodes = new HashSet<string>( StringComparer.OrdinalIgnoreCase )
-		{
+		{ "mbd",
 			"ber", "bor", "cns", "csm", "ddg", "dnk", "equ", "got", "hnb", "hrs", "jcl", "kkl", "lyc", "nbn", "okp", "rat", "rvn",
 			"stk", "whl", "wlf", "zbr", "btf", "pgn", "vpr", "apk",
 		};
