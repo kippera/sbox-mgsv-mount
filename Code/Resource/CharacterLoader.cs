@@ -105,6 +105,7 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 		foreach ( var group in geometry.BodyGroups )
 			for ( int c = 0; c < group.Choices.Count; c++ ) builder.AddMesh( null, group.Name, c );
 		var meshMaterials = new Material[geometry.Batches.Count];
+		(Vertex Vertex, Material Material)? placeholder = null;
 		for ( int b = 0; b < geometry.Batches.Count; b++ )
 		{
 			var batch = geometry.Batches[b];
@@ -132,7 +133,9 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 			mesh.Bounds = bounds;
 			if ( batch.BodyGroup < 0 ) builder.AddMesh( mesh );
 			else foreach ( int choice in batch.Choices ) builder.AddMesh( mesh, geometry.BodyGroups[batch.BodyGroup].Name, choice );
+			if ( placeholder is null && vertices.Length > 0 ) placeholder = (vertices[0], meshMaterials[b]);
 		}
+		AddEmptyChoices( builder, geometry, placeholder, bounds );
 		AddMaterialGroups( builder, geometry, meshMaterials, problems );
 
 		// The jointed ragdoll in the main model too, so spawning it from the mount's model list (a plain prop) gives a
@@ -207,6 +210,32 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 		{
 			Log.Warning( e, $"{Host.LogName}: character {recipe.Id}: couldn't decode its animations" );
 			return null;
+		}
+	}
+
+	/// <summary>
+	/// A body-group choice that draws nothing ("none", "no chest rig") gets one invisible, zero-area triangle. A choice
+	/// registered with no mesh at all gets no mesh mask of its own, and picking it switched on every group's meshes.
+	/// </summary>
+	static void AddEmptyChoices( ModelBuilder builder, CharacterGeometry geometry, (Vertex Vertex, Material Material)? placeholder, BBox bounds )
+	{
+		if ( placeholder is not { } source || geometry.BodyGroups.Count == 0 ) return;
+		for ( int g = 0; g < geometry.BodyGroups.Count; g++ )
+		{
+			var group = geometry.BodyGroups[g];
+			for ( int c = 0; c < group.Choices.Count; c++ )
+			{
+				bool drawn = false;
+				foreach ( var batch in geometry.Batches )
+					if ( batch.BodyGroup == g && batch.Choices.Contains( c ) ) { drawn = true; break; }
+				if ( drawn ) continue;
+				var mesh = new Mesh( source.Material );
+				var corner = source.Vertex;
+				mesh.CreateVertexBuffer<Vertex>( 3, new[] { corner, corner, corner } );
+				mesh.CreateIndexBuffer( 3, new[] { 0, 1, 2 } );
+				mesh.Bounds = bounds;
+				builder.AddMesh( mesh, group.Name, c );
+			}
 		}
 	}
 
