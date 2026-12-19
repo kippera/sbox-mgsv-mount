@@ -168,8 +168,9 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 		hearing.HearingRange = 160f * SoldierSettings.Metre;
 		hearing.QuietSpeed = 100000f;
 
-		var visual = new GameObject( go, true, "Body" );
-		var renderer = visual.AddComponent<SkinnedModelRenderer>();
+		// On the root, not a child: the sandbox inspector only reads the selected object's own components, so a child
+		// renderer hid the body-group and skin dropdowns
+		var renderer = go.AddComponent<SkinnedModelRenderer>();
 		renderer.Model = model;
 		renderer.UseAnimGraph = false;
 		renderer.Sequence.Name = Idle;
