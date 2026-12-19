@@ -223,8 +223,38 @@ How people are built:
   out (none is today). Material groups: one kind per model (s&box picks one at a time): skin tone (choice kind 100)
   where a recipe variation offers it, else the body's own variation's texture-only siblings (up to 16). The model's
   "default" material group is the look as built; the matching named group is the same textures.
-- **Not yet:** behaviour (stage 3b); texture-only looks other than skin (camouflage layers, eyes) stay at their first
+- **Not yet:** behaviour beyond stage 3b (combat and squads 3c, reactions 3d, UAVs 3e); texture-only looks other than skin (camouflage layers, eyes) stay at their first
   option; material parameters from variations; GZ variations.
+
+## Stage 3b: how to test
+
+Soldiers now behave like MGSV guards (built 2026-12-19, not yet seen in s&box). Every armed soldier (213 TPP and 6 GZ
+characters, the ones with the rifle idle) spawns from the NPCs page as an MGSV soldier: he sees by the game's own
+four sight cones (read from TPP's `Soldier2ParameterTables.lua`), fills a notice meter, hears footsteps, gunshots and
+things landing by the game's hearing ranges, and checks out what he noticed. He doesn't shoot or raise an alarm yet
+(3c), and the first hit still drops him as a ragdoll (3d). Plan and sources: `docs/STAGE3B_RESEARCH.md`.
+
+Install (`tools/install.sh`), restart s&box, open a flat map (flatgrass works), and in the console:
+`mgsv_ai_debug 1` shows each soldier's state, notice meter and the sight cone you are in. Spawn "Soviet soldier (A),
+rifleman 00, male" (TPP) and "US soldier (Ground Zeroes)" (GZ). The navigation mesh is built the first time a soldier
+spawns, so give it a second before testing walking.
+
+| # | Try | What should happen |
+| --- | --- | --- |
+| 1 | Walk into view in front of him, 10 m or closer | Spotted almost at once: he turns to you with his rifle raised (aim idle) and follows you with it |
+| 2 | Stand about 30 m in front of him | The meter fills slowly; at 0.3 he starts ("notice" clip), then walks over with his rifle up, looks around for 5-7 s, walks back to his post and turns the way he was facing |
+| 3 | Stand 50-70 m away, straight in front | Only the narrow far cone reaches: he gets suspicious and comes to check, but never "spots" you from there |
+| 4 | Crouch and stay still at 15-20 m | Much slower than standing; walking crouched behind him at 5 m isn't heard, walking upright is (5.5 m), running is heard at 9 m |
+| 5 | Fire a gun near him (out of his sight) | He runs to where the shot was and looks around |
+| 6 | Throw a prop (physics gun) so it lands within 9 m of him | He checks where it landed |
+| 7 | Once spotted, break line of sight (behind a wall) | After 2.5 s he runs to where he last saw you and searches, then goes back |
+| 8 | `mgsv_ai_night 1`, then `mgsv_ai_weather fog` | Night: shorter sight (35 m dim cone, no far cone). Fog halves sight distances. `mgsv_ai_weather rain` mutes crouch-walking and walking; back with `mgsv_ai_night 0`, `mgsv_ai_weather clear` |
+| 9 | Shoot him | Ragdoll, as before |
+
+What to report: a number from the table and what happened instead (never notices, notices through walls, doesn't
+walk, slides or floats, wrong clip, stuck turning). With `mgsv_ai_debug 1` on, the text above his head says what he
+thinks. Known: the rates at which each cone fills the meter, and which movement makes which noise, are our tuning
+(the game keeps them in C++); upper-body aiming while walking needs an animation graph (3c, `docs/ANIMGRAPH_RESEARCH.md`).
 
 ## Stage 3a: how to test
 

@@ -130,7 +130,8 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 		if ( clips is { Count: > 0 } )
 		{
 			long bakeMs = timer.ElapsedMilliseconds;
-			baked = AnimationBaker.Add( builder, geometry, clips, problems );
+			// In place: an NPC's mover carries it, so one-shots (a soldier's start at a noise) mustn't step off its hull either
+			baked = AnimationBaker.Add( builder, geometry, clips, problems, CharacterPose.RootMotion.InPlace );
 			animationMs += timer.ElapsedMilliseconds - bakeMs;
 		}
 

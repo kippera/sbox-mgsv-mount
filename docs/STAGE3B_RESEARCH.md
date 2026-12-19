@@ -195,9 +195,20 @@ Each one stops for the owner's s&box test and approval.
 | Stage | What | Test in s&box |
 | --- | --- | --- |
 | **3b** See, hear, check it out | Sight bands, weather, camouflage, hearing (a noise bus with the real ranges), the "?" step, turning and walking over to look, returning. Idle or wander. A flat test map with cover boxes and day/night/fog toggles | Walk around a spawned soldier: he notices at the right distances (shorter at night, in fog, crouched), investigates a thrown noise, goes back |
-| **3c** Alert, fight, search | The four alert states on the NPC, shared with nearby soldiers; combat sight; taking cover; placeholder firing; searching the last known position; standing down | Get spotted by one of three soldiers: all react, take cover, lose you, search, then relax |
+| **3c** Alert, fight, search, squads | The four alert states (MGSV phases and timers), shared with nearby soldiers; combat sight; the engine's engage/search/return loop underneath; squad tactics: a leader, cover finding, suppressing fire, flanking, fire discipline (no more than two firing at once, never through a friend), grenades if the clips allow; placeholder firing until Stage 5 | Get spotted by one of four soldiers: all react, the squad takes cover, suppresses and flanks, loses you, searches, then relaxes |
 | **3d** Reactions | Hold-up (hands up, lie down), CQC reactions, sleep / faint / dying on the real timers, waking comrades, finding bodies | Hold one up; choke one out; a comrade finds or wakes him and goes into caution |
 | **3e** UAVs | A spawnable UAV: hover and patrol a fixed area, sight cone, alarm to nearby soldiers, machine gun on armed models (placeholder hitscan until Stage 5), shootable | Spawn one near soldiers: it spots you, they go to alert; an armed one opens fire |
+
+## 12. How the official mounts compare (2026-12-19)
+
+A read of Facepunch/sbox-mounts (58c0896), for scope only; no code is taken from it. The engine's combat NPC
+(`BaseCombatNpc`) gives a Titanfall-2-grunt loop almost for free: react, engage, search the last known position,
+return to post, call out to allies. Stealth depth (graded notice, sight bands, noise classes, investigation, body
+discovery, search sweep) is custom in every mount that has it: Overgrowth's guard spends about 800 lines on it,
+which is the size of 3b. Squad tactics at Half-Life-grunt depth (leader, cover, suppression, signals, fire
+discipline, grenades) are another 600-1,000 custom lines, and the owner wants them in 3c. No official NPC plays
+baked clips without an animation graph: they build a small graph at run time, which is how they aim and look.
+3b works with baked clips; the run-time graph is being researched before 3c needs aiming.
 
 ## 11. Animation names and phase timers (settled 2026-12-19)
 

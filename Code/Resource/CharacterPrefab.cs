@@ -1,5 +1,8 @@
 using FoxEngine.Formats;
 using FoxEngine.Mounts;
+using FoxEngine.Npc;
+using Sandbox.Npcs;
+using Sandbox.Npcs.Layers;
 
 namespace FoxEngine.Resource;
 
@@ -36,7 +39,9 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 			var go = new GameObject( true, title ) { NetworkMode = NetworkMode.Object };
 			var standing = Model.Load( modelPath );
 			var ragdoll = Model.Load( $"{modelPath}/ragdoll.vmdl" );
-			if ( standing is { IsError: false } && HasAnimation( standing, Idle ) ) Standing( go, standing, ragdoll );
+			bool soldier = MotionCatalog.SetFor( recipe, Host.GroundZeroes )?.Name.EndsWith( "_soldier", StringComparison.Ordinal ) == true;
+			if ( soldier && standing is { IsError: false } && HasAnimation( standing, Idle ) ) Soldier( go, title, standing, ragdoll );
+			else if ( standing is { IsError: false } && HasAnimation( standing, Idle ) ) Standing( go, standing, ragdoll );
 			else if ( ragdoll is { IsError: false } ) Ragdoll( go, ragdoll );
 			else Log.Warning( $"{Host.LogName}: character {recipe.Id}: its ragdoll model didn't load; the NPC entry spawns nothing" );
 		}
@@ -71,6 +76,79 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 			var swap = go.AddComponent<CharacterRagdollSwitch>();
 			swap.Renderer = renderer;
 			swap.RagdollModel = ragdoll;
+		}
+	}
+
+	static bool sensesOffered;
+
+	/// <summary>
+	/// An armed soldier (the soldier motion set): an <see cref="MgsvSoldier"/> on the engine's NPC parts, a hull that
+	/// walks the navigation mesh, the model on a child that turns with him, and the ragdoll he drops as when hit.
+	/// </summary>
+	void Soldier( GameObject go, string title, Model model, Model ragdoll )
+	{
+		if ( !sensesOffered )
+		{
+			sensesOffered = true;
+			var problems = new List<string>();
+			var senses = SoldierSenses.Read( Host.Files, problems );
+			foreach ( var problem in problems ) Log.Warning( $"{Host.LogName}: {problem}" );
+			SoldierSettings.Offer( senses );
+		}
+
+		var bounds = model.Bounds;
+		// The bounds cover every baked frame, so the height is capped to a person's and the width kept narrow
+		float height = Math.Clamp( bounds.Maxs.z, 40f, 80f );
+		var hull = go.AddComponent<BoxCollider>();
+		hull.Center = Vector3.Up * ( height * 0.5f );
+		hull.Scale = new Vector3( 22f, 22f, height );
+		hull.Surface = Surface.FindByName( "flesh" );
+
+		var body = go.AddComponent<Rigidbody>();
+		body.Locking = new() { Pitch = true, Roll = true };
+		body.EnableImpactDamage = false;
+		body.MotionEnabled = false;
+
+		var agent = go.AddComponent<NavMeshAgent>();
+		agent.Height = height;
+		agent.Radius = 12f;
+		agent.MaxSpeed = 200f;
+		agent.UpdateRotation = false;
+
+		var navigation = go.AddComponent<NavigationLayer>();
+		navigation.WalkSpeed = 55f;
+		navigation.RunSpeed = 180f;
+		go.AddComponent<AnimationLayer>();
+
+		// The engine's senses only bring in disturbances (gunshots) here: the soldier does his own looking and listening
+		var hearing = go.AddComponent<SensesLayer>();
+		hearing.SightRange = 1f;
+		hearing.FieldOfView = 1f;
+		hearing.HearingRange = 160f * SoldierSettings.Metre;
+		hearing.QuietSpeed = 100000f;
+
+		var visual = new GameObject( go, true, "Body" );
+		var renderer = visual.AddComponent<SkinnedModelRenderer>();
+		renderer.Model = model;
+		renderer.UseAnimGraph = false;
+		renderer.Sequence.Name = Idle;
+		renderer.Sequence.Looping = true;
+		renderer.Sequence.Blending = true;
+
+		var soldier = go.AddComponent<MgsvSoldier>();
+		soldier.DisplayName = title;
+		soldier.Faction = Factions.Enemy;
+		soldier.Renderer = renderer;
+		soldier.EyeHeight = MathF.Max( height - 6f, 40f );
+		soldier.Health = soldier.MaxHealth = 2600;
+
+		if ( ragdoll is { IsError: false } )
+		{
+			var swap = go.AddComponent<CharacterRagdollSwitch>();
+			swap.Renderer = renderer;
+			swap.RagdollModel = ragdoll;
+			swap.ManualOnly = true;
+			soldier.Ragdoll = swap;
 		}
 	}
 

@@ -15,11 +15,14 @@ public sealed class CharacterRagdollSwitch : Component, Component.IDamageable
 	/// <summary>The jointed version of the character's model ("&lt;model&gt;/ragdoll.vmdl").</summary>
 	[Property] public Model RagdollModel { get; set; }
 
+	/// <summary>Only <see cref="ToRagdoll"/> switches it, not hits: an NPC that handles its own damage calls that itself.</summary>
+	[Property] public bool ManualOnly { get; set; }
+
 	bool switched;
 
 	void IDamageable.OnDamage( in DamageInfo damage )
 	{
-		if ( IsProxy || switched ) return;
+		if ( IsProxy || switched || ManualOnly ) return;
 		switched = true;
 		ToRagdoll( damage.Position, damage.Impulse ?? Vector3.Zero );
 	}
@@ -27,6 +30,8 @@ public sealed class CharacterRagdollSwitch : Component, Component.IDamageable
 	/// <summary>Replaces this object with the ragdoll, pushed at <paramref name="at"/> by <paramref name="impulse"/> (zero for none).</summary>
 	public void ToRagdoll( Vector3 at, Vector3 impulse )
 	{
+		if ( switched && ManualOnly ) return;
+		switched = true;
 		if ( RagdollModel is null || RagdollModel.IsError || !Renderer.IsValid() ) return;
 
 		var go = new GameObject( true, GameObject.Name ) { NetworkMode = NetworkMode.Object };

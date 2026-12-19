@@ -212,8 +212,17 @@ namespace FoxEngine.Formats
 	{
 		public const string Idle = "idle", Walk = "walk", Run = "run", CrouchIdle = "crouch_idle", AimIdle = "aim_idle", Fly = "fly";
 
+		/// <summary>
+		/// Soldier behaviour (stage 3b): the start at something seen or heard (a one-shot), the weapon-raised walk used
+		/// to go and check, and the standing look-around loop at the spot.
+		/// </summary>
+		public const string Notice = "notice", CautionWalk = "caution_walk", Check = "check";
+
 		/// <summary>The order clips are listed in: the idle first (the loop a spawned character plays), then the others.</summary>
-		public static readonly string[] Order = { Idle, Walk, Run, CrouchIdle, AimIdle, Fly };
+		public static readonly string[] Order = { Idle, Walk, Run, CrouchIdle, AimIdle, Fly, Notice, CautionWalk, Check };
+
+		/// <summary>Roles played once rather than looped.</summary>
+		public static bool IsOneShot( string role ) => role == Notice;
 	}
 
 	/// <summary>One clip to bake: which archive, which clip in it, what it is for.</summary>
@@ -307,12 +316,15 @@ namespace FoxEngine.Formats
 			// People. Soldiers carry rifles in the game, so their set holds one (the hands grip an absent rifle);
 			// everyone else gets the player's unarmed set.
 			Add( "tpp_soldier", false, HumanRig, null, "soldier2/Soldier_common.mtar",
-				"TPP soldier with an assault rifle (enetasr): patrol idle and walk, run, crouched and standing ready idles",
+				"TPP soldier with an assault rifle (enetasr): patrol idle and walk, run, crouched and standing ready idles; notice, ready walk and look-around for stage 3b",
 				( MotionRoles.Idle, "enet/enetasr/enetasr_s_pat_idl_a", null ),
 				( MotionRoles.Walk, "enet/enetasr/enetasr_s_patwlk_f", null ),
 				( MotionRoles.Run, "enet/enetasr/enetasr_s_run_f_a", null ),
 				( MotionRoles.CrouchIdle, "enet/enetasr/enetasr_q_rdy_idl", null ),
-				( MotionRoles.AimIdle, "enet/enetasr/enetasr_s_rdy_idl", null ) );
+				( MotionRoles.AimIdle, "enet/enetasr/enetasr_s_rdy_idl", null ),
+				( MotionRoles.Notice, "enet/enetasr/enetasr_s_ntc_ner_pat_a", null ),
+				( MotionRoles.CautionWalk, "enet/enetasr/enetasr_s_rdywlk_f000", null ),
+				( MotionRoles.Check, "enem/enemasr/enemasr_s_chk_fre_lp", null ) );
 			Add( "tpp_unarmed", false, HumanRig, null, "player2/player2_resident.mtar",
 				"TPP player, no weapon (snapnon): stand and crouch idles, walk, run",
 				( MotionRoles.Idle, "snap/snapnon/snapnon_s_idl_l", null ),
@@ -320,12 +332,15 @@ namespace FoxEngine.Formats
 				( MotionRoles.Run, "snap/snapnon/snapnon_s_rn_lp_vr1_l", null ),
 				( MotionRoles.CrouchIdle, "snap/snapnon/snapnon_q_idl_l", null ) );
 			Add( "gz_soldier", true, HumanRig, null, "soldier/SoldierGz_layers.mtar",
-				"GZ soldier with an assault rifle (enemasr): patrol idle and walk, run, crouch idle, ready idle",
+				"GZ soldier with an assault rifle (enemasr): patrol idle and walk, run, crouch idle, ready idle; notice, ready walk and look-around for stage 3b",
 				( MotionRoles.Idle, "enem/enemasr/enemasr_s_pat_idl_a", null ),
 				( MotionRoles.Walk, "enem/enemasr/enemasr_s_patwlk_f_a", null ),
 				( MotionRoles.Run, "enem/enemasr/enemasr_s_run_f_a", null ),
 				( MotionRoles.CrouchIdle, "enem/enemasr/enemasr_q_idl_a", null ),
-				( MotionRoles.AimIdle, "enem/enemasr/enemasr_s_rdy_idl", null ) );
+				( MotionRoles.AimIdle, "enem/enemasr/enemasr_s_rdy_idl", null ),
+				( MotionRoles.Notice, "enem/enemasr/enemasr_s_ntc_ner_patidl_f", null ),
+				( MotionRoles.CautionWalk, "enem/enemasr/enemasr_s_rdywlk_f000", null ),
+				( MotionRoles.Check, "enem/enemasr/enemasr_s_chk_fre_lp", null ) );
 			Add( "gz_unarmed", true, HumanRig, null, "player/TppGzPlayer_layers.mtar",
 				"GZ player, no weapon (snapnon): stand and crouch idles, walk, run",
 				( MotionRoles.Idle, "snap/snapnon/snapnon_s_idl_l", null ),
@@ -535,7 +550,7 @@ namespace FoxEngine.Formats
 		{
 			var set = new MotionSet { Name = name, GroundZeroes = groundZeroes, Rig = rig, Base = baseSet, Description = description };
 			foreach ( var (role, clip, otherMtar) in clips )
-				set.Clips.Add( new MotionClipRef { Role = role, Mtar = Mtar + ( otherMtar ?? mtar ), Clip = Bodies + clip } );
+				set.Clips.Add( new MotionClipRef { Role = role, Mtar = Mtar + ( otherMtar ?? mtar ), Clip = Bodies + clip, Looping = !MotionRoles.IsOneShot( role ) } );
 			sets.Add( set );
 			byName[name] = set;
 		}

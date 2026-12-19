@@ -1,0 +1,243 @@
+using FoxEngine.Formats;
+using FoxEngine.Resource;
+using Sandbox.Npcs;
+using Sandbox.Npcs.Schedules;
+
+namespace FoxEngine.Npc;
+
+/// <summary>How aware a soldier is, as the game shows it: calm, suspicious ("?", checking something), or he has seen you.</summary>
+public enum SoldierAwareness { Relaxed, Suspicious, Spotted }
+
+/// <summary>
+/// An MGSV enemy soldier (stage 3b). He stands his post playing the game's patrol idle, sees by the game's four sight
+/// cones (<see cref="SoldierSenses"/>) with a notice meter, and hears footsteps, gunshots and things landing by the
+/// game's hearing ranges. Something half-seen or heard makes him start ("?"), walk over with his rifle up, look
+/// around, and go back to his post. Seeing you properly, he turns to you with his rifle raised and follows you with it;
+/// losing you, he goes to where you were. He doesn't shoot or raise an alarm yet (stage 3c), and the first hit still
+/// drops him as a ragdoll (stage 3d brings reactions).
+/// </summary>
+[Title( "MGSV Soldier" ), Category( "Metal Gear Solid V" ), Icon( "visibility" )]
+public sealed partial class MgsvSoldier : BaseNpc
+{
+	/// <summary>Walking pace on patrol and back to his post, inches per second.</summary>
+	[Property, Group( "Movement" )] public float WalkSpeed { get; set; } = 55f;
+
+	/// <summary>The rifle-raised walk he checks things with.</summary>
+	[Property, Group( "Movement" )] public float CautionSpeed { get; set; } = 48f;
+
+	/// <summary>Running, to a gunshot or to where he last saw you.</summary>
+	[Property, Group( "Movement" )] public float RunSpeed { get; set; } = 180f;
+
+	/// <summary>How fast he turns on the spot, degrees per second.</summary>
+	[Property, Group( "Movement" )] public float TurnRate { get; set; } = 220f;
+
+	/// <summary>The jointed version of his model, dropped in his place when he is hit.</summary>
+	[Property] public CharacterRagdollSwitch Ragdoll { get; set; }
+
+	/// <summary>How aware he is. Synced: every client picks his animation from it.</summary>
+	[Sync( SyncFlags.FromHost )] public SoldierAwareness Awareness { get; set; }
+
+	/// <summary>Standing and looking around where he went to check. Synced for the animation.</summary>
+	[Sync( SyncFlags.FromHost )] public bool Checking { get; set; }
+
+	/// <summary>The one-shot he is playing (a start at a noise), and a count that changes each time one starts.</summary>
+	[Sync( SyncFlags.FromHost )] public string Action { get; set; }
+	[Sync( SyncFlags.FromHost )] public int ActionSerial { get; set; }
+
+	/// <summary>Where he was put, and which way he faced: he goes back there when he's done checking.</summary>
+	public Vector3 Post { get; private set; }
+	public Rotation PostRotation { get; private set; }
+
+	/// <summary>The spot he means to check, why, and whether to hurry (a gunshot, or where he last saw you).</summary>
+	internal Vector3? CheckPoint { get; private set; }
+	internal bool CheckUrgent { get; private set; }
+	internal bool CheckStartle { get; private set; }
+
+	/// <summary>Who he has seen (while <see cref="Awareness"/> is Spotted).</summary>
+	internal GameObject SpottedTarget { get; private set; }
+
+	protected override void SetupRelationships()
+	{
+		SetRelationship( Factions.Player, Disposition.Hostile );
+		SetRelationship( Factions.Ally, Disposition.Hostile );
+	}
+
+	protected override void OnStart()
+	{
+		// Turning the navigation mesh on only starts an empty one: build it from the world once, on the host
+		if ( Networking.IsHost && !Scene.NavMesh.IsEnabled )
+		{
+			Scene.NavMesh.IsEnabled = true;
+			_ = Scene.NavMesh.Generate( Scene.PhysicsWorld );
+		}
+
+		Post = WorldPosition;
+		PostRotation = WorldRotation;
+		base.OnStart();
+	}
+
+	protected override BaseSchedule SelectSchedule()
+	{
+		if ( Awareness == SoldierAwareness.Spotted && SpottedTarget.IsValid() )
+		{
+			var watch = GetSchedule<SoldierWatchSchedule>();
+			watch.Target = SpottedTarget;
+			return watch;
+		}
+
+		if ( CheckPoint is { } point )
+		{
+			var check = GetSchedule<SoldierCheckSchedule>();
+			check.Point = point;
+			check.Urgent = CheckUrgent;
+			check.Startle = CheckStartle;
+			CheckStartle = false;
+			return check;
+		}
+
+		return GetSchedule<SoldierPostSchedule>();
+	}
+
+	/// <summary>Something to check at <paramref name="point"/>: walk (or run) over, look around, go back to his post.</summary>
+	internal void Suspect( Vector3 point, bool urgent, bool startle )
+	{
+		bool moved = CheckPoint is not { } old || old.Distance( point ) > 3f * SoldierSettings.Metre;
+		CheckPoint = point;
+		CheckUrgent |= urgent;
+		if ( Awareness == SoldierAwareness.Relaxed )
+		{
+			Awareness = SoldierAwareness.Suspicious;
+			CheckStartle = startle;
+		}
+		if ( Awareness == SoldierAwareness.Suspicious && ( moved || ActiveSchedule is not SoldierCheckSchedule ) ) EndCurrentSchedule();
+	}
+
+	/// <summary>He sees <paramref name="target"/>: rifle up, turned to it.</summary>
+	internal void Spot( GameObject target )
+	{
+		bool changed = Awareness != SoldierAwareness.Spotted || SpottedTarget != target;
+		Awareness = SoldierAwareness.Spotted;
+		SpottedTarget = target;
+		CheckPoint = null;
+		if ( changed ) EndCurrentSchedule();
+	}
+
+	/// <summary>He lost sight of who he spotted: he goes to where they were, in a hurry.</summary>
+	internal void LoseSight( Vector3 lastSeen )
+	{
+		SpottedTarget = null;
+		Awareness = SoldierAwareness.Suspicious;
+		CheckPoint = lastSeen;
+		CheckUrgent = true;
+		CheckStartle = false;
+		EndCurrentSchedule();
+	}
+
+	/// <summary>Checking is over: calm again, back to the post.</summary>
+	internal void StandDownFromCheck()
+	{
+		CheckPoint = null;
+		CheckUrgent = false;
+		Checking = false;
+		if ( Awareness == SoldierAwareness.Suspicious ) Awareness = SoldierAwareness.Relaxed;
+		NoticeMeter = MathF.Min( NoticeMeter, NoticeThreshold * 0.5f );
+	}
+
+	/// <summary>Starts a one-shot on every client (host only).</summary>
+	internal void PlayAction( string role )
+	{
+		Action = role;
+		ActionSerial++;
+	}
+
+	/// <summary>Turns the body toward <paramref name="point"/> at <see cref="TurnRate"/>; true once facing it.</summary>
+	internal bool TurnToward( Vector3 point, float within = 8f )
+	{
+		var flat = ( point - WorldPosition ).WithZ( 0 );
+		if ( flat.LengthSquared < 1f ) return true;
+		var want = Rotation.LookAt( flat.Normal, Vector3.Up );
+		float angle = WorldRotation.Distance( want );
+		if ( angle <= within ) return true;
+		WorldRotation = Rotation.Slerp( WorldRotation, want, MathF.Min( 1f, TurnRate * Time.Delta / angle ) );
+		return false;
+	}
+
+	protected override void OnDamaged( IDamageable.DamageEvent damage )
+	{
+		base.OnDamaged( damage );
+		// Stage 3b: the first hit still drops him, as in 3a; reactions and being knocked out come in 3d
+		if ( Ragdoll.IsValid() )
+		{
+			var info = damage.DamageInfo;
+			Ragdoll.ToRagdoll( info.Position, info.Impulse ?? Vector3.Zero );
+		}
+	}
+
+	protected override void OnUpdate()
+	{
+		base.OnUpdate();
+		Animate();
+		if ( SoldierSettings.Debug ) DrawDebug();
+	}
+
+	// Animation: the baked clips played by name, picked from what every client knows (the synced state and the
+	// mover's synced velocity). A one-shot plays until it ends, then the loop resumes.
+	int playedSerial;
+	string oneShot;
+
+	void Animate()
+	{
+		if ( !Renderer.IsValid() || Renderer.UseAnimGraph ) return;
+
+		if ( ActionSerial != playedSerial )
+		{
+			playedSerial = ActionSerial;
+			oneShot = Action;
+			Play( oneShot, looping: false, restart: true );
+			return;
+		}
+		if ( oneShot is not null )
+		{
+			if ( Renderer.Sequence.Name == oneShot && !Renderer.Sequence.IsFinished ) return;
+			oneShot = null;
+		}
+
+		float speed = Animation.IsValid() ? Animation.MoveVelocity.WithZ( 0 ).Length : 0f;
+		string motion;
+		if ( speed > ( WalkSpeed + RunSpeed ) * 0.5f ) motion = MotionRoles.Run;
+		else if ( speed > 5f ) motion = Awareness == SoldierAwareness.Relaxed ? MotionRoles.Walk : MotionRoles.CautionWalk;
+		else if ( Awareness == SoldierAwareness.Spotted ) motion = MotionRoles.AimIdle;
+		else if ( Checking ) motion = MotionRoles.Check;
+		else motion = MotionRoles.Idle;
+		Play( motion, looping: true, restart: false );
+	}
+
+	void Play( string motion, bool looping, bool restart )
+	{
+		if ( string.IsNullOrEmpty( motion ) || !HasSequence( motion ) ) motion = MotionRoles.Idle;
+		if ( !restart && Renderer.Sequence.Name == motion ) return;
+		Renderer.Sequence.Name = motion;
+		Renderer.Sequence.Looping = looping;
+		if ( restart ) Renderer.Sequence.Time = 0;
+	}
+
+	HashSet<string> sequences;
+
+	bool HasSequence( string name )
+	{
+		if ( sequences is null )
+		{
+			sequences = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
+			if ( Renderer.Model is { } model )
+				for ( int i = 0; i < model.AnimationCount; i++ ) sequences.Add( model.GetAnimationName( i ) );
+		}
+		return sequences.Contains( name );
+	}
+
+	void DrawDebug()
+	{
+		var text = $"{Awareness}{( Checking ? " (checking)" : "" )}\nnotice {NoticeMeter:0.00}  {LastBand}";
+		DebugOverlay.Text( WorldPosition + Vector3.Up * 84f, text, 14f, TextFlag.Center, Color.White, 0f, false );
+		if ( CheckPoint is { } point ) DebugOverlay.Sphere( new Sphere( point, 12f ), CheckUrgent ? Color.Red : Color.Yellow, 0f, default, false );
+	}
+}
