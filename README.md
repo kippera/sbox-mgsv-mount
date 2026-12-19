@@ -15,7 +15,7 @@ Only what has been checked in s&box counts as supported; offline checks alone ar
 | [Metal Gear Solid V: Ground Zeroes](https://store.steampowered.com/app/311340) | `mgsvgz` | ❌ | ⚠️ | ❌ | ❌ | ✅ | ✅ | ❌ | ⚠️ |
 | [Metal Gear Survive](https://store.steampowered.com/app/543900) | `mgsurvive` | ❌ | ❌ | ❌ | ❌ | ❔ | ❌ | ❌ | ❔ |
 
-Metal Gear Survive (stage S0, 2026-12-19, not yet seen in s&box; see "Survive S0: how to test" and
+Metal Gear Survive (stages S0 and S1, 2026-12-19, not yet seen in s&box; see "How it works" and
 `docs/SURVIVE_RESEARCH.md`): the third mount reads Survive's own archives (SQAR version 2), names 72.4% of its files with
 the existing dictionaries (the rest are mostly textures, which models find by hash anyway) and registers its models
 and textures the way the other two do, so its props should already appear. Its own people, creatures and animation
@@ -44,7 +44,7 @@ game's own looping clips, decoded from its motion archives and baked in: "idle",
 whale don't (their archives aren't mapped to bones yet). NPC entries now spawn the character standing and playing its
 idle; the first hit turns it into its ragdoll. There is no behaviour yet: it doesn't walk, turn or react.
 
-Outfit body groups and material groups (offline only so far, see "Body groups: how to test"): a character's outfit
+Outfit body groups and material groups (offline only so far): a character's outfit
 choices are switchable in s&box. Body groups (66 TPP characters): soldier equipment (headgear: cap or helmet,
 night-vision goggles, gas mask, throat cover, chest rig, armour) and the clothes looks that swap meshes ("look 1",
 "look 2", ...), each with choice 0 the plain outfit the character is built in. Material groups: the hands'
@@ -82,31 +82,9 @@ In s&box a mount is indexed the first time something uses it: expand the game un
 Props page, or pick it on the menu's maps page. The log (`logs/sbox.log`) then shows `MGSV TPP mount: …` /
 `MGSV GZ mount: …` / `MG Survive mount: …` with file counts and timing.
 
-## Stage 1: how to test
+## How it works
 
-Install with `tools/install.sh`, restart s&box, start a Sandbox game and open the spawn menu's **Props** page. Under
-**Games**, expand a game; its models are listed by their game folders (the game's own paths, starting at `Assets`).
-Expanding a game the first time indexes it (TPP takes a few seconds on the first run, then about a second).
-
-| # | Game | Spawn-menu path (under the game) | What to look at |
-| --- | --- | --- | --- |
-| 1 | The Phantom Pain | `Assets/tpp/common_source/environ/mother_base/cm_mtbs_stpl001/scenes/cm_mtbs_stpl001_sign003` | "SAFETY FIRST" poster: text reads left to right, not mirrored or upside down; 37 x 49 in. |
-| 2 | The Phantom Pain | `Assets/tpp/environ/object/afghanistan/wood_box/afgh_wdbx001/scenes/afgh_wdbx001_wdbx001` | Stack of wooden crates: wood grain, plank edges and nails lit sensibly (normal map), stands on the floor, can be pushed (about 300 kg). |
-| 3 | The Phantom Pain | `Assets/tpp/environ/object/afghanistan/toilet/afgh_tlet001/scenes/afgh_tlet001` | Outhouse with a water drum on the roof (about 3.5 m tall): three materials; collision is surface slabs, so the inside isn't filled in. |
-| 4 | Ground Zeroes | `Assets/tpp/environ/object/guantanamo/container/gntn_cntn001/scenes/gntn_cntn001` | 20 ft shipping container (243 in long, doors on +X, rust along the bottom): metal shine from the specular map. |
-| 5 | Ground Zeroes | `Assets/tpp/environ/object/guantanamo/fence/gntn_fenc001/scenes/gntn_fenc001_brbw001` | Chain-link fence with barbed wire: the mesh and wire are cut out (see-through between the wires) and visible from both sides. |
-
-Also worth a glance: a drum (`.../guantanamo/drum/gntn_drum002/scenes/gntn_drum002`, rolls), and anything under
-`Assets/tpp/chara` (the separate character pieces, as static meshes in their bind pose; the assembled people are under
-`characters/`, see stage 2).
-
-What to report: anything mirrored, inside out (see-through from outside) or the wrong way up; surfaces that look
-embossed the wrong way (bolts sunk in instead of raised: the normal map's green channel); white, black or
-checkerboard surfaces; props that fall through the floor or explode. `logs/sbox.log` lines starting `MGSV TPP mount:` /
-`MGSV GZ mount:` say how many models and textures were registered, and name any model or texture that failed or
-took over half a second.
-
-How props are built:
+### Props
 
 - **Meshes:** every mesh the game draws by default at its highest detail. Shadow casters and meshes in hidden groups
   (broken pieces, glows, alternative parts) are left out. Converted from Fox Engine (Y up, metres, clockwise) to s&box
@@ -137,68 +115,7 @@ How props are built:
   10 in TPP, 1 in GZ) and GZ's one model whose path is unknown. They are still loadable by path. 7 TPP and 5 GZ listed
   models have nothing drawn by default (e.g. debris pieces only shown when something breaks) and load empty.
 
-## Stage 2: how to test
-
-Install with `tools/install.sh`, restart s&box and start a Sandbox game. Each person or animal is in the spawn menu twice:
-
-- **NPCs page**, under **Games**, the game's name: one entry per character, by title. It spawns the character standing
-  in its bind pose (arms out), and it falls as a ragdoll. This is the main thing to test.
-- **Props page**, under the game, folder `characters/<group>` (`soldiers`, `prisoners`, `mother_base_staff`,
-  `civilians`, `main_characters`, `player_outfits`, `animals`, `other_people`): the same character, by its id, as one
-  rigid prop in its bind pose (a single hull, so it stands, tips over or slides as a whole).
-
-The NPCs page lists 396 TPP and 21 GZ entries. Titles name the folder code's character, and a `?` marks a name that is
-a guess. Entries from `.parts` files end with the file's name, e.g. "Quiet (qui0_main0_def_v00)".
-
-| # | Game | NPCs page title | Props page path (under the game) | What it is |
-| --- | --- | --- | --- | --- |
-| 1 | The Phantom Pain | Snake (the player) (sna0_main0_def) | `characters/player_outfits/sna0_main0_def` | Body plus Snake's face (with eye patch and hair) and bionic arm, joined from three models |
-| 2 | The Phantom Pain | Kazuhira Miller (kaz0_main0_def_v00) | `characters/main_characters/kaz0_main0_def_v00` | One model with its own head; beret, long coat |
-| 3 | The Phantom Pain | Quiet (qui0_main0_def_v00) | `characters/main_characters/qui0_main0_def_v00` | Body plus an empty harness cover model; hair on a ponytail |
-| 4 | The Phantom Pain | Soviet soldier (A), rifleman 00, male | `characters/soldiers/svs0_rfl_v00_a` | Body dressed by its outfit variation (helmet, gas mask, webbing) plus a table face (head `cm_m0_head0_v017`) |
-| 5 | The Phantom Pain | Mother Base staff (Diamond Dogs, combat) 00, male | `characters/mother_base_staff/dds5_main0_v00` | Body plus a table face; tiger-stripe fatigues |
-| 6 | The Phantom Pain | Prisoner (Afghanistan) 00, male | `characters/prisoners/prs2_main0_v00` | Barefoot prisoner plus a table face |
-| 7 | Ground Zeroes | US soldier (Ground Zeroes)? (uss0_main0_def_v00) | `characters/soldiers/uss0_main0_def_v00` | One model: poncho, cap, own head |
-
-What to look at:
-
-- **Head:** attached at the neck, the right size, facing forward, no gap or floating face. For 1, 4, 5 and 6 the head
-  is a separate model joined by bone names.
-- **Hair and headgear:** hair present (Snake, Quiet, Miller), the soldier's helmet and gas mask sit on the head.
-- **Outfit pieces:** nothing doubled (two sets of webbing, a cap inside a helmet), nothing missing (Snake's left
-  forearm is the red bionic arm).
-- **Textures:** skin, faces and clothes textured, not white or checkerboard. Snake's eye patch and the soldier's
-  gas mask lenses are drawn.
-- **Ragdoll (NPCs page):** falls naturally, no explosion or jitter; arms, legs and head stay attached, bend at the joints
-  without folding through the body. Push it with the physics gun.
-- **Prop (Props page):** stands upright on its feet, about 72 in tall.
-- **Animals:** try a bear, horse or dog under `characters/animals`: whole coat, ragdoll legs.
-
-## Polish: how to test
-
-Fixes since stage 2 was confirmed; checked in s&box on 2026-12-18 (one outfit per soldier, child heads, face variety,
-glasses, the avatar). Install, restart s&box, and spawn these from the
-NPCs page:
-
-| # | Game | NPCs page title | What to look for |
-| --- | --- | --- | --- |
-| 1 | The Phantom Pain | Soviet soldier (B), machine gunner 00, male | One outfit: bare head, no cap inside a helmet, no goggles, gas mask or armour vest stacked on; ammo belts across the chest. The same goes for any Soviet or PF soldier. |
-| 2 | The Phantom Pain | Child soldier 00, male | A child's own head under the cap, in proportion to the body (about 1.44 m tall), with no adult face or beard poking through. |
-| 3 | The Phantom Pain | Soviet soldier (A), rifleman 00, male, then rifleman 01 | Two different faces (before, every soldier of a kind shared one), each sitting on the neck at the right size. |
-| 4 | The Phantom Pain | Kazuhira Miller (kaz2_main0_def_v00) | Aviator sunglasses on the nose and eyes, not floating or sunk into the face. |
-| 5 | Ground Zeroes | Diamond Dogs soldier / Mother Base staff (dds2_main0_def_v00) | Glasses on the face. |
-| 6 | The Phantom Pain | Player avatar (custom face) (avm0_main0_def_v00) | A face (it had Snake's) with dark hair, not white. The avatar's body model is a bare upper body (about 0.65 m), as the game stores it. |
-
-Also worth a glance: "D-Dog (ddg0_main1_def_v00)" has a knife on the right of its harness; "Soviet soldier, unique outfit
-072, male" wears sunglasses. On the Props page, `Assets/tpp/mecha/uth/Scenes/uth0_pho00_def` (the chopper's photo
-wall) shows photos instead of grey cards.
-
-What to report: the title of anything wrong, with what you saw (missing or misplaced head, hair or gear; white
-surfaces; limbs that stretch, detach or twist; ragdolls that shake or fly off). `logs/sbox.log` lines starting
-`MGSV TPP mount:` / `MGSV GZ mount:` give the character count and how long the list took (built once, then reopened
-with the saved index), and name any character that failed to build, has problems, or took over half a second.
-
-How people are built:
+### People
 
 - **The list** (`CharacterCatalog`): the soldier tables' outfits, each with a face and hair for its region and sex,
   then every character `.parts` file whose body the tables don't already dress. Faces are spread across recipes by a
@@ -226,81 +143,7 @@ How people are built:
 - **Not yet:** behaviour beyond stage 3b (combat and squads 3c, reactions 3d, UAVs 3e); texture-only looks other than skin (camouflage layers, eyes) stay at their first
   option; material parameters from variations; GZ variations.
 
-## Stage 3b: how to test
-
-Soldiers now behave like MGSV guards (built 2026-12-19, not yet seen in s&box). Every armed soldier (213 TPP and 6 GZ
-characters, the ones with the rifle idle) spawns from the NPCs page as an MGSV soldier: he sees by the game's own
-four sight cones (read from TPP's `Soldier2ParameterTables.lua`), fills a notice meter, hears footsteps, gunshots and
-things landing by the game's hearing ranges, and checks out what he noticed. He doesn't shoot or raise an alarm yet
-(3c), and the first hit still drops him as a ragdoll (3d). Plan and sources: `docs/STAGE3B_RESEARCH.md`.
-
-Install (`tools/install.sh`), restart s&box, open a flat map (flatgrass works), and in the console:
-`mgsv_ai_debug 1` shows each soldier's state, notice meter and the sight cone you are in. Spawn "Soviet soldier (A),
-rifleman 00, male" (TPP) and "US soldier (Ground Zeroes)" (GZ). The navigation mesh is built the first time a soldier
-spawns, so give it a second before testing walking.
-
-| # | Try | What should happen |
-| --- | --- | --- |
-| 1 | Walk into view in front of him, 10 m or closer | Spotted almost at once: he turns to you with his rifle raised (aim idle) and follows you with it |
-| 2 | Stand about 30 m in front of him | The meter fills slowly; at 0.3 he starts ("notice" clip), then walks over with his rifle up, looks around for 5-7 s, walks back to his post and turns the way he was facing |
-| 3 | Stand 50-70 m away, straight in front | Only the narrow far cone reaches: he gets suspicious and comes to check, but never "spots" you from there |
-| 4 | Crouch and stay still at 15-20 m | Much slower than standing; walking crouched behind him at 5 m isn't heard, walking upright is (5.5 m), running is heard at 9 m |
-| 5 | Fire a gun near him (out of his sight) | He runs to where the shot was and looks around |
-| 6 | Throw a prop (physics gun) so it lands within 9 m of him | He checks where it landed |
-| 7 | Once spotted, break line of sight (behind a wall) | After 2.5 s he runs to where he last saw you and searches, then goes back |
-| 8 | `mgsv_ai_night 1`, then `mgsv_ai_weather fog` | Night: shorter sight (35 m dim cone, no far cone). Fog halves sight distances. `mgsv_ai_weather rain` mutes crouch-walking and walking; back with `mgsv_ai_night 0`, `mgsv_ai_weather clear` |
-| 9 | Shoot him | Ragdoll, as before |
-
-Animation graph spike (built 2026-12-19, not yet seen in s&box): soldiers now animate through a graph built at run
-time (`soldier.ag` below the model, `Code/Resource/SoldierGraphLoader.cs`) instead of playing clips by name: standing,
-walking and running blend by speed, the relaxed, alert and checking stances cross-fade (0.3 s), and the notice start
-blends in and out over whatever he is doing. `mgsv_ai_animgraph 0` switches back to clips by name to compare. Look
-for: no pops when he starts or stops walking or changes stance; the notice start blending in; the same poses as with
-`mgsv_ai_animgraph 0` (if a soldier is twisted, stretched or in a T-pose only with the graph on, the skeleton the graph
-was built on doesn't match the model: say which). A console warning "no animation graph; playing clips by name" means
-the graph didn't load.
-
-What to report: a number from the table and what happened instead (never notices, notices through walls, doesn't
-walk, slides or floats, wrong clip, stuck turning). With `mgsv_ai_debug 1` on, the text above his head says what he
-thinks. Known: the rates at which each cone fills the meter, and which movement makes which noise, are our tuning
-(the game keeps them in C++); upper-body aiming while walking needs an animation graph (3c, `docs/ANIMGRAPH_RESEARCH.md`).
-
-## Stage 3a: how to test
-
-Confirmed in s&box on 2026-12-19 (idle playing, ragdoll on damage). Install (`tools/install.sh`), restart s&box, and spawn these from the NPCs
-page:
-
-| # | Game | NPCs page title | What it should play |
-| --- | --- | --- | --- |
-| 1 | The Phantom Pain | Soviet soldier (A), rifleman 00, male | A soldier's patrol idle (649 frames, about 11 s): standing, hands held as if on a rifle (there is no rifle), shifting his weight. |
-| 2 | The Phantom Pain | Mother Base staff (Diamond Dogs) 00, male | The same rifle idle: Mother Base staff use the soldier set. |
-| 3 | The Phantom Pain | Snake (the player) (sna0_main0_def) | The player's unarmed idle (150 frames, 2.5 s): relaxed standing, arms down. |
-| 4 | The Phantom Pain | D-Dog (ddg0_main0_def_v00) | A dog's idle (about 8 s): standing on four legs, breathing; the face, eyes and muzzle stay in place. |
-| 5 | The Phantom Pain | D-Horse / horse (hrs0_main0_def_v00) | A horse's idle (4 s): standing, hooves on the floor. |
-| 6 | Ground Zeroes | US soldier (Ground Zeroes)? (uss0_main0_def_alen0) | The GZ soldier's rifle idle (the same motion as #1, from GZ's own archive). |
-
-What to look for:
-
-- **The idle loops smoothly**: no pop or jump when it wraps around, no frozen frames, a natural speed (not slow motion
-  or double speed).
-- **Feet on the floor**: soles on the ground, not sunk in or hovering; the character doesn't slide away from where it
-  was spawned.
-- **No twisting**: elbows, knees and wrists bend the right way; no limb turned inside out, no stretched or exploded
-  mesh. Some pinching at shoulders and elbows is expected (the game's twist bones are not driven).
-- **It still turns into a ragdoll**: shoot or hit it; it should fall from the pose it was in, as the old ragdoll entries
-  did. Push it with the physics gun before that: it slides but stays upright.
-- **Characters without animations** (a rat, a raven, the whale) still spawn as ragdolls that fall.
-- **Props page and player models**: the models under `characters/...` still spawn standing as one rigid prop, and a
-  character used as a swapped player model still stands on the floor (it shows its bind pose there, as before).
-- Optional: on the Props page, a character model's sequences can be tried from the model viewer: "walk" and "run" should
-  step on the spot with alternating legs.
-
-What to report: the title of anything wrong and what you saw (a limb twisted or inside out, feet in the floor or in the
-air, a pop at the loop, the wrong speed, no ragdoll when hit). `logs/sbox.log` has one line per character as it loads,
-`MGSV TPP mount: character <id>: 5 animations in N ms (idle = <archive>#<game clip name>, ...)`, which names the game's
-clip behind each animation and how long decoding and baking took; please include N for a soldier and for Snake.
-
-How animation is done:
+### Animation
 
 - **Which clips** (`MotionCatalog`): a small table of the game's own looping clips per kind of character. Soldiers and
   Mother Base staff get the TPP soldier's assault-rifle set (`Soldier_common.mtar`: patrol idle, patrol walk, run,
@@ -323,34 +166,25 @@ and elbows pinch a little; soldiers' hands grip a rifle that isn't there; prison
 unarmed set, not the game's restrained poses; the horse walk and the player's walk and run may be half cycles (watch for
 a pop at the loop).
 
-## Body groups: how to test
+### Soldier behaviour
 
-Nothing here has been seen in s&box yet. Install (`tools/install.sh`), restart s&box, start a Sandbox game, spawn from
-the NPCs page, then select the spawned character and change its renderer's **Body Groups** and **Material Group** in the
-inspector (or put the model from the Props page, `characters/...`, in a scene and use its Model Renderer):
+Soldiers behave like MGSV guards (stage 3b, built 2026-12-19, not yet seen in s&box). Every armed soldier (213 TPP and 6 GZ
+characters, the ones with the rifle idle) spawns from the NPCs page as an MGSV soldier: he sees by the game's own
+four sight cones (read from TPP's `Soldier2ParameterTables.lua`), fills a notice meter, hears footsteps, gunshots and
+things landing by the game's hearing ranges, and checks out what he noticed. He doesn't shoot or raise an alarm yet
+(3c), and the first hit still drops him as a ragdoll (3d). Plan and sources: `docs/STAGE3B_RESEARCH.md`.
 
-| # | Game | NPCs page title | What to try |
-| --- | --- | --- | --- |
-| 1 | The Phantom Pain | Soviet soldier (A), rifleman 00, male | Spawns as before: bare head, chest rig, no gas mask or armour. Body groups: headgear 1 (cap) and 2 (helmet), goggles 1, gas mask 1, chest rig 1 to 3 (the game's other rigs) and 4 (none), armour 1, look 1 to look 3. Each item should sit on the body, one at a time. |
-| 2 | The Phantom Pain | PF soldier (ZRS), rifleman 01, male | A dark-skinned face with dark hands (material group default = "skin 4"); try "skin 0" for the old, lightest hands. |
-| 3 | The Phantom Pain | Soviet soldier (B), machine gunner 00, male | Headgear, goggles, gas mask and armour as #1; its chest rig has one option, so chest rig 1 takes it off. |
-| 4 | The Phantom Pain | Bear? (ber0_main0_def_v00) | Material groups "coat ber0_c00" (as built) and "coat ber0_c01". |
-| 5 | The Phantom Pain | Snake (the player) (sna0_main0_def) | Material groups: the body's other finishes ("coat sna0_main1_c01" and on; "coat sna0_main1_c00" is as built). |
+Soldiers animate through a graph built at run time (`soldier.ag` below the model, `Code/Resource/SoldierGraphLoader.cs`,
+a spike built 2026-12-19): standing, walking and running blend by speed, stances cross-fade (0.3 s) and the notice start
+blends in and out. Console: `mgsv_ai_debug 1` (state, notice meter, sight cone), `mgsv_ai_night 0|1`,
+`mgsv_ai_weather clear|fog|rain`, `mgsv_ai_animgraph 0|1` (graph or clips by name).
 
-What to look for:
+Known: the rates at which each cone fills the meter, and which movement makes which noise, are our tuning (the game
+keeps them in C++); upper-body aiming while walking needs the animation graph (3c, `docs/ANIMGRAPH_RESEARCH.md`).
 
-- **Default unchanged**: every character spawns in the same outfit as before.
-- **Each choice**: the item appears or disappears on its own, in place on the head or body, nothing doubled or floating.
-  "look" groups switch clothing pieces (sleeves, trousers, pouches); some options may look alike.
-- **Animation and ragdoll**: the gear moves with the idle; when hit, the ragdoll keeps the chosen body groups and
-  material group. (A spawned NPC is a prefab: change the groups on the spawned object, not the spawn-menu entry.)
+### Metal Gear Survive
 
-What to report: the title, the group and choice, and what you saw (gear floating, missing, doubled, white or wrong
-textures, a ragdoll that drops the gear).
-
-## Survive S1: how to test
-
-Props (built 2026-12-19, offline only). On top of S0:
+Survive props (stage S1, built 2026-12-19, offline only), on top of the S0 mount:
 - When The Phantom Pain is installed, the 2,185 models Survive ships byte-identical to it stay off Survive's Props
   page (they are still loadable by path; `PropCatalog.IsSharedWithTpp`, a generated hash list). Survive then lists
   about 2,690 models, mostly `Assets/ssd/…` plus the Phantom Pain models it changed or added (mafr, gntn, ombs …).
@@ -363,31 +197,6 @@ Props (built 2026-12-19, offline only). On top of S0:
   as a white film.
 - Collision weight: more words map to concrete, metal, wood, and Survive's crystals to glass (all games; 1,190 TPP
   models moved off the 150 kg/m³ default).
-
-1. Expand **Metal Gear Survive** on the Props page: the log line `registered … models (… listed by another game's
-   mount)` should say 2179 with The Phantom Pain installed.
-2. Spawn `ssd/chara/kaiju/…/kij0_main0_def` (the Lord of Dust): its veins should glow blue. Spawn a Wanderer piece
-   (`ssd/chara/zmb/…`) and a crystal (`ssd/environ/object/ssd_afgh/crystal/…`).
-3. In The Phantom Pain, check a few lamps still look right with the glow change.
-
-What to report: glows too bright or too dim (give a model), white or missing textures, props that weigh wrong.
-
-## Survive S0: how to test
-
-Install with `tools/install.sh` and restart s&box. Metal Gear Survive (app 543900) must be installed.
-
-1. Open the spawn menu's **Props** page and expand **Metal Gear Survive** under **Games**. Indexing the first time
-   takes a few seconds (offline: 0.6 s warm, 22 GB of archives); `logs/sbox.log` should show `MG Survive mount:
-   indexed in … ms: 7/7 archives, 84241 files, 60963 named …` and, from the second time on, `reopened from the saved
-   index`.
-2. Expected folders: `Assets/ssd/…` (Survive's own: `chara`, `environ/object/ssd_afgh`, `ssd_base`, `ssd_mtbs`,
-   `weapon`, `mecha` …) and `Assets/tpp/…` (Phantom Pain assets Survive ships again).
-3. Spawn a few Survive models and check they have textures and collision, for example
-   `ssd/environ/object/ssd_base/…` (base camp props), `ssd/chara/zmb/…` (Wanderer pieces, no animation yet),
-   `ssd/weapon/bld/…` (melee weapons).
-4. The two existing mounts should behave exactly as before.
-
-What to report: whether Survive shows up and indexes, the log lines above, and any white, missing or broken props.
 
 ## Scripts
 
