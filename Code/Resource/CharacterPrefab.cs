@@ -252,8 +252,8 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 		// A crowd: with the default targets each one would scan every other NPC in that range, n squared for nothing
 		hearing.Targets = SensesLayer.SenseTargets.Players;
 
-		var visual = new GameObject( go, true, "Body" );
-		var renderer = visual.AddComponent<SkinnedModelRenderer>();
+		// On the root like the soldier's, so the sandbox inspector shows the body-group and skin dropdowns
+		var renderer = go.AddComponent<SkinnedModelRenderer>();
 		renderer.Model = model;
 		renderer.UseAnimGraph = false;
 		renderer.Sequence.Name = Idle;
