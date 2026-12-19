@@ -63,8 +63,11 @@ namespace FoxEngine.Formats
 		/// <summary>The clip whose stored key matches <paramref name="pathHash"/> (only the name bits are compared), or null.</summary>
 		public MtarClipInfo Find( ulong pathHash ) => byPath.TryGetValue( Key( pathHash ), out int i ) ? Clips[i] : null;
 
-		/// <summary>The clip for a .gani path such as "/Assets/tpp/motion/SI_game/fani/bodies/enet/enetasr/enetasr_s_pat_idl_a", or null.</summary>
-		public MtarClipInfo Find( string ganiPath ) => Find( HashClip( ganiPath ) );
+		/// <summary>
+		/// The clip for a .gani path such as "/Assets/tpp/motion/SI_game/fani/bodies/enet/enetasr/enetasr_s_pat_idl_a", or
+		/// for an unnamed clip's stored hash written "0x&lt;16 hex digits&gt;" (<see cref="MotionClipRef.IsHash"/>); null when absent.
+		/// </summary>
+		public MtarClipInfo Find( string ganiPath ) => Find( MotionClipRef.IsHash( ganiPath ) ? MotionClipRef.ParseHash( ganiPath ) : HashClip( ganiPath ) );
 
 		/// <summary>The key this archive stores for a .gani path (TPP or GZ hashing, by <see cref="Version"/>).</summary>
 		public ulong HashClip( string ganiPath ) => LegacyNames ? Hashing.HashFileNameLegacy( ganiPath ) : Hashing.HashFileName( ganiPath );
@@ -237,9 +240,31 @@ namespace FoxEngine.Formats
 		/// <summary>
 		/// The clip's .gani path without extension, e.g. "/Assets/tpp/motion/SI_game/fani/bodies/enet/enetasr/enetasr_s_pat_idl_a".
 		/// Archives store only its hash: look it up with <see cref="MtarClipList.Find(string)"/>, which hashes it the
-		/// archive's way (TPP or GZ).
+		/// archive's way (TPP or GZ). A clip whose name nobody knows (most of Survive's creatures, machines and crew) is
+		/// given by its stored hash instead, "0x&lt;16 hex digits&gt;" (<see cref="IsHash"/>).
 		/// </summary>
 		public string Clip;
+
+		/// <summary>True when <paramref name="clip"/> is a stored clip hash, "0x" and 16 hex digits, rather than a .gani path.</summary>
+		public static bool IsHash( string clip )
+		{
+			if ( clip == null || clip.Length != 18 || clip[0] != '0' || clip[1] != 'x' ) return false;
+			for ( int i = 2; i < clip.Length; i++ )
+			{
+				char c = clip[i];
+				if ( !( c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F' ) ) return false;
+			}
+			return true;
+		}
+
+		/// <summary>The stored hash a "0x..." clip reference names (<see cref="IsHash"/>).</summary>
+		public static ulong ParseHash( string clip ) => Convert.ToUInt64( clip.Substring( 2 ), 16 );
+
+		/// <summary>
+		/// The <see cref="MtarFile.ClipKey"/> this reference matches: the hashed .gani path, or the name bits of a stored
+		/// hash (<see cref="IsHash"/>).
+		/// </summary>
+		public ulong ClipKey( bool groundZeroes ) => IsHash( Clip ) ? MtarFile.ClipKey( ParseHash( Clip ), groundZeroes ) : MtarFile.HashClipPath( Clip, groundZeroes );
 
 		/// <summary>Whether to loop it (every catalogued clip is a cycle or an idle; the game flags them to loop too).</summary>
 		public bool Looping = true;
@@ -259,8 +284,11 @@ namespace FoxEngine.Formats
 		/// <summary>Unique name, e.g. "tpp_soldier", "gz_unarmed", "tpp_ocelot".</summary>
 		public string Name;
 
+		/// <summary>The game whose archives the set reads (Survive also uses The Phantom Pain's animal sets, see <see cref="MotionCatalog.SetsFor"/>).</summary>
+		public FoxGame Game;
+
 		/// <summary>True for Ground Zeroes' archives.</summary>
-		public bool GroundZeroes;
+		public bool GroundZeroes => Game == FoxGame.Gz;
 
 		/// <summary>The .frig the clips are made for, when the game has one (birds and rats have none).</summary>
 		public string Rig;
@@ -277,10 +305,11 @@ namespace FoxEngine.Formats
 	}
 
 	/// <summary>
-	/// Which few motions to bake into each character, out of the 390 .mtar archives The Phantom Pain has (and 13 in
-	/// Ground Zeroes): an idle loop plus walk, run, crouch and aim loops for people, idle and walk or fly loops for
-	/// animals. A small hand-made table of known sets, picked for a <see cref="CharacterRecipe"/> by its model (a few
-	/// animals and named people), else by its rig (.frig), else not at all.
+	/// Which few motions to bake into each character, out of the 390 .mtar archives The Phantom Pain has (13 in Ground
+	/// Zeroes; Survive's own are under /Assets/ssd/motion/mtar/): an idle loop plus walk, run, crouch and aim loops for
+	/// people, idle and walk or fly loops for animals and creatures. A small hand-made table of known sets, picked for a
+	/// <see cref="CharacterRecipe"/> by its model (a few animals and named people), else by its rig (.frig), else not at
+	/// all; Survive first looks up its own sets (<see cref="SurviveByModel"/>, <see cref="SurviveByRig"/>).
 	/// <para>
 	/// Where the choices come from (checked with tools/verify/MotionCatalogProbe.cs):
 	/// <list type="bullet">
@@ -303,12 +332,14 @@ namespace FoxEngine.Formats
 		const string Mtar = "/Assets/tpp/motion/mtar/";
 		const string Bodies = "/Assets/tpp/motion/SI_game/fani/bodies/";
 		const string HumanRig = "/Assets/tpp/rig/frig/human_finger.frig";
+		/// <summary>Survive's own copy of the human rig (its survivors name it; same 18 units / 56 segments).</summary>
+		const string SsdHumanRig = "/Assets/ssd/rig/frig/human_finger.frig";
 		const string RigFolder = "/Assets/tpp/rig/frig/";
 
 		static readonly List<MotionSet> sets = new List<MotionSet>();
 		static readonly Dictionary<string, MotionSet> byName = new Dictionary<string, MotionSet>( StringComparer.OrdinalIgnoreCase );
 
-		/// <summary>Every known set, TPP and GZ.</summary>
+		/// <summary>Every known set, TPP, GZ and Survive.</summary>
 		public static IReadOnlyList<MotionSet> Sets => sets;
 
 		static MotionCatalog()
@@ -436,6 +467,98 @@ namespace FoxEngine.Formats
 				( MotionRoles.Idle, "rvn0/rvn0/rvn0_idl", null ),
 				( MotionRoles.Walk, "rvn0/rvn0/rvn0_wlk_lp", null ),
 				( MotionRoles.Fly, "rvn0/rvn0/rvn0_fly_lp", null ) );
+
+			AddSurvive();
+		}
+
+		const string SsdMtar = "/Assets/ssd/motion/mtar/", SsdBodies = "/Assets/ssd/motion/SI_game/fani/bodies/", SsdRigFolder = "/Assets/ssd/rig/frig/";
+
+		/// <summary>
+		/// Metal Gear Survive's own sets. Each archive is the one the game pairs with the character (SsdKaijuParameter,
+		/// SsdNpcParameter, SsdCrewParameter, the npc_parts_*_normal.fpk packs, NpcHumanCommon.fpk for the wanderers).
+		/// Clip names come from the same community dictionary where it has them (the player, the wanderers, the kaiju's
+		/// s10035 clips, The Phantom Pain's soldier); Survive's .gani paths sit under both /Assets/ssd/ and /Assets/tpp/, so
+		/// each is written in full. The dictionary names almost none of the creature, machine and crew clips: those are
+		/// given by stored hash ("0x..."), picked by their loop flag, root travel and how much their bones move, and checked
+		/// by posing them (POSE=1). No set ends in "_soldier" (that makes an MGSV soldier) or uses the Notice role.
+		/// Metal Gear RAY has no set: none of its 18 clips is flagged to loop and each ends 99 to 138 degrees from its start.
+		/// </summary>
+		static void AddSurvive()
+		{
+			const FoxGame ssd = FoxGame.Survive;
+			Add( "ssd_unarmed", ssd, SsdHumanRig, null, SsdMtar + "player/SsdPlayer_layers.mtar",
+				"Survive player, no weapon (snapnon): stand and crouch idles, walk, run, weapon-ready idle; survivors, player outfits, Miller",
+				( MotionRoles.Idle, SsdBodies + "snap/snapnon/snapnon_s_idl_l", null ),
+				( MotionRoles.Walk, SsdBodies + "snap/snapnon/snapnon_s_wk_lp_vr1_l", null ),
+				( MotionRoles.Run, SsdBodies + "snap/snapnon/snapnon_s_rn_lp_vr1_l", null ),
+				( MotionRoles.CrouchIdle, SsdBodies + "snap/snapnon/snapnon_q_idl_l", null ),
+				( MotionRoles.AimIdle, Bodies + "snap/snaprdy/snaprdy_s_fre0_idl_0", null ) );
+			Add( "ssd_rifle", ssd, HumanRig, null, Mtar + "soldier2/Soldier_layers.mtar",
+				"Soldiers with an assault rifle (enetasr) from Survive's copy of The Phantom Pain's Soldier_layers (c20005): patrol idle and walk, run, crouched and standing ready idles",
+				( MotionRoles.Idle, "enet/enetasr/enetasr_s_pat_idl_a", null ),
+				( MotionRoles.Walk, "enet/enetasr/enetasr_s_patwlk_f", null ),
+				( MotionRoles.Run, "enet/enetasr/enetasr_s_run_f_a", null ),
+				( MotionRoles.CrouchIdle, "enet/enetasr/enetasr_q_rdy_idl", null ),
+				( MotionRoles.AimIdle, "enet/enetasr/enetasr_s_rdy_idl", null ) );
+			Add( "ssd_crew", ssd, HumanRig, null, SsdMtar + "crew/Crew_layers.mtar",
+				"Base-camp crew and story characters (SsdCrewParameter); unnamed clips: standing idle #38, walk #16 (1.6 m/s), run #159 (3.4 m/s)",
+				( MotionRoles.Idle, "0xfc509e37b491d84c", null ),
+				( MotionRoles.Walk, "0xfc5051158d3c7824", null ),
+				( MotionRoles.Run, "0xfc528b18f866062e", null ) );
+
+			// Wanderers: the game picks the archive by wanderer type (the SsdZombie* track pools); Shell is the one on ZombieShell_layers
+			Add( "ssd_wanderer", ssd, HumanRig, null, SsdMtar + "zombie/Zombie_layers.mtar",
+				"Wanderers (enetzmb): idle, shuffle (0.5 m/s), run (2.5 m/s), the livelier standing sway (idl_non_b) as the look-around at a spot",
+				( MotionRoles.Idle, "enet/enetzmb/enetzmb_s_idl_non_a", null ),
+				( MotionRoles.Walk, "enet/enetzmb/enetzmb_s_wlk_non_a", null ),
+				( MotionRoles.Run, "enet/enetzmb/enetzmb_s_run_non_a", null ),
+				( MotionRoles.Check, "enet/enetzmb/enetzmb_s_idl_non_b", null ) );
+			Add( "ssd_dasher", ssd, HumanRig, "ssd_wanderer", SsdMtar + "zombie/Zombie_layers.mtar",
+				"Dasher: the wanderer's idle, walk and look-around, the Skulls' sprint (wmu0, 8.5 m/s) as its run",
+				( MotionRoles.Run, "wmu0/wmu0/wmu0_s_dsh_spr_a", null ) );
+			Add( "ssd_shell", ssd, HumanRig, null, SsdMtar + "zombieShell/ZombieShell_layers.mtar",
+				"Shell wanderers and the infected Seth (ZombieShell_layers): wanderer idle and run, Volgin's heavy walk (vol0non); the armour's extension bones stay at rest",
+				( MotionRoles.Idle, "enet/enetzmb/enetzmb_s_idl_non_a", null ),
+				( MotionRoles.Walk, "vol0/vol0non/vol0non_s_wlk_f_a", null ),
+				( MotionRoles.Run, "enet/enetzmb/enetzmb_s_run_non_a", null ) );
+
+			// Bosses, creatures and machines, each on its own rig
+			Add( "ssd_kaiju", ssd, SsdRigFolder + "ssd_kaiju.frig", null, SsdMtar + "kaiju/Kaiju_layers.mtar",
+				"Lord of Dust (SsdKaijuParameter: Kaiju_layers plus Kaiju_10035): idle kij0eve_s_idle1_lp, walk #3 (unnamed, 1.9 m/s)",
+				( MotionRoles.Idle, SsdBodies + "kij0/kij0eve/kij0eve_s_idle1_lp", SsdMtar + "kaiju/Kaiju_10035.mtar" ),
+				( MotionRoles.Walk, "0xfc513d77d1ea8fad", null ) );
+			Add( "ssd_gluttony", ssd, SsdRigFolder + "ssd_gluttony.frig", null, SsdMtar + "gluttony/Gluttony_layers.mtar",
+				"Gluttony (npc_parts_gluttony_normal.fpk); unnamed: idle #12, walk #16 (2.3 m/s), run #29 (2.8 m/s)",
+				( MotionRoles.Idle, "0xfc50ce6a7f5f49f4", null ),
+				( MotionRoles.Walk, "0xfc51250888f80b2b", null ),
+				( MotionRoles.Run, "0xfc51c26a63e0b99c", null ) );
+			Add( "ssd_aerial", ssd, SsdRigFolder + "ssd_aerial.frig", null, SsdMtar + "aerial/Aerial_layers.mtar",
+				"Aerial (npc_parts_aerial_normal.fpk); unnamed: calm hover #20 as idle, busier hover #5 as fly (no loop travels)",
+				( MotionRoles.Idle, "0xfc519e14a4fed693", null ),
+				( MotionRoles.Fly, "0xfc50929cd70078c6", null ) );
+			Add( "ssd_mimic", ssd, SsdRigFolder + "ssd_mimic.frig", null, SsdMtar + "mimic/Mimic_layers.mtar",
+				"Mimic (npc_parts_mimic_normal.fpk); unnamed: standing loop #30 as idle (its long loops are buried lures), walk #29 (0.75 m/s)",
+				( MotionRoles.Idle, "0xfc5398954c8e758a", null ),
+				( MotionRoles.Walk, "0xfc536ff55f16647d", null ) );
+			Add( "ssd_spider", ssd, SsdRigFolder + "ssd_spider.frig", null, SsdMtar + "spider/Spider_layers.mtar",
+				"Spider (SsdNpcParameter); unnamed: idle #24, walk #23 and run #42 (3 m/s)",
+				( MotionRoles.Idle, "0xfc51ff9a54311ca5", null ),
+				( MotionRoles.Walk, "0xfc51ff8e9d7d82f4", null ),
+				( MotionRoles.Run, "0xfc53e6088e28ccf4", null ) );
+			Add( "ssd_gekkou", ssd, SsdRigFolder + "ssd_gekkou.frig", null, SsdMtar + "zombie/Gecko_layers.mtar",
+				"Gecko (npc_parts_gecko_normal.fpk); unnamed: idle #57, walk #15 (1.9 m/s), run #18 (4.3 m/s)",
+				( MotionRoles.Idle, "0xfc524fe38542105d", null ),
+				( MotionRoles.Walk, "0xfc50ac6a2c0a482b", null ),
+				( MotionRoles.Run, "0xfc50cb30b480b871", null ) );
+			Add( "ssd_sirencamera", ssd, SsdRigFolder + "ssd_sirencamera.frig", null, SsdMtar + "sirencamera/SirenCamera_layers.mtar",
+				"Siren camera (SsdNpcParameter); unnamed: idle #1, lifted onto the floor from its mount point",
+				( MotionRoles.Idle, "0xfc50c997dc5192c6", null ) );
+			Add( "ssd_rex", ssd, SsdRigFolder + "ssd_rex.frig", null, SsdMtar + "destroyer/Rex_layers.mtar",
+				"Metal Gear REX (npc_parts_rex_normal.fpk); unnamed #5, its only loop (a held stance)",
+				( MotionRoles.Idle, "0xfc53ba811cb1e73a", null ) );
+			Add( "ssd_shagohod", ssd, SsdRigFolder + "ssd_shagohod.frig", null, SsdMtar + "destroyer/Shagohod_layers.mtar",
+				"Shagohod (npc_parts_shagohod_normal.fpk); unnamed #3, its only loop (spinning parts)",
+				( MotionRoles.Idle, "0xfc51fca90883209c", null ) );
 		}
 
 		/// <summary>Sets for one model, by the start of its file name (checked before codes and rigs).</summary>
@@ -463,6 +586,38 @@ namespace FoxEngine.Formats
 			["tpp_zebra"] = "zebra",
 		};
 
+		/// <summary>
+		/// Survive's sets by model code (the stem up to its first "_", e.g. "zmb4", "npc18"), checked first; the code with
+		/// its digits removed ("zmb", "npc") is the fallback. "zmb1" is matched whole, not as a prefix of zmb10 to zmb12.
+		/// </summary>
+		static readonly Dictionary<string, string> SurviveByModel = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase )
+		{
+			// Wanderers by type: Shell (zmb1 and the infected Seth's mbs2 / mbs3) and Dasher; every other zmb is a plain wanderer
+			["zmb1"] = "shell", ["mbs2"] = "shell", ["mbs3"] = "shell", ["zmb5"] = "dasher", ["zmb"] = "wanderer",
+			// Base-camp crew and the story characters who live there (story Seth is mbs0)
+			["npc"] = "crew", ["boy"] = "crew", ["eng"] = "crew", ["mbs"] = "crew", ["mlt"] = "crew", ["nrs"] = "crew", ["plc"] = "crew",
+			// The Soviet soldier and the Diamond Dogs staff hold a rifle pose
+			["svs"] = "rifle", ["dds"] = "rifle",
+		};
+
+		/// <summary>Survive's creature, boss and machine sets by rig file name.</summary>
+		static readonly Dictionary<string, string> SurviveByRig = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase )
+		{
+			["ssd_kaiju"] = "kaiju", ["ssd_gluttony"] = "gluttony", ["ssd_aerial"] = "aerial", ["ssd_mimic"] = "mimic",
+			["ssd_spider"] = "spider", ["ssd_gekkou"] = "gekkou", ["ssd_sirencamera"] = "sirencamera", ["ssd_rex"] = "rex",
+			["ssd_shagohod"] = "shagohod", ["ssd_ray"] = "ray",
+		};
+
+		/// <summary>Survive's own set key for a character (<see cref="SurviveByModel"/>, <see cref="SurviveByRig"/>), or null.</summary>
+		static string SurviveKey( CharacterRecipe recipe, string model )
+		{
+			int bar = model.IndexOf( '_' );
+			string code = bar > 0 ? model.Substring( 0, bar ) : model;
+			if ( SurviveByModel.TryGetValue( code, out var key ) ) return key;
+			if ( SurviveByModel.TryGetValue( code.TrimEnd( '0', '1', '2', '3', '4', '5', '6', '7', '8', '9' ), out key ) ) return key;
+			return recipe.Rig != null && SurviveByRig.TryGetValue( SoldierTables.Stem( recipe.Rig ), out key ) ? key : null;
+		}
+
 		/// <summary>Groups whose people get the armed soldier set; all other people get the unarmed set.</summary>
 		static readonly HashSet<string> SoldierGroups = new HashSet<string>( StringComparer.OrdinalIgnoreCase ) { "Soldiers", "Mother Base staff" };
 
@@ -475,18 +630,29 @@ namespace FoxEngine.Formats
 		/// the human rig get the soldier set when they are in <see cref="SoldierGroups"/>, the unarmed set otherwise. A set
 		/// missing in the other game falls back to its game's unarmed set for people and to nothing for animals.
 		/// </summary>
-		public static MotionSet SetFor( CharacterRecipe recipe, bool groundZeroes )
+		public static MotionSet SetFor( CharacterRecipe recipe, bool groundZeroes ) => SetFor( recipe, groundZeroes ? FoxGame.Gz : FoxGame.Tpp );
+
+		/// <summary>
+		/// <see cref="SetFor(CharacterRecipe, bool)"/> for any game. Survive looks for its own "ssd_" set first, by model
+		/// code or creature rig (<see cref="SurviveKey"/>) and then by the same tables as the others; failing that it takes
+		/// The Phantom Pain's set only when Survive ships its archives (<see cref="SharedWithSurvive"/>: animals), and gives
+		/// people its own unarmed set (it ships none of The Phantom Pain's people archives).
+		/// </summary>
+		public static MotionSet SetFor( CharacterRecipe recipe, FoxGame foxGame )
 		{
 			if ( recipe == null || recipe.Models.Count == 0 ) return null;
-			string game = groundZeroes ? "gz_" : "tpp_";
+			bool groundZeroes = foxGame == FoxGame.Gz;
+			string game = Prefix( foxGame );
 			string model = SoldierTables.Stem( recipe.Models[0] ) ?? "";
 			string code = SoldierTables.CharaFolder( recipe.Models[0] ) ?? ( model.Length >= 3 ? model.Substring( 0, 3 ) : model );
+
+			if ( foxGame == FoxGame.Survive && SurviveKey( recipe, model ) is string own && Find( game + own ) is MotionSet ownSet ) return ownSet;
 
 			string key = null;
 			if ( model.Length >= 4 && ByModelPrefix.TryGetValue( model.Substring( 0, 4 ), out var byModel ) ) key = byModel;
 			else if ( ByCode.TryGetValue( code, out var byCode ) ) key = byCode;
 			else if ( recipe.Rig != null && ByRig.TryGetValue( SoldierTables.Stem( recipe.Rig ), out var byRig ) ) key = byRig;
-			else if ( recipe.Rig != null && recipe.Rig.Equals( HumanRig, StringComparison.OrdinalIgnoreCase ) )
+			else if ( recipe.Rig != null && ( recipe.Rig.Equals( HumanRig, StringComparison.OrdinalIgnoreCase ) || recipe.Rig.Equals( SsdHumanRig, StringComparison.OrdinalIgnoreCase ) ) )
 				key = recipe.Group != null && SoldierGroups.Contains( recipe.Group ) ? "soldier" : "unarmed";
 			if ( key == null ) return null;
 
@@ -495,6 +661,13 @@ namespace FoxEngine.Formats
 
 			// A person's own set exists only in TPP: fall back to the common human set
 			var tpp = Find( "tpp_" + key );
+			if ( foxGame == FoxGame.Survive )
+			{
+				// Survive ships most of The Phantom Pain's animal archives but none of its people's: those animals keep
+				// its set, people get Survive's own unarmed set
+				if ( tpp == null ) return null;
+				return SharedWithSurvive.Contains( tpp.Name ) ? tpp : IsHuman( tpp ) ? Find( game + "unarmed" ) : null;
+			}
 			return tpp != null && tpp.Rig == HumanRig ? Find( game + "unarmed" ) : null;
 		}
 
@@ -503,6 +676,36 @@ namespace FoxEngine.Formats
 		/// out taken from the set's <see cref="MotionSet.Base"/>. Empty when no set is known.
 		/// </summary>
 		public static List<MotionClipRef> ClipsFor( CharacterRecipe recipe, bool groundZeroes ) => Resolve( SetFor( recipe, groundZeroes ) );
+
+		/// <summary><see cref="ClipsFor(CharacterRecipe, bool)"/> for any game.</summary>
+		public static List<MotionClipRef> ClipsFor( CharacterRecipe recipe, FoxGame game ) => Resolve( SetFor( recipe, game ) );
+
+		/// <summary>"tpp_", "gz_" or "ssd_": the start of a game's set names.</summary>
+		public static string Prefix( FoxGame game ) => game == FoxGame.Gz ? "gz_" : game == FoxGame.Survive ? "ssd_" : "tpp_";
+
+		/// <summary>
+		/// The sets a game's characters can get: its own, plus for Survive The Phantom Pain's animal sets (its people sets
+		/// read archives Survive doesn't ship).
+		/// </summary>
+		public static IEnumerable<MotionSet> SetsFor( FoxGame game )
+		{
+			foreach ( var set in sets )
+				if ( set.Game == game || ( game == FoxGame.Survive && SharedWithSurvive.Contains( set.Name ) ) ) yield return set;
+		}
+
+		/// <summary>
+		/// The Phantom Pain's sets whose rig and archives Survive ships at the same /Assets/tpp/ paths (MOTIONCAT=1
+		/// GAME=survive): its animals but D-Dog, the puppy and the horse. Survive's copies of the animals use them.
+		/// </summary>
+		static readonly HashSet<string> SharedWithSurvive = new HashSet<string>( StringComparer.OrdinalIgnoreCase )
+		{
+			"tpp_dog", "tpp_bear", "tpp_goat", "tpp_zebra", "tpp_rat", "tpp_raven", "tpp_eagle", "tpp_stork",
+		};
+
+		static bool IsHumanRig( string rig ) => rig != null && ( rig.Equals( HumanRig, StringComparison.OrdinalIgnoreCase ) || rig.Equals( SsdHumanRig, StringComparison.OrdinalIgnoreCase ) );
+
+		/// <summary>A set for people (on a human rig itself or through its base).</summary>
+		static bool IsHuman( MotionSet set ) => IsHumanRig( set.Rig ?? Find( set.Base )?.Rig );
 
 		/// <summary>A set's clips plus its base set's for the roles it doesn't fill, idle first.</summary>
 		public static List<MotionClipRef> Resolve( MotionSet set )
@@ -523,13 +726,15 @@ namespace FoxEngine.Formats
 		}
 
 		/// <summary>Every distinct archive the catalogue uses for a game, for preloading or checks.</summary>
-		public static IEnumerable<string> Archives( bool groundZeroes )
+		public static IEnumerable<string> Archives( bool groundZeroes ) => Archives( groundZeroes ? FoxGame.Gz : FoxGame.Tpp );
+
+		/// <summary>Every distinct archive the sets a game can use read (<see cref="SetsFor"/>).</summary>
+		public static IEnumerable<string> Archives( FoxGame game )
 		{
 			var seen = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
-			foreach ( var set in sets )
-				if ( set.GroundZeroes == groundZeroes )
-					foreach ( var clip in set.Clips )
-						if ( seen.Add( clip.Mtar ) ) yield return clip.Mtar;
+			foreach ( var set in SetsFor( game ) )
+				foreach ( var clip in set.Clips )
+					if ( seen.Add( clip.Mtar ) ) yield return clip.Mtar;
 		}
 
 		/// <summary>
@@ -547,10 +752,20 @@ namespace FoxEngine.Formats
 
 		static void Add( string name, bool groundZeroes, string rig, string baseSet, string mtar, string description,
 			params (string Role, string Clip, string Mtar)[] clips )
+			=> Add( name, groundZeroes ? FoxGame.Gz : FoxGame.Tpp, rig, baseSet, mtar, description, clips );
+
+		/// <summary>
+		/// An archive or clip given from "/Assets/" is taken as it is (Survive's live under /Assets/ssd/), and so is a stored
+		/// clip hash (<see cref="MotionClipRef.IsHash"/>); else under The Phantom Pain's folders.
+		/// </summary>
+		static string Under( string folder, string path ) => path.StartsWith( "/Assets/", StringComparison.Ordinal ) || MotionClipRef.IsHash( path ) ? path : folder + path;
+
+		static void Add( string name, FoxGame game, string rig, string baseSet, string mtar, string description,
+			params (string Role, string Clip, string Mtar)[] clips )
 		{
-			var set = new MotionSet { Name = name, GroundZeroes = groundZeroes, Rig = rig, Base = baseSet, Description = description };
+			var set = new MotionSet { Name = name, Game = game, Rig = rig, Base = baseSet, Description = description };
 			foreach ( var (role, clip, otherMtar) in clips )
-				set.Clips.Add( new MotionClipRef { Role = role, Mtar = Mtar + ( otherMtar ?? mtar ), Clip = Bodies + clip, Looping = !MotionRoles.IsOneShot( role ) } );
+				set.Clips.Add( new MotionClipRef { Role = role, Mtar = Under( Mtar, otherMtar ?? mtar ), Clip = Under( Bodies, clip ), Looping = !MotionRoles.IsOneShot( role ) } );
 			sets.Add( set );
 			byName[name] = set;
 		}

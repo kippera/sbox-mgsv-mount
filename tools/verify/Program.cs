@@ -46,7 +46,8 @@ using FoxEngine.Formats;
 ///                     MOTION_MOVES, MOTION_JUMPY, MOTION_RECENTRE, MOTION_CHARACTER, MOTION_EXTRACT)
 ///   MOTIONCAT=1       MotionCatalogProbe: the core clip sets (MotionCatalog) found in their archives, which set every
 ///                     recipe gets (MOTIONCAT_LIST, MOTIONCAT_EVIDENCE, MOTIONCAT_SKELETON, MOTIONCAT_CLIPS + MOTIONCAT_DICT)
-///   SENSES=1          SensesProbe: the soldier sight/hearing table (Soldier2ParameterTables.lua) against the defaults
+///   SENSES=1          SensesProbe: the soldier sight/hearing table (Soldier2ParameterTables.lua) against the defaults;
+///                     on Survive also the boss table and the wanderer profiles (sight day and night, motion sets)
 ///   POSE=1            PoseProbe: animation space checks, synthetic clips with known answers, and catalogue clips
 ///                     decoded as the mount bakes them, posed and exported (POSE_RECIPE, POSE_CLIP=core#idle,
 ///                     POSE_FRAMES=quarters, POSE_OUT, POSE_SWEEP)

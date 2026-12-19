@@ -898,7 +898,12 @@ namespace FoxEngine.Formats
 			{
 				influences.Clear();
 				Gather( mesh.BoneIndices, mesh.BoneWeights, i, influences );
-				Gather( mesh.BoneIndices2, mesh.BoneWeights2, i, influences );
+				// The second set extends the first only when the first leaves weight over (true 8-weight skinning). TPP's avatar
+				// faces (avm0_type0_def, the Survive player's face) carry a second set that sums to 1 on its own, mostly on bone 0
+				// (the waist): mixed in it halves the face's own weights and leaves half of every face vertex on the hips
+				float firstSum = 0;
+				if ( mesh.BoneWeights != null ) for ( int k = 0; k < 4 && i * 4 + k < mesh.BoneWeights.Length; k++ ) firstSum += Math.Max( 0, mesh.BoneWeights[i * 4 + k] );
+				if ( firstSum < 0.99f ) Gather( mesh.BoneIndices2, mesh.BoneWeights2, i, influences );
 
 				// Where the body's bones put the vertex: each influence moves it by (body bone - piece bone)
 				var offset = Vector3.Zero;

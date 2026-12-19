@@ -108,63 +108,11 @@ public sealed partial class MgsvSoldier
 		}
 	}
 
-	/// <summary>
-	/// Whether <paramref name="target"/> is inside one of the set's cones and in the open: the innermost cone it is in,
-	/// and the point of it he can see (eyes or chest). Contact range (2 m, the game's contact sight form) counts as
-	/// discovery even off to the side.
-	/// </summary>
-	bool InSight( SightSet set, float distanceRate, float angleRate, GameObject target, out SightBand band, out Vector3 point )
-	{
-		band = SightBand.Far;
-		point = default;
-		var eye = EyePosition;
-		var head = CalculateEyePosition( target );
-		var chest = CalculateAimPoint( target );
+	/// <summary>Whether <paramref name="target"/> is in one of the set's cones and in the open (<see cref="FoxPerception.InSight"/>).</summary>
+	bool InSight( SightSet set, float distanceRate, float angleRate, GameObject target, out SightBand band, out Vector3 point ) =>
+		FoxPerception.InSight( this, set, distanceRate, angleRate, target, CalculateAimPoint( target ), out band, out point );
 
-		var to = chest - eye;
-		float metres = to.Length / SoldierSettings.Metre;
-		var local = WorldRotation.Inverse * to;
-		float horizontal = MathF.Abs( MathF.Atan2( local.y, local.x ) ) * 180f / MathF.PI;
-		float vertical = MathF.Abs( MathF.Atan2( local.z, new Vector2( local.x, local.y ).Length ) ) * 180f / MathF.PI;
-
-		bool found = false;
-		if ( metres <= 2f && horizontal <= 65f ) { band = SightBand.Discovery; found = true; }
-		else
-			for ( int i = 0; i < 4 && !found; i++ )
-			{
-				var cone = set.Cones[i];
-				if ( cone.IsEmpty ) continue;
-				if ( metres <= cone.Distance * distanceRate && horizontal <= cone.HorizontalAngle * angleRate * 0.5f && vertical <= cone.VerticalAngle * angleRate * 0.5f )
-				{
-					band = (SightBand)i;
-					found = true;
-				}
-			}
-		if ( !found ) return false;
-
-		if ( CanSee( eye, head, target ) ) { point = head; return true; }
-		if ( CanSee( eye, chest, target ) ) { point = chest; return true; }
-		return false;
-	}
-
-	bool CanSee( Vector3 from, Vector3 to, GameObject target )
-	{
-		var trace = Scene.Trace.Ray( from, to ).IgnoreGameObjectHierarchy( GameObject ).Run();
-		return !trace.Hit || ( trace.GameObject.IsValid() && trace.GameObject.Root == target.Root );
-	}
-
-	/// <summary>
-	/// How easy someone is to see, 0.3 to 1.3: crouching and keeping still hide you; running gives you away. The
-	/// game's camouflage index (suit, ground, light) has no s&amp;box equivalent, so stance and movement stand in for it.
-	/// </summary>
-	static float Visibility( PlayerController player )
-	{
-		float visibility = player.IsDucking ? 0.55f : 1f;
-		float speed = player.Velocity.WithZ( 0 ).Length;
-		if ( speed < 10f ) visibility *= 0.75f;
-		else if ( speed > 250f ) visibility *= 1.25f;
-		return Math.Clamp( visibility, 0.3f, 1.3f );
-	}
+	static float Visibility( PlayerController player ) => FoxPerception.Visibility( player );
 
 	// Hearing ------------------------------------------------------------------------------------------------------
 
@@ -195,7 +143,7 @@ public sealed partial class MgsvSoldier
 		if ( Senses?.Disturbance is { } stimulus && stimulus != heardStimulus )
 		{
 			heardStimulus = stimulus;
-			string noise = stimulus.Kind == StimulusKinds.Gunshot ? "ll" : "l";
+			string noise = FoxPerception.StimulusNoise( stimulus );
 			float range = senses.HearingRange( noise, weather ) * SoldierSettings.Metre;
 			if ( range > 0 && stimulus.Position.Distance( WorldPosition ) <= range )
 				Suspect( stimulus.Position, urgent: stimulus.Kind == StimulusKinds.Gunshot, startle: Awareness == SoldierAwareness.Relaxed );
@@ -204,21 +152,7 @@ public sealed partial class MgsvSoldier
 		ListenForProps( senses.HearingRange( "s", weather ) * SoldierSettings.Metre );
 	}
 
-	/// <summary>
-	/// The game's classes for a player's footsteps: crouch-walking "ss" (4.5 m), walking "hs" (5.5 m), running "s"
-	/// (9 m), sprinting "m" (15 m); standing still makes none. Which action is which class is the game's C++, so this
-	/// is our reading of how it plays.
-	/// </summary>
-	static string FootstepNoise( PlayerController player )
-	{
-		if ( !player.IsOnGround ) return null;
-		float speed = player.Velocity.WithZ( 0 ).Length;
-		if ( speed < 30f ) return null;
-		if ( player.IsDucking ) return "ss";
-		if ( speed < 150f ) return "hs";
-		if ( speed < 260f ) return "s";
-		return "m";
-	}
+	static string FootstepNoise( PlayerController player ) => FoxPerception.FootstepNoise( player );
 
 	/// <summary>
 	/// A thrown or knocked object landing within the game's "s" range (9 m): a fast-moving prop that suddenly slows. This

@@ -13,16 +13,19 @@ Only what has been checked in s&box counts as supported; offline checks alone ar
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | [Metal Gear Solid V: The Phantom Pain](https://store.steampowered.com/app/287700) | `mgsvtpp` | ❌ | ⚠️ | ❌ | ❌ | ✅ | ✅ | ❌ | ⚠️ |
 | [Metal Gear Solid V: Ground Zeroes](https://store.steampowered.com/app/311340) | `mgsvgz` | ❌ | ⚠️ | ❌ | ❌ | ✅ | ✅ | ❌ | ⚠️ |
-| [Metal Gear Survive](https://store.steampowered.com/app/543900) | `mgsurvive` | ❌ | ❔ | ❌ | ❌ | ❔ | ❌ | ❌ | ❔ |
+| [Metal Gear Survive](https://store.steampowered.com/app/543900) | `mgsurvive` | ❌ | ❔ | ❌ | ❌ | ❔ | ❔ | ❌ | ❔ |
 
-Metal Gear Survive (stages S0 to S2, 2026-12-19, not yet seen in s&box; see "How it works" and
+Metal Gear Survive (stages S0 to S3b, 2026-12-19, not yet seen in s&box; see "How it works" and
 `docs/SURVIVE_RESEARCH.md`): the third mount reads Survive's own archives (SQAR version 2), names 72.4% of its files with
 the existing dictionaries (the rest are mostly textures, which models find by hash anyway) and registers its models
 and textures the way the other two do (S0, S1). S2 assembles its people and creatures: 145 characters (116 of Survive's
 own plus the 29 Phantom Pain animals and people it ships again, which stay off its NPCs page when The Phantom Pain is
 installed): the player built from its clothing parts, base staff with faces from Survive's own face table, story
-characters, Wanderers and their outfits, creatures, bosses and Metal Gears, each with a ragdoll. Animation sets (S3)
-aren't read yet, so Survive's characters spawn without animations.
+characters, Wanderers and their outfits, creatures, bosses and Metal Gears, each with a ragdoll. S3 gives 144 of them
+Survive's own motion sets (or The Phantom Pain's animal sets it ships): they spawn standing and playing their idle, and
+turn into their ragdoll on the first hit; Metal Gear RAY has no looping clip and stays still. S3b makes the 49 Wanderers
+and the Spider, Mimic and Gecko into NPCs that wander, notice you by Survive's own sight and hearing tables, come to
+look and go for you (no attacks yet).
 
 Models and Materials are static props (stage 1), checked in s&box on 2026-12-17 for both games. Materials are partial:
 "layer" materials on the second UV set (579 TPP and 107 GZ surfaces: rocks, cliffs, buildings, D-Dog's coat) are drawn
@@ -180,7 +183,7 @@ things landing by the game's hearing ranges, and checks out what he noticed. He 
 Soldiers animate through a graph built at run time (`soldier.ag` below the model, `Code/Resource/SoldierGraphLoader.cs`,
 a spike built 2026-12-19): standing, walking and running blend by speed, stances cross-fade (0.3 s) and the notice start
 blends in and out. Console: `mgsv_ai_debug 1` (state, notice meter, sight cone), `mgsv_ai_night 0|1`,
-`mgsv_ai_weather clear|fog|rain`, `mgsv_ai_animgraph 0|1` (graph or clips by name).
+`mgsv_ai_weather clear|fog|rain|sandstorm`, `mgsv_ai_animgraph 0|1` (graph or clips by name).
 
 Known: the rates at which each cone fills the meter, and which movement makes which noise, are our tuning (the game
 keeps them in C++); upper-body aiming while walking needs the animation graph (3c, `docs/ANIMGRAPH_RESEARCH.md`).
@@ -221,14 +224,80 @@ CATALOG_BUILD=all`). Titles are "name (the .parts or variation they come from)".
   Soviet soldier) are listed only when The Phantom Pain isn't installed; otherwise its own mount lists them.
 - Ragdolls (all games): anything whose size says it weighs more than 2 t now weighs up to 50 t (kaiju, bosses, Metal
   Gears; in The Phantom Pain only the whale, 2 t before), with light parts raised to a thirtieth of the heaviest so the
-  joints hold (then scaled back to 50 t if that took it over). Characters without animations taller than 8 m (the whale too) spawn standing still in their bind pose
-  and turn into their ragdoll on the first hit, instead of folding up as they spawn. The Bomber weighs 75 kg (its sac
+  joints hold (then scaled back to 50 t if that took it over). Characters taller than 8 m (the whale too) spawn on a box
+  that doesn't move, playing their idle when they have one (else in their bind pose), and turn into their ragdoll on
+  the first hit, instead of folding up as they spawn. The Bomber weighs 75 kg (its sac
   made it 2 t), the Mimic's bodies follow its shape (its scythe arms get bodies).
+
+Animation (stage S3, built 2026-12-19, offline only). Survive's characters are baked with looping clips the same way
+as The Phantom Pain's (`MotionCatalog`, `MotionLibrary`; no animation graph, no soldier behaviour), from the archive the
+game pairs with each of them:
+- **Survivors**, the player outfits and Miller: the Survive player's unarmed set (`SsdPlayer_layers.mtar`, snapnon):
+  idle, walk, run, crouched idle, weapon-ready idle.
+- **Base staff and story characters**: the base-camp crew's own archive (`Crew_layers.mtar`, the one
+  `SsdCrewParameter` names): standing idle, walk, run.
+- **Wanderers** (`Zombie_layers.mtar`): the wanderer idle, shuffle and run (enetzmb); the Dasher runs with the Skulls'
+  sprint; the Shell wanderer and the infected Seth use the Shell's own archive (`ZombieShell_layers.mtar`) and walk
+  with Volgin's heavy walk.
+- **Soviet soldier and Diamond Dogs staff**: the rifle set from Survive's copy of The Phantom Pain's soldier archive
+  (patrol idle and walk, run, crouched and standing ready idles). They stay plain NPCs, not MGSV soldiers.
+- **Creatures, bosses and Metal Gears**, each on its own rig: the Lord of Dust (idle and walk), Gluttony, Spider and
+  Gecko (idle, walk, run), Mimic (idle, walk), Aerial (two hovering loops), Siren camera, REX and Shagohod (idle).
+  RAY has no set: none of its clips is flagged to loop and each ends far from where it starts.
+- **Animals**: The Phantom Pain's dog, bear, goat and zebra sets, whose archives Survive ships at the same paths; its
+  rats and birds get sets too but stay unanimated, as in The Phantom Pain (their archives aren't mapped to bones).
+- The community clip dictionary names the player, wanderer, soldier and some kaiju clips; the creature, machine and crew
+  clips are unnamed, so the catalogue names them by their stored hash ("0x…") and they were picked by loop flag, root
+  travel and how much they move, then checked by posing them offline.
+- Hovering, hanging and buried creatures (Aerial, Siren camera) are lifted so their first frame stands on the floor
+  (`CharacterPose.LiftAboveFloor`, creature rigs only; no Phantom Pain clip is moved by it).
+- Avatar faces (all games): the second bone-weight set of the avatar face models is used only where the first leaves
+  weight over; mixed in, it put half of every face vertex on the waist, so the face tore as soon as a clip played.
 
 Known gaps: the Wanderer models draw a black low-poly body over their clothes (one mesh group whose material the
 mount colours wrong; it needs a look in s&box before anything hides it); the female player's face has no colour map
 (grey); the Gecko's guns (separate .parts at its connection points) aren't attached; huge characters aren't moved
-clear of the spawn point (the Lord of Dust is 58 m across); no Survive animation sets yet (S3).
+clear of the spawn point (the Lord of Dust is 58 m across). Animation: RAY stands in its bind pose; the Bomber's sac
+and the Shell's armour carry extra bones whose extension archives have no rig, so they stay at rest; Shagohod (6.7 m)
+is under the 8 m line, so its standing box is capped at 5 m (the Gecko, 4.2 m, now walks with a hull of the same cap); the creature clips' roles
+(idle against walk) are our reading of unnamed clips.
+
+Wanderer behaviour (stage S3b, built 2026-12-19, offline only; Survive's counterpart of the soldiers' stage 3b). The
+Wanderers (all 49, Dasher, Shell and the infected Seth included) and the creatures that walk (Spider, Mimic, Gecko) spawn
+as `SurviveWanderer` NPCs on the engine's NPC parts (navigation mesh, schedules), as the MGSV soldier does. The game
+keeps its wanderers' behaviour in C++ (their parameter files only point at parts and archives), so the sight cones,
+hearing ranges and weather rates are the game's and the rest is ours (`WandererProfiles`, research in
+`docs/SURVIVE_RESEARCH.md`, section "Wanderer behaviour"):
+- **Sight**: Survive's own `Soldier2ParameterTables.lua` has a wanderer ("zombie") sight set: 7 m (48x36 degrees),
+  14 m and 31.5 m (80x60), no far cone. The Gecko sees by Survive's boss table (`BossParameterTables.lua`: 7 / 14 /
+  30 m). Survive's tables are kept apart from the soldiers' (`WandererSettings`): Survive changed the night set and fog
+  (x0.8 for soldiers and wanderers, x0.5 in the boss table). At night (`mgsv_ai_night 1`) each set shrinks by Survive's
+  night-to-day ratios: 4.9 / 10.5 / 28 m and narrower. A notice meter fills by cone (4, 1 and 0.35 a second; crouching
+  and keeping still slow it), slower than a soldier's.
+- **Hearing**: the soldiers' footstep classes (crouch-walk 4.5 m, walk 5.5 m, run 9 m, sprint 15 m) and gunshots from
+  the engine's stimulus bus (160 m), muted by rain and sandstorm as the table says. No listening for thrown props (a
+  per-NPC physics poll, too dear for a crowd).
+- **Calm**: stands 4 to 12 s, then shambles to a random point within 6 m of where it was put (a stand-in for the game's
+  routes); after losing interest it drifts back there the same way. The Mimic waits where it is and only stirs for what
+  comes inside its middle cone or makes a noise.
+- **Curious** (meter at 0.3, or a noise): turns toward it (there is no notice clip for wanderers), shambles over
+  (hurries for a gunshot), stands swaying for 6 to 10 s (the wanderers' livelier idle, `enetzmb_s_idl_non_b`, as a new
+  look-around clip; the Shell has none and keeps its idle), and loses interest. A spot it finds no path to it looks
+  at from where it stands; someone it finds no path to it faces for a second before trying again.
+- **Hunting** (meter full): goes for you at its run (2.5 m/s; the Dasher, which shambles like the others until then,
+  sprints at 8.5 m/s) and stands facing you 1.5 m away. It hurries at the same pace to a gunshot or to where it lost you. Seeing or hearing you keeps it on you; 4 s without (2 s at night) sends it to where it last knew you
+  were. Speeds are each set's clips' own root travel (walk 0.53 m/s, Shell 0.97, Spider 3, Mimic 0.75, Gecko 1.9 / 4.3).
+- Each looks four times a second at its own moment, so a crowd doesn't scan on one frame, and its engine senses
+  layer scans players only (not the other NPCs). The engine turns an NPC into its path only above 20 in/s, so a
+  wanderer shambling at 21 turns itself below that. `mgsv_ai_debug 1` shows its
+  mood, meter and cone, and the spot it is going to look at; `mgsv_ai_weather` applies to it too. The first hit still
+  drops it as a ragdoll.
+
+Known gaps (S3b): no attacks or damage (3c), no reactions or limb loss (3d); the Siren camera, Gluttony, Aerial, the
+Lord of Dust and the Metal Gears stay as they were (standing or statues); no lying wanderers that rise; the wanderers
+don't alert each other; each one carries a navigation agent and the engine's senses layer (for gunshots), so a
+crowd of 40 or more has to be timed in s&box; meter rates, timers, the wander radius and which sight the insects use
+are our tuning.
 
 ## Scripts
 
@@ -261,6 +330,8 @@ C# 9 with no s&box types: the same files compile in both places.
 ## Layout
 
 - `Code/Formats/` holds the file format readers and the engine-neutral prop conversion, with no s&box dependencies.
+- `Code/Npc/` holds the NPCs: the MGSV soldier (`MgsvSoldier`), Survive's wanderers (`SurviveWanderer`), their
+  schedules and the looking and listening they share (`FoxPerception`).
 - `Code/Resource/` holds the s&box loaders: models (`PropLoader`), people (`CharacterLoader`, `CharacterPrefab`,
   `CharacterRagdollSwitch`), animation baking (`AnimationBaker`), textures (`FtexLoader`) and materials.
 - `Assets/shaders/fox.shader` is the prop shader.
@@ -286,8 +357,8 @@ backup exists, so mods don't leak into the mount. See `docs/STAGE0_RESEARCH.md`.
 6. Vehicles: drivable jeeps, trucks and APCs from their vehicle setup files.
 
 Metal Gear Survive follows the same stages (see `docs/SURVIVE_RESEARCH.md`): S0 readers and the mount, S1 props, S2
-characters (all three built, awaiting s&box test) (avatar parts, NPCs, Wanderers and other creatures; asset roots
-`/Assets/tpp` + `/Assets/ssd`), S3 animation (Survive's own motion sets), S4 maps (Dite, Africa, base camp),
+characters (avatar parts, NPCs, Wanderers and other creatures; asset roots `/Assets/tpp` + `/Assets/ssd`), S3 animation
+(Survive's own motion sets), S3b wanderer behaviour (all built, awaiting s&box test), S4 maps (Dite, Africa, base camp),
 S5 weapons, S6 vehicles and mecha.
 
 ## References

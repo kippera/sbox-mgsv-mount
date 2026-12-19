@@ -27,7 +27,7 @@ using FoxEngine.Formats;
 ///   MOTION_JUMPY=1        list every looping clip where a decoded bone turns over 30 degrees in one frame
 ///   MOTION_IDLES=n        list the n most idle-like looping clips of each human archive (no root travel, long)
 ///   MOTION_MOVES=n        list the n slowest travelling loops of each human archive, with speed and cadence at 60 fps
-///   MOTION_CHARACTER=id   recipe whose skeleton the human rig is decoded for (default svs0_rfl_v00_a, GZ uss0_main0_def_v00)
+///   MOTION_CHARACTER=id   recipe whose skeleton the human rig is decoded for (default svs0_rfl_v00_a, GZ uss0_main0_def_v00, Survive survivor_m)
 ///   MOTION_EXTRACT=dir    write every .mtar, .mtard and .frig into dir (for offline study; never into the project)
 /// Returns the number of failures.
 /// </summary>
@@ -310,7 +310,9 @@ public static class MotionProbe
 			if ( !fits ) continue;
 			if ( candidate.Units.Count == file.UnitCount ) score += 1000;
 			if ( candidate.TrackTotal == file.SegmentCount ) score += 500;
-			if ( score > bestScore ) { bestScore = score; best = pair.Key; rig = candidate; }
+			// Survive ships its own copy of human_finger beside The Phantom Pain's (same units): its own wins the tie
+			bool ownCopy = score == bestScore && best != null && pair.Key.StartsWith( "/Assets/ssd/", StringComparison.OrdinalIgnoreCase ) && !best.StartsWith( "/Assets/ssd/", StringComparison.OrdinalIgnoreCase );
+			if ( score > bestScore || ownCopy ) { bestScore = score; best = pair.Key; rig = candidate; }
 		}
 		return best;
 	}
@@ -451,7 +453,7 @@ public static class MotionProbe
 			if ( packages.Unnamed > 0 ) { partsNames = new FoxDataNames(); partsNames.AddKnownPaths( index, packages ); }
 			var catalog = CharacterCatalog.Build( index, packages, partsNames, dressing, FoxContent.FromName( game ) );
 			var builder = new CharacterBuilder( packages, variations, FmdlNames.CreateDefault(), dressing, partsNames );
-			string wanted = Env( "MOTION_CHARACTER" ) ?? (game == "gz" ? "uss0_main0_def_v00" : "svs0_rfl_v00_a");
+			string wanted = Env( "MOTION_CHARACTER" ) ?? (game == "gz" ? "uss0_main0_def_v00" : game == "survive" ? "survivor_m" : "svs0_rfl_v00_a");
 			foreach ( var rigPath in rigPaths )
 			{
 				CharacterRecipe recipe = null;

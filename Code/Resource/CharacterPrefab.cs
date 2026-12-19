@@ -14,11 +14,13 @@ namespace FoxEngine.Resource;
 /// rigid body that stays upright, lets it be pushed, shot and stood on. The first hit turns it into its ragdoll
 /// (<see cref="CharacterRagdollSwitch"/>), which falls from the pose it was in. There is no behaviour yet: it doesn't walk,
 /// turn or react.</item>
+/// <item>Exceptions with a behaviour: an armed MGSV soldier (a "_soldier" set) becomes an <see cref="MgsvSoldier"/>, and
+/// Survive's wanderers and the creatures that walk (a set with a <see cref="WandererProfile"/>) a <see cref="SurviveWanderer"/>.</item>
 /// <item>A character without one (no motion set: rats, birds, the whale; or its clips didn't decode) spawns its
 /// "ragdoll.vmdl" with <see cref="ModelPhysics"/>, standing in its bind pose, and falls, as before.</item>
 /// <item>Except a huge one (taller than <see cref="HugeHeight"/>: the whale, Survive's kaiju, bosses and Metal Gears),
-/// which would fold up under its own weight as soon as it spawned: it stands still in its bind pose, on a box that
-/// doesn't move, until the first hit turns it into its ragdoll.</item>
+/// which would fold up under its own weight as a ragdoll and outgrow the standing box: it stands still on a box that
+/// doesn't move, playing its idle when it has one (else in its bind pose), until the first hit turns it into its ragdoll.</item>
 /// </list>
 /// The standing model (the prefab's PreviewModel) sizes the spawn preview and stands the character on the floor.
 /// </summary>
@@ -42,10 +44,15 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 			var go = new GameObject( true, title ) { NetworkMode = NetworkMode.Object };
 			var standing = Model.Load( modelPath );
 			var ragdoll = Model.Load( $"{modelPath}/ragdoll.vmdl" );
-			bool soldier = MotionCatalog.SetFor( recipe, Host.GroundZeroes )?.Name.EndsWith( "_soldier", StringComparison.Ordinal ) == true;
-			if ( soldier && standing is { IsError: false } && HasAnimation( standing, Idle ) ) Soldier( go, title, standing, ragdoll );
-			else if ( standing is { IsError: false } && HasAnimation( standing, Idle ) ) Standing( go, standing, ragdoll );
-			else if ( standing is { IsError: false } && ragdoll is { IsError: false } && standing.Bounds.Size.z > HugeHeight ) Statue( go, standing, ragdoll );
+			var set = MotionCatalog.SetFor( recipe, Host.Game );
+			bool soldier = set?.Name.EndsWith( "_soldier", StringComparison.Ordinal ) == true;
+			var wanderer = WandererProfiles.Find( set?.Name );
+			bool idle = standing is { IsError: false } && HasAnimation( standing, Idle );
+			if ( soldier && idle ) Soldier( go, title, standing, ragdoll );
+			// Huge ones first, animated or not: a standing box on a moving body is capped at a person's size
+			else if ( standing is { IsError: false } && ragdoll is { IsError: false } && standing.Bounds.Size.z > HugeHeight ) Statue( go, standing, ragdoll, idle );
+			else if ( wanderer is not null && idle && HasAnimation( standing, MotionRoles.Walk ) ) Wanderer( go, title, standing, ragdoll, wanderer );
+			else if ( idle ) Standing( go, standing, ragdoll );
 			else if ( ragdoll is { IsError: false } ) Ragdoll( go, ragdoll );
 			else Log.Warning( $"{Host.LogName}: character {recipe.Id}: its ragdoll model didn't load; the NPC entry spawns nothing" );
 		}
@@ -83,16 +90,21 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 		}
 	}
 
-	/// <summary>Inches (8 m): a character without animations taller than this spawns standing still rather than as a ragdoll.</summary>
+	/// <summary>Inches (8 m): a character taller than this spawns on a box that doesn't move (<see cref="Statue"/>), animated or not.</summary>
 	const float HugeHeight = 315f;
 
-	/// <summary>A huge character in its bind pose on a box that stays put; turns into the ragdoll when hurt.</summary>
-	static void Statue( GameObject go, Model model, Model ragdoll )
+	/// <summary>A huge character on a box that stays put, playing its idle when it has one (else in its bind pose); turns into the ragdoll when hurt.</summary>
+	static void Statue( GameObject go, Model model, Model ragdoll, bool idle )
 	{
 		var bounds = model.Bounds;
 		var renderer = go.AddComponent<SkinnedModelRenderer>();
 		renderer.Model = model;
 		renderer.UseAnimGraph = false;
+		if ( idle )
+		{
+			renderer.Sequence.Name = Idle;
+			renderer.Sequence.Looping = true;
+		}
 
 		var box = go.AddComponent<BoxCollider>();
 		box.Center = bounds.Center;
@@ -178,6 +190,94 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 			swap.RagdollModel = ragdoll;
 			swap.ManualOnly = true;
 			soldier.Ragdoll = swap;
+		}
+	}
+
+	/// <summary>
+	/// One of Survive's wanderers or a creature that walks (<see cref="WandererProfiles"/>): a <see cref="SurviveWanderer"/>
+	/// on the engine's NPC parts, as the soldier, with its profile's speeds.
+	/// </summary>
+	void Wanderer( GameObject go, string title, Model model, Model ragdoll, WandererProfile profile )
+	{
+		WandererSettings.Read( Host.Files, Host.Content, problem => Log.Warning( $"{Host.LogName}: {problem}" ) );
+
+		var bounds = model.Bounds;
+		float metre = SoldierSettings.Metre;
+		float walk = profile.Walk * metre, run = profile.PursuitSpeed * metre;
+		float height, radius;
+		var hull = go.AddComponent<BoxCollider>();
+		if ( profile.Human )
+		{
+			// As the soldier: the bounds cover every baked frame, so a person's height and a narrow box
+			height = Math.Clamp( bounds.Maxs.z, 40f, 80f );
+			radius = 12f;
+			hull.Center = Vector3.Up * ( height * 0.5f );
+			hull.Scale = new Vector3( 22f, 22f, height );
+		}
+		else
+		{
+			// A creature: a share of its bounds, as a standing character's box
+			height = Math.Clamp( bounds.Maxs.z, 8f, 200f );
+			float across = MathF.Max( MathF.Min( bounds.Size.x, bounds.Size.y ) * 0.6f, 8f );
+			radius = Math.Clamp( across * 0.5f, 8f, 40f );
+			hull.Center = new Vector3( bounds.Center.x, bounds.Center.y, height * 0.5f );
+			hull.Scale = new Vector3( Math.Max( bounds.Size.x * 0.6f, 8f ), Math.Max( bounds.Size.y * 0.6f, 8f ), height );
+		}
+		hull.Surface = Surface.FindByName( "flesh" );
+
+		var body = go.AddComponent<Rigidbody>();
+		body.Locking = new() { Pitch = true, Roll = true };
+		body.EnableImpactDamage = false;
+		body.MotionEnabled = false;
+
+		var agent = go.AddComponent<NavMeshAgent>();
+		agent.Height = Math.Clamp( height, 16f, 96f );
+		agent.Radius = radius;
+		agent.MaxSpeed = MathF.Max( run, walk ) + 10f;
+		agent.UpdateRotation = false;
+
+		var navigation = go.AddComponent<NavigationLayer>();
+		navigation.WalkSpeed = walk;
+		navigation.RunSpeed = run;
+		go.AddComponent<AnimationLayer>();
+
+		// As the soldier's, the engine's senses only bring in disturbances (gunshots): the wanderer looks and listens itself
+		var hearing = go.AddComponent<SensesLayer>();
+		hearing.SightRange = 1f;
+		hearing.FieldOfView = 1f;
+		hearing.HearingRange = 160f * metre;
+		hearing.QuietSpeed = 100000f;
+		// A crowd: with the default targets each one would scan every other NPC in that range, n squared for nothing
+		hearing.Targets = SensesLayer.SenseTargets.Players;
+
+		var visual = new GameObject( go, true, "Body" );
+		var renderer = visual.AddComponent<SkinnedModelRenderer>();
+		renderer.Model = model;
+		renderer.UseAnimGraph = false;
+		renderer.Sequence.Name = Idle;
+		renderer.Sequence.Looping = true;
+		renderer.Sequence.Blending = true;
+
+		var wanderer = go.AddComponent<SurviveWanderer>();
+		wanderer.DisplayName = title;
+		wanderer.Faction = Factions.Monster;
+		wanderer.Renderer = renderer;
+		wanderer.ProfileSet = profile.Set;
+		wanderer.WalkSpeed = walk;
+		wanderer.RunSpeed = run;
+		wanderer.TurnRate = profile.TurnRate;
+		wanderer.WanderRadius = profile.WanderRadius * metre;
+		wanderer.StopDistance = 1.5f * metre + ( profile.Human ? 0f : radius );
+		wanderer.EyeHeight = profile.Human ? MathF.Max( height - 6f, 40f ) : MathF.Max( height * 0.85f, 8f );
+		wanderer.Health = wanderer.MaxHealth = 1000;
+
+		if ( ragdoll is { IsError: false } )
+		{
+			var swap = go.AddComponent<CharacterRagdollSwitch>();
+			swap.Renderer = renderer;
+			swap.RagdollModel = ragdoll;
+			swap.ManualOnly = true;
+			wanderer.Ragdoll = swap;
 		}
 	}
 

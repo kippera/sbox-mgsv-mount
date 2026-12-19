@@ -74,7 +74,7 @@ public abstract class FoxMount : BaseGameMount
 		get
 		{
 			lock ( motionsLock )
-				return motions ??= new MotionLibrary( ReadGameFile, GroundZeroes );
+				return motions ??= new MotionLibrary( ReadGameFile, Game );
 		}
 	}
 	MotionLibrary motions;

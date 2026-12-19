@@ -60,7 +60,58 @@ Survive also contains TPP leftovers, such as /Assets/tpp props and Snake/Kaz; ei
   Survive's own creature rigs go by shape, mass above 2 t allowed up to 50 t, a person judged upright by the head bone
   when something rises above it. Open: the Wanderers' black low-poly shell (group 4c6dba69992f, MatParamIndex 136),
   the female avatar face's colour, the Gecko's weapons at their CNPs, the game's own .gskl/.ph physics.
-- **S3 Animation:** a Survive MotionCatalog (SsdPlayer, zombie variants, kaiju, the creature rigs); idle on spawn, ragdoll on damage.
+- **S3 Animation (built 2026-12-19, offline):** a Survive MotionCatalog (SsdPlayer, zombie variants, kaiju, the creature rigs); idle on spawn, ragdoll on damage.
+  `MotionSet.Game` (FoxGame) replaces the GZ flag for set choice; "ssd_" sets are looked up first by model code
+  (`SurviveByModel`: zmb, zmb1/mbs2/mbs3 Shell, zmb5 Dasher, npc and story codes crew, svs/dds rifle) and creature rig
+  (`SurviveByRig`); people otherwise get ssd_unarmed; The Phantom Pain's dog/bear/goat/zebra/rat/raven/eagle/stork
+  sets are shared (Survive ships them at the same paths). Archives: SsdPlayer_layers, Crew_layers (SsdCrewParameter),
+  Zombie_layers / ZombieShell_layers (NpcHumanCommon.fpk; the track pools pick by type), Survive's copy of TPP's
+  soldier2/Soldier_layers (c20005), Kaiju_layers + Kaiju_10035 (SsdKaijuParameter), Spider / SirenCamera
+  (SsdNpcParameter), and each npc_parts_*_normal.fpk's own *_layers. Dictionary coverage: 62.9% of the 5,318 clips in
+  /Assets/ssd/motion/mtar, but 8 of 586 creature, machine and crew clips, so those are referenced by stored hash
+  ("0x" + 16 hex digits, matched on the name bits) and picked by loop flag, root travel and bone activity, then posed.
+  Gani roots differ per clip (snapnon/kij0eve under /Assets/ssd/, enetzmb/enetasr/snaprdy/vol0non/wmu0 under
+  /Assets/tpp/). Every Survive rig maps onto its skeleton with no missing bones and no unsupported unit type. Fixed on
+  the way: avatar faces' second weight set (all games) and `CharacterPose.LiftAboveFloor` for hovering and hanging
+  creatures. 144 of 145 characters have a set, 134 animate (the 10 rats and birds stay unanimated as in TPP); RAY has
+  no looping clip. Open: the Bomber / Shell extension archives (no .frig), clip roles of unnamed clips, s&box check.
+- **S3b Wanderer behaviour (built 2026-12-19, offline):** see "Wanderer behaviour" below.
 - **S4 Maps:** Dite/afgh, Africa (mafr/spfc/ssav) and the base camp, using the TPP map stage's approach when it exists.
 - **S5 Weapons / S6 Vehicles+mecha:** melee/bow/spear, walker gear, turrets, Destroyers. These follow TPP stages 5 and 6.
 - Optional: a Survive name supplement for the ~23k unnamed hashes (mostly textures). It is cosmetic.
+
+## Wanderer behaviour (S3b, 2026-12-19)
+What the game data says (read offline from the installed game; the raw dumps stay out of the project):
+- **Sight.** Survive ships its own `/Assets/ssd/level_asset/chara/enemy/Soldier2ParameterTables.lua`
+  (`TppSoldier2.ReloadSoldier2ParameterTables`). Its `zombieSight` set: discovery 7 m 48x36 deg, indistinct 14 m
+  80x60, dim 31.5 m 80x60, far 0 m (none). Against The Phantom Pain's copy, Survive changed the night set (discovery
+  7 m, dim 40 m; TPP 10 and 35) and fog (`foggySight` x0.8 distance; TPP x0.5); hearing is unchanged.
+- **Bosses and creatures.** `/Assets/ssd/level_asset/chara/boss/BossParameterTables.lua`
+  (`SsdBoss.ReloadBossParameterTables`, the same layout, no hearing): base 7 / 14 / 30 m with no far cone, fog x0.5,
+  lower camouflage thresholds. Its night set is TPP's soldier night set (10 / 15 / 35 m), longer than its own day set.
+- **No behaviour in data.** `npc_gameobject_zombie*.fox2` (SsdZombie, totalCount 612, realizedCount 48) carries an
+  `SsdZombieParameter` with only empty file slots; there is no locator or sense parameter. The Lua shows routes
+  (`SetSneakRoute`), defence waves (`SetWaveAttacker`, `SetDefenseAi`), `SetRestrictNotice` and `SetBreakBody`; the
+  wanderer track pools hold only travel, turn and damage pieces: no notice or roar clip. Community guides (no numbers)
+  agree that dust and darkness cut their sight, that crouching quietly gets you close, and that noise draws them.
+- **Types.** Wanderers: SsdZombie, -Bom, -Dash, -Shell, -Armor, -Pack, -Event. Creatures: SsdInsect1 (siren camera),
+  SsdInsect2 (spider), SsdInsect3 (mimic), SsdSPEnemy (Gecko). Bosses: SsdBoss1 (Aerial), SsdBoss3 (Gluttony), SsdKaiju.
+
+What the mount does with it (`Code/Formats/WandererProfiles.cs`, `Code/Npc/SurviveWanderer*.cs`,
+`WandererSchedules.cs`, `WandererSettings.cs`, `FoxPerception.cs`):
+- Profiles by motion set: ssd_wanderer (walk 0.53 m/s, run 2.51), ssd_dasher (0.53, sprint 8.47), ssd_shell (0.97,
+  2.51, turns at 90 deg/s), ssd_spider (3 / 3), ssd_mimic (0.75, an ambusher that doesn't wander), ssd_gekkou (1.91 /
+  4.32, the boss table's base sight). Speeds are the clips' root travel; the rest is our tuning.
+- The soldier's cone test, visibility, footstep classes and navigation-mesh start moved into `FoxPerception`
+  unchanged; the soldier calls it, so his behaviour is the same.
+- Night: every profile's set scaled band by band by Survive's soldier-table night/base ratios (zombie: 4.9 / 10.5 /
+  28 m). Weather: the profile's table's rates (sandstorm x0.6 / x0.8; fog x0.8 / x0.6, boss table x0.5 / x0.6).
+- `ssd_wanderer` gains a `check` clip, `enetzmb_s_idl_non_b` (Zombie_layers #496, a 600-frame sway), for standing
+  where it came to look; the Dasher inherits it; the Shell's archive doesn't have it.
+- `SENSES=1 GAME=survive` reports the boss table, each profile's sight day and night, and checks each profile's set,
+  sight set and clips. Survive's night and fog differences from The Phantom Pain's defaults are listed as notes.
+
+Open for the owner: Dust as x0.5 (boss fog) rather than the table's sandstorm x0.6; lying wanderers that rise
+(`enetzmb_d_idl_b`, `enetzmb_d_idl_b2s_idl`, would need a one-shot "rise" role); the Siren camera as a sentinel that
+alerts others, Gluttony and Aerial turning in place; whether wanderers should alert each other; the unnamed
+Zombie_layers #299 (0.71 m/s) as a faster shamble.

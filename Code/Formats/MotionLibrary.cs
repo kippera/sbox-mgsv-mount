@@ -14,6 +14,7 @@ namespace FoxEngine.Formats
 	public sealed class MotionLibrary
 	{
 		readonly Func<string, byte[]> read;
+		readonly FoxGame game;
 		readonly bool groundZeroes;
 		readonly object gate = new object();
 		readonly Dictionary<string, MtarFile> archives = new Dictionary<string, MtarFile>( StringComparer.OrdinalIgnoreCase );
@@ -22,10 +23,15 @@ namespace FoxEngine.Formats
 
 		/// <param name="read">Reads a game file by path ("/Assets/tpp/..."), from packages or archives; null when missing.</param>
 		/// <param name="groundZeroes">Ground Zeroes (its clip names hash the older way, its sets differ).</param>
-		public MotionLibrary( Func<string, byte[]> read, bool groundZeroes )
+		public MotionLibrary( Func<string, byte[]> read, bool groundZeroes ) : this( read, groundZeroes ? FoxGame.Gz : FoxGame.Tpp ) { }
+
+		/// <param name="read">Reads a game file by path, from packages or archives; null when missing.</param>
+		/// <param name="game">Which game's sets characters get (<see cref="MotionCatalog.SetsFor"/>); Ground Zeroes also hashes clip names the older way.</param>
+		public MotionLibrary( Func<string, byte[]> read, FoxGame game )
 		{
 			this.read = read ?? throw new ArgumentNullException( nameof( read ) );
-			this.groundZeroes = groundZeroes;
+			this.game = game;
+			groundZeroes = game == FoxGame.Gz;
 		}
 
 		/// <summary>Milliseconds spent reading archives and decoding curves (shared work), for logs.</summary>
@@ -40,7 +46,7 @@ namespace FoxEngine.Formats
 		public List<AnimationClip> ClipsFor( CharacterRecipe recipe, CharacterGeometry geometry, List<string> problems = null )
 		{
 			var result = new List<AnimationClip>();
-			var set = MotionCatalog.SetFor( recipe, groundZeroes );
+			var set = MotionCatalog.SetFor( recipe, game );
 			if ( set == null || geometry == null || geometry.Bones.Count == 0 ) return result;
 			// A person's own set (Ocelot) names no rig of its own only through its base; every human set is human_finger
 			var rigPath = set.Rig ?? MotionCatalog.Find( set.Base )?.Rig;
@@ -81,6 +87,8 @@ namespace FoxEngine.Formats
 			var clip = MotionDecoder.Decode( gani, rig, geometry, reference.Source, options );
 			if ( clip == null ) return null;
 			clip.Name = reference.Role;
+			// Hovering, hanging and buried creatures: stand the first frame on the floor the character was spawned on
+			if ( animal ) CharacterPose.LiftAboveFloor( geometry, clip );
 			// The game's clips that are marked to loop all are; the catalogue only lists loops
 			clip.Looping = clip.Looping || reference.Looping;
 			return clip;
@@ -105,17 +113,16 @@ namespace FoxEngine.Formats
 				archive = MtarFile.Read( data );
 				archives[reference.Mtar] = archive;
 			}
-			int index = archive.IndexOf( MtarFile.HashClipPath( reference.Clip, groundZeroes ), groundZeroes );
+			int index = archive.IndexOf( reference.ClipKey( groundZeroes ), groundZeroes );
 			if ( index < 0 ) throw new KeyNotFoundException( $"clip {reference.Name} not in {reference.Mtar}" );
 			clip = archive.ReadClip( index );
 			clips[key] = clip;
 
 			// Once every catalogue clip from this archive is decoded its bytes aren't needed again (Soldier_common is 15 MB)
 			bool done = true;
-			foreach ( var set in MotionCatalog.Sets )
-				if ( set.GroundZeroes == groundZeroes )
-					foreach ( var other in set.Clips )
-						if ( string.Equals( other.Mtar, reference.Mtar, StringComparison.OrdinalIgnoreCase ) && !clips.ContainsKey( other.Mtar + "#" + other.Clip ) ) done = false;
+			foreach ( var set in MotionCatalog.SetsFor( game ) )
+				foreach ( var other in set.Clips )
+					if ( string.Equals( other.Mtar, reference.Mtar, StringComparison.OrdinalIgnoreCase ) && !clips.ContainsKey( other.Mtar + "#" + other.Clip ) ) done = false;
 			if ( done ) archives.Remove( reference.Mtar );
 			return clip;
 		}

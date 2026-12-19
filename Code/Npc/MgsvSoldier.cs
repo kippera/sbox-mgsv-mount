@@ -64,12 +64,7 @@ public sealed partial class MgsvSoldier : BaseNpc
 
 	protected override void OnStart()
 	{
-		// Turning the navigation mesh on only starts an empty one: build it from the world once, on the host
-		if ( Networking.IsHost && !Scene.NavMesh.IsEnabled )
-		{
-			Scene.NavMesh.IsEnabled = true;
-			_ = Scene.NavMesh.Generate( Scene.PhysicsWorld );
-		}
+		FoxPerception.EnsureNavMesh( Scene );
 
 		Post = WorldPosition;
 		PostRotation = WorldRotation;

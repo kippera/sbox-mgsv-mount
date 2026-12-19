@@ -37,6 +37,24 @@ namespace FoxEngine.Formats
 		public SightCone this[SightBand band] => Cones[(int)band];
 
 		public override string ToString() => string.Join( "; ", Cones );
+
+		/// <summary>
+		/// This set changed band by band as <paramref name="to"/> differs from <paramref name="from"/> (distance and
+		/// angles by their ratios), for a set the game has no variant of: Survive's wanderers get a night sight from the
+		/// soldier table's night set over its base set. A band empty in any of the three stays as it is.
+		/// </summary>
+		public SightSet ScaledLike( SightSet from, SightSet to )
+		{
+			var scaled = new SightSet();
+			for ( int i = 0; i < 4; i++ )
+			{
+				SightCone cone = Cones[i], a = from.Cones[i], b = to.Cones[i];
+				scaled.Cones[i] = cone.IsEmpty || a.IsEmpty || b.IsEmpty ? cone : new SightCone(
+					cone.Distance * b.Distance / a.Distance, cone.HorizontalAngle * b.HorizontalAngle / a.HorizontalAngle,
+					cone.VerticalAngle * b.VerticalAngle / a.VerticalAngle );
+			}
+			return scaled;
+		}
 	}
 
 	/// <summary>
@@ -48,6 +66,13 @@ namespace FoxEngine.Formats
 	{
 		public const string Script = "/Assets/tpp/level_asset/chara/enemy/Soldier2ParameterTables.lua";
 		const string Function = "TppSoldier2.ReloadSoldier2ParameterTables";
+
+		/// <summary>
+		/// Metal Gear Survive's table for its bosses and creatures (the same sight layout, no hearing: that falls back to
+		/// the soldiers' ranges).
+		/// </summary>
+		public const string BossScript = "/Assets/ssd/level_asset/chara/boss/BossParameterTables.lua";
+		public const string BossFunction = "SsdBoss.ReloadBossParameterTables";
 
 		/// <summary>Sight sets by the game's name without "Sight": "base", "night", "combat", "observe", "sniping" ...</summary>
 		public readonly Dictionary<string, SightSet> Sight = new Dictionary<string, SightSet>( StringComparer.OrdinalIgnoreCase );
@@ -82,23 +107,30 @@ namespace FoxEngine.Formats
 			weather != null && Weather.TryGetValue( weather, out var rates ) ? rates : (1f, 1f);
 
 		/// <summary>Reads the game's table; null when the script is missing or doesn't call the function.</summary>
-		public static SoldierSenses Read( FileIndex index, List<string> problems, FoxContent content = null )
+		public static SoldierSenses Read( FileIndex index, List<string> problems, FoxContent content = null ) =>
+			Read( index, problems, content, Script, Function );
+
+		/// <summary>
+		/// Reads a table of the same layout handed to another function (Survive's <see cref="BossScript"/>); null when
+		/// the script is missing or doesn't call it.
+		/// </summary>
+		public static SoldierSenses Read( FileIndex index, List<string> problems, FoxContent content, string scriptPath, string function )
 		{
 			if ( index == null ) return null;
-			string script = ( content ?? FoxContent.Tpp ).Locate( Script, index );
+			string script = ( content ?? FoxContent.Tpp ).Locate( scriptPath, index );
 			if ( !index.TryGet( script, out var location ) ) return null;
 			LuaChunk chunk;
 			try { chunk = LuaData.Run( location.Read() ); }
 			catch ( LuaDataException e ) { problems?.Add( $"{script}: {e.Message}" ); return null; }
 
-			foreach ( var call in chunk.CallsTo( Function ) )
+			foreach ( var call in chunk.CallsTo( function ) )
 				if ( call.Table is { } table )
 				{
 					var senses = FromTable( table, problems );
 					senses.Source = script;
 					return senses;
 				}
-			problems?.Add( $"{script}: no {Function} call" );
+			problems?.Add( $"{script}: no {function} call" );
 			return null;
 		}
 

@@ -33,6 +33,7 @@ public static class MotionCatalogProbe
 	{
 		if ( Env( "MOTIONCAT" ) != "1" && Env( "MOTIONCAT_CLIPS" ) == null ) return 0;
 		bool gz = game == "gz";
+		var fox = FoxContent.FromName( game ).Game;
 		var watch = Stopwatch.StartNew();
 		var packages = PackageScanner.Build( index, gz ? names : null, out _, ( n, body ) => Parallel.For( 0, n, body ) );
 		Console.WriteLine( $"{game}: motions: package index {watch.ElapsedMilliseconds} ms" );
@@ -57,7 +58,7 @@ public static class MotionCatalogProbe
 		if ( Env( "MOTIONCAT" ) != "1" ) return failures;
 
 		// 1. The sets: every clip present, looping, on the right rig
-		foreach ( var set in MotionCatalog.Sets.Where( s => s.GroundZeroes == gz ) )
+		foreach ( var set in MotionCatalog.SetsFor( fox ) )
 		{
 			Console.WriteLine( $"{game}: motions: set {set.Name}{( set.Base != null ? " (base " + set.Base + ")" : "" )}: {set.Description}" );
 			// Every packed copy of the rig (packages can hold different copies of one path)
@@ -96,12 +97,12 @@ public static class MotionCatalogProbe
 		var none = new List<CharacterRecipe>();
 		foreach ( var recipe in catalog.Recipes )
 		{
-			var set = MotionCatalog.SetFor( recipe, gz );
+			var set = MotionCatalog.SetFor( recipe, fox );
 			if ( set == null ) { none.Add( recipe ); continue; }
 			perSet[set.Name] = perSet.TryGetValue( set.Name, out int n ) ? n + 1 : 1;
 		}
 		Console.WriteLine( $"{game}: motions: {catalog.Recipes.Count} recipes, {catalog.Recipes.Count - none.Count} with a set: " + string.Join( ", ", perSet.OrderByDescending( p => p.Value ).Select( p => $"{p.Key} {p.Value}" ) ) );
-		var unused = MotionCatalog.Sets.Where( s => s.GroundZeroes == gz && !perSet.ContainsKey( s.Name ) && !MotionCatalog.Sets.Any( o => o.Base == s.Name && perSet.ContainsKey( o.Name ) ) ).Select( s => s.Name ).ToList();
+		var unused = MotionCatalog.SetsFor( fox ).Where( s => !perSet.ContainsKey( s.Name ) && !MotionCatalog.Sets.Any( o => o.Base == s.Name && perSet.ContainsKey( o.Name ) ) ).Select( s => s.Name ).ToList();
 		if ( unused.Count > 0 ) Console.WriteLine( $"{game}: motions: sets no recipe gets: {string.Join( ", ", unused )}" );
 		Console.WriteLine( $"{game}: motions: {none.Count} recipes with no set:" );
 		foreach ( var recipe in none ) Console.WriteLine( $"{game}: motions:   {recipe.Id}  \"{recipe.Title}\"  [{recipe.Group}]  rig {recipe.Rig ?? "-"}" );
@@ -109,9 +110,9 @@ public static class MotionCatalogProbe
 		if ( Env( "MOTIONCAT_LIST" ) is { } filter )
 			foreach ( var recipe in catalog.Recipes.Where( r => filter == "all" || Contains( r.Id, filter ) || Contains( r.Title, filter ) || Contains( r.Group, filter ) ) )
 			{
-				var set = MotionCatalog.SetFor( recipe, gz );
+				var set = MotionCatalog.SetFor( recipe, fox );
 				Console.WriteLine( $"{game}: motions: {recipe.Id}  [{recipe.Group}]  rig {SoldierTables.Stem( recipe.Rig ) ?? "-"}  -> {set?.Name ?? "(none)"}" );
-				foreach ( var clip in MotionCatalog.ClipsFor( recipe, gz ) ) Console.WriteLine( $"{game}: motions:     {clip.Role,-12} {clip.Source}" );
+				foreach ( var clip in MotionCatalog.ClipsFor( recipe, FoxContent.FromName( game ).Game ) ) Console.WriteLine( $"{game}: motions:     {clip.Role,-12} {clip.Source}" );
 			}
 
 		if ( Env( "MOTIONCAT_EVIDENCE" ) == "1" ) Evidence( game, packages, catalog, gz, partsNames );
@@ -177,7 +178,7 @@ public static class MotionCatalogProbe
 			string parts = recipe.Source?.Split( ';' )[0].Trim();
 			if ( parts == null || !parts.EndsWith( ".parts", StringComparison.OrdinalIgnoreCase ) ) continue;
 			if ( !pairs.TryGetValue( parts, out var gameMtars ) ) { unpaired++; continue; }
-			var chosen = MotionCatalog.ClipsFor( recipe, gz ).Select( c => c.Mtar ).Distinct( StringComparer.OrdinalIgnoreCase ).ToList();
+			var chosen = MotionCatalog.ClipsFor( recipe, FoxContent.FromName( game ).Game ).Select( c => c.Mtar ).Distinct( StringComparer.OrdinalIgnoreCase ).ToList();
 			if ( chosen.Any( m => gameMtars.Contains( m ) ) ) { agree++; continue; }
 			differ++;
 			Console.WriteLine( $"{game}: motions: evidence: (note) {recipe.Id}: game pairs {string.Join( ", ", gameMtars.Select( Short ) )}; catalogue uses {( chosen.Count == 0 ? "nothing" : string.Join( ", ", chosen.Select( Short ) ) )}" );
@@ -201,7 +202,7 @@ public static class MotionCatalogProbe
 			var bones = Bones( recipe.Models[0] );
 			if ( bones == null || bones.Count == 0 ) { Console.WriteLine( $"{game}: motions: skeleton: {recipe.Id}: no bones" ); continue; }
 			var scores = references.Select( r => (r.Rig, Share: (double)r.Bones.Count( bones.Contains ) / r.Bones.Count) ).OrderByDescending( s => s.Share ).Take( 2 );
-			Console.WriteLine( $"{game}: motions: skeleton: {recipe.Id,-48} {bones.Count,4} bones; rig models' bones present: {string.Join( ", ", scores.Select( s => $"{s.Rig} {s.Share:P0}" ) )}; set {MotionCatalog.SetFor( recipe, game == "gz" )?.Name ?? "-"}" );
+			Console.WriteLine( $"{game}: motions: skeleton: {recipe.Id,-48} {bones.Count,4} bones; rig models' bones present: {string.Join( ", ", scores.Select( s => $"{s.Rig} {s.Share:P0}" ) )}; set {MotionCatalog.SetFor( recipe, FoxContent.FromName( game ).Game )?.Name ?? "-"}" );
 		}
 	}
 

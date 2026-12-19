@@ -86,7 +86,38 @@ public static class PoseProbe
 		var builder = new CharacterBuilder( packages, variations, FmdlNames.CreateDefault(), dressing, partsNames );
 		Console.WriteLine( $"{game}: pose: catalogue of {catalog.Recipes.Count} recipes ready in {watch.ElapsedMilliseconds} ms" );
 
-		var key = Env( "POSE_RECIPE" ) ?? ( game == "gz" ? "uss0_main0_def" : "sna0_main0_def" );
+		if ( Env( "POSE_W2" ) == "1" )
+		{
+			var seen = new HashSet<string>();
+			int withSet2 = 0, fullFirst = 0, partial = 0;
+			var examples = new List<string>();
+			foreach ( var r in catalog.Recipes )
+			{
+				CharacterGeometry g;
+				try { g = builder.Build( r ); } catch ( Exception ) { continue; }
+				foreach ( var piece in g.Pieces )
+				{
+					if ( piece.Model == null || !seen.Add( piece.Path ) ) continue;
+					foreach ( var mesh in piece.Model.Meshes )
+					{
+						if ( mesh.BoneWeights2 == null ) continue;
+						withSet2++;
+						int full = 0, n = mesh.Positions.Length;
+						float w2 = 0;
+						for ( int v = 0; v < n; v++ )
+						{
+							float a = 0;
+							for ( int k = 0; k < 4; k++ ) { a += mesh.BoneWeights[v * 4 + k]; w2 += mesh.BoneWeights2[v * 4 + k]; }
+							if ( a >= 0.99f ) full++;
+						}
+						if ( full == n && w2 > 0 ) { fullFirst++; if ( examples.Count < 40 && !examples.Contains( piece.Path ) ) examples.Add( piece.Path ); }
+						else if ( full < n ) partial++;
+					}
+				}
+			}
+			Console.WriteLine( $"{game}: pose: w2: {seen.Count} models, {withSet2} meshes with a second weight set: {fullFirst} where set 1 already sums to 1 and set 2 has weight, {partial} with set 1 short (real 8-weight); e.g. {string.Join( " ", examples )}" );
+		}
+		var key = Env( "POSE_RECIPE" ) ?? ( game == "gz" ? "uss0_main0_def" : game == "survive" ? "survivor_m" : "sna0_main0_def" );
 		var recipe = Find( catalog.Recipes, key );
 		if ( recipe == null )
 		{
@@ -144,17 +175,18 @@ public static class PoseProbe
 		bool gz = game == "gz";
 		if ( motions == null || motionsGame != game )
 		{
-			motions = new MotionLibrary( path => packages.TryGet( path, out var packaged ) ? packages.Read( packaged ) : index.TryGet( path, out var location ) ? location.Read() : null, gz );
+			motions = new MotionLibrary( path => packages.TryGet( path, out var packaged ) ? packages.Read( packaged ) : index.TryGet( path, out var location ) ? location.Read() : null, FoxContent.FromName( game ).Game );
 			motionsGame = game;
 		}
 		var split = spec.Split( '#' );
 		string setName = split[0], role = split[1];
+		if ( setName.StartsWith( "/" ) ) return DirectClip( setName, role, packages, index, geometry );
 		if ( setName == "core" )
 		{
 			var problems = new List<string>();
 			var watch = Stopwatch.StartNew();
 			var clips = motions.ClipsFor( geometry.Recipe, geometry, problems );
-			Console.WriteLine( $"{game}: pose: {geometry.Recipe?.Id}: set {MotionCatalog.SetFor( geometry.Recipe, gz )?.Name ?? "none"}, {clips.Count} clips ({string.Join( ", ", clips.Select( c => c.Name + " = " + c.Source ) )}) in {watch.ElapsedMilliseconds} ms, {motions.SharedMs} ms of it shared"
+			Console.WriteLine( $"{game}: pose: {geometry.Recipe?.Id}: set {MotionCatalog.SetFor( geometry.Recipe, FoxContent.FromName( game ).Game )?.Name ?? "none"}, {clips.Count} clips ({string.Join( ", ", clips.Select( c => c.Name + " = " + c.Source ) )}) in {watch.ElapsedMilliseconds} ms, {motions.SharedMs} ms of it shared"
 				+ ( problems.Count > 0 ? "; " + string.Join( "; ", problems ) : "" ) );
 			return clips.FirstOrDefault( c => c.Name == role );
 		}
@@ -162,6 +194,122 @@ public static class PoseProbe
 		var reference = MotionCatalog.Resolve( set ).FirstOrDefault( c => c.Role == role ) ?? throw new ArgumentException( $"set {setName} has no {role}" );
 		var rig = set.Rig ?? MotionCatalog.Find( set.Base )?.Rig;
 		return motions.Load( reference, rig, geometry, !rig.EndsWith( "human_finger.frig", StringComparison.OrdinalIgnoreCase ) );
+	}
+
+	/// <summary>"/Assets/...mtar#n": clip n of any archive, decoded against POSE_RIG or the recipe's rig (rigs study).</summary>
+	static AnimationClip DirectClip( string mtarPath, string which, PackageIndex packages, FileIndex index, CharacterGeometry geometry )
+	{
+		byte[] Read( string path ) => packages.TryGet( path, out var packaged ) ? packages.Read( packaged ) : index.TryGet( path, out var location ) ? location.Read() : null;
+		var archive = MtarFile.Read( Read( mtarPath ) ?? throw new ArgumentException( "no " + mtarPath ) );
+		if ( which == "scan" )
+		{
+			var scanRig = FoxRig.Read( Read( Env( "POSE_RIG" ) ?? geometry.Recipe.Rig ) );
+			bool scanAnimal = !( Env( "POSE_RIG" ) ?? geometry.Recipe.Rig ).EndsWith( "human_finger.frig", StringComparison.OrdinalIgnoreCase );
+			for ( int c = 0; c < archive.Entries.Count; c++ )
+			{
+				try
+				{
+					var g = archive.ReadClip( c );
+					if ( Env( "POSE_SCAN_ALL" ) != "1" && !g.Looping ) continue;
+					var rep = new MotionDecodeReport();
+					var decoded = MotionDecoder.Decode( g, scanRig, geometry, "", new MotionDecodeOptions { RecentreRoot = scanAnimal }, rep );
+					if ( decoded == null ) continue;
+					float lifted = ( Env( "POSE_LIFT" ) is { } lf2 ? lf2 == "1" : scanAnimal ) ? CharacterPose.LiftAboveFloor( geometry, decoded ) : 0;
+					var pose = new CharacterPose( geometry, decoded );
+					string Frame( int f )
+					{
+						var model = pose.Model( f );
+						var (pos, _) = CharacterPose.Skin( geometry, model );
+						float lo = float.MaxValue, hi = float.MinValue;
+						foreach ( var list in pos ) foreach ( var q in list ) { lo = Math.Min( lo, q.Z ); hi = Math.Max( hi, q.Z ); }
+						return $"root z {model[0].Position.Z:0} skin z {lo:0}..{hi:0}";
+					}
+					Console.WriteLine( $"pose: scan #{c} {g.FrameCount} frames loop {g.Looping}: f0 {Frame( 0 )}; mid {Frame( pose.FrameCount / 2 )}; root travel {F( rep.RootTravel )} m; lift {lifted:0} in; IK miss {rep.WorstIkMiss * 100:0} cm" );
+				}
+				catch ( Exception e ) { Console.WriteLine( $"pose: scan #{c}: {e.Message}" ); }
+			}
+			return null;
+		}
+		int clipIndex = int.Parse( which );
+		var rigPath = Env( "POSE_RIG" ) ?? geometry.Recipe?.Rig ?? throw new ArgumentException( "no rig" );
+		var rig = FoxRig.Read( Read( rigPath ) ?? throw new ArgumentException( "no " + rigPath ) );
+		var gani = archive.ReadClip( clipIndex );
+		if ( Env( "POSE_LT" ) == "1" )
+		{
+			// Position tracks of LocalTransform / Transform units: first value against the bone's bind offset from its parent
+			var byCode = new Dictionary<uint, int>();
+			for ( int i = 0; i < geometry.Bones.Count; i++ ) byCode[(uint)geometry.Bones[i].NameHash] = i;
+			foreach ( var cu in gani.Units )
+				for ( int k = 0; k < cu.Curves.Length; k++ )
+				{
+					var curve = cu.Curves[k];
+					if ( curve == null || curve.IsRotation ) continue;
+					if ( !rig.TrackOfSegment( cu.Layout.Segments[k].Id, out var ru, out int t ) ) continue;
+					if ( ru.Type != RigUnitType.LocalTransform && ru.Type != RigUnitType.Transform ) continue;
+					int bone = ru.Bones.Length > 0 && ru.Bones[0] < rig.Bones.Count && byCode.TryGetValue( rig.Bones[ru.Bones[0]].NameHash, out int bi ) ? bi : -1;
+					if ( bone < 0 ) continue;
+					var bind = AnimationSpace.FoxBindLocal( geometry, bone );
+					var v0 = curve.SampleVector( 0 );
+					var vm = curve.SampleVector( gani.FrameCount / 2 );
+					var parent = geometry.Bones[bone].Parent;
+					var modelBind = geometry.Bones[bone].FoxPosition;
+					Console.WriteLine( $"pose: lt unit {ru.Index} {ru.Type} {geometry.Bones[bone].Name}: value f0 {F( v0 )} mid {F( vm )}; bind local {F( bind )} (|{bind.Length():0.###}|); bind model {F( modelBind )}" );
+				}
+		}
+		if ( Env( "POSE_LAYOUT" ) == "1" && archive.Layout != null )
+		{
+			// The archive's units against the rig's: segment ids and kinds per unit
+			for ( int u = 0; u < archive.Layout.Units.Count; u++ )
+			{
+				var unit = archive.Layout.Units[u];
+				var ids = string.Join( ",", unit.Segments.Select( x => x.Id + ( x.Type == GaniSegmentType.Quaternion || x.Type == GaniSegmentType.QuaternionDiff ? "q" : "v" ) ) );
+				string rigSide = string.Join( "; ", unit.Segments.Select( x => rig.TrackOfSegment( x.Id, out var ru, out int t ) ? $"{ru.Index}:{ru.Type}/{t}" : "none" ).Distinct() );
+				Console.WriteLine( $"pose: layout unit {u} hash {unit.NameHash:x8} segs [{ids}] -> rig {rigSide}" );
+			}
+			for ( int u = 0; u < rig.Units.Count; u++ ) Console.WriteLine( $"pose: rig unit {u} {rig.Units[u].Type} tracks {rig.Units[u].FirstSegment}+{rig.Units[u].TrackCount} bones {string.Join( ",", rig.Units[u].Bones.Select( b => b >= 0 && b < rig.Bones.Count ? rig.Bones[b].NameHash.ToString( "x8" ) : "?" ) )}" );
+		}
+		bool animal = !rigPath.EndsWith( "human_finger.frig", StringComparison.OrdinalIgnoreCase );
+		var options = new MotionDecodeOptions { RecentreRoot = Env( "POSE_RECENTRE" ) is { } r ? r == "1" : animal, ApplyRootTranslation = Env( "POSE_ROOTMOVE" ) == "1" };
+		var report = new MotionDecodeReport();
+		var clip = MotionDecoder.Decode( gani, rig, geometry, mtarPath + "#" + which, options, report );
+		Console.WriteLine( $"pose: pruned {geometry.PrunedBones}, folded {geometry.FoldedBones}, base {geometry.BaseBones}" );
+		if ( Env( "POSE_PIECE" ) is { } pieceText )
+			foreach ( var piece in geometry.Pieces.Where( x => x.Path.Contains( pieceText ) ) )
+			{
+				var mb = piece.Model.Bones;
+				var weightBy = new int[mb.Count];
+				foreach ( var mesh in piece.Model.Meshes )
+					if ( mesh.BoneIndices != null )
+						for ( int k = 0; k < mesh.BoneIndices.Length; k++ ) if ( mesh.BoneWeights[k] > 0 && mesh.BoneIndices[k] < mb.Count ) weightBy[mesh.BoneIndices[k]]++;
+				foreach ( var mesh in piece.Model.Meshes )
+				{
+					if ( mesh.BoneWeights2 == null ) continue;
+					var s1 = new List<float>(); var s2 = new List<float>(); var b2 = new SortedDictionary<int, int>();
+					for ( int v = 0; v < mesh.Positions.Length; v++ )
+					{
+						float a = 0, c = 0;
+						for ( int k = 0; k < 4; k++ ) { a += mesh.BoneWeights[v * 4 + k]; c += mesh.BoneWeights2[v * 4 + k]; if ( mesh.BoneWeights2[v * 4 + k] > 0 ) b2[mesh.BoneIndices2[v * 4 + k]] = b2.TryGetValue( mesh.BoneIndices2[v * 4 + k], out int q ) ? q + 1 : 1; }
+						s1.Add( a ); s2.Add( c );
+					}
+					s1.Sort(); s2.Sort();
+					Console.WriteLine( $"pose: piece mesh {mesh.Index} ({mesh.Layout}): weight sums set1 min {s1[0]:0.###} med {s1[s1.Count / 2]:0.###} max {s1[^1]:0.###}; set2 min {s2[0]:0.###} med {s2[s2.Count / 2]:0.###} max {s2[^1]:0.###}; set2 bones {string.Join( " ", b2.Take( 10 ).Select( x => x.Key + "x" + x.Value ) )}" );
+				}
+				for ( int b = 0; b < mb.Count; b++ )
+					Console.WriteLine( $"pose: piece bone {b} {mb[b].Name ?? mb[b].NameHash.ToString( "x" )} parent {( mb[b].Parent >= 0 ? mb[b].Parent.ToString() : "-" )} -> merged {( piece.BoneMap[b] >= 0 ? geometry.Bones[piece.BoneMap[b]].Name : "-" )}; weighted {weightBy[b]}" );
+			}
+		var roots = Enumerable.Range( 0, geometry.Bones.Count ).Where( b => geometry.Bones[b].Parent < 0 ).Select( b => geometry.Bones[b].Name ).ToList();
+		Console.WriteLine( $"pose: roots ({roots.Count}): {string.Join( ", ", roots.Take( 12 ) )}" );
+		if ( Env( "POSE_BONES" ) == "1" )
+			for ( int b = 0; b < geometry.Bones.Count; b++ )
+			{
+				var bone = geometry.Bones[b];
+				bool driven = clip != null && clip.Tracks.ContainsKey( bone.NameHash );
+				Console.WriteLine( $"pose: bone {b} {bone.Name} parent {( bone.Parent >= 0 ? geometry.Bones[bone.Parent].Name : "-" )} fox {F( bone.FoxPosition )} {( driven ? "driven" : "" )}" );
+			}
+		Console.WriteLine( $"pose: direct {mtarPath}#{which} on {rigPath}: {gani.FrameCount} frames, loop {gani.Looping}, units used [{string.Join( ", ", report.UnitsUsed.Select( p => p.Key + " " + p.Value ) )}] skipped [{string.Join( ", ", report.UnitsSkipped.Select( p => p.Key + " " + p.Value ) )}], missing bones {report.MissingBones.Count}, unmapped curves {report.UnmappedCurves}, worst IK miss {report.WorstIkMiss * 100:0.0} cm, root travel {F( report.RootTravel )} m, ground {geometry.GroundOffset / FmdlCoordinates.Scale:0.###} m, recentre {options.RecentreRoot}" );
+		if ( clip != null ) clip.Name = System.IO.Path.GetFileNameWithoutExtension( mtarPath ) + "_" + which;
+		if ( clip != null && ( Env( "POSE_LIFT" ) is { } lf ? lf == "1" : animal ) ) Console.WriteLine( $"pose: lifted {CharacterPose.LiftAboveFloor( geometry, clip ):0.#} in" );
+		return clip;
 	}
 
 	static CharacterRecipe Find( IEnumerable<CharacterRecipe> recipes, string key )
@@ -334,6 +482,7 @@ public static class PoseProbe
 	{
 		float largest = 1;
 		int torn = 0;
+		var tornBy = new Dictionary<int, int>();
 		for ( int i = 0; i < geometry.Batches.Count; i++ )
 		{
 			var bind = geometry.Batches[i].Mesh.Positions;
@@ -347,8 +496,19 @@ public static class PoseProbe
 					if ( rest < 0.05f ) continue; // under a millimetre: ratios of slivers say nothing
 					float ratio = Vector3.Distance( posed[a], posed[b] ) / rest;
 					largest = Math.Max( largest, ratio );
-					if ( ratio > 3 ) torn++;
+					if ( ratio > 3 ) { torn++; if ( Env( "POSE_TORN" ) == "1" ) tornBy[i] = tornBy.TryGetValue( i, out int tb ) ? tb + 1 : 1; }
 				}
+		}
+		foreach ( var pair in tornBy )
+		{
+			var batch = geometry.Batches[pair.Key];
+			var piece = geometry.Pieces[batch.Piece];
+			// bones this batch's torn-ish vertices use
+			var used = new SortedDictionary<string, int>();
+			for ( int v = 0; v < batch.Mesh.Positions.Count; v++ ) { var nm = geometry.Bones[batch.Bones[v * 4]].Name; used[nm] = used.TryGetValue( nm, out int u ) ? u + 1 : 1; }
+			for ( int v = 0, shown = 0; v < batch.Mesh.Positions.Count && shown < 4; v++ )
+				if ( batch.Bones[v * 4] == 0 ) { shown++; Console.WriteLine( $"pose:       v{v}: {string.Join( " ", Enumerable.Range( 0, 4 ).Select( k => geometry.Bones[batch.Bones[v * 4 + k]].Name + ":" + batch.Weights[v * 4 + k].ToString( "0.###" ) ) )}" ); }
+			Console.WriteLine( $"pose:     torn in mesh {pair.Key} ({batch.Mesh.Positions.Count} vertices, piece {piece.Path}, matched {piece.MatchedBones} added {piece.AddedBones}): {pair.Value}; top bones {string.Join( ", ", used.OrderByDescending( x => x.Value ).Take( 6 ).Select( x => x.Key + " " + x.Value ) )}" );
 		}
 		return (largest, torn);
 	}
@@ -391,7 +551,7 @@ public static class PoseProbe
 		var picked = which == "all" ? recipes : int.TryParse( which, out int n ) ? recipes.Take( n ).ToList()
 			: recipes.Where( r => r.Id.IndexOf( which, StringComparison.OrdinalIgnoreCase ) >= 0 ).ToList();
 		bool gz = game == "gz";
-		var library = new MotionLibrary( path => packages.TryGet( path, out var packaged ) ? packages.Read( packaged ) : index.TryGet( path, out var location ) ? location.Read() : null, gz );
+		var library = new MotionLibrary( path => packages.TryGet( path, out var packaged ) ? packages.Read( packaged ) : index.TryGet( path, out var location ) ? location.Read() : null, FoxContent.FromName( game ).Game );
 		int failures = 0, animated = 0, without = 0, clipsTotal = 0;
 		long decodeMs = 0, bakeMs = 0, worstMs = 0;
 		string worstId = null;
@@ -399,7 +559,7 @@ public static class PoseProbe
 		var watch = new Stopwatch();
 		foreach ( var recipe in picked )
 		{
-			var set = MotionCatalog.SetFor( recipe, gz );
+			var set = MotionCatalog.SetFor( recipe, FoxContent.FromName( game ).Game );
 			var geometry = builder.Build( recipe );
 			if ( geometry.IsEmpty ) continue;
 			var problems = new List<string>();

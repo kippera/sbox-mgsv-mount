@@ -116,6 +116,39 @@ namespace FoxEngine.Formats
 		/// <summary>Every bone's model transform at a frame (s&amp;box space, feet on the origin at rest).</summary>
 		public BoneTransform[] Model( int frame ) => ToModel( Geometry, Local( frame ) );
 
+		/// <summary>
+		/// Raises <paramref name="clip"/> by one constant (its root position tracks, Fox +Y) when its first frame puts the
+		/// skin more than <paramref name="tolerance"/> of the character's height below the floor (s&amp;box Z = 0). Never
+		/// lowers. For creatures whose clips are not placed on the ground: Survive's Aerial hovers with its tentacles metres
+		/// below its root, the Siren camera hangs from its mount point, the Mimic waits buried. Played as stored, half the
+		/// body would sit under the floor it was spawned on. Returns the lift in s&amp;box units (0 when none).
+		/// </summary>
+		public static float LiftAboveFloor( CharacterGeometry geometry, AnimationClip clip, float tolerance = 0.05f )
+		{
+			if ( geometry == null || clip == null || geometry.IsEmpty ) return 0;
+			var (positions, _) = Skin( geometry, new CharacterPose( geometry, clip, RootMotion.Keep ).Model( 0 ) );
+			float low = float.MaxValue;
+			foreach ( var list in positions ) foreach ( var p in list ) low = Math.Min( low, p.Z );
+			float height = Math.Max( geometry.Max.Z - geometry.Min.Z, 1 );
+			if ( !( low < -tolerance * height ) ) return 0;
+			float lift = -low / FmdlCoordinates.Scale;
+			bool any = false;
+			for ( int b = 0; b < geometry.Bones.Count; b++ )
+			{
+				if ( geometry.Bones[b].Parent >= 0 || !clip.Tracks.TryGetValue( geometry.Bones[b].NameHash, out var track ) ) continue;
+				if ( track.Positions == null )
+				{
+					// A root the clip only turns: give it its bind place (Fox model space, unlifted, as decoded positions are) to raise
+					var bind = geometry.Bones[b].FoxPosition;
+					track.Positions = new Vector3[Math.Max( track.Rotations?.Length ?? 1, 1 )];
+					for ( int f = 0; f < track.Positions.Length; f++ ) track.Positions[f] = bind;
+				}
+				for ( int f = 0; f < track.Positions.Length; f++ ) track.Positions[f].Y += lift;
+				any = true;
+			}
+			return any ? -low : 0;
+		}
+
 		/// <summary>The bind pose's local transforms: what a clip that moves nothing gives.</summary>
 		public static BoneTransform[] BindLocals( CharacterGeometry geometry )
 		{
