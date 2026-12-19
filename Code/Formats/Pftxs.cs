@@ -100,6 +100,13 @@ namespace FoxEngine.Formats
 							if ( hash == entry.Hash ) entry.Ftex = bytes;
 							else if ( Hashing.TryGetExtension( hash, out extension ) && extension.EndsWith( ".ftexs", StringComparison.Ordinal ) )
 								entry.SideFiles[extension[0] - '0'] = bytes;
+							// One Metal Gear Survive block (mafr_factory.pftxs) heads itself with the right path but the wrong
+							// extension id; its .ftex record carries the real hash, which then names the entry.
+							else if ( extension == "ftex" && (hash & SamePath) == (entry.Hash & SamePath) && entry.Ftex == null )
+							{
+								entry.Ftex = bytes;
+								entry.Hash = hash;
+							}
 						}
 						if ( entry.Ftex == null ) throw new InvalidDataException( "Pftxs block has no .ftex" );
 						entries.Add( entry );
@@ -109,6 +116,9 @@ namespace FoxEngine.Formats
 				at += size;
 			}
 		}
+
+		/// <summary>The path part of a QAR hash: everything below the extension id, the meta flag included.</summary>
+		const ulong SamePath = (1UL << Hashing.ExtensionShift) - 1;
 
 		void ReadVersion1( byte[] data )
 		{

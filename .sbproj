@@ -11,7 +11,8 @@
   "EditorReferences": null,
   "Mounts": [
     "mgsvtpp",
-    "mgsvgz"
+    "mgsvgz",
+    "mgsurvive"
   ],
   "IsStandaloneOnly": false,
   "Metadata": {

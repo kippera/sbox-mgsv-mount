@@ -1,6 +1,6 @@
 # Fox Engine mount for s&box
 
-Mounts Metal Gear Solid V from the installed Steam games, reading their own archives. Private project: the game data
+Mounts Metal Gear Solid V and Metal Gear Survive from the installed Steam games, reading their own archives. Private project: the game data
 stays in the game folders; nothing extracted from it is committed or published.
 
 ## Status
@@ -13,6 +13,13 @@ Only what has been checked in s&box counts as supported; offline checks alone ar
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | [Metal Gear Solid V: The Phantom Pain](https://store.steampowered.com/app/287700) | `mgsvtpp` | ❌ | ⚠️ | ❌ | ❌ | ✅ | ✅ | ❌ | ⚠️ |
 | [Metal Gear Solid V: Ground Zeroes](https://store.steampowered.com/app/311340) | `mgsvgz` | ❌ | ⚠️ | ❌ | ❌ | ✅ | ✅ | ❌ | ⚠️ |
+| [Metal Gear Survive](https://store.steampowered.com/app/543900) | `mgsurvive` | ❌ | ❌ | ❌ | ❌ | ❔ | ❌ | ❌ | ❔ |
+
+Metal Gear Survive (stage S0, 2026-12-19, not yet seen in s&box; see "Survive S0: how to test" and
+`docs/SURVIVE_RESEARCH.md`): the third mount reads Survive's own archives (SQAR version 2), names 72.4% of its files with
+the existing dictionaries (the rest are mostly textures, which models find by hash anyway) and registers its models
+and textures the way the other two do, so its props should already appear. Its own people, creatures and animation
+sets (stages S2, S3) aren't catalogued yet; the few Phantom Pain characters that ship in Survive are.
 
 Models and Materials are static props (stage 1), checked in s&box on 2026-12-17 for both games. Materials are partial:
 "layer" materials on the second UV set (579 TPP and 107 GZ surfaces: rocks, cliffs, buildings, D-Dog's coat) are drawn
@@ -51,7 +58,7 @@ What the features above are built on:
 
 | Format | What it is | TPP | GZ | Notes |
 | --- | --- | --- | --- | --- |
-| `.dat` (SQAR) | Archive | ✅ | ➖ | 15 archives, 129,672 files, all named. SnakeBite installs read the vanilla backups. |
+| `.dat` (SQAR) | Archive | ✅ | ➖ | 15 archives, 129,672 files, all named. SnakeBite installs read the vanilla backups. Survive: 7 version 2 archives, 84,241 files, 72.4% named; every entry matches GzsTool's own listing (`QARXML`). |
 | `.g0s` | Archive | ➖ | ✅ | 2 archives, 16,222 files, 99.7% named. `data_00.g0s` is a video. |
 | `.fpk` / `.fpkd` | Package | ❔ | ❔ | Every package in both games parses offline (33,620 packages, 210,256 files inside). |
 | Path dictionaries | File names | ✅ | ✅ | `Assets/dictionary`, compiled into the mount at build time (`tools/embed/dictionaries.py`). |
@@ -73,7 +80,7 @@ What the features above are built on:
 
 In s&box a mount is indexed the first time something uses it: expand the game under **Games** on the spawn menu's
 Props page, or pick it on the menu's maps page. The log (`logs/sbox.log`) then shows `MGSV TPP mount: …` /
-`MGSV GZ mount: …` with file counts and timing.
+`MGSV GZ mount: …` / `MG Survive mount: …` with file counts and timing.
 
 ## Stage 1: how to test
 
@@ -302,6 +309,23 @@ What to look for:
 What to report: the title, the group and choice, and what you saw (gear floating, missing, doubled, white or wrong
 textures, a ragdoll that drops the gear).
 
+## Survive S0: how to test
+
+Install with `tools/install.sh` and restart s&box. Metal Gear Survive (app 543900) must be installed.
+
+1. Open the spawn menu's **Props** page and expand **Metal Gear Survive** under **Games**. Indexing the first time
+   takes a few seconds (offline: 0.6 s warm, 22 GB of archives); `logs/sbox.log` should show `MG Survive mount:
+   indexed in … ms: 7/7 archives, 84241 files, 60963 named …` and, from the second time on, `reopened from the saved
+   index`.
+2. Expected folders: `Assets/ssd/…` (Survive's own: `chara`, `environ/object/ssd_afgh`, `ssd_base`, `ssd_mtbs`,
+   `weapon`, `mecha` …) and `Assets/tpp/…` (Phantom Pain assets Survive ships again).
+3. Spawn a few Survive models and check they have textures and collision, for example
+   `ssd/environ/object/ssd_base/…` (base camp props), `ssd/chara/zmb/…` (Wanderer pieces, no animation yet),
+   `ssd/weapon/bld/…` (melee weapons).
+4. The two existing mounts should behave exactly as before.
+
+What to report: whether Survive shows up and indexes, the log lines above, and any white, missing or broken props.
+
 ## Scripts
 
 - `tools/build.sh` compiles the mount with s&box's own compiler (same API whitelist as the game) and its shader with
@@ -320,7 +344,11 @@ textures, a ragdoll that drops the gear).
   which set each character gets) and `POSE=1` (animation space checks; `POSE_CLIP=core#idle POSE_FRAMES=quarters
   POSE_OUT=dir` exports posed frames for rendering, `POSE_BAKE=all` decodes every character's clips as the mount does).
 
-Game folders default to the 2 TB Steam library; override with `TPP_DIR`, `GZ_DIR` and `SBOX_DIR`.
+`GAME=survive` limits a run to Metal Gear Survive (it runs every probe The Phantom Pain does);
+`QARXML=<folder>` compares each QAR archive with GzsTool's XML listing of it (kapuragu/FoxQarXml, MIT, e.g. its
+`ssd/release` folder; kept outside the project).
+
+Game folders default to the 2 TB Steam library; override with `TPP_DIR`, `GZ_DIR`, `SURVIVE_DIR` and `SBOX_DIR`.
 
 There is no .NET SDK on this machine: the scripts borrow the system `dotnet` launcher and point it at s&box's bundled
 runtime, and the verify tool is compiled with Mono's `csc` (Roslyn 3.9). That is why `Code/Formats` is written in
@@ -332,7 +360,7 @@ C# 9 with no s&box types: the same files compile in both places.
 - `Code/Resource/` holds the s&box loaders: models (`PropLoader`), people (`CharacterLoader`, `CharacterPrefab`,
   `CharacterRagdollSwitch`), animation baking (`AnimationBaker`), textures (`FtexLoader`) and materials.
 - `Assets/shaders/fox.shader` is the prop shader.
-- `Code/Mounts/Tpp`, `Code/Mounts/Gz` hold one `BaseGameMount` per game, as in Facepunch's SourceEngine mount project.
+- `Code/Mounts/Tpp`, `Code/Mounts/Gz`, `Code/Mounts/Survive` hold one `BaseGameMount` per game, as in Facepunch's SourceEngine mount project.
 - `Assets/dictionary/` holds community path dictionaries. The archives name files by hash only; see
   `Assets/dictionary/SOURCES.md` for where each came from and its licence status.
 - `docs/` holds research notes and the staged plan.
@@ -352,6 +380,11 @@ backup exists, so mods don't leak into the mount. See `docs/STAGE0_RESEARCH.md`.
 4. Maps: Ground Zeroes' Camp Omega first, then Mother Base, then the open world with block streaming.
 5. Weapons: models, ammo GameResources, stats from the game's Lua tables.
 6. Vehicles: drivable jeeps, trucks and APCs from their vehicle setup files.
+
+Metal Gear Survive follows the same stages (see `docs/SURVIVE_RESEARCH.md`): S0 readers and the mount (done, awaiting
+s&box test), S1 props, S2 characters (avatar parts, NPCs, Wanderers and other creatures; asset roots
+`/Assets/tpp` + `/Assets/ssd`), S3 animation (Survive's own motion sets), S4 maps (Dite, Africa, base camp),
+S5 weapons, S6 vehicles and mecha.
 
 ## References
 

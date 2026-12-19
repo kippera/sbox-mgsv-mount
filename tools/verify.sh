@@ -22,4 +22,4 @@ csc -nologo -nostdlib -noconfig -langversion:9 -optimize+ -target:exe -out:"$wor
 [ -f "$work/verify.dll" ] || { echo "Verify tool build failed" >&2; exit 1; }
 echo '{ "runtimeOptions": { "tfm": "net11.0", "framework": { "name": "Microsoft.NETCore.App", "version": "11.0.0" } } }' > "$work/verify.runtimeconfig.json"
 
-sbox_dotnet "$work/verify.dll" "$tpp" "$gz" "$project" "$@"
+sbox_dotnet "$work/verify.dll" "$tpp" "$gz" "$project" "$survive" "$@"

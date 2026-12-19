@@ -125,7 +125,7 @@ public static class MotionCatalogProbe
 	static CharacterCatalog BuildCatalog( string game, FileIndex index, PackageIndex packages, out FoxDataNames partsNames )
 	{
 		TableDressing dressing = null;
-		if ( game == "tpp" )
+		if ( game != "gz" )
 		{
 			var variations = new FormVariationLibrary( index, packages );
 			variations.EnsureLoaded();

@@ -7,6 +7,7 @@ sbox="${SBOX_DIR:-$HOME/.local/share/Steam/steamapps/common/sbox}"
 library="/run/media/kipper/2tb/SteamLibrary/steamapps/common"
 tpp="${TPP_DIR:-$library/MGS_TPP}"
 gz="${GZ_DIR:-$library/Metal Gear Solid Ground Zeroes}"
+survive="${SURVIVE_DIR:-$library/METAL GEAR SURVIVE}"
 dll="package.local.foxengine.dll"
 
 [ -f "$sbox/bin/managed/ProjectBuild.dll" ] || { echo "s&box not found at $sbox (set SBOX_DIR)" >&2; exit 1; }

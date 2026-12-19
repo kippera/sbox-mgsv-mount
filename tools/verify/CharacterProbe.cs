@@ -59,7 +59,7 @@ public static class CharacterProbe
 			using ( var reader = File.OpenText( dict ) ) reportNames.Load( reader );
 
 		watch.Restart();
-		var variations = game == "tpp" ? new FormVariationLibrary( index, packages ) : null;
+		var variations = game != "gz" ? new FormVariationLibrary( index, packages ) : null;
 		variations?.EnsureLoaded();
 		var builder = new CharacterBuilder( packages, variations, fmdlNames );
 		Console.WriteLine( $"{game}: characters: variations loaded in {watch.ElapsedMilliseconds} ms" );

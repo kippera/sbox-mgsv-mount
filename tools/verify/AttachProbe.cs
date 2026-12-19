@@ -123,7 +123,7 @@ public static class AttachProbe
 			partsNames.AddKnownPaths( index, packages );
 		}
 		var catalog = CharacterCatalog.Build( index, packages, partsNames );
-		var variations = game == "tpp" ? new FormVariationLibrary( index, packages ) : null;
+		var variations = game != "gz" ? new FormVariationLibrary( index, packages ) : null;
 		variations?.EnsureLoaded();
 		var builder = new CharacterBuilder( packages, variations, FmdlNames.CreateDefault() );
 		var attachments = new CharacterAttachments( packages, variations, FmdlNames.CreateDefault(), partsNames );

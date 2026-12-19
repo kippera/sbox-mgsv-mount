@@ -70,7 +70,7 @@ public static class PoseProbe
 		FormVariationLibrary variations = null;
 		var library = new TextureLibrary( index, packages );
 		TableDressing dressing = null;
-		if ( game == "tpp" )
+		if ( game != "gz" )
 		{
 			variations = new FormVariationLibrary( index, packages );
 			variations.EnsureLoaded();

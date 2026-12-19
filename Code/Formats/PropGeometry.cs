@@ -253,7 +253,7 @@ namespace FoxEngine.Formats
 		public Vector3 Min, Max;
 
 		/// <summary>Meshes drawn, and meshes left out because the game hides them by default (shadow proxies, "_IV" groups).</summary>
-		public int DrawnMeshes, HiddenMeshes;
+		public int DrawnMeshes, HiddenMeshes, BrokenMeshes;
 
 		public int TriangleCount
 		{
@@ -312,6 +312,13 @@ namespace FoxEngine.Formats
 					geometry.HiddenMeshes++;
 					continue;
 				}
+				// A few Metal Gear Survive meshes (ssdb_plnt001) hold non-finite positions; such a mesh is left out
+				// rather than poisoning the bounds, tangents and collision hull.
+				if ( !AllFinite( mesh.Positions ) )
+				{
+					geometry.BrokenMeshes++;
+					continue;
+				}
 
 				var surface = PropSurface.Of( model, mesh );
 				PropBatch batch;
@@ -333,8 +340,8 @@ namespace FoxEngine.Formats
 					var normal = mesh.Normals != null && i < mesh.Normals.Length ? FmdlCoordinates.Direction( mesh.Normals[i] ) : Vector3.UnitZ;
 					float length = normal.Length();
 					batch.Normals.Add( length > 1e-6f ? normal / length : Vector3.UnitZ );
-					batch.Uvs.Add( uvs != null && i < uvs.Length ? uvs[i] : Vector2.Zero );
-					if ( surface.LayerNeedsSecondUv ) batch.Uvs2.Add( uvs2 != null && i < uvs2.Length ? uvs2[i] : Vector2.Zero );
+					batch.Uvs.Add( FiniteUv( uvs, i ) );
+					if ( surface.LayerNeedsSecondUv ) batch.Uvs2.Add( FiniteUv( uvs2, i ) );
 					min = Vector3.Min( min, position );
 					max = Vector3.Max( max, position );
 				}
@@ -362,6 +369,20 @@ namespace FoxEngine.Formats
 			geometry.Min = any ? min : Vector3.Zero;
 			geometry.Max = any ? max : Vector3.Zero;
 			return geometry;
+		}
+
+		static bool AllFinite( Vector3[] positions )
+		{
+			foreach ( var p in positions )
+				if ( !float.IsFinite( p.X ) || !float.IsFinite( p.Y ) || !float.IsFinite( p.Z ) ) return false;
+			return true;
+		}
+
+		static Vector2 FiniteUv( Vector2[] uvs, int i )
+		{
+			if ( uvs == null || i >= uvs.Length ) return Vector2.Zero;
+			var uv = uvs[i];
+			return float.IsFinite( uv.X ) && float.IsFinite( uv.Y ) ? uv : Vector2.Zero;
 		}
 
 		/// <summary>

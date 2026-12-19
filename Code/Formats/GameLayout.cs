@@ -67,6 +67,33 @@ namespace FoxEngine.Formats
 			return list;
 		}
 
+		/// <summary>
+		/// Metal Gear Survive's archives, highest priority first: the patch (master/0/00.dat, 01.dat), any update under
+		/// master/1/*/0 (the game supports them; none ship today), data1, then the chunk and texture archives. Its
+		/// foxfs.dat lists chunk0 "afgh" and chunk1 "mafr". All are SQAR version 2. Survive has no mod manager, so
+		/// there are no *.original backups to prefer.
+		/// </summary>
+		public static List<string> SurviveArchives( Func<string, bool> exists, Func<string, IEnumerable<string>> subfolders )
+		{
+			var list = new List<string>();
+			void Add( string path )
+			{
+				if ( exists( path ) && !list.Contains( path ) ) list.Add( path );
+			}
+
+			Add( "master/0/00.dat" );
+			Add( "master/0/01.dat" );
+			foreach ( var update in subfolders( "master/1" ).OrderByDescending( x => x, StringComparer.OrdinalIgnoreCase ) )
+			{
+				Add( $"master/1/{update}/0/00.dat" );
+				Add( $"master/1/{update}/0/01.dat" );
+			}
+			Add( "master/data1.dat" );
+			for ( int i = 0; i <= 9; i++ ) Add( $"master/chunk{i}.dat" );
+			for ( int i = 0; i <= 9; i++ ) Add( $"master/texture{i}.dat" );
+			return list;
+		}
+
 		/// <summary>Ground Zeroes' candidate archives. data_00.g0s is a video; callers keep only those that pass G0sArchive.IsG0s.</summary>
 		public static List<string> GzArchives( Func<string, bool> exists )
 		{

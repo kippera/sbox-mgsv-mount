@@ -27,9 +27,8 @@ public static class IndexProbe
 	{
 		if ( Environment.GetEnvironmentVariable( "INDEX" ) != "1" ) return 0;
 
-		var args = Environment.GetCommandLineArgs();
-		string dir = game == "tpp" ? args[1] : args[2];
-		string project = args[3];
+		string dir = Program.GameDir( game );
+		string project = Program.ProjectDir;
 		string cacheDir = Environment.GetEnvironmentVariable( "INDEX_DIR" ) ?? Path.GetTempPath();
 		Directory.CreateDirectory( cacheDir );
 		int failures = 0;
@@ -109,9 +108,8 @@ public static class IndexProbe
 	static int LoadOnly( string game, string dir, string file )
 	{
 		List<string> paths;
-		if ( game == "tpp" )
-			paths = GameLayout.TppArchives( p => File.Exists( Path.Combine( dir, p ) ),
-				p => Directory.Exists( Path.Combine( dir, p ) ) ? Directory.GetDirectories( Path.Combine( dir, p ) ).Select( Path.GetFileName ) : Enumerable.Empty<string>(), out _ );
+		if ( game != "gz" )
+			paths = Program.QarArchives( game, dir, out _ );
 		else
 			paths = GameLayout.GzArchives( p => File.Exists( Path.Combine( dir, p ) ) ).Where( p =>
 			{
@@ -139,11 +137,9 @@ public static class IndexProbe
 	static FileIndex OpenSequential( string game, string dir, string project, NameDictionary names, out List<string> paths )
 	{
 		var index = new FileIndex();
-		if ( game == "tpp" )
+		if ( game != "gz" )
 		{
-			paths = GameLayout.TppArchives( p => File.Exists( Path.Combine( dir, p ) ),
-				p => Directory.Exists( Path.Combine( dir, p ) ) ? Directory.GetDirectories( Path.Combine( dir, p ) ).Select( Path.GetFileName ) : Enumerable.Empty<string>(),
-				out _ );
+			paths = Program.QarArchives( game, dir, out _ );
 			foreach ( var path in paths )
 			{
 				var archive = new QarArchive( File.OpenRead( Path.Combine( dir, path ) ), path );
@@ -343,7 +339,7 @@ public static class IndexProbe
 		int victim = copies.Count / 3; // not one of the 8 sampled entries
 		copies[victim].DataHash[0] ^= 1;
 
-		var dir = Environment.GetCommandLineArgs()[1];
+		var dir = Program.GameDir( game );
 		using ( var archive = new QarArchive( File.OpenRead( Path.Combine( dir, source.Name ) ), source.Name, copies, source.Fingerprint ) )
 		{
 			try

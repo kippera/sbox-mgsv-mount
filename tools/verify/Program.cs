@@ -10,14 +10,15 @@ using FoxEngine.Formats;
 
 /// <summary>
 /// Offline checks of the game files, using the same readers and archive order as the mounts. Arguments: TPP folder,
-/// GZ folder, project folder (all from tools/verify.sh). Probes are picked with environment variables:
+/// GZ folder, project folder, Survive folder (all from tools/verify.sh). Probes are picked with environment variables:
 ///   (none)            summary of both games: archives, file counts, naming coverage, file types
-///   GAME=tpp|gz       limit to one game
+///   GAME=tpp|gz|survive  limit to one game (Survive runs every probe The Phantom Pain does)
 ///   READALL=1         read every visible file, check its magic; parse every fpk/fpkd and check its inner files' magics
 ///   LIST=text         list named files whose path contains text (LIMIT=n, default 200)
 ///   FPK=path          list one package's entries and references
 ///   EXTRACT=path      write a file to OUT (default: the current folder); "pkg.fpk:inner/name.fmdl" extracts from a package
 /// Format probes (each in its own file, each documents its options in its header; several can run in one go):
+///   QARXML=folder     QarXmlProbe: every QAR archive against GzsTool's XML of it (kapuragu/FoxQarXml, e.g. ssd/release)
 ///   INDEX=1           IndexProbe: rebuild the index as the mount does, save and reload the cache, damage tests
 ///                     (INDEX_FULL=1 unpacks every package, INDEX_LOADONLY=1 times a cache reload, INDEX_DIR=folder)
 ///   FTEX=1            FtexProbe: convert every .ftex to DDS (FTEX_FPK=1, FTEX_PFTXS=1, FTEX_DUMP=path, FTEX_OUT=dir, ...)
@@ -57,6 +58,10 @@ static class Program
 	{
 		string tppDir = args[0], gzDir = args[1];
 		project = args[2];
+		string surviveDir = args.Length > 3 ? args[3] : "";
+		dirs["tpp"] = tppDir;
+		dirs["gz"] = gzDir;
+		dirs["survive"] = surviveDir;
 		var game = Env( "GAME" );
 
 		var names = new NameDictionary();
@@ -68,13 +73,18 @@ static class Program
 		int failures = 0;
 		if ( game == null || game == "tpp" )
 		{
-			using var tpp = OpenTpp( tppDir, names );
+			using var tpp = OpenQar( "tpp", tppDir, names );
 			if ( tpp != null ) failures += Probe( "tpp", tpp, names );
 		}
 		if ( game == null || game == "gz" )
 		{
 			using var gz = OpenGz( gzDir );
 			if ( gz != null ) failures += Probe( "gz", gz, names );
+		}
+		if ( game == null || game == "survive" )
+		{
+			using var survive = OpenQar( "survive", surviveDir, names );
+			if ( survive != null ) failures += Probe( "survive", survive, names );
 		}
 		return failures == 0 ? 0 : 1;
 	}
@@ -83,15 +93,35 @@ static class Program
 
 	static string Dict( string relative ) => Path.Combine( project, "Assets", relative );
 
-	static FileIndex OpenTpp( string dir, NameDictionary names )
+	static readonly Dictionary<string, string> dirs = new Dictionary<string, string>();
+
+	/// <summary>The project folder (Assets/dictionary lives under it).</summary>
+	public static string ProjectDir => project;
+
+	/// <summary>A game's install folder, as tools/verify.sh passed it.</summary>
+	public static string GameDir( string game ) => dirs.TryGetValue( game, out var dir ) ? dir : "";
+
+	/// <summary>The QAR games' archives, highest priority first, exactly as their mounts pick them.</summary>
+	public static List<string> QarArchives( string game, string dir, out List<string> notes )
 	{
-		if ( !Directory.Exists( dir ) ) { Console.WriteLine( "tpp: not installed" ); return null; }
+		bool Exists( string p ) => File.Exists( Path.Combine( dir, p ) );
+		IEnumerable<string> Subfolders( string p ) => Directory.Exists( Path.Combine( dir, p ) )
+			? Directory.GetDirectories( Path.Combine( dir, p ) ).Select( Path.GetFileName ) : Enumerable.Empty<string>();
+		if ( game == "survive" )
+		{
+			notes = new List<string>();
+			return GameLayout.SurviveArchives( Exists, Subfolders );
+		}
+		return GameLayout.TppArchives( Exists, Subfolders, out notes );
+	}
+
+	static FileIndex OpenQar( string game, string dir, NameDictionary names )
+	{
+		if ( string.IsNullOrEmpty( dir ) || !Directory.Exists( dir ) ) { Console.WriteLine( $"{game}: not installed" ); return null; }
 
 		var watch = Stopwatch.StartNew();
-		var paths = GameLayout.TppArchives( p => File.Exists( Path.Combine( dir, p ) ),
-			p => Directory.Exists( Path.Combine( dir, p ) ) ? Directory.GetDirectories( Path.Combine( dir, p ) ).Select( Path.GetFileName ) : Enumerable.Empty<string>(),
-			out var notes );
-		foreach ( var note in notes ) Console.WriteLine( "tpp: " + note );
+		var paths = QarArchives( game, dir, out var notes );
+		foreach ( var note in notes ) Console.WriteLine( $"{game}: " + note );
 
 		// Open in parallel, add in priority order (the mount does the same)
 		var archives = new IFoxArchive[paths.Count];
@@ -111,9 +141,9 @@ static class Program
 		{
 			index.Add( archives[i] );
 			int count = archives[i].Entries.Count;
-			Console.WriteLine( $"tpp: {paths[i],-40} {count,6} files  {Pct( named[i], count ),6} named  {times[i],5} ms" );
+			Console.WriteLine( $"{game}: {paths[i],-40} {count,6} files  {Pct( named[i], count ),6} named  {times[i],5} ms" );
 		}
-		Console.WriteLine( $"tpp: opened {paths.Count} archives in {watch.ElapsedMilliseconds} ms" );
+		Console.WriteLine( $"{game}: opened {paths.Count} archives in {watch.ElapsedMilliseconds} ms" );
 		return index;
 	}
 
@@ -199,6 +229,7 @@ static class Program
 
 		// Each probe does nothing unless its own variable is set
 		int failures = 0;
+		failures += QarXmlProbe.Run( game, index, names );
 		failures += IndexProbe.Run( game, index, names );
 		failures += FtexProbe.Run( game, index, names );
 		failures += FmdlProbe.Run( game, index, names );

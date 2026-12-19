@@ -441,7 +441,7 @@ public static class MotionProbe
 		{
 			FormVariationLibrary variations = null;
 			TableDressing dressing = null;
-			if ( game == "tpp" )
+			if ( game != "gz" )
 			{
 				variations = new FormVariationLibrary( index, packages );
 				variations.EnsureLoaded();

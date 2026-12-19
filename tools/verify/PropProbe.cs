@@ -51,7 +51,7 @@ public static class PropProbe
 		var packages = PackageScanner.Build( index, game == "gz" ? names : null, out var errors );
 		var library = new TextureLibrary( index, packages );
 		// As the TPP mount does: dress each prop with its default form variation (GZ has none it needs)
-		var variations = game == "tpp" ? new FormVariationLibrary( index, packages ) : null;
+		var variations = game != "gz" ? new FormVariationLibrary( index, packages ) : null;
 		variations?.EnsureLoaded();
 		var fmdlNames = FmdlNames.CreateDefault();
 		var models = packages.WithExtension( "fmdl" ).Where( f => filter == null || f.Path.IndexOf( filter, StringComparison.OrdinalIgnoreCase ) >= 0 ).ToList();
