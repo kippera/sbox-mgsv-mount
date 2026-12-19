@@ -83,6 +83,7 @@ namespace FoxEngine.Formats
 			var missing = new List<ulong>();
 			var gear = new List<string>();
 
+			const int HelmetKind = 201;
 			void AddVariation( string path )
 			{
 				if ( path == null ) return;
@@ -95,6 +96,13 @@ namespace FoxEngine.Formats
 			}
 
 			AddVariation( body.Variation );
+			// XOF (wss) and the child soldiers (chd) wear their helmet: their bodies store it shown, unlike everyone else's
+			// equipment, which is off unless picked. Still a choice, so the headgear body group can take it off
+			string bodyCode = recipe.Models.Count > 0 ? ( SoldierTables.CharaFolder( recipe.Models[0] ) ?? "" ) : "";
+			if ( ( bodyCode.Equals( "wss", StringComparison.OrdinalIgnoreCase ) || bodyCode.Equals( "chd", StringComparison.OrdinalIgnoreCase ) )
+				&& resolver.Variation( body.Variation ) is { } helmetData
+				&& helmetData.Choices.Exists( c => c.Kind == HelmetKind && c.Options.Count > 0 ) )
+				recipe.Choices[HelmetKind] = 0;
 			if ( face != null && kind.NeedsHead )
 			{
 				int tone = HandTone( face );
