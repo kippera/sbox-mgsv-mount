@@ -135,7 +135,10 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 		}
 		AddMaterialGroups( builder, geometry, meshMaterials, problems );
 
-		if ( ragdoll ) AddRagdoll( builder, geometry, layout );
+		// The jointed ragdoll in the main model too, so spawning it from the mount's model list (a plain prop) gives a
+		// ragdoll, not a stiff statue. The NPC prefabs stand on their own box collider and never use the model's
+		// physics, so this doesn't change them. A character with no ragdoll layout keeps the single hull.
+		if ( ragdoll || layout.Bodies.Count > 1 ) AddRagdoll( builder, geometry, layout );
 		else AddHull( builder, geometry, layout );
 		int baked = 0;
 		if ( clips is { Count: > 0 } )
