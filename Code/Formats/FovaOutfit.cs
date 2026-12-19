@@ -45,6 +45,40 @@ namespace FoxEngine.Formats
 			[211] = ("body armour", None),
 		};
 
+		/// <summary>The skin colour look (a soldier body's hand textures, lightest c00 to darkest c04, then z00).</summary>
+		public const int Skin = 100;
+
+		/// <summary>
+		/// The body group a choice kind is switched in on an assembled character: the cap (200) and helmet (201) share
+		/// "headgear" (a soldier wears one or the other); other equipment by what it is ("goggles", "gas mask", "throat
+		/// cover", "chest rig", "armour", or "equipment 2xx"); clothes looks "look N".
+		/// </summary>
+		public static string GroupName( int kind )
+		{
+			switch ( kind )
+			{
+				case 200:
+				case 201: return "headgear";
+				case 202: return "goggles";
+				case 203: return "gas mask";
+				case 205: return "throat cover";
+				case 210: return "chest rig";
+				case 211: return "armour";
+			}
+			return IsEquipment( kind ) ? "equipment " + kind : "look " + kind;
+		}
+
+		/// <summary>
+		/// A short label for one option of a choice, for body group choices and logs: "none", the equipment's name (with
+		/// the option's number when the kind has several, "chest rig 2"), or "option N" for a look.
+		/// </summary>
+		public static string OptionLabel( int kind, int option, int optionCount )
+		{
+			if ( option == None ) return "none";
+			if ( Equipment.TryGetValue( kind, out var known ) ) return optionCount > 1 ? $"{known.Name} {option}" : known.Name;
+			return "option " + option;
+		}
+
 		/// <summary>True for a choice the game makes per soldier from its equipment rather than at random.</summary>
 		public static bool IsEquipment( int kind ) => kind >= FirstEquipment;
 

@@ -120,7 +120,10 @@ namespace FoxEngine.Formats
 			}
 
 			MergeSkeleton( geometry );
-			for ( int p = 0; p < geometry.Pieces.Count; p++ ) AddMeshes( geometry, p, changes[p] );
+			var outfit = PlanBodyGroups( geometry, changes );
+			for ( int p = 0; p < geometry.Pieces.Count; p++ ) AddMeshes( geometry, p, changes[p], outfit );
+			FinishBodyGroups( geometry, outfit );
+			if ( variations != null ) PlanMaterialGroups( geometry, changes );
 
 			// Models hung at connection points, from the .parts and from the variations just applied (the chosen options only).
 			// Before pruning, so their carrying bones count as used, and before standing on the origin, so they are raised too.
@@ -431,7 +434,7 @@ namespace FoxEngine.Formats
 		}
 
 		/// <summary>Applies the variations to a piece's mesh groups, then turns its visible meshes into skinned batches.</summary>
-		void AddMeshes( CharacterGeometry geometry, int p, List<FovaDefault> changes )
+		void AddMeshes( CharacterGeometry geometry, int p, List<FovaDefault> changes, Outfit outfit )
 		{
 			var piece = geometry.Pieces[p];
 			var model = piece.Model;
@@ -457,23 +460,30 @@ namespace FoxEngine.Formats
 			var batches = new Dictionary<string, CharacterBatch>();
 			var min = geometry.IsEmpty ? new Vector3( float.MaxValue ) : geometry.Min;
 			var max = geometry.IsEmpty ? new Vector3( float.MinValue ) : geometry.Max;
+			var choices = new List<int>();
 			foreach ( var mesh in model.Meshes )
 			{
-				if ( !Drawn( model, mesh, visible ) || mesh.Positions == null || mesh.Indices == null || mesh.Indices.Length < 3 )
+				// Drawn as built, or by only some choices of a body group (gear switched off by default, a look's alternative)
+				int group = outfit.Classify( p, model, mesh, visible, choices );
+				bool usable = mesh.Positions != null && mesh.Indices != null && mesh.Indices.Length >= 3 && !mesh.Has( FmdlMeshFlags.ShadowOnly );
+				if ( !usable || ( group < 0 && !Drawn( model, mesh, visible ) ) )
 				{
 					piece.HiddenMeshes++;
 					continue;
 				}
 				var surface = PropSurface.Of( model, mesh );
-				if ( !batches.TryGetValue( surface.Key, out var batch ) )
+				string key = group < 0 ? surface.Key : $"{surface.Key}|group {group}|{string.Join( ",", choices )}";
+				if ( !batches.TryGetValue( key, out var batch ) )
 				{
-					batch = new CharacterBatch { Piece = p, Package = piece.File.Package };
+					batch = new CharacterBatch { Piece = p, Package = piece.File.Package, BodyGroup = group };
+					if ( group >= 0 ) batch.Choices.AddRange( choices );
 					batch.Mesh.Surface = surface;
-					batches.Add( surface.Key, batch );
+					batches.Add( key, batch );
 					geometry.Batches.Add( batch );
 				}
 				AddMesh( geometry, piece, mesh, batch, ref min, ref max );
-				piece.DrawnMeshes++;
+				if ( batch.DrawnByDefault ) piece.DrawnMeshes++;
+				else piece.SwitchableMeshes++;
 			}
 			geometry.Min = geometry.IsEmpty ? Vector3.Zero : min;
 			geometry.Max = geometry.IsEmpty ? Vector3.Zero : max;
@@ -497,6 +507,310 @@ namespace FoxEngine.Formats
 						piece.TextureSwaps++;
 					}
 				}
+		}
+
+		/// <summary>
+		/// The body groups a character could get and, per piece, every group choice's mesh group visibility: worked out
+		/// before the meshes are batched, so each mesh can be put in the group whose choices draw it differently.
+		/// </summary>
+		sealed class Outfit
+		{
+			/// <summary>Candidate groups, in order; only those with a mesh that varies are kept (<see cref="Used"/>).</summary>
+			public readonly List<CharacterBodyGroup> Groups = new List<CharacterBodyGroup>();
+
+			/// <summary>Per piece, per group, per choice: visibility of the piece's mesh groups (choice 0 is null: as built).</summary>
+			public readonly List<List<bool[]>[]> Visible = new List<List<bool[]>[]>();
+
+			/// <summary>Groups that made the cut (some mesh varies, within s&amp;box's 64 choices).</summary>
+			public bool[] Used = Array.Empty<bool>();
+
+			/// <summary>
+			/// The group (index into <see cref="Groups"/>) whose choices draw a mesh differently, filling
+			/// <paramref name="choices"/> with the choices that draw it; -1 when no used group changes it (it is then drawn
+			/// as built or not at all). A mesh changed by two groups goes to the first, judged with the other at its default.
+			/// </summary>
+			public int Classify( int piece, FmdlFile model, FmdlMesh mesh, bool[] asBuilt, List<int> choices )
+			{
+				choices.Clear();
+				if ( piece >= Visible.Count ) return -1;
+				var groups = Visible[piece];
+				for ( int g = 0; g < Groups.Count; g++ )
+				{
+					if ( !Used[g] ) continue;
+					choices.Clear();
+					var options = groups[g];
+					for ( int c = 0; c < options.Count; c++ )
+						if ( Drawn( model, mesh, options[c] ?? asBuilt ) ) choices.Add( c );
+					if ( choices.Count > 0 && choices.Count < options.Count ) return g;
+				}
+				choices.Clear();
+				return -1;
+			}
+		}
+
+		/// <summary>Body groups can't have more choices than this in all (s&amp;box keeps them in a 64-bit mask).</summary>
+		public const int MaxBodyGroupChoices = 64;
+
+		/// <summary>
+		/// The body groups the recipe's variations offer: every choice kind of a recipe variation (on any piece) whose options
+		/// switch mesh groups. Equipment first (headgear, goggles, gas mask, throat cover, chest rig, armour), then clothes
+		/// looks. Choice 0 is the outfit as built; then each other option of each kind in the group, and "none" for
+		/// equipment worn by default. Groups that change no mesh, or would take the model past
+		/// <see cref="MaxBodyGroupChoices"/>, are dropped (the latter noted as a problem).
+		/// </summary>
+		Outfit PlanBodyGroups( CharacterGeometry geometry, List<List<FovaDefault>> changes )
+		{
+			var outfit = new Outfit();
+			var recipe = geometry.Recipe;
+			var kinds = new SortedDictionary<int, FovaChoice>();
+			foreach ( var list in changes )
+				foreach ( var change in list )
+				{
+					if ( change.Rule != "named" || change.Variation?.Data == null ) continue;
+					foreach ( var choice in change.Variation.Data.Choices )
+					{
+						if ( kinds.ContainsKey( choice.Kind ) ) continue;
+						bool switches = false;
+						foreach ( var option in choice.Options ) switches |= option.HideMeshGroups.Count > 0 || option.ShowMeshGroups.Count > 0;
+						if ( switches ) kinds.Add( choice.Kind, choice );
+					}
+				}
+			if ( kinds.Count == 0 ) return outfit;
+
+			// Equipment before looks; kinds sharing a group name (cap and helmet) share the group
+			var order = new List<int>( kinds.Keys );
+			order.Sort( ( a, b ) => FovaOutfit.IsEquipment( a ) != FovaOutfit.IsEquipment( b ) ? ( FovaOutfit.IsEquipment( a ) ? -1 : 1 ) : a.CompareTo( b ) );
+			var byName = new Dictionary<string, CharacterBodyGroup>();
+			foreach ( int kind in order )
+			{
+				string name = FovaOutfit.GroupName( kind );
+				if ( !byName.TryGetValue( name, out var group ) )
+				{
+					group = new CharacterBodyGroup { Name = name };
+					group.Choices.Add( ("", -1, FovaOutfit.None) );
+					byName.Add( name, group );
+					outfit.Groups.Add( group );
+				}
+				group.Kinds.Add( kind );
+				var choice = kinds[kind];
+				int worn = FovaOutfit.Pick( choice, recipe.Choices );
+				for ( int option = 0; option < choice.Options.Count; option++ )
+					if ( option != worn ) group.Choices.Add( (FovaOutfit.OptionLabel( kind, option, choice.Options.Count ), kind, option) );
+				if ( FovaOutfit.IsEquipment( kind ) && worn != FovaOutfit.None ) group.Choices.Add( ("no " + FovaOutfit.Name( kind ), kind, FovaOutfit.None) );
+			}
+			// Choice 0's label: what the group's kinds are as built
+			foreach ( var group in outfit.Groups )
+			{
+				var worn = new List<string>();
+				foreach ( int kind in group.Kinds )
+				{
+					int option = FovaOutfit.Pick( kinds[kind], recipe.Choices );
+					if ( option != FovaOutfit.None ) worn.Add( FovaOutfit.OptionLabel( kind, option, kinds[kind].Options.Count ) );
+				}
+				group.Choices[0] = (worn.Count > 0 ? string.Join( " + ", worn ) : "none", -1, FovaOutfit.None);
+			}
+
+			// Every choice's visibility, per piece
+			foreach ( var piece in geometry.Pieces )
+			{
+				var perGroup = new List<bool[]>[outfit.Groups.Count];
+				int p = outfit.Visible.Count;
+				for ( int g = 0; g < outfit.Groups.Count; g++ )
+				{
+					var group = outfit.Groups[g];
+					perGroup[g] = new List<bool[]> { null };
+					for ( int c = 1; c < group.Choices.Count; c++ )
+					{
+						var picks = new Dictionary<int, int>( recipe.Choices );
+						picks[group.Choices[c].Kind] = group.Choices[c].Option;
+						// A group's other kinds keep their option as built (a helmet choice takes the cap off only if the game's lists do)
+						perGroup[g].Add( Visibility( piece, changes[p], picks ) );
+					}
+				}
+				outfit.Visible.Add( perGroup );
+			}
+
+			// Keep groups some mesh varies in, in order, within the choice budget
+			outfit.Used = new bool[outfit.Groups.Count];
+			for ( int g = 0; g < outfit.Groups.Count; g++ ) outfit.Used[g] = true;
+			var varies = new bool[outfit.Groups.Count];
+			var scratch = new List<int>();
+			for ( int p = 0; p < geometry.Pieces.Count; p++ )
+			{
+				var model = geometry.Pieces[p].Model;
+				var asBuilt = Visibility( geometry.Pieces[p], changes[p], null );
+				foreach ( var mesh in model.Meshes )
+				{
+					if ( mesh.Has( FmdlMeshFlags.ShadowOnly ) ) continue;
+					int g = outfit.Classify( p, model, mesh, asBuilt, scratch );
+					if ( g >= 0 ) varies[g] = true;
+				}
+			}
+			int budget = MaxBodyGroupChoices;
+			for ( int g = 0; g < outfit.Groups.Count; g++ )
+			{
+				outfit.Used[g] = varies[g] && outfit.Groups[g].Choices.Count <= budget;
+				if ( outfit.Used[g] ) budget -= outfit.Groups[g].Choices.Count;
+				else if ( varies[g] ) geometry.Problems.Add( $"body group {outfit.Groups[g].Name} left out: more than {MaxBodyGroupChoices} body group choices" );
+			}
+			return outfit;
+		}
+
+		/// <summary>Lists the body groups that kept a batch and points the batches at them; checks the box isn't left empty.</summary>
+		static void FinishBodyGroups( CharacterGeometry geometry, Outfit outfit )
+		{
+			var index = new int[outfit.Groups.Count];
+			for ( int g = 0; g < outfit.Groups.Count; g++ ) index[g] = -1;
+			foreach ( var batch in geometry.Batches )
+			{
+				if ( batch.BodyGroup < 0 ) continue;
+				int g = batch.BodyGroup;
+				if ( index[g] < 0 )
+				{
+					index[g] = -2;
+				}
+				outfit.Groups[g].Batches++;
+			}
+			for ( int g = 0; g < outfit.Groups.Count; g++ )
+				if ( index[g] == -2 )
+				{
+					index[g] = geometry.BodyGroups.Count;
+					geometry.BodyGroups.Add( outfit.Groups[g] );
+				}
+			foreach ( var batch in geometry.Batches )
+				if ( batch.BodyGroup >= 0 ) batch.BodyGroup = index[batch.BodyGroup];
+			// Nothing drawn by default (only switchable gear): no box to stand on
+			if ( !geometry.IsEmpty && geometry.Min.X > geometry.Max.X )
+			{
+				geometry.Min = Vector3.Zero;
+				geometry.Max = Vector3.Zero;
+			}
+		}
+
+		/// <summary>
+		/// A piece's mesh group visibility after its change list, as <see cref="AddMeshes"/> applies it: with
+		/// <paramref name="picks"/> null the lists as described; otherwise the recipe's variations ("named") are re-read with
+		/// those picks (every choice kind, see <see cref="FovaOutfit.Pick"/>) while defaults and dressing stay as described.
+		/// </summary>
+		static bool[] Visibility( CharacterPiece piece, List<FovaDefault> changes, IReadOnlyDictionary<int, int> picks )
+		{
+			var model = piece.Model;
+			var visible = new bool[model.MeshGroups.Count];
+			for ( int g = 0; g < visible.Length; g++ ) visible[g] = !model.MeshGroups[g].Invisible;
+			var hide = new List<uint>();
+			var show = new List<uint>();
+			foreach ( var change in changes )
+			{
+				if ( AttachedBy( piece, change ) ) continue;
+				if ( picks != null && change.Rule == "named" && change.Variation?.Data != null )
+				{
+					hide.Clear();
+					show.Clear();
+					foreach ( var part in FovaOutfit.Applied( change.Variation.Data, picks ) )
+					{
+						hide.AddRange( part.HideMeshGroups );
+						show.AddRange( part.ShowMeshGroups );
+					}
+					Switch( model, visible, hide, false );
+					Switch( model, visible, show, true );
+				}
+				else
+				{
+					Switch( model, visible, change.HideMeshGroups, false );
+					Switch( model, visible, change.ShowMeshGroups, true );
+				}
+			}
+			return visible;
+		}
+
+		/// <summary>Most material groups a character gets (s&amp;box has no set limit; this keeps the dropdown short).</summary>
+		public const int MaxMaterialGroups = 16;
+
+		/// <summary>
+		/// Material groups: the hands' skin tones when a recipe variation offers them (a soldier body's kind 100 choice,
+		/// texture swaps only), named "skin N" by option, with <see cref="CharacterGeometry.DefaultMaterialGroup"/> the one
+		/// built; otherwise, for a body dressed by its own default variation (an animal), that variation's texture-only
+		/// siblings (<see cref="FormVariationLibrary.TextureAlternatives"/>: the bear's c00 and c01 coats), named "coat
+		/// &lt;variation&gt;". One kind only: s&amp;box picks one material group at a time, so looks can't be combined.
+		/// </summary>
+		void PlanMaterialGroups( CharacterGeometry geometry, List<List<FovaDefault>> changes )
+		{
+			var groups = new Dictionary<string, CharacterMaterialGroup>();
+			var order = new List<CharacterMaterialGroup>();
+			CharacterMaterialGroup Group( string name )
+			{
+				if ( !groups.TryGetValue( name, out var group ) )
+				{
+					group = new CharacterMaterialGroup { Name = name };
+					groups.Add( name, group );
+					order.Add( group );
+				}
+				return group;
+			}
+			void AddSwaps( CharacterMaterialGroup group, int p, FovaDefault described )
+			{
+				if ( described == null ) return;
+				foreach ( var texture in described.Textures )
+				{
+					if ( texture.Source == null || texture.Role == null ) continue;
+					for ( int b = 0; b < geometry.Batches.Count; b++ )
+					{
+						var batch = geometry.Batches[b];
+						if ( batch.Piece == p && batch.Mesh.Surface.Material == texture.Material ) group.Swaps.Add( (b, texture.Role, texture.Source) );
+					}
+				}
+			}
+
+			// Skin tones, on whichever piece the recipe's variation dresses
+			for ( int p = 0; p < geometry.Pieces.Count; p++ )
+			{
+				var piece = geometry.Pieces[p];
+				foreach ( var change in changes[p] )
+				{
+					if ( change.Rule != "named" || change.Variation?.Data == null ) continue;
+					foreach ( var choice in change.Variation.Data.Choices )
+					{
+						if ( choice.Kind != FovaOutfit.Skin || choice.Options.Count < 2 ) continue;
+						bool texturesOnly = true;
+						foreach ( var option in choice.Options ) texturesOnly &= option.HideMeshGroups.Count == 0 && option.ShowMeshGroups.Count == 0 && option.Attachments.Count == 0;
+						if ( !texturesOnly ) continue;
+						for ( int o = 0; o < choice.Options.Count && o < MaxMaterialGroups; o++ )
+							AddSwaps( Group( "skin " + o ), p, variations.DescribeChange( change.Variation, choice.Options[o], piece.Model, piece.File.Package ) );
+						int worn = FovaOutfit.Pick( choice, geometry.Recipe.Choices );
+						if ( worn != FovaOutfit.None && geometry.DefaultMaterialGroup == null ) geometry.DefaultMaterialGroup = "skin " + worn;
+					}
+				}
+			}
+
+			// Otherwise an animal's (or any self-dressed body's) other coats
+			if ( order.Count == 0 && geometry.Pieces.Count > 0 )
+			{
+				var body = geometry.Pieces[0];
+				FovaDefault own = null;
+				foreach ( var change in changes[0] )
+					if ( change.Rule != "named" && change.Rule != TableDressing.Rule && change.Variation?.Data != null && !AttachedBy( body, change ) ) { own = change; break; }
+				if ( own != null )
+				{
+					var alternatives = variations.TextureAlternatives( body.Path, body.Model, own.Variation, body.File.Package, MaxMaterialGroups - 1 );
+					if ( alternatives.Count > 0 )
+					{
+						string Name( FovaDefault coat ) => "coat " + Path.GetFileNameWithoutExtension( coat.Variation.Path );
+						AddSwaps( Group( Name( own ) ), 0, own );
+						geometry.DefaultMaterialGroup = Name( own );
+						foreach ( var coat in alternatives ) AddSwaps( Group( Name( coat ) ), 0, coat );
+					}
+				}
+			}
+
+			foreach ( var group in order )
+				if ( group.Swaps.Count > 0 ) geometry.MaterialGroups.Add( group );
+			if ( geometry.DefaultMaterialGroup != null && !geometry.MaterialGroups.Exists( g => g.Name == geometry.DefaultMaterialGroup ) ) geometry.DefaultMaterialGroup = null;
+			// One group is no choice
+			if ( geometry.MaterialGroups.Count < 2 )
+			{
+				geometry.MaterialGroups.Clear();
+				geometry.DefaultMaterialGroup = null;
+			}
 		}
 
 		/// <summary>True when the piece is a model this variation attached (its hide and show lists aren't meant for it).</summary>
@@ -604,8 +918,12 @@ namespace FoxEngine.Formats
 				target.Normals.Add( length > 1e-6f ? normal / length : Vector3.UnitZ );
 				target.Uvs.Add( uvs != null && i < uvs.Length ? uvs[i] : Vector2.Zero );
 				if ( surface.LayerNeedsSecondUv ) target.Uvs2.Add( uvs2 != null && i < uvs2.Length ? uvs2[i] : Vector2.Zero );
-				min = Vector3.Min( min, position );
-				max = Vector3.Max( max, position );
+				// The box (and so the lift onto the origin) and collision follow the outfit as built, not gear switched off
+				if ( batch.DrawnByDefault )
+				{
+					min = Vector3.Min( min, position );
+					max = Vector3.Max( max, position );
+				}
 				Pack( influences, total > 0 ? -1 : root, batch.Bones, batch.Weights );
 			}
 
@@ -618,7 +936,7 @@ namespace FoxEngine.Formats
 			}
 			CharacterTangents.Add( target, first, firstIndex );
 
-			if ( surface.Solid )
+			if ( surface.Solid && batch.DrawnByDefault )
 			{
 				int pointFirst = geometry.SolidPoints.Count;
 				for ( int i = 0; i < count; i++ ) geometry.SolidPoints.Add( target.Positions[first + i] );

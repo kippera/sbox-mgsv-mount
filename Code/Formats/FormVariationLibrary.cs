@@ -309,6 +309,56 @@ namespace FoxEngine.Formats
 		}
 
 		/// <summary>
+		/// What one change of a variation (its fixed part, or one option of a choice) does to a model, as
+		/// <see cref="Describe"/> reports a whole variation: for the alternatives a character's material groups offer.
+		/// </summary>
+		public FovaDefault DescribeChange( FormVariationRef variation, FovaChange change, FmdlFile model, PackageInfo modelPackage = null )
+		{
+			if ( variation == null || change == null || model == null ) return null;
+			var result = new FovaDefault { Variation = variation, Rule = "option" };
+			Apply( variation, change, model, modelPackage, result );
+			return result;
+		}
+
+		/// <summary>
+		/// The other variations that could dress a model the way <paramref name="current"/> (its default) does, by swapping
+		/// textures only: in the model's variation folder, aimed at its materials, named after the model or its prefix (an
+		/// animal's coats: ber0_c00 and ber0_c01), not an alternative finish, and changing no mesh group and attaching no
+		/// model. In path order, each described with its default picks; at most <paramref name="limit"/>. Empty for a model
+		/// without such siblings.
+		/// </summary>
+		public List<FovaDefault> TextureAlternatives( string fmdlPath, FmdlFile model, FormVariationRef current, PackageInfo modelPackage = null, int limit = 16 )
+		{
+			var result = new List<FovaDefault>();
+			if ( model == null || current?.Data == null || !TexturesOnly( current.Data ) ) return result;
+			EnsureLoaded();
+			string folder = VariationFolder( fmdlPath );
+			if ( folder == null || !byFolder.TryGetValue( folder, out var inFolder ) ) return result;
+			var materials = new HashSet<uint>();
+			foreach ( var material in model.Materials ) materials.Add( (uint)material.NameHash );
+			string stem = StemOf( fmdlPath );
+			string prefix = FirstPart( stem );
+			foreach ( var variation in inFolder )
+			{
+				if ( result.Count >= limit ) break;
+				if ( variation == current || variation.Data == null || !Targets( variation.Data, materials ) || !TexturesOnly( variation.Data ) ) continue;
+				if ( Rank( variation, stem, prefix ) > 2 ) continue;
+				var described = new FovaDefault { Variation = variation, Rule = "alternative" };
+				foreach ( var change in FovaOutfit.Applied( variation.Data, null ) ) Apply( variation, change, model, modelPackage, described );
+				if ( described.Textures.Count > 0 ) result.Add( described );
+			}
+			return result;
+		}
+
+		/// <summary>True when no part of a variation switches a mesh group or attaches a model.</summary>
+		static bool TexturesOnly( FormVariationFile data )
+		{
+			foreach ( var change in data.AllChanges )
+				if ( change.HideMeshGroups.Count > 0 || change.ShowMeshGroups.Count > 0 || change.Attachments.Count > 0 ) return false;
+			return true;
+		}
+
+		/// <summary>
 		/// <see cref="FindDefault"/> for a model in the package index, read by path. False when the model isn't found or
 		/// has no default variation.
 		/// </summary>

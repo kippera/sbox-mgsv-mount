@@ -30,7 +30,7 @@ namespace FoxEngine.Formats
 		/// so a builder doesn't need to read attachments from the variations itself; and the variations to apply in order:
 		/// body, face (when it does more than attach), face textures, hair, hair colour. Variations that only attach a
 		/// model are not listed. Choice blocks in the body variation (random cap, gear, camouflage, hand skin and eye colour
-		/// per soldier) are left to the builder; see <see cref="SoldierFace.SkinTone"/>. Models a variation hangs at a
+		/// per soldier) are left to the builder, except the hands' skin, which follows the face (<see cref="HandTone"/>). Models a variation hangs at a
 		/// connection point instead of binding to bones (Huey's and Ocelot's gear) are left out and named in
 		/// <see cref="CharacterRecipe.Source"/>.
 		/// </para>
@@ -97,6 +97,10 @@ namespace FoxEngine.Formats
 			AddVariation( body.Variation );
 			if ( face != null && kind.NeedsHead )
 			{
+				int tone = HandTone( face );
+				var bodyData = resolver.Variation( body.Variation );
+				if ( tone >= 0 && bodyData != null && bodyData.Choices.Exists( c => c.Kind == FovaOutfit.Skin && c.Options.Count > tone ) )
+					recipe.Choices[FovaOutfit.Skin] = tone;
 				AddVariation( face.FaceModel );
 				AddVariation( face.FaceDeco );
 				AddVariation( face.Hair );
@@ -299,6 +303,27 @@ namespace FoxEngine.Formats
 
 		/// <summary>An ordinary face: one of the race groups the game hands out at random (male kinds 0..3, female 32..35), not a unique one.</summary>
 		public static bool IsOrdinary( SoldierFace face ) => !face.Unique && ( face.Female ? face.Kind >= 32 && face.Kind <= 35 : face.Kind >= 0 && face.Kind <= 3 );
+
+		/// <summary>
+		/// The body variation's hand skin option (choice kind 100: svs0_hand0_def_c00..c04, lightest to darkest) that matches
+		/// a face, from its race group's skin set: "cm_w" faces (groups 0 and 1) c01, "cm_y" (3) c02, "cm_b" (2) c04; -1 for a
+		/// special face (left at the first option). Picked by average colour: across the face's skin area cm_w faces measure
+		/// about (140..156, 102..117, 87..102) in RGB, cm_y (141..160, 105..126, 85..104) and cm_b (94..110, 71..82, 59..67);
+		/// the hands c00 (177, 134, 113), c01 (159, 119, 94), c02 (158, 114, 94), c03 (121, 91, 75), c04 (101, 79, 67). The
+		/// table's own column 9 doesn't follow the face (<see cref="SoldierFace.SkinTone"/>), and the game picks the hands at
+		/// random, so the first option put the lightest hands on every face before.
+		/// </summary>
+		public static int HandTone( SoldierFace face )
+		{
+			switch ( Race( face ) )
+			{
+				case 0:
+				case 1: return 1;
+				case 3: return 2;
+				case 2: return 4;
+			}
+			return -1;
+		}
 
 		/// <summary>A face's race group, 0..3 for men and women alike (see <see cref="SoldierFace.Kind"/>); -1 for special faces.</summary>
 		public static int Race( SoldierFace face ) => IsOrdinary( face ) ? ( face.Female ? face.Kind - 32 : face.Kind ) : -1;

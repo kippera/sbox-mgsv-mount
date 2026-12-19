@@ -168,8 +168,9 @@ namespace FoxEngine.Formats
 			// Every vertex to its strongest bone
 			var skin = new List<Vector3>[bones.Count];
 			for ( int i = 0; i < skin.Length; i++ ) skin[i] = new List<Vector3>();
+			// The default outfit only: gear a body group can switch on doesn't make the capsules fatter
 			foreach ( var batch in geometry.Batches )
-				for ( int v = 0; v < batch.Mesh.Positions.Count; v++ )
+				for ( int v = 0; v < ( batch.DrawnByDefault ? batch.Mesh.Positions.Count : 0 ); v++ )
 				{
 					int bone = batch.Bones[v * 4];
 					if ( bone >= 0 && bone < bones.Count ) skin[bone].Add( batch.Mesh.Positions[v] );

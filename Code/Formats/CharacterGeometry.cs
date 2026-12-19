@@ -55,6 +55,55 @@ namespace FoxEngine.Formats
 
 		/// <summary>Four weights per vertex matching <see cref="Bones"/>, summing to 1 (unused slots 0).</summary>
 		public readonly List<float> Weights = new List<float>();
+
+		/// <summary>
+		/// Index into <see cref="CharacterGeometry.BodyGroups"/> when this batch is drawn only with some of a body group's
+		/// choices (<see cref="Choices"/>), or -1 for a batch drawn whatever the body groups say.
+		/// </summary>
+		public int BodyGroup = -1;
+
+		/// <summary>The choices of <see cref="BodyGroup"/> that draw this batch, ascending; empty when it has none.</summary>
+		public readonly List<int> Choices = new List<int>();
+
+		/// <summary>True when the default outfit (choice 0 of every body group) draws this batch.</summary>
+		public bool DrawnByDefault => BodyGroup < 0 || ( Choices.Count > 0 && Choices[0] == 0 );
+	}
+
+	/// <summary>
+	/// A switchable part of a character's outfit, for s&amp;box's body groups: one or more of a variation's choice kinds
+	/// (<see cref="FovaChoice.Kind"/>: the cap and helmet share "headgear"). Choice 0 is the outfit the character is built
+	/// in (<see cref="FovaOutfit.Pick"/> with the recipe's picks); every other choice changes one kind's option.
+	/// </summary>
+	public sealed class CharacterBodyGroup
+	{
+		/// <summary>The group's name, e.g. "headgear", "chest rig", "look 1".</summary>
+		public string Name;
+
+		/// <summary>The choice kinds the group switches.</summary>
+		public readonly List<int> Kinds = new List<int>();
+
+		/// <summary>Per choice: a label ("none", "cap", "helmet", "option 2") and the pick it makes (kind, option or <see cref="FovaOutfit.None"/>).</summary>
+		public readonly List<(string Label, int Kind, int Option)> Choices = new List<(string, int, int)>();
+
+		/// <summary>How many batches only some choices draw.</summary>
+		public int Batches;
+
+		public override string ToString() => $"{Name}: {string.Join( ", ", Choices.ConvertAll( c => c.Label ) )}";
+	}
+
+	/// <summary>
+	/// A named set of texture swaps for s&amp;box's material groups: the hands' skin tone (a soldier body's choice kind 100),
+	/// or an animal's alternative coat (another variation of the same model). Applied over the batches' own textures.
+	/// </summary>
+	public sealed class CharacterMaterialGroup
+	{
+		/// <summary>The group's name, e.g. "skin 4" or "coat ber0_c01".</summary>
+		public string Name;
+
+		/// <summary>The swaps: batch (index into <see cref="CharacterGeometry.Batches"/>), texture role, texture.</summary>
+		public readonly List<(int Batch, string Role, FtexSource Source)> Swaps = new List<(int, string, FtexSource)>();
+
+		public override string ToString() => $"{Name} ({Swaps.Count} swaps)";
 	}
 
 	/// <summary>One model of a character, and what building it did: how its bones joined the skeleton and what was drawn.</summary>
@@ -91,6 +140,9 @@ namespace FoxEngine.Formats
 		/// <summary>Meshes drawn, and meshes left out (shadow proxies, hidden mesh groups).</summary>
 		public int DrawnMeshes, HiddenMeshes;
 
+		/// <summary>Meshes the default outfit doesn't draw but a body group choice does (gear, a look's alternatives).</summary>
+		public int SwitchableMeshes;
+
 		/// <summary>Each mesh group's visibility once the variations are applied (indices as in <see cref="FmdlFile.MeshGroups"/>).</summary>
 		public bool[] GroupVisible;
 
@@ -115,6 +167,18 @@ namespace FoxEngine.Formats
 		public readonly List<CharacterBone> Bones = new List<CharacterBone>();
 
 		public readonly List<CharacterBatch> Batches = new List<CharacterBatch>();
+
+		/// <summary>The outfit's switchable parts (equipment, clothes looks), for s&amp;box body groups; choice 0 of each is the built outfit.</summary>
+		public readonly List<CharacterBodyGroup> BodyGroups = new List<CharacterBodyGroup>();
+
+		/// <summary>
+		/// Alternative looks that only swap textures, for s&amp;box material groups (the built look is the model's own
+		/// "default"); <see cref="DefaultMaterialGroup"/> names the one the build already wears, when there is one.
+		/// </summary>
+		public readonly List<CharacterMaterialGroup> MaterialGroups = new List<CharacterMaterialGroup>();
+
+		/// <summary>The <see cref="MaterialGroups"/> entry matching the textures the character is built with, or null.</summary>
+		public string DefaultMaterialGroup;
 
 		/// <summary>The models, main body first, then the rest of the recipe, then models variations attached.</summary>
 		public readonly List<CharacterPiece> Pieces = new List<CharacterPiece>();

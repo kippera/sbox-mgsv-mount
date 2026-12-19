@@ -303,11 +303,33 @@ public static class CharacterProbe
 		obj.AppendLine( $"# {recipe}" );
 		obj.AppendLine( $"mtllib {stem}.mtl" );
 		int baseIndex = 1;
+		// The outfit to draw: choice 0 of every body group unless RENDER_CHOICES names others ("headgear=2;gas mask=1"),
+		// and the textures as built unless RENDER_MATERIAL names a material group ("skin 4", "coat ber0_c01")
+		var picked = new Dictionary<string, int>( StringComparer.OrdinalIgnoreCase );
+		foreach ( var pair in ( Environment.GetEnvironmentVariable( "RENDER_CHOICES" ) ?? "" ).Split( ';', StringSplitOptions.RemoveEmptyEntries ) )
+		{
+			var parts = pair.Split( '=' );
+			if ( parts.Length == 2 && int.TryParse( parts[1], out int choice ) ) picked[parts[0].Trim()] = choice;
+		}
+		var materialGroup = geometry.MaterialGroups.Find( g => string.Equals( g.Name, Environment.GetEnvironmentVariable( "RENDER_MATERIAL" ), StringComparison.OrdinalIgnoreCase ) );
+		obj.AppendLine( $"# body groups: {string.Join( "; ", geometry.BodyGroups )}; material group {materialGroup?.Name ?? "default"}" );
 		for ( int b = 0; b < geometry.Batches.Count; b++ )
 		{
-			var batch = geometry.Batches[b].Mesh;
-			var package = geometry.Batches[b].Package;
+			var built = geometry.Batches[b];
+			if ( built.BodyGroup >= 0 )
+			{
+				var group = geometry.BodyGroups[built.BodyGroup];
+				if ( !built.Choices.Contains( picked.TryGetValue( group.Name, out int want ) ? want : 0 ) ) continue;
+			}
+			var batch = built.Mesh;
+			var package = built.Package;
 			var surface = batch.Surface;
+			if ( materialGroup != null && materialGroup.Swaps.Exists( w => w.Batch == b ) )
+			{
+				surface = surface.Copy();
+				surface.Overrides = surface.Overrides == null ? new Dictionary<string, FtexSource>() : new Dictionary<string, FtexSource>( surface.Overrides );
+				foreach ( var swap in materialGroup.Swaps ) if ( swap.Batch == b ) surface.Overrides[swap.Role] = swap.Source;
+			}
 			string material = $"m{b}";
 			mtl.AppendLine( $"newmtl {material}" );
 			mtl.AppendLine( $"# blend {surface.Blend} twosided {surface.TwoSided} shader {surface.Shader} piece {geometry.Batches[b].Piece}" );

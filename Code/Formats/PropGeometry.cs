@@ -84,6 +84,14 @@ namespace FoxEngine.Formats
 		/// </summary>
 		public Dictionary<string, FtexSource> Overrides;
 
+		/// <summary>A copy of this surface (the texture swaps dictionary shared until replaced).</summary>
+		public PropSurface Copy() => new PropSurface
+		{
+			Material = Material, Shader = Shader, Technique = Technique, Blend = Blend, TwoSided = TwoSided, Unlit = Unlit,
+			Color = Color, Normal = Normal, Specular = Specular, Layer = Layer, LayerMask = LayerMask, Overrides = Overrides,
+			LayerMode = LayerMode, LayerUv = LayerUv, MaskOnSecondUv = MaskOnSecondUv, LayerOnSecondUv = LayerOnSecondUv,
+		};
+
 		/// <summary>The swapped-in texture for a role, or null.</summary>
 		public FtexSource Override( string role )
 		{

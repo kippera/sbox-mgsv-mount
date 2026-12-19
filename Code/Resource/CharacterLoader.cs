@@ -89,8 +89,14 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 		// Moving limbs reach outside the bind pose's box: draw bounds cover every baked frame, so nothing is culled early
 		if ( clips is { Count: > 0 } ) bounds = AnimationBaker.Bounds( geometry, clips, bounds );
 		animationMs = timer.ElapsedMilliseconds - animationMs;
-		foreach ( var batch in geometry.Batches )
+		// Body groups: every choice is registered in order first, so choice 0 (the outfit as built) is each group's default
+		// (s&box makes a group's first registered choice its default) and choices that draw nothing ("none") still exist
+		foreach ( var group in geometry.BodyGroups )
+			for ( int c = 0; c < group.Choices.Count; c++ ) builder.AddMesh( null, group.Name, c );
+		var meshMaterials = new Material[geometry.Batches.Count];
+		for ( int b = 0; b < geometry.Batches.Count; b++ )
 		{
+			var batch = geometry.Batches[b];
 			var source = batch.Mesh;
 			var vertices = new Vertex[source.Positions.Count];
 			for ( int i = 0; i < vertices.Length; i++ )
@@ -108,12 +114,15 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 				(vertices[i].Bones, vertices[i].Weights) = Pack( batch, i );
 			}
 
-			var mesh = new Mesh( Host.GetMaterial( source.Surface, batch.Package, problems ) );
+			meshMaterials[b] = Host.GetMaterial( source.Surface, batch.Package, problems );
+			var mesh = new Mesh( meshMaterials[b] );
 			mesh.CreateVertexBuffer<Vertex>( vertices.Length, vertices );
 			mesh.CreateIndexBuffer( source.Indices.Count, source.Indices );
 			mesh.Bounds = bounds;
-			builder.AddMesh( mesh );
+			if ( batch.BodyGroup < 0 ) builder.AddMesh( mesh );
+			else foreach ( int choice in batch.Choices ) builder.AddMesh( mesh, geometry.BodyGroups[batch.BodyGroup].Name, choice );
 		}
+		AddMaterialGroups( builder, geometry, meshMaterials, problems );
 
 		if ( ragdoll ) AddRagdoll( builder, geometry, layout );
 		else AddHull( builder, geometry, layout );
@@ -133,6 +142,43 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 			Log.Info( $"{Host.LogName}: character {recipe.Id} took {timer.ElapsedMilliseconds} ms (assembly {buildMs} ms, the rest textures, materials and animations): "
 				+ $"{geometry.Pieces.Count} models, {geometry.Bones.Count} bones, {geometry.Batches.Count} meshes, {geometry.TriangleCount} triangles" );
 		return result;
+	}
+
+	/// <summary>
+	/// The character's material groups (<see cref="CharacterGeometry.MaterialGroups"/>: skin tones, an animal's coats):
+	/// "default" lists the meshes' materials as built, each in the order first used, and every other group the same list
+	/// with its texture swaps applied (as Facepunch's id Tech 3 mount lays them out). A material shared by batches that a
+	/// group swaps differently takes the first batch's.
+	/// </summary>
+	void AddMaterialGroups( ModelBuilder builder, CharacterGeometry geometry, Material[] meshMaterials, List<string> problems )
+	{
+		if ( geometry.MaterialGroups.Count == 0 ) return;
+		var defaults = new List<Material>();
+		var firstBatch = new List<int>();
+		for ( int b = 0; b < meshMaterials.Length; b++ )
+			if ( meshMaterials[b] is not null && !defaults.Contains( meshMaterials[b] ) ) { defaults.Add( meshMaterials[b] ); firstBatch.Add( b ); }
+		builder.AddMaterialGroup( "default" ).AddMaterials( defaults.ToArray() );
+
+		foreach ( var group in geometry.MaterialGroups )
+		{
+			var replaced = new Material[defaults.Count];
+			var swapsByBatch = group.Swaps.GroupBy( s => s.Batch ).ToDictionary( g => g.Key, g => g.ToList() );
+			for ( int m = 0; m < defaults.Count; m++ )
+			{
+				replaced[m] = defaults[m];
+				for ( int b = 0; b < meshMaterials.Length; b++ )
+				{
+					if ( meshMaterials[b] != defaults[m] || !swapsByBatch.TryGetValue( b, out var swaps ) ) continue;
+					var batch = geometry.Batches[b];
+					var surface = batch.Mesh.Surface.Copy();
+					surface.Overrides = surface.Overrides is null ? new() : new Dictionary<string, FtexSource>( surface.Overrides );
+					foreach ( var swap in swaps ) surface.Overrides[swap.Role] = swap.Source;
+					replaced[m] = Host.GetMaterial( surface, batch.Package, problems ) ?? defaults[m];
+					break;
+				}
+			}
+			builder.AddMaterialGroup( group.Name ).AddMaterials( replaced );
+		}
 	}
 
 	/// <summary>The character's core clips, decoded for its skeleton; a failure is logged and leaves the model unanimated.</summary>

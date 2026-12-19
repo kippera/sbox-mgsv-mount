@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading.Tasks;
 using FoxEngine.Formats;
 
@@ -15,6 +17,8 @@ using FoxEngine.Formats;
 ///                         first n, "all", or those whose id or title contains text; exceptions, empty models and skeletons
 ///                         over 256 bones fail. TPP builds as the mount does: with the table dressing and connection-point
 ///                         attachments; each built line names the attached models and dressed pieces
+///   CATALOG_TSV=path      with CATALOG_BUILD, write one line per built recipe to path.&lt;game&gt;.tsv (bones, triangles drawn
+///                         by default, ground offset, box, solid points, ragdoll bodies and mass): diff two builds' outfits
 ///   CATALOG_RENDER=a,b    write these recipes (ids or parts of ids, first match each) as OBJ + PNG for render.py into
 ///   CATALOG_OUT=dir       CATALOG_OUT (CharacterProbe's layout, plus "&lt;id&gt;_ragdoll.obj"). Never into the project
 /// Returns the number of failures.
@@ -111,6 +115,7 @@ public static class CatalogProbe
 
 			long slowest = 0;
 			string slowestId = null;
+			var tsv = Env( "CATALOG_TSV" ) != null ? new StringBuilder() : null;
 			foreach ( var recipe in picked )
 			{
 				watch.Restart();
@@ -129,6 +134,15 @@ public static class CatalogProbe
 					var dressed = geometry.Pieces.Where( p => p.Variations.Any( v => v.StartsWith( "dressing", StringComparison.Ordinal ) ) ).Select( p => SoldierTables.Stem( p.Path ) ).ToList();
 					if ( attached.Count + dressed.Count > 0 )
 						Console.WriteLine( $"{game}: catalog:     {( attached.Count > 0 ? "attached " + string.Join( " ", attached ) : "" )}{( attached.Count > 0 && dressed.Count > 0 ? "; " : "" )}{( dressed.Count > 0 ? "dressed " + string.Join( " ", dressed ) : "" )}" );
+					if ( geometry.BodyGroups.Count + geometry.MaterialGroups.Count > 0 )
+						Console.WriteLine( $"{game}: catalog:     body groups: {( geometry.BodyGroups.Count > 0 ? string.Join( "; ", geometry.BodyGroups.Select( g => $"{g} ({g.Batches} meshes)" ) ) : "none" )}"
+							+ $"; material groups: {( geometry.MaterialGroups.Count > 0 ? string.Join( ", ", geometry.MaterialGroups.Select( g => g.Name == geometry.DefaultMaterialGroup ? g.Name + " (built)" : g.Name ) ) : "none" )}" );
+					if ( tsv != null )
+					{
+						int defaultTriangles = geometry.Batches.Where( b => b.DrawnByDefault ).Sum( b => b.Mesh.Indices.Count / 3 );
+						tsv.AppendLine( string.Join( "\t", recipe.Id, geometry.Bones.Count, defaultTriangles, geometry.GroundOffset.ToString( "0.000" ),
+							geometry.Min.ToString(), geometry.Max.ToString(), geometry.SolidPoints.Count, ragdoll.Bodies.Count, ragdoll.TotalMass.ToString( "0.0" ) ) );
+					}
 					if ( toRender.Contains( recipe ) && Env( "CATALOG_OUT" ) is { } outDir ) CharacterProbe.Export( recipe, geometry, ragdoll, library, outDir );
 				}
 				catch ( Exception e )
@@ -138,6 +152,7 @@ public static class CatalogProbe
 				}
 			}
 			if ( picked.Count > 0 ) Console.WriteLine( $"{game}: catalog: built {picked.Count} recipes; slowest {slowest} ms ({slowestId})" );
+			if ( tsv != null ) File.WriteAllText( Env( "CATALOG_TSV" ) + "." + game + ".tsv", tsv.ToString() );
 		}
 
 		Console.WriteLine( $"{game}: catalog: {( failures == 0 ? "OK" : failures + " FAILURES" )}" );

@@ -5,7 +5,7 @@ namespace FoxEngine.Resource;
 /// object draws <see cref="RagdollModel"/> with <see cref="ModelPhysics"/>, starting from the pose the animation was in
 /// (bones copied from the standing renderer, so it falls from where it stood), takes the hit's push, and the standing
 /// object is destroyed. Damage arrives through the engine's <see cref="Component.IDamageable"/> hook, which the
-/// sandbox's weapons and explosions call.
+/// sandbox's weapons and explosions call. The ragdoll keeps the standing renderer's body groups and material group.
 /// </summary>
 public sealed class CharacterRagdollSwitch : Component, Component.IDamageable
 {
@@ -36,6 +36,9 @@ public sealed class CharacterRagdollSwitch : Component, Component.IDamageable
 		var renderer = go.AddComponent<SkinnedModelRenderer>();
 		renderer.Model = RagdollModel;
 		renderer.UseAnimGraph = false;
+		// The same outfit and look: the ragdoll model has the standing one's body and material groups
+		renderer.BodyGroups = Renderer.BodyGroups;
+		renderer.MaterialGroup = Renderer.MaterialGroup;
 
 		var physics = go.AddComponent<ModelPhysics>();
 		physics.Model = RagdollModel;

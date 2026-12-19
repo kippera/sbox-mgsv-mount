@@ -36,6 +36,16 @@ game's own looping clips, decoded from its motion archives and baked in: "idle",
 whale don't (their archives aren't mapped to bones yet). NPC entries now spawn the character standing and playing its
 idle; the first hit turns it into its ragdoll. There is no behaviour yet: it doesn't walk, turn or react.
 
+Outfit body groups and material groups (offline only so far, see "Body groups: how to test"): a character's outfit
+choices are switchable in s&box. Body groups (66 TPP characters): soldier equipment (headgear: cap or helmet,
+night-vision goggles, gas mask, throat cover, chest rig, armour) and the clothes looks that swap meshes ("look 1",
+"look 2", ...), each with choice 0 the plain outfit the character is built in. Material groups: the hands'
+skin tone on 149 soldiers and staff ("skin 0" lightest to "skin 4" darkest, "skin 5" a greyish tone, z00), built to
+match the face (light faces skin 1, East Asian skin 2, dark skin 4; before, every face got the lightest hands); and
+for animals and others dressed by their own variation (22 TPP characters), the variation's texture-only siblings ("coat
+ber0_c00" / "coat ber0_c01" for the bear, Snake's and Quiet's alternative finishes). The default outfit is unchanged: every
+character's skeleton, drawn triangles, ground offset, collision and ragdoll match the previous build exactly.
+
 What the features above are built on:
 
 | Format | What it is | TPP | GZ | Notes |
@@ -192,9 +202,16 @@ How people are built:
 - **Ragdoll** (`CharacterRagdoll`): capsules fitted to the skin around pelvis, spine, chest, head, arms and legs (up to
   16), ball joints with limits guessed per joint, weight from height (75 kg at 1.75 m). Animals get bodies by shape and
   weight from their volume.
-- **Not yet:** behaviour (stage 3b); outfit choices beyond the plain one (no recipe asks for a helmet or gas
-  mask yet, and looks always take their first option, so dark-skinned faces get the lightest hands); material
-  parameters from variations; GZ variations.
+- **Outfit choices** (`CharacterBuilder`): every choice kind of a recipe variation whose options switch mesh groups
+  becomes a body group (cap and helmet share "headgear"); each mesh that some choices draw and others don't goes into
+  the first group that changes it, once per choice that draws it. Choice 0 is the recipe's outfit, then each other
+  option, then "no ..." for equipment worn by default. A group's other kinds keep their built option, and options'
+  texture swaps and attached models are only used for the built outfit. Groups past s&box's 64 choices in all are left
+  out (none is today). Material groups: one kind per model (s&box picks one at a time): skin tone (choice kind 100)
+  where a recipe variation offers it, else the body's own variation's texture-only siblings (up to 16). The model's
+  "default" material group is the look as built; the matching named group is the same textures.
+- **Not yet:** behaviour (stage 3b); texture-only looks other than skin (camouflage layers, eyes) stay at their first
+  option; material parameters from variations; GZ variations.
 
 ## Stage 3a: how to test
 
@@ -254,6 +271,31 @@ and elbows pinch a little; soldiers' hands grip a rifle that isn't there; prison
 unarmed set, not the game's restrained poses; the horse walk and the player's walk and run may be half cycles (watch for
 a pop at the loop).
 
+## Body groups: how to test
+
+Nothing here has been seen in s&box yet. Install (`tools/install.sh`), restart s&box, start a Sandbox game, spawn from
+the NPCs page, then select the spawned character and change its renderer's **Body Groups** and **Material Group** in the
+inspector (or put the model from the Props page, `characters/...`, in a scene and use its Model Renderer):
+
+| # | Game | NPCs page title | What to try |
+| --- | --- | --- | --- |
+| 1 | The Phantom Pain | Soviet soldier (A), rifleman 00, male | Spawns as before: bare head, chest rig, no gas mask or armour. Body groups: headgear 1 (cap) and 2 (helmet), goggles 1, gas mask 1, chest rig 1 to 3 (the game's other rigs) and 4 (none), armour 1, look 1 to look 3. Each item should sit on the body, one at a time. |
+| 2 | The Phantom Pain | PF soldier (ZRS), rifleman 01, male | A dark-skinned face with dark hands (material group default = "skin 4"); try "skin 0" for the old, lightest hands. |
+| 3 | The Phantom Pain | Soviet soldier (B), machine gunner 00, male | Headgear, goggles, gas mask and armour as #1; its chest rig has one option, so chest rig 1 takes it off. |
+| 4 | The Phantom Pain | Bear? (ber0_main0_def_v00) | Material groups "coat ber0_c00" (as built) and "coat ber0_c01". |
+| 5 | The Phantom Pain | Snake (the player) (sna0_main0_def) | Material groups: the body's other finishes ("coat sna0_main1_c01" and on; "coat sna0_main1_c00" is as built). |
+
+What to look for:
+
+- **Default unchanged**: every character spawns in the same outfit as before.
+- **Each choice**: the item appears or disappears on its own, in place on the head or body, nothing doubled or floating.
+  "look" groups switch clothing pieces (sleeves, trousers, pouches); some options may look alike.
+- **Animation and ragdoll**: the gear moves with the idle; when hit, the ragdoll keeps the chosen body groups and
+  material group. (A spawned NPC is a prefab: change the groups on the spawned object, not the spawn-menu entry.)
+
+What to report: the title, the group and choice, and what you saw (gear floating, missing, doubled, white or wrong
+textures, a ragdoll that drops the gear).
+
 ## Scripts
 
 - `tools/build.sh` compiles the mount with s&box's own compiler (same API whitelist as the game) and its shader with
@@ -264,7 +306,9 @@ a pop at the loop).
   with environment variables (listed in `tools/verify/Program.cs`): `INDEX=1`, `FTEX=1`, `FMDL=1` and `PROPS=1`
   (`PROPS_TEX=1` also converts every texture the props use); for characters `FOXDATA=1` (.parts/.fox2), `TABLES=1`
   (soldier tables), `CHARACTERS=1` (test recipes) and `CATALOG=1` (the mount's character list; `CATALOG_BUILD=1000`
-  builds every character, `CATALOG_BUILD=all` all of them, `CATALOG_RENDER=a,b CATALOG_OUT=dir` exports renders),
+  builds every character, `CATALOG_BUILD=all` all of them, `CATALOG_RENDER=a,b CATALOG_OUT=dir` exports renders, with
+  `RENDER_CHOICES="headgear=2;gas mask=1"` and `RENDER_MATERIAL="skin 4"` picking body and material groups;
+  `CATALOG_TSV=path` writes one line per built character for diffing two builds' default outfits),
   `ATTACH=1` (connection points and the models hung at them) and `DRESS=1` (white-placeholder models and their dressing);
   for animation `MOTION=1` (every `.frig`, `.mtar` and clip decoded and checked), `MOTIONCAT=1` (the core clip sets and
   which set each character gets) and `POSE=1` (animation space checks; `POSE_CLIP=core#idle POSE_FRAMES=quarters
