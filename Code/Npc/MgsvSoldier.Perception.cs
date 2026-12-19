@@ -31,6 +31,7 @@ public sealed partial class MgsvSoldier
 
 	TimeUntil nextScan;
 	TimeSince sinceSeenSpotted;
+	TimeSince sinceRadio;
 	Vector3 lastSeenPosition;
 
 	protected override void Think()
@@ -41,6 +42,7 @@ public sealed partial class MgsvSoldier
 			nextScan = ScanInterval;
 			Look( MathF.Min( dt, 0.5f ) );
 			Listen();
+			UpdatePhase();
 		}
 		base.Think();
 	}
@@ -49,7 +51,7 @@ public sealed partial class MgsvSoldier
 	void Look( float dt )
 	{
 		var senses = SoldierSettings.Senses;
-		var set = senses.SightFor( Awareness == SoldierAwareness.Spotted ? "combat" : SoldierSettings.Night ? "night" : "base" );
+		var set = senses.SightFor( Awareness == SoldierAwareness.Spotted || Phase >= SoldierPhase.Evasion ? "combat" : SoldierSettings.Night ? "night" : "base" );
 		var (distanceRate, angleRate) = senses.WeatherRates( SoldierSettings.SightWeather );
 
 		GameObject best = null;
@@ -86,11 +88,14 @@ public sealed partial class MgsvSoldier
 			sinceSeenSpotted = 0;
 			lastSeenPosition = best.WorldPosition;
 			NoticeMeter = 1;
+			// Keeps the others' picture current while he can see you
+			if ( sinceRadio > 2f ) { sinceRadio = 0; RaisePhase( SoldierPhase.Alert, lastSeenPosition, radio: true ); }
 			return;
 		}
 
 		float rate = BandRates[(int)bestBand] * bestVisibility;
-		if ( Awareness == SoldierAwareness.Suspicious ) rate *= 1.5f; // looking for something, he sees it sooner
+		if ( Awareness == SoldierAwareness.Suspicious || Phase == SoldierPhase.Caution ) rate *= 1.5f; // looking for something, he sees it sooner
+		if ( Phase >= SoldierPhase.Evasion ) rate *= 3f; // hunting you: a glimpse is enough
 		// The far cone only ever makes him suspicious
 		float cap = bestBand == SightBand.Far ? NoticeThreshold + 0.05f : 1f;
 		if ( NoticeMeter < cap ) NoticeMeter = MathF.Min( cap, NoticeMeter + rate * dt );

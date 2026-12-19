@@ -1,0 +1,90 @@
+using Sandbox.Npcs;
+
+namespace FoxEngine.Npc;
+
+/// <summary>
+/// The game's alert phases, as each soldier holds them: sneak (all calm), caution (something was up: rifle ready,
+/// quicker to notice), evasion (you got away: search around where you were last known) and alert (combat). A soldier who
+/// spots you radios it: every soldier of his side within <see cref="SoldierSettings.RadioRange"/> goes to alert and
+/// learns where you are. Phases step down on the community-measured timers (alert 90 s from the last sighting, evasion
+/// 60 s, caution 120 s; <see cref="SoldierSettings.PhaseScale"/> shortens them for testing).
+/// </summary>
+public enum SoldierPhase { Sneak, Caution, Evasion, Alert }
+
+public sealed partial class MgsvSoldier
+{
+	/// <summary>His alert phase. Synced: clients pick his stance from it.</summary>
+	[Sync( SyncFlags.FromHost )] public SoldierPhase Phase { get; set; }
+
+	/// <summary>Where the enemy was last known to be (seen, heard of over the radio, or heard), while alert or searching.</summary>
+	internal Vector3? LastKnown { get; private set; }
+
+	TimeUntil phaseEnds;
+
+	/// <summary>The game's phase lengths, seconds.</summary>
+	public const float AlertSeconds = 90f, EvasionSeconds = 60f, CautionSeconds = 120f;
+
+	static float Seconds( SoldierPhase phase ) => SoldierSettings.PhaseScale * phase switch
+	{
+		SoldierPhase.Alert => AlertSeconds,
+		SoldierPhase.Evasion => EvasionSeconds,
+		SoldierPhase.Caution => CautionSeconds,
+		_ => 0f,
+	};
+
+	/// <summary>Seconds left in this phase, for the debug overlay.</summary>
+	internal float PhaseLeft => MathF.Max( 0, phaseEnds );
+
+	/// <summary>
+	/// Raises him to <paramref name="phase"/> (or restarts its timer) with the enemy last known at
+	/// <paramref name="where"/>, and radios it on when <paramref name="radio"/> is set.
+	/// </summary>
+	internal void RaisePhase( SoldierPhase phase, Vector3 where, bool radio )
+	{
+		if ( phase < Phase ) return;
+		bool changed = phase != Phase;
+		bool moved = LastKnown is not { } old || old.Distance( where ) > 4f * SoldierSettings.Metre;
+		Phase = phase;
+		phaseEnds = Seconds( phase );
+		LastKnown = where;
+		if ( radio ) Radio( phase, where );
+		// Re-plan unless he is already fighting someone he can see
+		if ( ( changed || moved ) && Awareness != SoldierAwareness.Spotted ) EndCurrentSchedule();
+	}
+
+	/// <summary>Tells every soldier of his side in radio range.</summary>
+	void Radio( SoldierPhase phase, Vector3 where )
+	{
+		float range = SoldierSettings.RadioRange * SoldierSettings.Metre;
+		foreach ( var other in Scene.GetAllComponents<MgsvSoldier>() )
+		{
+			if ( other == this || !other.IsValid() || other.Faction != Faction || other.Health <= 0 ) continue;
+			if ( other.WorldPosition.Distance( WorldPosition ) > range ) continue;
+			other.RaisePhase( phase, where, radio: false );
+		}
+	}
+
+	/// <summary>Counts the phase down, one step at a time, while nobody is in sight.</summary>
+	void UpdatePhase()
+	{
+		if ( Phase == SoldierPhase.Sneak ) return;
+		if ( Awareness == SoldierAwareness.Spotted )
+		{
+			// Seen now: alert holds its full length from the last sighting
+			phaseEnds = Seconds( SoldierPhase.Alert );
+			return;
+		}
+		if ( phaseEnds > 0 ) return;
+
+		Phase = Phase - 1;
+		phaseEnds = Seconds( Phase );
+		if ( Phase <= SoldierPhase.Caution )
+		{
+			LastKnown = null;
+			CheckPoint = null;
+			CheckUrgent = false;
+			if ( Awareness == SoldierAwareness.Suspicious ) Awareness = SoldierAwareness.Relaxed;
+		}
+		EndCurrentSchedule();
+	}
+}

@@ -28,6 +28,22 @@ public static class SoldierSettings
 	[ConVar( "mgsv_ai_animgraph", Help = "MGSV soldiers use their blended animation graph (1) or play clips by name (0)" )]
 	public static bool AnimGraph { get; set; } = true;
 
+	/// <summary>Soldiers fire (placeholder hitscan) at whoever they have spotted while alert.</summary>
+	[ConVar( "mgsv_ai_shoot", Help = "MGSV soldiers open fire when alert (placeholder hitscan until Stage 5)" )]
+	public static bool Shoot { get; set; } = true;
+
+	/// <summary>Damage per round that hits.</summary>
+	[ConVar( "mgsv_ai_damage", Help = "Damage per MGSV soldier round that hits" )]
+	public static float Damage { get; set; } = 5f;
+
+	/// <summary>How far a soldier's radio call reaches other soldiers of his side, metres.</summary>
+	[ConVar( "mgsv_ai_radio", Help = "Metres an MGSV soldier's radio call (alert, last known position) reaches" )]
+	public static float RadioRange { get; set; } = 120f;
+
+	/// <summary>Multiplies the alert, evasion and caution timers (0.1 to test the whole cycle in ~30 s).</summary>
+	[ConVar( "mgsv_ai_phase_scale", Help = "Multiplier on MGSV alert/evasion/caution timers (1 = the game's)" )]
+	public static float PhaseScale { get; set; } = 1f;
+
 	static SoldierSenses senses;
 
 	/// <summary>The game's sight and hearing tables, or TPP's values when no TPP install has been read.</summary>

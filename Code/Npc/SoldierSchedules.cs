@@ -54,8 +54,11 @@ public sealed class SoldierCheckSchedule : BaseSchedule
 
 }
 
-/// <summary>He has seen you: stands with his rifle raised, turned to you, until he loses sight of you (stage 3c fights).</summary>
-public sealed class SoldierWatchSchedule : BaseSchedule
+/// <summary>
+/// He sees you, alert: turns to you and fires in bursts; if you are beyond his firing range he runs closer first.
+/// Losing sight of you for a moment ends this (the soldier then hunts where you were).
+/// </summary>
+public sealed class SoldierFightSchedule : BaseSchedule
 {
 	public GameObject Target { get; set; }
 
@@ -65,10 +68,54 @@ public sealed class SoldierWatchSchedule : BaseSchedule
 	protected override void OnStart()
 	{
 		Npc.Movement?.Stop();
-		AddTask( new SoldierTrackTask { Target = Target } );
+		AddTask( new SoldierFightTask { Target = Target } );
 	}
 
 	protected override bool ShouldCancel() => !Target.IsValid();
+}
+
+/// <summary>
+/// Alert, but nobody in sight: runs to where the enemy was last known, then looks around there. Repeats (the soldier
+/// re-picks it) until the alert times out into evasion or he spots someone.
+/// </summary>
+public sealed class SoldierHuntSchedule : BaseSchedule
+{
+	public override int Priority => SchedulePriorities.Combat;
+	public override bool Interruptible => false;
+
+	protected override void OnStart()
+	{
+		if ( Npc is not MgsvSoldier soldier || soldier.LastKnown is not { } where ) return;
+		// Not all to the exact spot: each takes a point a few metres around it
+		var point = SoldierSearchSchedule.Around( soldier, where, 3f );
+		if ( soldier.WorldPosition.WithZ( 0 ).Distance( point.WithZ( 0 ) ) > 60f )
+			AddTask( new MoveToTask( point, 40f ) { Speed = soldier.RunSpeed } );
+		AddTask( new SoldierLookAroundTask { Duration = Game.Random.Float( 2.5f, 4f ) } );
+	}
+}
+
+/// <summary>
+/// Evasion: searches around where the enemy was last known, rifle ready: walks to a point within ~15 m of it, looks
+/// around, and picks another, until evasion times out into caution.
+/// </summary>
+public sealed class SoldierSearchSchedule : BaseSchedule
+{
+	public override int Priority => SchedulePriorities.Alert;
+	public override bool Interruptible => false;
+
+	protected override void OnStart()
+	{
+		if ( Npc is not MgsvSoldier soldier || soldier.LastKnown is not { } where ) return;
+		var point = Around( soldier, where, 15f );
+		AddTask( new MoveToTask( point, 40f ) { Speed = soldier.CautionSpeed } );
+		AddTask( new SoldierLookAroundTask { Duration = Game.Random.Float( 4f, 6f ) } );
+	}
+
+	/// <summary>A reachable point up to <paramref name="metres"/> from <paramref name="where"/>, or the spot itself.</summary>
+	internal static Vector3 Around( MgsvSoldier soldier, Vector3 where, float metres )
+	{
+		return soldier.Scene.NavMesh.GetRandomPoint( where, metres * SoldierSettings.Metre ) ?? where;
+	}
 }
 
 /// <summary>The check is over: calm again, so the next pick is his post.</summary>
@@ -154,15 +201,32 @@ public sealed class SoldierLookAroundTask : BaseTask
 	}
 }
 
-/// <summary>Keeps turned toward a target, rifle up.</summary>
-public sealed class SoldierTrackTask : BaseTask
+/// <summary>Turned toward a target and firing at it; runs closer while it is out of range.</summary>
+public sealed class SoldierFightTask : BaseTask
 {
 	public GameObject Target { get; set; }
+
+	bool closing;
+	TimeUntil nextRoute;
 
 	protected override TaskResult OnUpdate()
 	{
 		if ( Npc is not MgsvSoldier soldier || !Target.IsValid() ) return TaskResult.Failed;
-		soldier.TurnToward( Target.WorldPosition, 3f );
+		float metres = soldier.WorldPosition.Distance( Target.WorldPosition ) / SoldierSettings.Metre;
+		if ( metres > MgsvSoldier.FireRange * 0.85f )
+		{
+			closing = true;
+			if ( nextRoute <= 0 )
+			{
+				nextRoute = 0.5f;
+				soldier.Movement?.MoveTo( Target.WorldPosition, soldier.RunSpeed );
+			}
+			return TaskResult.Running;
+		}
+		if ( closing ) { closing = false; soldier.Movement?.Stop(); }
+		if ( soldier.TurnToward( Target.WorldPosition, 12f ) ) soldier.FireAt( Target );
 		return TaskResult.Running;
 	}
+
+	protected override void OnEnd() => Npc.Movement?.Stop();
 }

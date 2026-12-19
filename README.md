@@ -185,6 +185,15 @@ a spike built 2026-12-19): standing, walking and running blend by speed, stances
 blends in and out. Console: `mgsv_ai_debug 1` (state, notice meter, sight cone), `mgsv_ai_night 0|1`,
 `mgsv_ai_weather clear|fog|rain|sandstorm`, `mgsv_ai_animgraph 0|1` (graph or clips by name).
 
+Alert phases (stage 3c, step 1): each soldier holds the game's phase, sneak, caution, evasion or alert. Spotting you
+sends him to alert and radios it, with where you are, to every soldier of his side within range; they run there and
+hunt. He fires at whoever he can see (bursts of placeholder hitscan rounds with a tracer, until Stage 5 brings the
+game's weapons), never through a friend or a wall, and runs closer when you are out of range. Out of sight for 90 s
+the alert becomes evasion (searching points around where you were last known, rifle ready, for 60 s), then caution
+(back to their posts, rifle ready, quicker to notice, for 120 s), then sneak. Diamond Dogs (Mother Base staff) are on
+the player's side. Console: `mgsv_ai_shoot 0|1`, `mgsv_ai_damage` (per hit, default 5), `mgsv_ai_radio` (metres,
+default 120), `mgsv_ai_phase_scale` (multiplies the phase timers; 0.1 runs the whole cycle in about half a minute).
+
 Known: the rates at which each cone fills the meter, and which movement makes which noise, are our tuning (the game
 keeps them in C++); upper-body aiming while walking needs the animation graph (3c, `docs/ANIMGRAPH_RESEARCH.md`).
 

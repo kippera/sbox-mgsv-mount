@@ -78,10 +78,12 @@ public sealed partial class MgsvSoldier : BaseNpc
 	{
 		if ( Awareness == SoldierAwareness.Spotted && SpottedTarget.IsValid() )
 		{
-			var watch = GetSchedule<SoldierWatchSchedule>();
-			watch.Target = SpottedTarget;
-			return watch;
+			var fight = GetSchedule<SoldierFightSchedule>();
+			fight.Target = SpottedTarget;
+			return fight;
 		}
+		if ( Phase == SoldierPhase.Alert && LastKnown is not null ) return GetSchedule<SoldierHuntSchedule>();
+		if ( Phase == SoldierPhase.Evasion && LastKnown is not null ) return GetSchedule<SoldierSearchSchedule>();
 
 		if ( CheckPoint is { } point )
 		{
@@ -97,8 +99,15 @@ public sealed partial class MgsvSoldier : BaseNpc
 	}
 
 	/// <summary>Something to check at <paramref name="point"/>: walk (or run) over, look around, go back to his post.</summary>
+	TimeSince sinceReplan;
+
 	internal void Suspect( Vector3 point, bool urgent, bool startle )
 	{
+		if ( Phase >= SoldierPhase.Evasion )
+		{
+			RaisePhase( Phase, point, radio: false );
+			return;
+		}
 		bool moved = CheckPoint is not { } old || old.Distance( point ) > 3f * SoldierSettings.Metre;
 		CheckPoint = point;
 		CheckUrgent |= urgent;
@@ -107,7 +116,12 @@ public sealed partial class MgsvSoldier : BaseNpc
 			Awareness = SoldierAwareness.Suspicious;
 			CheckStartle = startle;
 		}
-		if ( Awareness == SoldierAwareness.Suspicious && ( moved || ActiveSchedule is not SoldierCheckSchedule ) ) EndCurrentSchedule();
+		// Re-plan when the spot moves, but not on every glimpse: re-routing every scan left him standing still
+		if ( Awareness == SoldierAwareness.Suspicious && ( ActiveSchedule is not SoldierCheckSchedule || moved && sinceReplan > 2f ) )
+		{
+			sinceReplan = 0;
+			EndCurrentSchedule();
+		}
 	}
 
 	/// <summary>He sees <paramref name="target"/>: rifle up, turned to it.</summary>
@@ -117,6 +131,8 @@ public sealed partial class MgsvSoldier : BaseNpc
 		Awareness = SoldierAwareness.Spotted;
 		SpottedTarget = target;
 		CheckPoint = null;
+		Checking = false;
+		RaisePhase( SoldierPhase.Alert, target.WorldPosition, radio: true );
 		if ( changed ) EndCurrentSchedule();
 	}
 
@@ -125,9 +141,9 @@ public sealed partial class MgsvSoldier : BaseNpc
 	{
 		SpottedTarget = null;
 		Awareness = SoldierAwareness.Suspicious;
-		CheckPoint = lastSeen;
-		CheckUrgent = true;
 		CheckStartle = false;
+		// The others hear where he lost you; everyone hunts there until the alert runs out
+		RaisePhase( SoldierPhase.Alert, lastSeen, radio: true );
 		EndCurrentSchedule();
 	}
 
@@ -213,7 +229,7 @@ public sealed partial class MgsvSoldier : BaseNpc
 		{
 			var parameters = Renderer.Animation.Parameters;
 			parameters.Set( "speed", smoothedSpeed );
-			parameters.Set( "stance", Awareness == SoldierAwareness.Relaxed ? "relaxed" : Checking ? "check" : "alert" );
+			parameters.Set( "stance", Checking ? "check" : Awareness == SoldierAwareness.Relaxed && Phase == SoldierPhase.Sneak ? "relaxed" : "alert" );
 			parameters.Set( "noticing", oneShot == MotionRoles.Notice );
 			return;
 		}
@@ -227,8 +243,8 @@ public sealed partial class MgsvSoldier : BaseNpc
 
 		string motion;
 		if ( speed > ( WalkSpeed + RunSpeed ) * 0.5f ) motion = MotionRoles.Run;
-		else if ( speed > 5f ) motion = Awareness == SoldierAwareness.Relaxed ? MotionRoles.Walk : MotionRoles.CautionWalk;
-		else if ( Awareness == SoldierAwareness.Spotted ) motion = MotionRoles.AimIdle;
+		else if ( speed > 5f ) motion = Awareness == SoldierAwareness.Relaxed && Phase == SoldierPhase.Sneak ? MotionRoles.Walk : MotionRoles.CautionWalk;
+		else if ( Awareness == SoldierAwareness.Spotted || Phase != SoldierPhase.Sneak && !Checking ) motion = MotionRoles.AimIdle;
 		else if ( Checking ) motion = MotionRoles.Check;
 		else motion = MotionRoles.Idle;
 		Play( motion, looping: true, restart: false );
@@ -286,7 +302,7 @@ public sealed partial class MgsvSoldier : BaseNpc
 
 	void DrawDebug()
 	{
-		var text = $"{Awareness}{( Checking ? " (checking)" : "" )}\nnotice {NoticeMeter:0.00}  {LastBand}";
+		var text = $"{Phase}{( Phase != SoldierPhase.Sneak ? $" {PhaseLeft:0}s" : "" )}\n{Awareness}{( Checking ? " (checking)" : "" )}\nnotice {NoticeMeter:0.00}  {LastBand}";
 		DebugOverlay.Text( WorldPosition + Vector3.Up * 84f, text, 14f, TextFlag.Center, Color.White, 0f, false );
 		if ( CheckPoint is { } point ) DebugOverlay.Sphere( new Sphere( point, 12f ), CheckUrgent ? Color.Red : Color.Yellow, 0f, default, false );
 	}
