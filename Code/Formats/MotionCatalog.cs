@@ -355,7 +355,7 @@ namespace FoxEngine.Formats
 				( MotionRoles.AimIdle, "enet/enetasr/enetasr_s_rdy_idl", null ),
 				( MotionRoles.Notice, "enet/enetasr/enetasr_s_ntc_ner_pat_a", null ),
 				( MotionRoles.CautionWalk, "enet/enetasr/enetasr_s_rdywlk_f000", null ),
-				( MotionRoles.Check, "enet/enetasr/enetasr_s_wry_lp", null ) );
+				( MotionRoles.Check, "enet/enetasr/enetasr_s_rdy_idl", null ) );
 			Add( "tpp_unarmed", false, HumanRig, null, "player2/player2_resident.mtar",
 				"TPP player, no weapon (snapnon): stand and crouch idles, walk, run",
 				( MotionRoles.Idle, "snap/snapnon/snapnon_s_idl_l", null ),
@@ -371,7 +371,7 @@ namespace FoxEngine.Formats
 				( MotionRoles.AimIdle, "enem/enemasr/enemasr_s_rdy_idl", null ),
 				( MotionRoles.Notice, "enem/enemasr/enemasr_s_ntc_ner_patidl_f", null ),
 				( MotionRoles.CautionWalk, "enem/enemasr/enemasr_s_rdywlk_f000", null ),
-				( MotionRoles.Check, "enem/enemasr/enemasr_s_wry_lp", null ) );
+				( MotionRoles.Check, "enem/enemasr/enemasr_s_rdy_idl", null ) );
 			Add( "gz_unarmed", true, HumanRig, null, "player/TppGzPlayer_layers.mtar",
 				"GZ player, no weapon (snapnon): stand and crouch idles, walk, run",
 				( MotionRoles.Idle, "snap/snapnon/snapnon_s_idl_l", null ),
