@@ -1,6 +1,6 @@
 # Name dictionaries: where they came from
 
-Fetched 2026-12-17 from the `kapuragu/mgsv-lookup-strings` fork of `TinManTex/mgsv-lookup-strings`, pinned to commit
+Fetched 2026-12-17 (mtar_dictionary.txt on 2026-12-19, same commit) from the `kapuragu/mgsv-lookup-strings` fork of `TinManTex/mgsv-lookup-strings`, pinned to commit
 `c26cd1baaacf9764420f8f509e3e626c1cf3d57f` ("tpp and mgo dictionaries complete", 2026-12-16). The files are byte
 copies; nothing was edited or merged.
 
@@ -9,12 +9,14 @@ copies; nothing was edited or merged.
 | `qar_dictionary.txt` | `GzsTool/qar_dictionary.txt` | 63,805 | 4,279,875 | `29dc369d1f1dece3` | QAR path names, TPP + MGO (+ GZ and others). Hash with `Hashing.HashFileName`. |
 | `gzs_dictionary.txt` | `GzsTool/gzs_dictionary.txt` | 4,703 | 338,395 | `4e1a2bbbc3cb1e8b` | Ground Zeroes g0s path names. Hash with `Hashing.HashFileNameLegacy`. 19 lines are not in `qar_dictionary.txt`, so keep both. |
 | `fpk_dictionary.txt` | `fpk/fpk_dictionary.txt` | 1,659 | 132,145 | `b6e920d3cccd3a2e` | FPK entries whose name is stored only as an MD5 (Ground Zeroes only; TPP fpks store every name in plain text). |
+| `mtar_dictionary.txt` | `MtarTool/mtar_dictionary.txt` | 10,853 | 791,709 | `dfd02c4f1fbc6d2d` | Motion clip (.gani) path names inside .mtar archives, TPP + MGO + GZ (+ some Survive). Added 2026-12-19 for Stage 3b: names 1,637 of 1,638 TPP soldier clips and all 1,160 GZ soldier clips (`MOTIONCAT_CLIPS=Soldier`). Not embedded in the mount yet. |
 
 URLs (raw, pinned):
 
 - https://raw.githubusercontent.com/kapuragu/mgsv-lookup-strings/c26cd1baaacf9764420f8f509e3e626c1cf3d57f/GzsTool/qar_dictionary.txt
 - https://raw.githubusercontent.com/kapuragu/mgsv-lookup-strings/c26cd1baaacf9764420f8f509e3e626c1cf3d57f/GzsTool/gzs_dictionary.txt
 - https://raw.githubusercontent.com/kapuragu/mgsv-lookup-strings/c26cd1baaacf9764420f8f509e3e626c1cf3d57f/fpk/fpk_dictionary.txt
+- https://raw.githubusercontent.com/kapuragu/mgsv-lookup-strings/c26cd1baaacf9764420f8f509e3e626c1cf3d57f/MtarTool/mtar_dictionary.txt
 
 `fpk_dictionary.txt` is identical to upstream `TinManTex/mgsv-lookup-strings` at `0d50b08a0e348e270abfff1c97cebf4454ac2b83`
 (2023-06-28); the two `GzsTool/` files are newer in the fork.

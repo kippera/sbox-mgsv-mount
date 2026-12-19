@@ -169,15 +169,20 @@ systems.
 - Alert states (sneak, caution, evasion, alert) held by the NPC itself. Soldiers near each other share them: an
   automatic local group (nearby spawned soldiers of the same faction), with no command-post object to set up.
 - Combat and search: cover found on the fly, placeholder firing until Stage 5 weapons, search at the last known
-  position, then standing down on the measured timers.
+  position, then standing down on the phase timers (§11).
 - Reactions: hold-up, CQC (grab, throw, choke), sleep / faint / dying with the real recovery times, waking a
   sleeping comrade, finding a body and raising caution.
 - Idle behaviour: standing in place, or wandering near the spawn point using the relaxed clips.
 - Equipment stays as it is now: the body groups chosen in the spawn menu.
+- **UAVs** (owner decision 2026-12-19: some carry guns). A spawnable enemy UAV that hovers over a fixed area, watches
+  with its own sight cone, raises the alarm for nearby soldiers when it sees the player, and fires its machine gun if
+  it is an armed model. Placement data exists (`TppUavLocatorParameter`, 1,960); its sight numbers are C++ and get
+  approximated from the observe/searchlight sets in §1. Its model comes from the props or vehicle data (check which
+  in 3e).
 
 **Out of scope** (the game's mission layer; §2–§5 stay as reference only):
 
-- Command posts, route sets, shift changes, reinforcements, radio networks, interrogation intel, cameras and UAVs,
+- Command posts, route sets, shift changes, reinforcements, radio networks, interrogation intel, security cameras,
   phase music.
 - The revenge system (it works across missions; equipment is already a body-group choice).
 - Real patrol routes (`.frt`). If wanted, NPCs placed on Stage 4 maps could walk their real routes later, as an
@@ -192,10 +197,27 @@ Each one stops for the owner's s&box test and approval.
 | **3b** See, hear, check it out | Sight bands, weather, camouflage, hearing (a noise bus with the real ranges), the "?" step, turning and walking over to look, returning. Idle or wander. A flat test map with cover boxes and day/night/fog toggles | Walk around a spawned soldier: he notices at the right distances (shorter at night, in fog, crouched), investigates a thrown noise, goes back |
 | **3c** Alert, fight, search | The four alert states on the NPC, shared with nearby soldiers; combat sight; taking cover; placeholder firing; searching the last known position; standing down | Get spotted by one of three soldiers: all react, take cover, lose you, search, then relax |
 | **3d** Reactions | Hold-up (hands up, lie down), CQC reactions, sleep / faint / dying on the real timers, waking comrades, finding bodies | Hold one up; choke one out; a comrade finds or wakes him and goes into caution |
+| **3e** UAVs | A spawnable UAV: hover and patrol a fixed area, sight cone, alarm to nearby soldiers, machine gun on armed models (placeholder hitscan until Stage 5), shootable | Spawn one near soldiers: it spots you, they go to alert; an armed one opens fire |
+
+## 11. Animation names and phase timers (settled 2026-12-19)
+
+- **Clip names:** the owner approved the community MtarTool dictionary. It is in `Assets/dictionary/mtar_dictionary.txt`
+  (same pinned commit as the other dictionaries, recorded in `Assets/dictionary/SOURCES.md`). Measured with
+  `MOTIONCAT=1 MOTIONCAT_CLIPS=Soldier MOTIONCAT_DICT=...`: it names 1,637 of 1,638 TPP soldier clips and all 1,160 GZ
+  soldier clips. Names follow `<body>_<stance>_<action>_...` (stance `s` stand, `q` crouch), and the action parts map
+  onto behaviours: `pat`/`patwlk` patrol, `ntc` notice, `chk` check, `dscvr` discover, `rdy`/`rdywlk` aim, `cov`
+  cover, `atk` attack, `hdu` hold-up, `trq` tranquillised, `slt` sleep, `ckn`/`cke` choke, `blow` knocked down,
+  `dm`/`sdm` damage, `die`/`dy` dying, `thw` throw, `run`/`dsh` run and dash.
+- **Phase timers:** the owner chose community estimates over measuring. No source gives exact figures; players put
+  alert at about 1.5–2 minutes after contact is lost, then an evasion search of the last known position, then caution
+  before sneak. Defaults: alert holds 90 s after losing the player; evasion searches for 60 s; caution lasts 120 s
+  before sneak. All are tunable. Before 3c, read GZ's `TppEnemyDefaultParameter.fox2` (threat levels per phase):
+  any real value there replaces these estimates. Sources: GameFAQs threads on alert duration
+  (https://gamefaqs.gamespot.com/boards/718564-metal-gear-solid-v-the-phantom-pain/77297549), a gameplay critique
+  (https://rexzakel.wordpress.com/2024/09/28/metal-gear-solid-v-gameplay-critique-the-impact-of-slow-guard-a-i/).
 
 ## Decisions for the owner
 
-1. **Approve the clip-name dictionary download** (community MtarTool dictionary, data only, used locally like the
-   existing QAR dictionary). Without it, clips can't be matched to behaviours (investigate, aim, reload, hands up).
-2. **Phase timers:** measure them in the game (a few minutes with a stopwatch), or accept community estimates.
-3. **Survive:** its zombie AI is different. Keep 3b–3d TPP/GZ only (recommended) and do Survive separately.
+All settled on 2026-12-19: the dictionary download (approved, done), phase timers (community estimates, §11), and
+UAVs (in scope, 3e). Still open: **Survive.** Its zombie AI is different. The recommendation is to keep 3b–3e
+TPP/GZ only and do Survive separately.
