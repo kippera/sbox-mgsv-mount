@@ -1,0 +1,58 @@
+namespace FoxEngine.Npc;
+
+/// <summary>
+/// The things a soldier can call out (stage 3c squads). The squad code says what to call; <see cref="SoldierVoice"/>
+/// finds the game's own line for it, in the soldier's language, and plays it from him.
+/// </summary>
+public static class Callouts
+{
+	/// <summary>"Huh?" / "What was that?": the start at something (notice).</summary>
+	public const string Notice = "notice";
+	/// <summary>Spotted the enemy: "Contact!" / "Enemy spotted!".</summary>
+	public const string Contact = "contact";
+	/// <summary>Over the radio to his side: alert, with where.</summary>
+	public const string RadioAlert = "radio_alert";
+	/// <summary>"Cover me!".</summary>
+	public const string CoverMe = "cover_me";
+	/// <summary>"Moving!" / advancing.</summary>
+	public const string Moving = "moving";
+	/// <summary>Going round the side.</summary>
+	public const string Flanking = "flanking";
+	/// <summary>Laying down suppressing fire.</summary>
+	public const string Suppressing = "suppressing";
+	/// <summary>"Reloading!".</summary>
+	public const string Reloading = "reloading";
+	/// <summary>Throwing a grenade: "Grenade!".</summary>
+	public const string GrenadeOut = "grenade_out";
+	/// <summary>Lost sight of the enemy.</summary>
+	public const string LostSight = "lost_sight";
+	/// <summary>Searching ("Check over there").</summary>
+	public const string Searching = "searching";
+	/// <summary>Search over, standing down ("All clear").</summary>
+	public const string AllClear = "all_clear";
+	/// <summary>A squadmate went down.</summary>
+	public const string ManDown = "man_down";
+	/// <summary>The leader's order to the squad to advance / follow.</summary>
+	public const string OrderAdvance = "order_advance";
+	/// <summary>The leader's order to hold / take cover.</summary>
+	public const string OrderHold = "order_hold";
+}
+
+/// <summary>
+/// Plays a soldier's callout in his own language from the game's voice data. Until the voice pipeline exists this
+/// does nothing; callers never depend on it playing (no line, no cooldown done, no error).
+/// </summary>
+public static partial class SoldierVoice
+{
+	/// <summary>Says <paramref name="callout"/> (a <see cref="Callouts"/> name) from <paramref name="soldier"/>, host side; true if a line played.</summary>
+	public static bool Say( MgsvSoldier soldier, string callout ) => SayLine( soldier, callout );
+
+	static partial void Play( MgsvSoldier soldier, string callout, ref bool played );
+
+	static bool SayLine( MgsvSoldier soldier, string callout )
+	{
+		bool played = false;
+		if ( soldier.IsValid() && !string.IsNullOrEmpty( callout ) ) Play( soldier, callout, ref played );
+		return played;
+	}
+}
