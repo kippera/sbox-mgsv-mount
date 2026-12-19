@@ -178,7 +178,8 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 
 		var soldier = go.AddComponent<MgsvSoldier>();
 		soldier.DisplayName = title;
-		soldier.Faction = Factions.Enemy;
+		// Diamond Dogs (Mother Base staff) are on the player's side; everyone else in a soldier's kit is the enemy
+		soldier.Faction = recipe.Group == "Mother Base staff" ? Factions.Ally : Factions.Enemy;
 		soldier.Renderer = renderer;
 		soldier.EyeHeight = MathF.Max( height - 6f, 40f );
 		soldier.Health = soldier.MaxHealth = 2600;

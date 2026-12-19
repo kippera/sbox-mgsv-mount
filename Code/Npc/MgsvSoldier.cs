@@ -58,8 +58,11 @@ public sealed partial class MgsvSoldier : BaseNpc
 
 	protected override void SetupRelationships()
 	{
-		SetRelationship( Factions.Player, Disposition.Hostile );
-		SetRelationship( Factions.Ally, Disposition.Hostile );
+		// Diamond Dogs side with the player (they never notice him: perception only looks for hostiles)
+		bool diamondDogs = Faction == Factions.Ally;
+		SetRelationship( Factions.Player, diamondDogs ? Disposition.Friendly : Disposition.Hostile );
+		SetRelationship( Factions.Ally, diamondDogs ? Disposition.Friendly : Disposition.Hostile );
+		SetRelationship( Factions.Enemy, diamondDogs ? Disposition.Hostile : Disposition.Friendly );
 	}
 
 	protected override void OnStart()
