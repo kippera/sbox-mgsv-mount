@@ -66,6 +66,9 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 		var bounds = model.Bounds;
 		var renderer = go.AddComponent<SkinnedModelRenderer>();
 		renderer.Model = model;
+		// The model's default outfit: a renderer out of a prefab otherwise keeps "every choice on", and picking one
+		// body-group choice then left all the others' choices showing
+		renderer.BodyGroups = model.Parts.DefaultMask;
 		renderer.UseAnimGraph = false;
 		renderer.Sequence.Name = Idle;
 		renderer.Sequence.Looping = true;
@@ -99,6 +102,9 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 		var bounds = model.Bounds;
 		var renderer = go.AddComponent<SkinnedModelRenderer>();
 		renderer.Model = model;
+		// The model's default outfit: a renderer out of a prefab otherwise keeps "every choice on", and picking one
+		// body-group choice then left all the others' choices showing
+		renderer.BodyGroups = model.Parts.DefaultMask;
 		renderer.UseAnimGraph = false;
 		if ( idle )
 		{
@@ -172,6 +178,9 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 		// renderer hid the body-group and skin dropdowns
 		var renderer = go.AddComponent<SkinnedModelRenderer>();
 		renderer.Model = model;
+		// The model's default outfit: a renderer out of a prefab otherwise keeps "every choice on", and picking one
+		// body-group choice then left all the others' choices showing
+		renderer.BodyGroups = model.Parts.DefaultMask;
 		renderer.UseAnimGraph = false;
 		renderer.Sequence.Name = Idle;
 		renderer.Sequence.Looping = true;
@@ -255,6 +264,9 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 		// On the root like the soldier's, so the sandbox inspector shows the body-group and skin dropdowns
 		var renderer = go.AddComponent<SkinnedModelRenderer>();
 		renderer.Model = model;
+		// The model's default outfit: a renderer out of a prefab otherwise keeps "every choice on", and picking one
+		// body-group choice then left all the others' choices showing
+		renderer.BodyGroups = model.Parts.DefaultMask;
 		renderer.UseAnimGraph = false;
 		renderer.Sequence.Name = Idle;
 		renderer.Sequence.Looping = true;
@@ -289,6 +301,9 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 		go.Tags.Add( "ragdoll" );
 		var renderer = go.AddComponent<SkinnedModelRenderer>();
 		renderer.Model = model;
+		// The model's default outfit: a renderer out of a prefab otherwise keeps "every choice on", and picking one
+		// body-group choice then left all the others' choices showing
+		renderer.BodyGroups = model.Parts.DefaultMask;
 		renderer.UseAnimGraph = false;
 
 		var physics = go.AddComponent<ModelPhysics>();

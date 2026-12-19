@@ -106,6 +106,7 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 			for ( int c = 0; c < group.Choices.Count; c++ ) builder.AddMesh( null, group.Name, c );
 		var meshMaterials = new Material[geometry.Batches.Count];
 		(Vertex Vertex, Material Material)? placeholder = null;
+		var built = new Mesh[geometry.Batches.Count];
 		for ( int b = 0; b < geometry.Batches.Count; b++ )
 		{
 			var batch = geometry.Batches[b];
@@ -131,11 +132,18 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 			mesh.CreateVertexBuffer<Vertex>( vertices.Length, vertices );
 			mesh.CreateIndexBuffer( source.Indices.Count, source.Indices );
 			mesh.Bounds = bounds;
-			if ( batch.BodyGroup < 0 ) builder.AddMesh( mesh );
-			else foreach ( int choice in batch.Choices ) builder.AddMesh( mesh, geometry.BodyGroups[batch.BodyGroup].Name, choice );
+			built[b] = mesh;
 			if ( placeholder is null && vertices.Length > 0 ) placeholder = (vertices[0], meshMaterials[b]);
 		}
-		AddEmptyChoices( builder, geometry, placeholder, bounds );
+		// Each choice's label mesh before any real one: s&box names a choice after the first mesh drawn in it
+		AddChoiceLabels( builder, geometry, placeholder, bounds );
+		for ( int b = 0; b < geometry.Batches.Count; b++ )
+		{
+			var batch = geometry.Batches[b];
+			if ( built[b] is null ) continue;
+			if ( batch.BodyGroup < 0 ) builder.AddMesh( built[b] );
+			else foreach ( int choice in batch.Choices ) builder.AddMesh( built[b], geometry.BodyGroups[batch.BodyGroup].Name, choice );
+		}
 		AddMaterialGroups( builder, geometry, meshMaterials, problems );
 
 		// The jointed ragdoll in the main model too, so spawning it from the mount's model list (a plain prop) gives a
@@ -214,29 +222,24 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 	}
 
 	/// <summary>
-	/// A body-group choice that draws nothing ("none", "no chest rig") gets one invisible, zero-area triangle. A choice
-	/// registered with no mesh at all gets no mesh mask of its own, and picking it switched on every group's meshes.
+	/// One invisible, zero-area triangle per body-group choice, named after it ("helmet", "no chest rig"): s&amp;box labels
+	/// a choice with the name of the first mesh in it (as Facepunch's GoldSrc mount names its body-part meshes), and our
+	/// outfit meshes are shared between choices, so they can't carry the names. It also gives "none" a mesh of its own.
 	/// </summary>
-	static void AddEmptyChoices( ModelBuilder builder, CharacterGeometry geometry, (Vertex Vertex, Material Material)? placeholder, BBox bounds )
+	static void AddChoiceLabels( ModelBuilder builder, CharacterGeometry geometry, (Vertex Vertex, Material Material)? placeholder, BBox bounds )
 	{
-		if ( placeholder is not { } source || geometry.BodyGroups.Count == 0 ) return;
-		for ( int g = 0; g < geometry.BodyGroups.Count; g++ )
-		{
-			var group = geometry.BodyGroups[g];
+		if ( placeholder is not { } source ) return;
+		foreach ( var group in geometry.BodyGroups )
 			for ( int c = 0; c < group.Choices.Count; c++ )
 			{
-				bool drawn = false;
-				foreach ( var batch in geometry.Batches )
-					if ( batch.BodyGroup == g && batch.Choices.Contains( c ) ) { drawn = true; break; }
-				if ( drawn ) continue;
-				var mesh = new Mesh( source.Material );
+				string label = string.IsNullOrWhiteSpace( group.Choices[c].Label ) ? $"option {c}" : group.Choices[c].Label;
+				var mesh = new Mesh( label, source.Material );
 				var corner = source.Vertex;
 				mesh.CreateVertexBuffer<Vertex>( 3, new[] { corner, corner, corner } );
 				mesh.CreateIndexBuffer( 3, new[] { 0, 1, 2 } );
 				mesh.Bounds = bounds;
 				builder.AddMesh( mesh, group.Name, c );
 			}
-		}
 	}
 
 	/// <summary>A standing character: one hull of its solid surface (so it can stand), the exact surface for traces, the ragdoll's weight.</summary>
