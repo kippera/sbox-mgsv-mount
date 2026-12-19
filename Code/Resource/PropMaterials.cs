@@ -50,10 +50,18 @@ internal sealed class PropMaterials( FoxMount mount )
 			if ( surface.LayerMask is not null && layerMask is null ) problems.Add( $"layer mask {Describe( surface.LayerMask )} not found" );
 			layered = layer is not null && ( surface.LayerMask is null || layerMask is not null );
 		}
+		// An eye: the iris over the eyeball's placeholder disc, where the cornea's height map is (see PropSurface.Eye)
+		FtexSource iris = null, lens = null;
+		if ( surface.Eye )
+		{
+			iris = surface.Override( "Base_Tex2_SRGB" ) ?? library.Find( surface.Iris, package );
+			lens = surface.Override( "LensHeight_Tex_LIN" ) ?? library.Find( surface.Lens, package );
+			if ( iris is null || lens is null ) iris = lens = null;
+		}
 		var uv = surface.LayerUv;
 		var layerKey = layered ? $"{layer.Key}|{layerMask?.Key}|{(int)surface.LayerMode}|{uv.X}|{uv.Y}|{uv.Z}|{uv.W}|{surface.LayerOnSecondUv}|{surface.MaskOnSecondUv}" : "";
 
-		var key = $"{color?.Key}|{normal?.Key}|{specular?.Key}|{(int)surface.Blend}|{surface.TwoSided}|{surface.Unlit}|{layerKey}";
+		var key = $"{color?.Key}|{normal?.Key}|{specular?.Key}|{(int)surface.Blend}|{surface.TwoSided}|{surface.Unlit}|{layerKey}|{surface.Eye}|{iris?.Key}|{lens?.Key}";
 		lock ( materials )
 		{
 			if ( materials.TryGetValue( key, out var cached ) ) return cached;
@@ -83,6 +91,11 @@ internal sealed class PropMaterials( FoxMount mount )
 		material.Set( "g_tLayerMask", maskTexture ?? ( layerTexture is not null ? Texture.White : Flat( "black", new Color32( 0, 0, 0, 255 ) ) ) );
 		material.Set( "g_vLayerUv", new Vector4( uv.X, uv.Y, uv.Z, uv.W ) );
 		material.Set( "g_flLayerBlend", surface.LayerMode == PropLayerMode.Blend ? 1f : 0f );
+		material.Set( "g_bEye", surface.Eye );
+		material.Set( "g_bHasIris", iris is not null );
+		material.Set( "g_tIris", ( iris is not null ? Load( iris, problems ) : null ) ?? Texture.White );
+		material.Set( "g_tLensHeight", ( lens is not null ? Load( lens, problems ) : null ) ?? Flat( "black", new Color32( 0, 0, 0, 255 ) ) );
+		material.Set( "g_flIrisScale", PropSurface.IrisScale );
 		material.Set( "g_flNormalGreen", 1f );
 		material.Set( "g_flAlphaTestReference", 0.5f );
 

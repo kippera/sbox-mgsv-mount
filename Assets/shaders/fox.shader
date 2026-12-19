@@ -11,6 +11,9 @@
 //   LayerMask "LayerMask_Tex_LIN": red is where the layer goes (its other channels steer detail normals, unused here)
 //   colour = lerp( base, lerp( base * layer, layer, LayerBlend ), mask ): LayerBlend 0 multiplies (camouflage, horse
 //   tack, D-Dog's coat over a near-white base), 1 replaces (dirt and wear on environment pieces)
+// Eyes (Eye, the game's "fox_3ddf_eye"): Color is the eyeball with a flat dark disc where the iris goes; Iris
+// ("Base_Tex2_SRGB", the face's eye colour) is read at 0.5 + ( uv - 0.5 ) * IrisScale and drawn over the disc where
+// LensHeight ("LensHeight_Tex_LIN", the cornea's bulge) is up. Their specular blue isn't metalness: eyes are non-metal.
 import sbox.surface.v1;
 
 // Layers the game puts on the mesh's second uv set (its "_NrmUV_", "_NrmLyMskUV_" and "_MaskUV_" techniques: rocks,
@@ -39,6 +42,12 @@ public struct Fox : ISurface
 	bool LayerOnUv2;
 	bool MaskOnUv2;
 
+	bool Eye;
+	bool HasIris;
+	[Srgb] Texture2D Iris;
+	Texture2D LensHeight;
+	float IrisScale = 1.7;
+
 	public void Evaluate( SurfaceInput i, inout SurfaceOutput o )
 	{
 		float4 color = i.Sample( Color, i.Uv );
@@ -61,11 +70,19 @@ public struct Fox : ISurface
 			albedo = lerp( albedo, lerp( albedo * layer, layer, LayerBlend ), mask );
 		}
 
+		if ( Eye && HasIris )
+		{
+			float2 irisUv = 0.5 + ( i.Uv - 0.5 ) * IrisScale;
+			float3 iris = i.SampleGrad( Iris, irisUv, i.UvDdx * IrisScale, i.UvDdy * IrisScale ).rgb;
+			float cornea = saturate( i.Sample( LensHeight, i.Uv ).r * 12 );
+			albedo = lerp( albedo, iris, cornea );
+		}
+
 		o.Albedo = albedo * i.VertexTint.rgb;
 		o.Opacity = i.VertexTint.a * ( AlphaTest || Translucent || Additive ? color.a : 1 );
 		o.AlphaTestReference = AlphaTestReference;
 		o.Roughness = Unlit ? 1 : specular.g;
-		o.Metalness = Unlit ? 0 : specular.b;
+		o.Metalness = Unlit || Eye ? 0 : specular.b;
 		o.SpecularScale = specular.r;
 		o.Unlit = Unlit;
 		o.Additive = Additive;

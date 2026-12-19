@@ -11,8 +11,8 @@ Only what has been checked in s&box counts as supported; offline checks alone ar
 
 | Game | Ident | Maps | NPCs | Weapons | Vehicles | Models | Anims | Sounds | Materials |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| [Metal Gear Solid V: The Phantom Pain](https://store.steampowered.com/app/287700) | `mgsvtpp` | ❌ | ❌ | ❌ | ❌ | ✅ | ❔ | ❌ | ⚠️ |
-| [Metal Gear Solid V: Ground Zeroes](https://store.steampowered.com/app/311340) | `mgsvgz` | ❌ | ❌ | ❌ | ❌ | ✅ | ❔ | ❌ | ⚠️ |
+| [Metal Gear Solid V: The Phantom Pain](https://store.steampowered.com/app/287700) | `mgsvtpp` | ❌ | ⚠️ | ❌ | ❌ | ✅ | ✅ | ❌ | ⚠️ |
+| [Metal Gear Solid V: Ground Zeroes](https://store.steampowered.com/app/311340) | `mgsvgz` | ❌ | ⚠️ | ❌ | ❌ | ✅ | ✅ | ❌ | ⚠️ |
 
 Models and Materials are static props (stage 1), checked in s&box on 2026-12-17 for both games. Materials are partial:
 "layer" materials on the second UV set (579 TPP and 107 GZ surfaces: rocks, cliffs, buildings, D-Dog's coat) are drawn
@@ -30,7 +30,8 @@ Assembled people and animals (stage 2): 396 TPP and 21 GZ characters, each one m
 ragdoll, standing on their origin (feet at Z = 0) so player-model swaps fit. Checked in s&box on 2026-12-17: spawned
 from the NPCs page as ragdolls and used as swapped player models.
 
-Animation (stage 3a, offline only so far, so Anims is ❔ and NPCs stay ❌): each character's model carries a few of the
+Animation (stage 3a, checked in s&box on 2026-12-19 for both games: characters stand playing their idle and turn into
+ragdolls on damage, so Anims is ✅; NPCs is ⚠️ because there is no behaviour yet): each character's model carries a few of the
 game's own looping clips, decoded from its motion archives and baked in: "idle", "walk", "run", "crouch_idle",
 "aim_idle" (soldiers), "fly" (none baked yet). 382 of 396 TPP and 19 of 21 GZ characters get them; rats, birds and the
 whale don't (their archives aren't mapped to bones yet). NPC entries now spawn the character standing and playing its
@@ -114,6 +115,11 @@ How props are built:
   - **Form variations:** the game dresses many models at runtime (animal coats, weapon paint, horse gear). The TPP mount
     reads every `.fv2` and applies each model's default variation (its `default/` file, else the closest name in the
     mirrored `fova` folder; 438 models). GZ needs none.
+  - **Eyes** (`fox_3ddf_eye`, since 2026-12-19, not yet seen in s&box): the iris ("Base_Tex2_SRGB", including the
+    face's eye-colour choice) is drawn over the eyeball's dark placeholder disc at 1.7× (pupils lined up), masked by
+    the cornea's height map ("LensHeight_Tex_LIN"); eyes are never metal (their specular map's blue channel, about
+    0.87 everywhere, made them draw near black before). The sclera keeps its stored colour (a light beige); the
+    eye's reflection map, lens parallax and material parameters are not used.
   - Not used yet: detail normals, dirt and blood, and the game's material-parameter tables. Missing textures fall back
     to white / flat / mid-rough. Textures are loaded at most 2048 px across.
 - **Collision and weight:** one convex hull of the solid surface for props up to 100 in long; bigger ones get surface
@@ -215,7 +221,7 @@ How people are built:
 
 ## Stage 3a: how to test
 
-Nothing here has been seen in s&box yet. Install (`tools/install.sh`), restart s&box, and spawn these from the NPCs
+Confirmed in s&box on 2026-12-19 (idle playing, ragdoll on damage). Install (`tools/install.sh`), restart s&box, and spawn these from the NPCs
 page:
 
 | # | Game | NPCs page title | What it should play |

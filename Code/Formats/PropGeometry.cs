@@ -90,7 +90,25 @@ namespace FoxEngine.Formats
 			Material = Material, Shader = Shader, Technique = Technique, Blend = Blend, TwoSided = TwoSided, Unlit = Unlit,
 			Color = Color, Normal = Normal, Specular = Specular, Layer = Layer, LayerMask = LayerMask, Overrides = Overrides,
 			LayerMode = LayerMode, LayerUv = LayerUv, MaskOnSecondUv = MaskOnSecondUv, LayerOnSecondUv = LayerOnSecondUv,
+			Eye = Eye, Iris = Iris, Lens = Lens,
 		};
+
+		/// <summary>
+		/// An eye (the game's "fox_3ddf_eye" shader, "fox3DDF_Eye..." techniques): the base colour is the eyeball with a
+		/// flat dark disc where the iris goes; <see cref="Iris"/> ("Base_Tex2_SRGB", which the faces' eye-colour choice
+		/// swaps) is drawn over that disc, masked by <see cref="Lens"/> ("LensHeight_Tex_LIN", the cornea's bulge, which
+		/// covers exactly the disc). Its specular map's blue channel is not metalness: eyes are drawn non-metal.
+		/// </summary>
+		public bool Eye;
+
+		/// <summary>The eye's iris and cornea height textures (see <see cref="Eye"/>); null otherwise.</summary>
+		public FmdlTexture Iris, Lens;
+
+		/// <summary>
+		/// How much smaller the iris texture draws than it is stored: its pupil (radius 0.12 of the texture) sits on the
+		/// eyeball's (0.07), so the iris is read at 0.5 + (uv - 0.5) * this. Measured on cm_eyes3_def / cm_iris0..7.
+		/// </summary>
+		public const float IrisScale = 1.7f;
 
 		/// <summary>The swapped-in texture for a role, or null.</summary>
 		public FtexSource Override( string role )
@@ -152,6 +170,12 @@ namespace FoxEngine.Formats
 				surface.Normal = TextureOf( model, material, "NormalMap_Tex_NRM" );
 				surface.Specular = TextureOf( model, material, "SpecularMap_Tex_LIN" );
 				ReadLayer( model, material, surface );
+				if ( ( material.Technique ?? "" ).IndexOf( "_Eye", StringComparison.Ordinal ) >= 0 || ( material.Shader ?? "" ).EndsWith( "_eye", StringComparison.Ordinal ) )
+				{
+					surface.Eye = true;
+					surface.Iris = TextureOf( model, material, "Base_Tex2_SRGB" );
+					surface.Lens = TextureOf( model, material, "LensHeight_Tex_LIN" );
+				}
 			}
 			return surface;
 		}
