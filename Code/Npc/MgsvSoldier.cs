@@ -212,6 +212,9 @@ public sealed partial class MgsvSoldier : BaseNpc
 	/// <summary>True while a one-shot plays (host and clients).</summary>
 	internal bool ActionPlaying => oneShot is not null && sinceAction < ActionSeconds;
 
+	/// <summary>Standing on caution or evasion with nobody in sight: the game's caution idle, rifle at low ready.</summary>
+	bool OnCaution => Awareness != SoldierAwareness.Spotted && Phase is SoldierPhase.Caution or SoldierPhase.Evasion;
+
 	void Animate()
 	{
 		if ( !Renderer.IsValid() ) return;
@@ -232,7 +235,8 @@ public sealed partial class MgsvSoldier : BaseNpc
 		{
 			var parameters = Renderer.Animation.Parameters;
 			parameters.Set( "speed", smoothedSpeed );
-			parameters.Set( "stance", Checking ? ( CheckingRight ? "check_alt" : "check" ) : Awareness == SoldierAwareness.Relaxed && Phase == SoldierPhase.Sneak ? "relaxed" : "alert" );
+			parameters.Set( "stance", Checking ? ( CheckingRight ? "check_alt" : "check" ) : OnCaution ? "check"
+				: Awareness == SoldierAwareness.Relaxed && Phase == SoldierPhase.Sneak ? "relaxed" : "alert" );
 			parameters.Set( "noticing", oneShot == MotionRoles.Notice );
 			return;
 		}
@@ -247,8 +251,9 @@ public sealed partial class MgsvSoldier : BaseNpc
 		string motion;
 		if ( speed > ( WalkSpeed + RunSpeed ) * 0.5f ) motion = MotionRoles.Run;
 		else if ( speed > 5f ) motion = Awareness == SoldierAwareness.Relaxed && Phase == SoldierPhase.Sneak ? MotionRoles.Walk : MotionRoles.CautionWalk;
-		else if ( Awareness == SoldierAwareness.Spotted || Phase != SoldierPhase.Sneak && !Checking ) motion = MotionRoles.AimIdle;
 		else if ( Checking ) motion = CheckingRight && HasSequence( MotionRoles.CheckAlt ) ? MotionRoles.CheckAlt : MotionRoles.Check;
+		else if ( OnCaution ) motion = MotionRoles.Check;
+		else if ( Awareness == SoldierAwareness.Spotted || Phase != SoldierPhase.Sneak ) motion = MotionRoles.AimIdle;
 		else motion = MotionRoles.Idle;
 		Play( motion, looping: true, restart: false );
 	}
