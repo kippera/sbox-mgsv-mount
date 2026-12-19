@@ -107,16 +107,40 @@ namespace FoxEngine.Formats
 			return option >= 0 && option < choice.Options.Count ? option : None;
 		}
 
-		/// <summary>The changes a variation makes with these picks: its fixed part, then the picked option of each choice.</summary>
+		/// <summary>
+		/// The changes a variation makes with these picks: for a TPP .fv2, first every mesh group any choice's option shows
+		/// is hidden (<see cref="Alternatives"/>); then its fixed part, then the picked option of each choice. Callers apply
+		/// every hide before every show, so the picked options and the fixed part's shows switch their groups back on.
+		/// </summary>
 		public static IEnumerable<FovaChange> Applied( FormVariationFile file, IReadOnlyDictionary<int, int> picks )
 		{
 			if ( file == null ) yield break;
+			if ( file.Magic == "FOV2" && Alternatives( file ) is { } alternatives ) yield return alternatives;
 			yield return file.Fixed;
 			foreach ( var choice in file.Choices )
 			{
 				int option = Pick( choice, picks );
 				if ( option != None ) yield return choice.Options[option];
 			}
+		}
+
+		/// <summary>
+		/// A TPP choice's options are alternatives: only the picked one's mesh groups are worn. The body models store most
+		/// of them shown (pfs0_main0_def: both the tan and the blue shirt of look 4, both trousers of look 8, every sleeve
+		/// of look 3) and the fixed part doesn't hide them, so the game must hide the options not picked; leaving them at
+		/// their stored state drew two overlapping outfits (pfs0_rdo_v00_b). This is a change hiding every group any option
+		/// of any choice shows; null when there is none.
+		/// </summary>
+		public static FovaChange Alternatives( FormVariationFile file )
+		{
+			if ( file == null ) return null;
+			var change = new FovaChange();
+			var seen = new HashSet<uint>();
+			foreach ( var choice in file.Choices )
+				foreach ( var option in choice.Options )
+					foreach ( uint code in option.ShowMeshGroups )
+						if ( code != 0 && seen.Add( code ) ) change.HideMeshGroups.Add( code );
+			return change.HideMeshGroups.Count > 0 ? change : null;
 		}
 
 		/// <summary>
