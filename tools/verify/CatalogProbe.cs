@@ -42,7 +42,7 @@ public static class CatalogProbe
 		{
 			variations = new FormVariationLibrary( index, packages );
 			variations.EnsureLoaded();
-			dressing = new TableDressing( index, packages, variations, library, SoldierTables.Read( index, new List<string>() ) );
+			dressing = new TableDressing( index, packages, variations, library, SoldierTables.Read( index, new List<string>(), FoxContent.FromName( game ) ), FoxContent.FromName( game ) );
 		}
 		// GZ's .parts store hashed strings; the mount names them from the known paths (the builder needs them for connected models)
 		FoxDataNames partsNames = null;
@@ -52,7 +52,7 @@ public static class CatalogProbe
 			partsNames.AddKnownPaths( index, packages );
 		}
 		watch.Restart();
-		var catalog = CharacterCatalog.Build( index, packages, partsNames, dressing );
+		var catalog = CharacterCatalog.Build( index, packages, partsNames, dressing, FoxContent.FromName( game ) );
 		Console.WriteLine( $"{game}: catalog: built in {catalog.Milliseconds} ms: {catalog}" );
 		foreach ( var problem in catalog.Problems.Distinct().Take( 30 ) ) Console.WriteLine( $"{game}: catalog: problem: {problem}" );
 
@@ -75,6 +75,12 @@ public static class CatalogProbe
 
 		var covered = catalog.CoveredPieces();
 		Console.WriteLine( $"{game}: catalog: {covered.Count} head, face and hair models covered by the people (kept off the Props page)" );
+		if ( game == "survive" )
+		{
+			var shared = catalog.Recipes.Where( CharacterCatalog.IsSharedWithTpp ).ToList();
+			Console.WriteLine( $"{game}: catalog: {shared.Count} listed by The Phantom Pain's mount when it is installed (CharacterCatalog.IsSharedWithTpp): "
+				+ string.Join( " ", shared.Select( r => SoldierTables.Stem( r.Id ) ) ) );
+		}
 		Console.WriteLine( $"{game}: catalog: per group: " + string.Join( ", ", catalog.Recipes.GroupBy( r => r.Group ).OrderBy( g => g.Key ).Select( g => $"{g.Key} {g.Count()}" ) ) );
 
 		// The cached form must come back the same

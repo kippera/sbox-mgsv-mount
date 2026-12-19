@@ -38,7 +38,7 @@ public static class TablesProbe
 
 		watch.Restart();
 		var problems = new List<string>();
-		var tables = SoldierTables.Read( index, problems );
+		var tables = SoldierTables.Read( index, problems, FoxContent.FromName( game ) );
 		if ( tables == null )
 		{
 			Console.WriteLine( $"{game}: tables: no {SoldierTables.FaceAndBodyScript} (expected for Ground Zeroes); no recipes" );
@@ -62,7 +62,7 @@ public static class TablesProbe
 
 		watch.Restart();
 		int extra = int.TryParse( Env( "TABLES_FACES" ), out var f ) ? f : 0;
-		var resolver = new SoldierTables.Resolver( index, packages );
+		var resolver = new SoldierTables.Resolver( index, packages, FoxContent.FromName( game ) );
 		var recipes = SoldierTables.BuildRecipes( index, packages, problems, extra, tables, resolver );
 		Console.WriteLine( $"{game}: tables: {recipes.Count} recipes in {watch.ElapsedMilliseconds} ms: " + string.Join( ", ", recipes.GroupBy( r => r.Group ).Select( g => $"{g.Key} {g.Count()}" ) ) );
 

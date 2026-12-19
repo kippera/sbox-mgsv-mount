@@ -50,6 +50,16 @@ Survive also contains TPP leftovers, such as /Assets/tpp props and Snake/Kaz; ei
   (hide them in the Survive tree, or keep them).
 - **S2 Characters:** asset roots parameterised; NPC/zmb/boss/kaiju/insect .parts catalogue; SsdNpcFaceAndBodyData tables;
   the avatar built from parts (the base bodies have 0 vertices); ragdolls.
+  Built 2026-12-19 (offline): `FoxContent` (game + asset roots: Survive looks in /Assets/ssd/ then /Assets/tpp/; TPP and
+  GZ character lists unchanged, byte for byte); .parts under /Assets/ssd/parts/chara/ plus the four whole machines under
+  /Assets/ssd/parts/mecha/; rig-less props and the bare base bodies (bsm0/bsf0) and emote mannequins left out;
+  SsdNpcFaceAndBodyData.lua read as the face table (435 faces; it lists no body variations, so it only dresses headless
+  bodies); women by their NpcWomanTargetDefense.tgt; the player from plparts_base_* + /Assets/ssd/pack/player/fova/
+  slot items (bd/lg/ar/hd) + the avatar list's first face and hair (TppDefine.lua AVATAR_ASSET_LIST / _FEMALE, hair
+  coloured by its .fv2); Wanderer outfits zmb4_main0_def_v01..v37 as recipes. 145 characters, all build. Ragdolls:
+  Survive's own creature rigs go by shape, mass above 2 t allowed up to 50 t, a person judged upright by the head bone
+  when something rises above it. Open: the Wanderers' black low-poly shell (group 4c6dba69992f, MatParamIndex 136),
+  the female avatar face's colour, the Gecko's weapons at their CNPs, the game's own .gskl/.ph physics.
 - **S3 Animation:** a Survive MotionCatalog (SsdPlayer, zombie variants, kaiju, the creature rigs); idle on spawn, ragdoll on damage.
 - **S4 Maps:** Dite/afgh, Africa (mafr/spfc/ssav) and the base camp, using the TPP map stage's approach when it exists.
 - **S5 Weapons / S6 Vehicles+mecha:** melee/bow/spear, walker gear, turrets, Destroyers. These follow TPP stages 5 and 6.

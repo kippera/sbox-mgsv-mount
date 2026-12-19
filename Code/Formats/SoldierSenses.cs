@@ -82,21 +82,23 @@ namespace FoxEngine.Formats
 			weather != null && Weather.TryGetValue( weather, out var rates ) ? rates : (1f, 1f);
 
 		/// <summary>Reads the game's table; null when the script is missing or doesn't call the function.</summary>
-		public static SoldierSenses Read( FileIndex index, List<string> problems )
+		public static SoldierSenses Read( FileIndex index, List<string> problems, FoxContent content = null )
 		{
-			if ( index == null || !index.TryGet( Script, out var location ) ) return null;
+			if ( index == null ) return null;
+			string script = ( content ?? FoxContent.Tpp ).Locate( Script, index );
+			if ( !index.TryGet( script, out var location ) ) return null;
 			LuaChunk chunk;
 			try { chunk = LuaData.Run( location.Read() ); }
-			catch ( LuaDataException e ) { problems?.Add( $"{Script}: {e.Message}" ); return null; }
+			catch ( LuaDataException e ) { problems?.Add( $"{script}: {e.Message}" ); return null; }
 
 			foreach ( var call in chunk.CallsTo( Function ) )
 				if ( call.Table is { } table )
 				{
 					var senses = FromTable( table, problems );
-					senses.Source = Script;
+					senses.Source = script;
 					return senses;
 				}
-			problems?.Add( $"{Script}: no {Function} call" );
+			problems?.Add( $"{script}: no {Function} call" );
 			return null;
 		}
 

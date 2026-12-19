@@ -56,8 +56,14 @@ public abstract class FoxMount : BaseGameMount
 	/// <summary>Short name for log lines, e.g. "MGSV TPP mount".</summary>
 	internal abstract string LogName { get; }
 
+	/// <summary>Which game this is; it picks where content is looked up (<see cref="Content"/>).</summary>
+	internal virtual FoxGame Game => FoxGame.Tpp;
+
+	/// <summary>The game's asset roots (Survive: /Assets/ssd/, then The Phantom Pain's /Assets/tpp/).</summary>
+	internal FoxContent Content => FoxContent.For( Game );
+
 	/// <summary>Ground Zeroes: its clip names hash the older way and its motion sets differ (see <see cref="MotionCatalog"/>).</summary>
-	internal virtual bool GroundZeroes => false;
+	internal bool GroundZeroes => Game == FoxGame.Gz;
 
 	/// <summary>
 	/// The characters' core animations (<see cref="MotionCatalog"/>), read and decoded once per archive and clip for this
@@ -111,7 +117,7 @@ public abstract class FoxMount : BaseGameMount
 		bool reused = false;
 		try
 		{
-			Characters = MountIndex.Characters( Ident, IndexStamp, Files, Packages, () => Dressing, out reused );
+			Characters = MountIndex.Characters( Ident, IndexStamp, Content, Files, Packages, () => Dressing, out reused );
 		}
 		catch ( Exception e )
 		{
@@ -144,10 +150,11 @@ public abstract class FoxMount : BaseGameMount
 			models++;
 		}
 
+		SharedCharacters = 0;
 		int people = RegisterCharacters( context, taken );
 
 		Log.Info( $"{LogName}: registered {models} models ({hidden} hidden from the spawn menu, {worn.Count} of them heads, faces and hair the people wear, {elsewhere} listed by another game's mount), "
-			+ $"{textures} textures and {people} people in {timer.ElapsedMilliseconds} ms (character list {( reused ? "reopened" : "built" )} in {charactersMs} ms: {Characters})" );
+			+ $"{textures} textures and {people} people{( SharedCharacters > 0 ? $" ({SharedCharacters} more listed by another game's mount)" : "" )} in {timer.ElapsedMilliseconds} ms (character list {( reused ? "reopened" : "built" )} in {charactersMs} ms: {Characters})" );
 		foreach ( var problem in Characters.Problems.Distinct().Take( 10 ) ) Log.Info( $"{LogName}: character list: {problem}" );
 	}
 
@@ -157,19 +164,26 @@ public abstract class FoxMount : BaseGameMount
 	/// </summary>
 	protected virtual bool ListedByAnotherMount( string gamePath ) => false;
 
+	/// <summary>
+	/// True for a character another installed game's mount already lists (Survive: the Phantom Pain's animals and people
+	/// it ships again, see <see cref="CharacterCatalog.IsSharedWithTpp"/>). Its model is still registered, hidden, and it
+	/// gets no NPC entry.
+	/// </summary>
+	protected virtual bool CharacterListedByAnotherMount( CharacterRecipe recipe ) => false;
+
 	/// <summary>The dressing, with the soldier tables' body order to break ties when they can be read.</summary>
 	TableDressing CreateDressing()
 	{
 		SoldierTableSet tables = null;
 		try
 		{
-			tables = SoldierTables.Read( Files, new List<string>() );
+			tables = SoldierTables.Read( Files, new List<string>(), Content );
 		}
 		catch ( Exception e ) when ( e is InvalidDataException or LuaDataException or ArgumentException or IndexOutOfRangeException or InvalidCastException )
 		{
 			Log.Info( $"{LogName}: soldier tables unreadable for the table dressing ({e.Message}); ties go by name" );
 		}
-		return new TableDressing( Files, Packages, Variations, Textures, tables );
+		return new TableDressing( Files, Packages, Variations, Textures, tables, Content );
 	}
 
 	/// <summary>
@@ -191,6 +205,12 @@ public abstract class FoxMount : BaseGameMount
 		foreach ( var recipe in Characters.Recipes )
 		{
 			if ( !taken.Add( recipe.Id + ".vmdl" ) ) continue;
+			if ( CharacterListedByAnotherMount( recipe ) )
+			{
+				context.Add( ResourceType.Model, recipe.Id, new CharacterLoader( recipe, animate: true ) { Flags = ResourceFlags.DeveloperOnly } );
+				SharedCharacters++;
+				continue;
+			}
 			context.Add( ResourceType.Model, recipe.Id, new CharacterLoader( recipe, animate: true ) );
 
 			string group = Slug( recipe.Group ?? "other" );
@@ -204,6 +224,9 @@ public abstract class FoxMount : BaseGameMount
 		}
 		return count;
 	}
+
+	/// <summary>Characters <see cref="CharacterListedByAnotherMount"/> kept off the NPCs page in the last registration.</summary>
+	int SharedCharacters;
 
 	/// <summary>"Soviet soldier (A), rifleman 00, male" as "soviet_soldier_a_rifleman_00_male".</summary>
 	static string Slug( string text )

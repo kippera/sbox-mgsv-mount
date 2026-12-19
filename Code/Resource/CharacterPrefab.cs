@@ -16,6 +16,9 @@ namespace FoxEngine.Resource;
 /// turn or react.</item>
 /// <item>A character without one (no motion set: rats, birds, the whale; or its clips didn't decode) spawns its
 /// "ragdoll.vmdl" with <see cref="ModelPhysics"/>, standing in its bind pose, and falls, as before.</item>
+/// <item>Except a huge one (taller than <see cref="HugeHeight"/>: the whale, Survive's kaiju, bosses and Metal Gears),
+/// which would fold up under its own weight as soon as it spawned: it stands still in its bind pose, on a box that
+/// doesn't move, until the first hit turns it into its ragdoll.</item>
 /// </list>
 /// The standing model (the prefab's PreviewModel) sizes the spawn preview and stands the character on the floor.
 /// </summary>
@@ -42,6 +45,7 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 			bool soldier = MotionCatalog.SetFor( recipe, Host.GroundZeroes )?.Name.EndsWith( "_soldier", StringComparison.Ordinal ) == true;
 			if ( soldier && standing is { IsError: false } && HasAnimation( standing, Idle ) ) Soldier( go, title, standing, ragdoll );
 			else if ( standing is { IsError: false } && HasAnimation( standing, Idle ) ) Standing( go, standing, ragdoll );
+			else if ( standing is { IsError: false } && ragdoll is { IsError: false } && standing.Bounds.Size.z > HugeHeight ) Statue( go, standing, ragdoll );
 			else if ( ragdoll is { IsError: false } ) Ragdoll( go, ragdoll );
 			else Log.Warning( $"{Host.LogName}: character {recipe.Id}: its ragdoll model didn't load; the NPC entry spawns nothing" );
 		}
@@ -79,6 +83,31 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 		}
 	}
 
+	/// <summary>Inches (8 m): a character without animations taller than this spawns standing still rather than as a ragdoll.</summary>
+	const float HugeHeight = 315f;
+
+	/// <summary>A huge character in its bind pose on a box that stays put; turns into the ragdoll when hurt.</summary>
+	static void Statue( GameObject go, Model model, Model ragdoll )
+	{
+		var bounds = model.Bounds;
+		var renderer = go.AddComponent<SkinnedModelRenderer>();
+		renderer.Model = model;
+		renderer.UseAnimGraph = false;
+
+		var box = go.AddComponent<BoxCollider>();
+		box.Center = bounds.Center;
+		box.Scale = new Vector3( Math.Max( bounds.Size.x * 0.8f, 4f ), Math.Max( bounds.Size.y * 0.8f, 4f ), Math.Max( bounds.Size.z, 4f ) );
+		box.Surface = Surface.FindByName( "flesh" );
+
+		var body = go.AddComponent<Rigidbody>();
+		body.EnableImpactDamage = false;
+		body.MotionEnabled = false;
+
+		var swap = go.AddComponent<CharacterRagdollSwitch>();
+		swap.Renderer = renderer;
+		swap.RagdollModel = ragdoll;
+	}
+
 	static bool sensesOffered;
 
 	/// <summary>
@@ -91,7 +120,7 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 		{
 			sensesOffered = true;
 			var problems = new List<string>();
-			var senses = SoldierSenses.Read( Host.Files, problems );
+			var senses = SoldierSenses.Read( Host.Files, problems, Host.Content );
 			foreach ( var problem in problems ) Log.Warning( $"{Host.LogName}: {problem}" );
 			SoldierSettings.Offer( senses );
 		}

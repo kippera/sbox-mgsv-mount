@@ -20,10 +20,13 @@ static class MountIndex
 	/// A game's character list: the saved one when it was built from the index with this <paramref name="stamp"/>,
 	/// otherwise built now (1 to 3 s) and saved under the stamp. A null stamp (the index wasn't saved) builds without saving.
 	/// <paramref name="dressing"/> (TPP; may give null) gives the avatar its own face and hair; it is only asked for when the list is built.
+	/// <paramref name="content"/> is the game's; Survive's list is kept under the stamp plus its own revision
+	/// (<see cref="FoxContent.CatalogStamp"/>), so Survive-only rule changes rebuild only Survive's list.
 	/// </summary>
-	public static CharacterCatalog Characters( string ident, string stamp, FileIndex files, PackageIndex packages, Func<TableDressing> dressing, out bool reused )
+	public static CharacterCatalog Characters( string ident, string stamp, FoxContent content, FileIndex files, PackageIndex packages, Func<TableDressing> dressing, out bool reused )
 	{
 		reused = false;
+		stamp = content.CatalogStamp( stamp );
 		if ( stamp != null )
 		{
 			try
@@ -40,7 +43,7 @@ static class MountIndex
 			}
 		}
 
-		var catalog = CharacterCatalog.Build( files, packages, null, dressing?.Invoke() );
+		var catalog = CharacterCatalog.Build( files, packages, null, dressing?.Invoke(), content );
 		if ( stamp != null )
 		{
 			try

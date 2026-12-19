@@ -131,13 +131,14 @@ namespace FoxEngine.Formats
 		readonly FormVariationLibrary variations;
 		readonly TextureLibrary textures;
 		readonly SoldierTableSet tables;
+		readonly FoxContent content;
 		readonly FmdlNames fmdlNames = FmdlNames.CreateDefault();
 		readonly object gate = new object();
 		readonly Dictionary<string, List<(string Path, PackagedFile File, FmdlFile Model)>> folderModels = new Dictionary<string, List<(string, PackagedFile, FmdlFile)>>( StringComparer.OrdinalIgnoreCase );
 		readonly Dictionary<string, List<string>> folderFiles = new Dictionary<string, List<string>>( StringComparer.OrdinalIgnoreCase );
 		readonly Dictionary<ulong, Vector3> meanColours = new Dictionary<ulong, Vector3>();
 		Dictionary<string, int> bodyOrder;
-		AvatarPacks avatar;
+		readonly Dictionary<string, AvatarPacks> avatars = new Dictionary<string, AvatarPacks>( StringComparer.Ordinal );
 
 		/// <summary>
 		/// The runtime textures this can't read, with where the game says so. The prologue's photo of the player's face
@@ -161,8 +162,10 @@ namespace FoxEngine.Formats
 		/// <param name="variations">Its form variations (TPP).</param>
 		/// <param name="textures">Finds a model's textures (companion copies).</param>
 		/// <param name="tables">The soldier tables, for their body order (optional).</param>
-		public TableDressing( FileIndex index, PackageIndex packages, FormVariationLibrary variations, TextureLibrary textures, SoldierTableSet tables = null )
+		/// <param name="content">Where the game keeps its scripts (null: The Phantom Pain's roots).</param>
+		public TableDressing( FileIndex index, PackageIndex packages, FormVariationLibrary variations, TextureLibrary textures, SoldierTableSet tables = null, FoxContent content = null )
 		{
+			this.content = content ?? FoxContent.Tpp;
 			this.index = index ?? throw new ArgumentNullException( nameof( index ) );
 			this.packages = packages ?? throw new ArgumentNullException( nameof( packages ) );
 			this.variations = variations ?? throw new ArgumentNullException( nameof( variations ) );
@@ -727,19 +730,29 @@ namespace FoxEngine.Formats
 		}
 
 		/// <summary>The avatar editor's pack list, read once from <see cref="AvatarScript"/>.</summary>
-		AvatarPacks Avatar()
+		AvatarPacks Avatar() => Avatar( "AVATAR_ASSET_LIST" );
+
+		/// <summary>
+		/// One of the avatar editor's pack lists ("AVATAR_ASSET_LIST", Survive's "AVATAR_ASSET_LIST_FEMALE"), read once from
+		/// <see cref="AvatarScript"/> in the game's own root first (Survive's /Assets/ssd/script/lib/TppDefine.lua).
+		/// </summary>
+		AvatarPacks Avatar( string listName )
 		{
-			lock ( gate ) if ( avatar != null ) return avatar;
+			lock ( gate ) if ( avatars.TryGetValue( listName, out var cached ) ) return cached;
 			var result = new AvatarPacks();
+			string script = content.Locate( AvatarScript, index );
 			try
 			{
-				if ( !index.TryGet( AvatarScript, out var location ) ) result.Error = $"{AvatarScript} not found";
+				if ( !index.TryGet( script, out var location ) ) result.Error = $"{script} not found";
 				else
 				{
 					string text = System.Text.Encoding.UTF8.GetString( location.Read() );
-					int start = text.IndexOf( "AVATAR_ASSET_LIST", StringComparison.Ordinal );
+					int start = text.IndexOf( listName, StringComparison.Ordinal );
+					// The male list's name starts the female one's: skip that
+					while ( start >= 0 && start + listName.Length < text.Length && ( char.IsLetterOrDigit( text[start + listName.Length] ) || text[start + listName.Length] == '_' ) )
+						start = text.IndexOf( listName, start + listName.Length, StringComparison.Ordinal );
 					int end = start < 0 ? -1 : text.IndexOf( '}', start );
-					if ( start < 0 || end < 0 ) result.Error = "no AVATAR_ASSET_LIST in " + AvatarScript;
+					if ( start < 0 || end < 0 ) result.Error = $"no {listName} in {script}";
 					else
 					{
 						int at = start;
@@ -759,8 +772,24 @@ namespace FoxEngine.Formats
 			{
 				result.Error = e.Message;
 			}
-			lock ( gate ) avatar ??= result;
-			return avatar;
+			lock ( gate )
+			{
+				if ( !avatars.TryGetValue( listName, out var first ) ) avatars[listName] = first = result;
+				return first;
+			}
+		}
+
+		/// <summary>
+		/// The .fv2 of the avatar editor's first hair style, from the male list or Survive's female one
+		/// ("AVATAR_ASSET_LIST_FEMALE"); null when there is none. It colours the hair model, whose own texture is the
+		/// flat-white placeholder. Survive's player models wear it over the hair (<see cref="CharacterCatalog"/>). The face
+		/// type's .fv2 isn't for them: it hides the head of The Phantom Pain's avatar body, a mesh group the face model shares.
+		/// </summary>
+		public string AvatarHair( bool female )
+		{
+			var packs = Avatar( female ? "AVATAR_ASSET_LIST_FEMALE" : "AVATAR_ASSET_LIST" );
+			string pack = packs.Packs.Find( p => p.IndexOf( "/avatar/hair/", StringComparison.OrdinalIgnoreCase ) >= 0 );
+			return pack == null ? null : VariationIn( pack );
 		}
 
 		/// <summary>The avatar editor's pack list from <see cref="AvatarScript"/> (empty when unreadable; see <see cref="AvatarError"/>).</summary>

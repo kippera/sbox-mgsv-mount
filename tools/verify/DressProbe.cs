@@ -39,17 +39,17 @@ public static class DressProbe
 
 	public static int Run( string game, FileIndex index, NameDictionary names )
 	{
-		if ( Env( "DRESS" ) != "1" || game != "tpp" ) return 0;
+		if ( Env( "DRESS" ) != "1" || game == "gz" ) return 0;
 		var watch = Stopwatch.StartNew();
 		var packages = PackageScanner.Build( index, null, out _ );
 		var variations = new FormVariationLibrary( index, packages, names );
 		variations.EnsureLoaded();
 		var textures = new TextureLibrary( index, packages );
 		var problems = new List<string>();
-		var tables = SoldierTables.Read( index, problems );
-		var dressing = new TableDressing( index, packages, variations, textures, tables );
+		var tables = SoldierTables.Read( index, problems, FoxContent.FromName( game ) );
+		var dressing = new TableDressing( index, packages, variations, textures, tables, FoxContent.FromName( game ) );
 		Console.WriteLine( $"{game}: dress: packages, variations and tables read in {watch.ElapsedMilliseconds} ms ({problems.Count} table problems)" );
-		Console.WriteLine( $"{game}: dress: avatar editor packs from {TableDressing.AvatarScript}: {dressing.AvatarPackList.Count}{( dressing.AvatarError != null ? $" ({dressing.AvatarError})" : "" )}" );
+		Console.WriteLine( $"{game}: dress: avatar editor packs from {FoxContent.FromName( game ).Locate( TableDressing.AvatarScript, index )}: {dressing.AvatarPackList.Count}{( dressing.AvatarError != null ? $" ({dressing.AvatarError})" : "" )}" );
 
 		var filter = Env( "DRESS_FILTER" );
 		var fmdlNames = FmdlNames.CreateDefault();

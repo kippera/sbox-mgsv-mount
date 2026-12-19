@@ -49,7 +49,7 @@ namespace FoxEngine.Formats
 	/// <item><b>Bodies:</b> MGSV names its bones the same way for people and animals ("SKL_000_WAIST", "SKL_011_LUARM",
 	/// a bear's front legs are its arms), so the main ones are picked by name hash: pelvis, spine, chest, neck (only when
 	/// it is long, as on a bear), head, upper arms, forearms, hands, thighs, calves and feet. A skeleton that doesn't use
-	/// those names (fewer than six found) falls back to its shape: every bone whose skin spans at least an eighth of the
+	/// those names (fewer than six found, or one of Survive's own creature rigs) falls back to its shape: every bone whose skin spans at least an eighth of the
 	/// model's size is a body, and smaller ones join their parent's.</item>
 	/// <item><b>Shapes:</b> each vertex belongs to its strongest bone, and through it to the nearest body at or above that
 	/// bone (fingers to the hand, face bones and hair to the head, shoulders to the chest). A capsule is fitted to each
@@ -59,7 +59,9 @@ namespace FoxEngine.Formats
 	/// long as 90%.</item>
 	/// <item><b>Mass:</b> a total from the body's size (75 kg for a person 1.75 m tall, scaled by the cube of the
 	/// height; for anything that isn't upright, 1000 kg/m³ times the volume its solid skin encloses), split by the share
-	/// each part has of a human body (Winter's tables) for people, else by capsule volume. At least 1 kg per body.</item>
+	/// each part has of a human body (Winter's tables) for people, else by capsule volume. At least 1 kg per body; at most
+	/// 2 t in all, except for anything whose size says more (a whale, Survive's kaiju and machines: up to 50 t, each body
+	/// at least a thirtieth of the heaviest). A person with something above their head is judged by the head bone.</item>
 	/// <item><b>Joints:</b> a limited ball joint from each body to the nearest body above it, at the child's bone, with
 	/// limits per part (necks and spines bend little, shoulders and hips a lot, knees and elbows hardly twist).</item>
 	/// </list>
@@ -188,7 +190,9 @@ namespace FoxEngine.Formats
 					named++;
 					break;
 				}
-			ragdoll.Named = named >= 6;
+			// Names alone aren't enough for Survive's own creatures: the Mimic borrows a few human bone names for parts that
+			// carry almost nothing (its "thighs" have 27 of its 3,986 vertices), and its scythe arms would get no body
+			ragdoll.Named = named >= 6 && !OwnCreatureRig( geometry.Recipe?.Rig );
 			var isBody = new bool[bones.Count];
 			if ( ragdoll.Named )
 				for ( int b = 0; b < bones.Count; b++ ) isBody[b] = roleOf[b] != null;
@@ -263,6 +267,14 @@ namespace FoxEngine.Formats
 			SplitMass( ragdoll, geometry );
 			return ragdoll;
 		}
+
+		/// <summary>
+		/// True for a rig of Survive's own creatures (/Assets/ssd/rig/.../ssd_mimic.frig, ssd_kaiju ...): their bodies go by
+		/// shape whatever their bones are called. The Phantom Pain's animals name their legs as arms and thighs and keep
+		/// going by name; Survive's people use human rigs.
+		/// </summary>
+		static bool OwnCreatureRig( string rig ) =>
+			rig != null && rig.StartsWith( FoxContent.SsdRoot, StringComparison.OrdinalIgnoreCase ) && SoldierTables.Stem( rig ).IndexOf( "human", StringComparison.OrdinalIgnoreCase ) < 0;
 
 		static int FindRole( CharacterGeometry geometry, Role[] roleOf, string name )
 		{
@@ -392,6 +404,15 @@ namespace FoxEngine.Formats
 			return (float)( Math.Abs( sum ) / cubic );
 		}
 
+		/// <summary>Kilograms: the most an ordinary ragdoll weighs, and the most a huge one does (above the first).</summary>
+		const float HeavyMass = 2000f, HugeMass = 50000f;
+
+		/// <summary>A huge ragdoll's bodies weigh at least the heaviest's share of this (joint solvers dislike large mass ratios).</summary>
+		const float MassRatio = 30f;
+
+		/// <summary>Inches from the head bone to the top of the head.</summary>
+		const float HeadTop = 5f;
+
 		/// <summary>The total from the character's size, split by human mass shares (named) or capsule volume.</summary>
 		static void SplitMass( CharacterRagdoll ragdoll, CharacterGeometry geometry )
 		{
@@ -410,19 +431,53 @@ namespace FoxEngine.Formats
 			float height = Height( geometry );
 			bool upright = head >= 0 && pelvis >= 0 && bones[head].Position.Z - bones[pelvis].Position.Z > 0.25f * height;
 			float metres = height / InchesPerMetre;
+			// Also upright: something carried above the head (Survive's Bomber and its sac) makes the model taller than the
+			// person; judged from the head instead, with the head roughly over the pelvis (a horse's head is far ahead of
+			// its hips), and weighed by the height to the top of the head
+			if ( !upright && head >= 0 && pelvis >= 0 )
+			{
+				var h = bones[head].Position;
+				var p = bones[pelvis].Position;
+				float rise = h.Z - p.Z, toHead = h.Z - geometry.Min.Z, aside = new Vector2( h.X - p.X, h.Y - p.Y ).Length();
+				if ( rise > 0.25f * toHead && aside < rise && toHead > 0.5f * height )
+				{
+					upright = true;
+					metres = MathF.Min( height, toHead + HeadTop ) / InchesPerMetre;
+				}
+			}
 			// Not upright: the water-weight of what the solid skin encloses (closed meshes; fur cards aren't solid), or of the
 			// capsules when the skin encloses nothing sensible (their overlaps make that an overestimate)
 			ragdoll.SkinVolume = EnclosedVolume( geometry );
 			float total = upright ? 75f * MathF.Pow( metres / 1.75f, 3 ) : 1000f * ( ragdoll.SkinVolume > 0.01f * volume ? ragdoll.SkinVolume : volume );
-			total = Math.Clamp( total, 5f, 2000f );
+			// Huge things (a whale, Survive's kaiju, bosses and machines) weigh more than the 2 t a person-sized ragdoll is
+			// capped at; their light bodies are raised to a share of the heaviest so the joints between them stay stable
+			bool huge = total > HeavyMass;
+			total = Math.Clamp( total, 5f, huge ? HugeMass : HeavyMass );
 
 			float shares = 0;
 			foreach ( var body in ragdoll.Bodies ) shares += Share( body, upright );
+			float heaviest = 0;
 			foreach ( var body in ragdoll.Bodies )
 			{
 				float share = Share( body, upright );
 				body.Mass = MathF.Max( shares > 0 ? total * share / shares : total / ragdoll.Bodies.Count, 1f );
+				heaviest = MathF.Max( heaviest, body.Mass );
+			}
+			foreach ( var body in ragdoll.Bodies )
+			{
+				if ( huge ) body.Mass = MathF.Max( body.Mass, heaviest / MassRatio );
 				ragdoll.TotalMass += body.Mass;
+			}
+			// Raising the light bodies can push a huge one past the cap (Shagohod: 57 t); scale it back, ratios kept
+			if ( huge && ragdoll.TotalMass > HugeMass )
+			{
+				float scale = HugeMass / ragdoll.TotalMass;
+				ragdoll.TotalMass = 0;
+				foreach ( var body in ragdoll.Bodies )
+				{
+					body.Mass *= scale;
+					ragdoll.TotalMass += body.Mass;
+				}
 			}
 
 			float Share( RagdollBody body, bool human )

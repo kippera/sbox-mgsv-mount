@@ -21,6 +21,8 @@ public sealed class SurviveMount : FoxMount
 
 	protected override bool UsesFormVariations => true;
 
+	internal override FoxGame Game => FoxGame.Survive;
+
 	/// <summary>The Phantom Pain's Steam app: when it is installed its mount lists the props both games share.</summary>
 	const long TppAppId = 287700;
 	bool tppInstalled;
@@ -140,6 +142,9 @@ public sealed class SurviveMount : FoxMount
 	}
 
 	protected override bool ListedByAnotherMount( string gamePath ) => tppInstalled && PropCatalog.IsSharedWithTpp( gamePath );
+
+	/// <summary>The Phantom Pain's animals and people Survive ships again (built from /Assets/tpp/ bodies): The Phantom Pain's mount lists them.</summary>
+	protected override bool CharacterListedByAnotherMount( CharacterRecipe recipe ) => tppInstalled && CharacterCatalog.IsSharedWithTpp( recipe );
 
 	IEnumerable<string> Subfolders( string folder )
 	{

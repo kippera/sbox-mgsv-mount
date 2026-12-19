@@ -48,16 +48,19 @@ namespace FoxEngine.Formats
 		{
 			readonly FileIndex index;
 			readonly PackageIndex packages;
+			readonly FoxContent content;
 			readonly Dictionary<string, SoldierModelInfo> models = new Dictionary<string, SoldierModelInfo>( StringComparer.OrdinalIgnoreCase );
 			readonly Dictionary<string, FormVariationFile> variations = new Dictionary<string, FormVariationFile>( StringComparer.OrdinalIgnoreCase );
 			Dictionary<ulong, string> modelsByHash;
 			Dictionary<string, List<string>> modelsByFolder;
 			Dictionary<string, SoldierParts> partsByModel;
 
-			public Resolver( FileIndex index, PackageIndex packages )
+			/// <param name="content">Where the game keeps its .parts (null: The Phantom Pain's roots).</param>
+			public Resolver( FileIndex index, PackageIndex packages, FoxContent content = null )
 			{
 				this.index = index;
 				this.packages = packages;
+				this.content = content ?? FoxContent.Tpp;
 			}
 
 			/// <summary>True when a path names a file in the archives or the packages.</summary>
@@ -285,7 +288,7 @@ namespace FoxEngine.Formats
 			static readonly ulong HeadBone = FmdlNames.Hash( "SKL_004_HEAD" );
 			static readonly FmdlNames HeadNames = FmdlNames.CreateDefault();
 
-			/// <summary>The .parts whose main model is this .fmdl, or null. Reads every .parts under /Assets/tpp/parts/chara/ once.</summary>
+			/// <summary>The .parts whose main model is this .fmdl, or null. Reads every .parts under /Assets/tpp/parts/chara/ (and Survive's /Assets/ssd/parts/chara/) once.</summary>
 			public SoldierParts PartsFor( string modelPath )
 			{
 				if ( partsByModel == null )
@@ -293,7 +296,7 @@ namespace FoxEngine.Formats
 					partsByModel = new Dictionary<string, SoldierParts>( StringComparer.OrdinalIgnoreCase );
 					foreach ( var file in packages.WithExtension( "parts" ) )
 					{
-						if ( !file.Named || !file.Path.StartsWith( "/Assets/tpp/parts/chara/", StringComparison.OrdinalIgnoreCase ) ) continue;
+						if ( !file.Named || !content.Under( file.Path, "/Assets/tpp/parts/chara/" ) ) continue;
 						var parts = new SoldierParts { Path = file.Path, Files = ReadPartsPaths( packages.Read( file ) ) };
 						foreach ( var path in parts.Files )
 						{
@@ -310,11 +313,18 @@ namespace FoxEngine.Formats
 			}
 		}
 
-		/// <summary>The character code of a path under /Assets/tpp/chara/ or /Assets/tpp/fova/chara/ (e.g. "svs"), or null.</summary>
+		/// <summary>The folders a character code names: The Phantom Pain's, Survive's own, and Survive's machines (REX, RAY ...).</summary>
+		static readonly string[] CharaRoots = { "/Assets/tpp/chara/", "/Assets/tpp/fova/chara/", "/Assets/ssd/chara/", "/Assets/ssd/fova/chara/", "/Assets/ssd/mecha/" };
+
+		/// <summary>
+		/// The character code of a path under /Assets/tpp/chara/ or /Assets/tpp/fova/chara/ (e.g. "svs"), or Survive's
+		/// /Assets/ssd/chara/, /Assets/ssd/fova/chara/ and /Assets/ssd/mecha/ ("zmb", "rex"); null otherwise. Only the
+		/// path's shape is read, so every game uses every root (The Phantom Pain and Ground Zeroes have no /Assets/ssd/ path).
+		/// </summary>
 		public static string CharaFolder( string path )
 		{
 			if ( path == null ) return null;
-			foreach ( var root in new[] { "/Assets/tpp/chara/", "/Assets/tpp/fova/chara/" } )
+			foreach ( var root in CharaRoots )
 			{
 				if ( !path.StartsWith( root, StringComparison.OrdinalIgnoreCase ) ) continue;
 				int end = path.IndexOf( '/', root.Length );

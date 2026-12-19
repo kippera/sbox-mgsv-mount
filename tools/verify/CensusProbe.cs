@@ -35,10 +35,10 @@ public static class CensusProbe
 					var variations = new FormVariationLibrary( index, packages );
 					variations.EnsureLoaded();
 					SoldierTableSet tables = null;
-					try { tables = SoldierTables.Read( index, new List<string>() ); } catch ( Exception e ) { Console.WriteLine( $"{game}: census: tables: {e.Message}" ); }
-					dressing = new TableDressing( index, packages, variations, new TextureLibrary( index, packages ), tables );
+					try { tables = SoldierTables.Read( index, new List<string>(), FoxContent.FromName( game ) ); } catch ( Exception e ) { Console.WriteLine( $"{game}: census: tables: {e.Message}" ); }
+					dressing = new TableDressing( index, packages, variations, new TextureLibrary( index, packages ), tables, FoxContent.FromName( game ) );
 				}
-				var catalog = CharacterCatalog.Build( index, packages, null, dressing );
+				var catalog = CharacterCatalog.Build( index, packages, null, dressing, FoxContent.FromName( game ) );
 				worn = catalog.CoveredPieces();
 				foreach ( var r in catalog.Recipes ) foreach ( var m in r.Models ) used.Add( m );
 				Console.WriteLine( $"{game}: census: catalogue {catalog}" );

@@ -13,13 +13,16 @@ Only what has been checked in s&box counts as supported; offline checks alone ar
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | [Metal Gear Solid V: The Phantom Pain](https://store.steampowered.com/app/287700) | `mgsvtpp` | ❌ | ⚠️ | ❌ | ❌ | ✅ | ✅ | ❌ | ⚠️ |
 | [Metal Gear Solid V: Ground Zeroes](https://store.steampowered.com/app/311340) | `mgsvgz` | ❌ | ⚠️ | ❌ | ❌ | ✅ | ✅ | ❌ | ⚠️ |
-| [Metal Gear Survive](https://store.steampowered.com/app/543900) | `mgsurvive` | ❌ | ❌ | ❌ | ❌ | ❔ | ❌ | ❌ | ❔ |
+| [Metal Gear Survive](https://store.steampowered.com/app/543900) | `mgsurvive` | ❌ | ❔ | ❌ | ❌ | ❔ | ❌ | ❌ | ❔ |
 
-Metal Gear Survive (stages S0 and S1, 2026-12-19, not yet seen in s&box; see "How it works" and
+Metal Gear Survive (stages S0 to S2, 2026-12-19, not yet seen in s&box; see "How it works" and
 `docs/SURVIVE_RESEARCH.md`): the third mount reads Survive's own archives (SQAR version 2), names 72.4% of its files with
 the existing dictionaries (the rest are mostly textures, which models find by hash anyway) and registers its models
-and textures the way the other two do, so its props should already appear. Its own people, creatures and animation
-sets (stages S2, S3) aren't catalogued yet; the few Phantom Pain characters that ship in Survive are.
+and textures the way the other two do (S0, S1). S2 assembles its people and creatures: 145 characters (116 of Survive's
+own plus the 29 Phantom Pain animals and people it ships again, which stay off its NPCs page when The Phantom Pain is
+installed): the player built from its clothing parts, base staff with faces from Survive's own face table, story
+characters, Wanderers and their outfits, creatures, bosses and Metal Gears, each with a ragdoll. Animation sets (S3)
+aren't read yet, so Survive's characters spawn without animations.
 
 Models and Materials are static props (stage 1), checked in s&box on 2026-12-17 for both games. Materials are partial:
 "layer" materials on the second UV set (579 TPP and 107 GZ surfaces: rocks, cliffs, buildings, D-Dog's coat) are drawn
@@ -198,6 +201,35 @@ Survive props (stage S1, built 2026-12-19, offline only), on top of the S0 mount
 - Collision weight: more words map to concrete, metal, wood, and Survive's crystals to glass (all games; 1,190 TPP
   models moved off the 150 kg/m³ default).
 
+Characters (built 2026-12-19, offline only). Survive's people and creatures on the spawn menu's **NPCs** page under
+**Metal Gear Survive**, grouped as below (offline: all 145 build with no failures, `GAME=survive CATALOG=1
+CATALOG_BUILD=all`). Titles are "name (the .parts or variation they come from)".
+- **Survivors** (34): the player, built as the game builds it: a base skeleton with the player's infected left arm,
+  clothes from four slots (body, legs, right arm, head gear) and the avatar editor's first face and hair. "Survivor,
+  male" / "Survivor, female" wear set 0 without head gear and with hair; "Survivor, male, outfit 0" to "outfit 15" (and
+  female) wear every slot's item of that number, gas masks and helmets included.
+- **Base staff** (14): "Crew member, shirt / vest / coveralls / lab coat / jacket / hoodie / fatigues / combat gear
+  (and backpack), male / female", each with a face and hair from Survive's face table (`SsdNpcFaceAndBodyData.lua`).
+  Their alternative colour sets are material groups ("coat npc0_main0_def_v01" ...).
+- **Story characters** (8): Masked soldier, Masked officer, Officer, Boy, Nurse, Police officer, Engineer, Seth.
+- **Wanderers** (49): Wanderer (two models), Bomber, Dasher, Shell wanderer, Armored wanderer, Armored gunner, Pack
+  wanderer, WCS wanderer, XOF wanderer, Seth, infected (and Mk II); plus "Wanderer, outfit 1" to "outfit 37", the other
+  clothes the game puts on the common Wanderer.
+- **Creatures** (4): Mimic, Spider, Siren camera, Gecko. **Bosses** (3): Gluttony, Aerial, Lord of Dust (the kaiju,
+  35 m tall). **Machines** (3): Metal Gear REX, Metal Gear RAY, Shagohod.
+- The Phantom Pain's characters Survive ships again (23 animals, Snake, Miller, the male avatar body, two staff bodies, a
+  Soviet soldier) are listed only when The Phantom Pain isn't installed; otherwise its own mount lists them.
+- Ragdolls (all games): anything whose size says it weighs more than 2 t now weighs up to 50 t (kaiju, bosses, Metal
+  Gears; in The Phantom Pain only the whale, 2 t before), with light parts raised to a thirtieth of the heaviest so the
+  joints hold (then scaled back to 50 t if that took it over). Characters without animations taller than 8 m (the whale too) spawn standing still in their bind pose
+  and turn into their ragdoll on the first hit, instead of folding up as they spawn. The Bomber weighs 75 kg (its sac
+  made it 2 t), the Mimic's bodies follow its shape (its scythe arms get bodies).
+
+Known gaps: the Wanderer models draw a black low-poly body over their clothes (one mesh group whose material the
+mount colours wrong; it needs a look in s&box before anything hides it); the female player's face has no colour map
+(grey); the Gecko's guns (separate .parts at its connection points) aren't attached; huge characters aren't moved
+clear of the spawn point (the Lord of Dust is 58 m across); no Survive animation sets yet (S3).
+
 ## Scripts
 
 - `tools/build.sh` compiles the mount with s&box's own compiler (same API whitelist as the game) and its shader with
@@ -253,8 +285,8 @@ backup exists, so mods don't leak into the mount. See `docs/STAGE0_RESEARCH.md`.
 5. Weapons: models, ammo GameResources, stats from the game's Lua tables.
 6. Vehicles: drivable jeeps, trucks and APCs from their vehicle setup files.
 
-Metal Gear Survive follows the same stages (see `docs/SURVIVE_RESEARCH.md`): S0 readers and the mount, S1 props (both
-built, awaiting s&box test), S2 characters (avatar parts, NPCs, Wanderers and other creatures; asset roots
+Metal Gear Survive follows the same stages (see `docs/SURVIVE_RESEARCH.md`): S0 readers and the mount, S1 props, S2
+characters (all three built, awaiting s&box test) (avatar parts, NPCs, Wanderers and other creatures; asset roots
 `/Assets/tpp` + `/Assets/ssd`), S3 animation (Survive's own motion sets), S4 maps (Dite, Africa, base camp),
 S5 weapons, S6 vehicles and mecha.
 

@@ -74,7 +74,7 @@ public static class PoseProbe
 		{
 			variations = new FormVariationLibrary( index, packages );
 			variations.EnsureLoaded();
-			dressing = new TableDressing( index, packages, variations, library, SoldierTables.Read( index, new List<string>() ) );
+			dressing = new TableDressing( index, packages, variations, library, SoldierTables.Read( index, new List<string>(), FoxContent.FromName( game ) ), FoxContent.FromName( game ) );
 		}
 		FoxDataNames partsNames = null;
 		if ( packages.Unnamed > 0 )
@@ -82,7 +82,7 @@ public static class PoseProbe
 			partsNames = new FoxDataNames();
 			partsNames.AddKnownPaths( index, packages );
 		}
-		var catalog = CharacterCatalog.Build( index, packages, partsNames, dressing );
+		var catalog = CharacterCatalog.Build( index, packages, partsNames, dressing, FoxContent.FromName( game ) );
 		var builder = new CharacterBuilder( packages, variations, FmdlNames.CreateDefault(), dressing, partsNames );
 		Console.WriteLine( $"{game}: pose: catalogue of {catalog.Recipes.Count} recipes ready in {watch.ElapsedMilliseconds} ms" );
 

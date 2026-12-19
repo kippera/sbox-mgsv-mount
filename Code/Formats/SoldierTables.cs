@@ -142,18 +142,36 @@ namespace FoxEngine.Formats
 		public static readonly string[] ListNames = { "faceFova", "faceDecoFova", "hairFova", "hairDecoFova", "bodyFova" };
 
 		/// <summary>
-		/// Reads the tables from the game's scripts in <paramref name="index"/>. Returns null when the game has no
-		/// Soldier2FaceAndBodyData.lua (Ground Zeroes). Anything odd is added to <paramref name="problems"/>.
+		/// Metal Gear Survive's face table (SsdNpcFaceSystem): the same four head lists and face rows as
+		/// <see cref="FaceAndBodyScript"/> (435 faces: 335 male, 100 female, every .fv2 shipped under
+		/// /Assets/ssd/pack/fova/common_source/chara/cm_head/), an empty bodyFova list and a body id table
+		/// (SetBodyIdInfoTable: npc0..18 are ids 0..18, the unique crew 100..104 and 110..112) that names no variations:
+		/// Survive's people are whole .parts bodies that need a head. Survive also ships a copy of The Phantom Pain's
+		/// Soldier2FaceAndBodyData.lua (under /Assets/tpp/ and /Assets/ssd/level_asset/), but none of its body variations,
+		/// so that isn't read for Survive.
 		/// </summary>
-		public static SoldierTableSet Read( FileIndex index, List<string> problems )
+		public const string SurviveFaceScript = "/Assets/ssd/fova/common_source/chara/cm_head/face_id/SsdNpcFaceAndBodyData.lua";
+
+		/// <summary>
+		/// Reads the tables from the game's scripts in <paramref name="index"/>: Soldier2FaceAndBodyData.lua for The
+		/// Phantom Pain, SsdNpcFaceAndBodyData.lua for Survive (<paramref name="content"/>; faces only, see
+		/// <see cref="SurviveFaceScript"/>). Returns null when the game has neither (Ground Zeroes). Anything odd is added
+		/// to <paramref name="problems"/>.
+		/// </summary>
+		public static SoldierTableSet Read( FileIndex index, List<string> problems, FoxContent content = null )
 		{
-			if ( !index.TryGet( FaceAndBodyScript, out var mainLocation ) ) return null;
+			bool survive = content != null && content.IsSurvive;
+			string script = survive ? SurviveFaceScript : FaceAndBodyScript;
+			if ( !index.TryGet( script, out var mainLocation ) ) return null;
 			var set = new SoldierTableSet();
 
-			// The id scripts each return a table of names to numbers
-			foreach ( var pair in ModuleNumbers( index, BodyIdScript, problems ) ) set.BodyIds[pair.Key] = pair.Value;
-			foreach ( var pair in ModuleNumbers( index, FaceIdScript, problems ) ) set.FaceIds[pair.Key] = pair.Value;
-			ReadFaceGroups( index, set, problems );
+			// The id scripts each return a table of names to numbers (The Phantom Pain only)
+			if ( !survive )
+			{
+				foreach ( var pair in ModuleNumbers( index, BodyIdScript, problems ) ) set.BodyIds[pair.Key] = pair.Value;
+				foreach ( var pair in ModuleNumbers( index, FaceIdScript, problems ) ) set.FaceIds[pair.Key] = pair.Value;
+				ReadFaceGroups( index, set, problems );
+			}
 
 			LuaChunk chunk;
 			try
@@ -162,7 +180,7 @@ namespace FoxEngine.Formats
 			}
 			catch ( LuaDataException e )
 			{
-				problems.Add( $"{FaceAndBodyScript}: {e.Message}" );
+				problems.Add( $"{script}: {e.Message}" );
 				return null;
 			}
 
@@ -173,11 +191,12 @@ namespace FoxEngine.Formats
 				switch ( call.Function )
 				{
 					case "TppSoldierFace.SetFovaFileTable":
+					case "SsdNpcFaceSystem.SetFovaFileTable":
 						foreach ( var name in ListNames )
 						{
 							var list = new List<(string, string)>();
 							var source = ( table.Get( name ) as LuaTable )?.Get( "table" ) as LuaTable;
-							if ( source == null ) { problems.Add( $"{FaceAndBodyScript}: no {name} list" ); continue; }
+							if ( source == null ) { problems.Add( $"{script}: no {name} list" ); continue; }
 							foreach ( var row in source.Array )
 							{
 								var entry = row as LuaTable;
@@ -187,6 +206,7 @@ namespace FoxEngine.Formats
 						}
 						break;
 					case "TppSoldierFace.SetFaceFovaDefinitionTable":
+					case "SsdNpcFaceSystem.SetFaceIdInfoTable": // the same row layout
 						ReadFaces( set, table.Get( "table" ) as LuaTable, problems );
 						break;
 					case "TppSoldierFace.SetBodyFovaDefinitionTable":
@@ -204,7 +224,7 @@ namespace FoxEngine.Formats
 						break;
 				}
 			}
-			if ( set.Lists.Count == 0 ) problems.Add( $"{FaceAndBodyScript}: the script set no .fv2 lists" );
+			if ( set.Lists.Count == 0 ) problems.Add( $"{script}: the script set no .fv2 lists" );
 			return set;
 		}
 

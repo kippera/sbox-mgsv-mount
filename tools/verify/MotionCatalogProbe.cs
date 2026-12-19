@@ -129,7 +129,7 @@ public static class MotionCatalogProbe
 		{
 			var variations = new FormVariationLibrary( index, packages );
 			variations.EnsureLoaded();
-			dressing = new TableDressing( index, packages, variations, new TextureLibrary( index, packages ), SoldierTables.Read( index, new List<string>() ) );
+			dressing = new TableDressing( index, packages, variations, new TextureLibrary( index, packages ), SoldierTables.Read( index, new List<string>(), FoxContent.FromName( game ) ), FoxContent.FromName( game ) );
 		}
 		partsNames = null;
 		if ( packages.Unnamed > 0 )
@@ -137,7 +137,7 @@ public static class MotionCatalogProbe
 			partsNames = new FoxDataNames();
 			partsNames.AddKnownPaths( index, packages );
 		}
-		return CharacterCatalog.Build( index, packages, partsNames, dressing );
+		return CharacterCatalog.Build( index, packages, partsNames, dressing, FoxContent.FromName( game ) );
 	}
 
 	/// <summary>The game's own .parts -> .mtar pairs, from every .fox2, against the catalogue's choices (GZ's hashed strings are named from the known paths).</summary>

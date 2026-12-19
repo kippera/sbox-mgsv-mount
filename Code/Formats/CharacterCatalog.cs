@@ -13,7 +13,8 @@ namespace FoxEngine.Formats
 	/// <list type="number">
 	/// <item><b>The soldier tables</b> (The Phantom Pain only): one recipe per outfit in Soldier2FaceAndBodyData.lua,
 	/// dressed with a face and hair (see <see cref="SoldierTables.BuildRecipes"/>).</item>
-	/// <item><b>Character .parts files</b> under /Assets/tpp/parts/chara/ whose name says they describe a whole person or
+	/// <item><b>Character .parts files</b> under /Assets/tpp/parts/chara/ (and Survive's /Assets/ssd/parts/chara/ plus its four
+	/// whole machines under /Assets/ssd/parts/mecha/) whose name says they describe a whole person or
 	/// animal ("..._main0_def_v00.parts", "_plym", "_enef"...): the main model, plus the models it draws over it (cover
 	/// models such as a prisoner's head). A person whose models have no head (fewer than <see cref="HeadVertexMinimum"/>
 	/// vertices on the head bone) gets one: the player's bodies Snake's face and bionic arm, anyone else a face from the
@@ -24,7 +25,9 @@ namespace FoxEngine.Formats
 	/// builder places them (<see cref="CharacterAttachments"/>, which reads the .parts path at the start of
 	/// <see cref="CharacterRecipe.Source"/>). The avatar's body is dressed as the avatar editor's first look (its skin, face
 	/// and hair variations, <see cref="TableDressing.RecipeVariationsFor"/>) rather than with Snake's face. Ground Zeroes
-	/// has no soldier tables and no form variations the mount reads, so its list is its .parts files alone.
+	/// has no soldier tables and no form variations the mount reads, so its list is its .parts files alone. Survive's face
+	/// table (SsdNpcFaceAndBodyData.lua) has faces but no outfits, and its player is built from parts
+	/// (<see cref="AddSurvivors"/>).
 	/// <para>
 	/// Building reads the tables, every character .parts and about 300 models (1 to 3 s), so the mounts keep the result
 	/// with their saved index (<see cref="Save"/>, <see cref="Load"/>).
@@ -47,6 +50,9 @@ namespace FoxEngine.Formats
 		/// <summary>Counts for the log: recipes from each source, .parts left out because a table recipe has their body or another .parts the same models.</summary>
 		public int FromTables, FromPartsFiles, PartsCovered, PartsDuplicated, PartsSkipped, HeadsAdded;
 
+		/// <summary>Survive only: the player's outfits built from its parts (<see cref="AddSurvivors"/>), the Wanderers' other outfits (<see cref="AddOutfits"/>), and .parts that are props or bare base bodies.</summary>
+		public int FromAvatar, FromOutfits, PartsNotPeople;
+
 		/// <summary>How long <see cref="Build"/> took.</summary>
 		public long Milliseconds;
 
@@ -66,11 +72,73 @@ namespace FoxEngine.Formats
 			["ddg1"] = "D-Dog (puppy)", ["mbd1"] = "Eagle", ["got1"] = "Nubian goat",
 		};
 
-		/// <summary>A model path's four-character prefix, e.g. "ddg1" for ".../ddg1_main0_def.fmdl".</summary>
+		/// <summary>
+		/// A model path's code and number, e.g. "ddg1" for ".../ddg1_main0_def.fmdl", "zmb10" for Survive's
+		/// ".../zmb10_main0_def.fmdl" (four characters would make it "zmb1"); the first four characters when there is no "_".
+		/// </summary>
 		static string Prefix( string modelPath )
 		{
 			var file = System.IO.Path.GetFileName( modelPath ?? "" );
-			return file.Length >= 4 ? file.Substring( 0, 4 ) : file;
+			int end = file.IndexOf( '_' );
+			return end > 0 ? file.Substring( 0, end ) : file.Length >= 4 ? file.Substring( 0, 4 ) : file;
+		}
+
+		// ---- Metal Gear Survive ----
+
+		/// <summary>
+		/// Survive's people and creatures by model stem, model code and number (<see cref="Prefix"/> of the main model) or
+		/// .parts code: title and group. Names come from the packages that load them (npc_parts_zombiebom_normal.fpk,
+		/// npc_parts_gluttony_normal.fpk, npc_parts_kaiju_normal.fpk ...), from SsdCrewGeneratorTable.json's unique crew
+		/// (uniq_mlt, uniq_boy, uniq_nrs, uniq_plc, uniq_eng, uniq_seth) and from how they look. Base staff get ", male" or
+		/// ", female".
+		/// </summary>
+		static readonly Dictionary<string, (string Title, string Group)> SurvivePeople = new Dictionary<string, (string, string)>( StringComparer.OrdinalIgnoreCase )
+		{
+			["npc0"] = ("Crew member, shirt", BaseStaff), ["npc1"] = ("Crew member, shirt", BaseStaff),
+			["npc2"] = ("Crew member, vest", BaseStaff), ["npc3"] = ("Crew member, vest", BaseStaff),
+			["npc4"] = ("Crew member, coveralls", BaseStaff), ["npc5"] = ("Crew member, coveralls", BaseStaff),
+			["npc6"] = ("Crew member, lab coat", BaseStaff), ["npc7"] = ("Crew member, lab coat", BaseStaff),
+			["npc10"] = ("Crew member, jacket", BaseStaff), ["npc12"] = ("Crew member, hoodie", BaseStaff),
+			["npc14"] = ("Crew member, fatigues", BaseStaff), ["npc15"] = ("Crew member, fatigues", BaseStaff),
+			["npc18"] = ("Crew member, combat gear", BaseStaff), ["npc18_bkpk0_def"] = ("Crew member, combat gear and backpack", BaseStaff),
+			["npc16"] = ("Masked soldier", "Story characters"),
+			["mlt0"] = ("Masked officer", "Story characters"), ["mlt1"] = ("Officer", "Story characters"),
+			["boy0"] = ("Boy", "Story characters"), ["nrs0"] = ("Nurse", "Story characters"), ["plc0"] = ("Police officer", "Story characters"),
+			["eng0"] = ("Engineer", "Story characters"), ["mbs0"] = ("Seth", "Story characters"),
+			["zmb4"] = ("Wanderer", "Wanderers"), ["zmb2"] = ("Bomber", "Wanderers"), ["zmb5"] = ("Dasher", "Wanderers"),
+			["zmb1"] = ("Shell wanderer", "Wanderers"), ["zmb7"] = ("Armored wanderer", "Wanderers"), ["zmb7_main1_def"] = ("Armored gunner", "Wanderers"),
+			["zmb10"] = ("Pack wanderer", "Wanderers"), ["zmb11"] = ("WCS wanderer", "Wanderers"), ["zmb12"] = ("XOF wanderer", "Wanderers"),
+			["mbs2"] = ("Seth, infected", "Wanderers"), ["mbs3"] = ("Seth, infected (Mk II)", "Wanderers"),
+			["isc0"] = ("Mimic", "Creatures"), ["isc2"] = ("Spider", "Creatures"), ["isc3"] = ("Siren camera", "Creatures"),
+			["gec0"] = ("Gecko", "Creatures"),
+			["bss0"] = ("Gluttony", "Bosses"), ["bss1"] = ("Aerial", "Bosses"), ["kij0"] = ("Lord of Dust", "Bosses"),
+			["rex0"] = ("Metal Gear REX", "Machines"), ["ray0"] = ("Metal Gear RAY", "Machines"), ["shh0"] = ("Shagohod", "Machines"),
+		};
+
+		const string BaseStaff = "Base staff";
+
+		/// <summary>
+		/// Survive .parts left out: the player's base bodies (no mesh; the player is built from its parts instead, see
+		/// <see cref="AddSurvivors"/>) and the emote mannequins (ssd_emotion.fpk, untextured).
+		/// </summary>
+		static readonly HashSet<string> SurviveLeftOut = new HashSet<string>( StringComparer.OrdinalIgnoreCase ) { "bsm0", "bsf0", "emm0", "emf0" };
+
+		/// <summary>Survive .parts folders whose characters bring their own heads (the infected, creatures, machines): never given a table face.</summary>
+		static readonly HashSet<string> SurviveCreatureFolders = new HashSet<string>( StringComparer.OrdinalIgnoreCase ) { "zmb", "boss", "insect", "kaiju", "mecha" };
+
+		/// <summary>Survive's machines folder: only the four whole machines' .parts are characters (their weapons and cockpits have .parts of their own).</summary>
+		const string SurviveMechaParts = "/Assets/ssd/parts/mecha/";
+		static readonly string[] SurviveMachines = { "rex0_main", "ray0_main", "shh0_main", "gec0_main" };
+
+		/// <summary>The folder a Survive .parts is in under /parts/chara/ ("npc", "zmb", "boss"), "mecha" under /parts/mecha/, lower case; "" otherwise.</summary>
+		static string PartsFolder( string path )
+		{
+			if ( path.StartsWith( SurviveMechaParts, StringComparison.OrdinalIgnoreCase ) ) return "mecha";
+			int at = path.IndexOf( "/parts/chara/", StringComparison.OrdinalIgnoreCase );
+			if ( at < 0 ) return "";
+			at += "/parts/chara/".Length;
+			int end = path.IndexOf( '/', at );
+			return end > at ? path.Substring( at, end - at ).ToLowerInvariant() : "";
 		}
 
 		/// <summary>Codes of the player's own bodies and outfits (Snake, the avatar, DLC suits worn by the player).</summary>
@@ -101,19 +169,22 @@ namespace FoxEngine.Formats
 		/// <see cref="Problems"/>. <paramref name="names"/> names the hashed strings Ground Zeroes' .parts store (see
 		/// <see cref="FoxDataNames.AddKnownPaths"/>); null builds them from the index when needed. <paramref name="dressing"/>
 		/// (The Phantom Pain) gives the avatar its own face and hair; without it the avatar wears Snake's face.
+		/// <paramref name="content"/> is the game's (null: The Phantom Pain's roots); Survive adds its own .parts under
+		/// /Assets/ssd/, its face table and its player (<see cref="AddSurvivors"/>).
 		/// </summary>
-		public static CharacterCatalog Build( FileIndex index, PackageIndex packages, FoxDataNames names = null, TableDressing dressing = null )
+		public static CharacterCatalog Build( FileIndex index, PackageIndex packages, FoxDataNames names = null, TableDressing dressing = null, FoxContent content = null )
 		{
+			content ??= FoxContent.Tpp;
 			var timer = Stopwatch.StartNew();
 			var catalog = new CharacterCatalog();
-			var resolver = new SoldierTables.Resolver( index, packages );
+			var resolver = new SoldierTables.Resolver( index, packages, content );
 			var ids = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
 
 			// The soldier tables
 			SoldierTableSet tables = null;
 			try
 			{
-				tables = SoldierTables.Read( index, catalog.Problems );
+				tables = SoldierTables.Read( index, catalog.Problems, content );
 				if ( tables != null )
 					foreach ( var recipe in SoldierTables.BuildRecipes( index, packages, catalog.Problems, 0, tables, resolver ) )
 						if ( catalog.Add( recipe, ids ) ) catalog.FromTables++;
@@ -126,7 +197,7 @@ namespace FoxEngine.Formats
 
 			// The .parts files
 			var partsFiles = packages.WithExtension( "parts" )
-				.Where( f => f.Named && f.Path.StartsWith( "/Assets/tpp/parts/chara/", StringComparison.OrdinalIgnoreCase ) && DescribesCharacter( f.Path ) )
+				.Where( f => f.Named && ( content.Under( f.Path, "/Assets/tpp/parts/chara/" ) || content.IsSurvive && IsSurviveMachine( f.Path ) ) && DescribesCharacter( f.Path ) )
 				.OrderBy( f => f.Path, StringComparer.OrdinalIgnoreCase ).ToList();
 			if ( names == null && partsFiles.Count > 0 && packages.Unnamed > 0 )
 			{
@@ -147,13 +218,23 @@ namespace FoxEngine.Formats
 					catalog.PartsSkipped++;
 					continue;
 				}
-				var recipe = catalog.FromParts( parts, tables, resolver, dressedBodies, seenModels, packages, dressing );
-				if ( recipe != null && catalog.Add( recipe, ids ) ) catalog.FromPartsFiles++;
+				var recipe = catalog.FromParts( parts, tables, resolver, dressedBodies, seenModels, packages, dressing, content );
+				if ( recipe != null && catalog.Add( recipe, ids ) )
+				{
+					catalog.FromPartsFiles++;
+					if ( content.IsOwn( parts.Path ) && recipe.Group == "Wanderers" ) catalog.AddOutfits( recipe, packages, ids );
+				}
 			}
+
+			// Survive's player: built from its parts, as the game does
+			if ( content.IsSurvive ) catalog.AddSurvivors( resolver, dressing, ids );
 
 			catalog.Milliseconds = timer.ElapsedMilliseconds;
 			return catalog;
 		}
+
+		static bool IsSurviveMachine( string path ) =>
+			path.StartsWith( SurviveMechaParts, StringComparison.OrdinalIgnoreCase ) && Array.Exists( SurviveMachines, m => SoldierTables.Stem( path ).StartsWith( m, StringComparison.OrdinalIgnoreCase ) );
 
 		/// <summary>A .parts file named like a whole character: "..._main0_def_v00", the player's "_plym0"/"_plyf0", the staff versions "_enem0"/"_enef0".</summary>
 		static bool DescribesCharacter( string path )
@@ -174,10 +255,18 @@ namespace FoxEngine.Formats
 
 		/// <summary>A recipe from one .parts file, or null when it is left out (counted).</summary>
 		CharacterRecipe FromParts( PartsFile parts, SoldierTableSet tables, SoldierTables.Resolver resolver, HashSet<string> dressedBodies,
-			HashSet<string> seenModels, PackageIndex packages, TableDressing dressing )
+			HashSet<string> seenModels, PackageIndex packages, TableDressing dressing, FoxContent content )
 		{
+			// Survive's own .parts folders also hold props a creature throws or leaves behind (rubble, crystals, a boss's
+			// hand, the kaiju's shell pieces), which have no rig, and the player's bare base bodies
+			bool survive = content.IsOwn( parts.Path );
 			var main = parts.MainModel;
 			string body = main?.ModelFile;
+			if ( survive && ( parts.Rig == null || SurviveLeftOut.Contains( Prefix( body ) ) ) )
+			{
+				PartsNotPeople++;
+				return null;
+			}
 			if ( body == null || !resolver.Exists( body ) )
 			{
 				Problems.Add( $"{parts.Path}: main model {( body ?? ( main != null && main.UnnamedModelHash != 0 ? "0x" + main.UnnamedModelHash.ToString( "x" ) : "(none)" ) )} not found" );
@@ -213,10 +302,16 @@ namespace FoxEngine.Formats
 			string code = SoldierTables.CharaFolder( body ) ?? SoldierTables.CharaFolder( parts.Path ) ?? "";
 			string stem = SoldierTables.Stem( parts.Path );
 			var kind = SoldierTables.Describe( new SoldierBody { Name = SoldierTables.Stem( body ), Variation = body } );
-			bool animal = AnimalCodes.Contains( code ) || ( parts.Rig != null && parts.Rig.IndexOf( "human", StringComparison.OrdinalIgnoreCase ) < 0 );
+			// Survive's creatures and machines aren't animals (their rigs aren't human either) and have their own heads
+			bool creature = survive && SurviveCreatureFolders.Contains( PartsFolder( parts.Path ) );
+			bool animal = !survive && ( AnimalCodes.Contains( code ) || ( parts.Rig != null && parts.Rig.IndexOf( "human", StringComparison.OrdinalIgnoreCase ) < 0 ) );
 			bool humanRig = parts.Rig != null && parts.Rig.IndexOf( "human", StringComparison.OrdinalIgnoreCase ) >= 0;
-			bool player = !animal && ( PlayerCodes.Contains( code ) || stem.IndexOf( "_ply", StringComparison.OrdinalIgnoreCase ) >= 0 );
-			bool female = kind.Female || stem.EndsWith( "_f_v00", StringComparison.OrdinalIgnoreCase ) || stem.IndexOf( "_f_", StringComparison.OrdinalIgnoreCase ) >= 0;
+			bool player = !animal && !survive && ( PlayerCodes.Contains( code ) || stem.IndexOf( "_ply", StringComparison.OrdinalIgnoreCase ) >= 0 );
+			bool female = kind.Female || stem.EndsWith( "_f_v00", StringComparison.OrdinalIgnoreCase ) || stem.IndexOf( "_f_", StringComparison.OrdinalIgnoreCase ) >= 0
+				// The female avatar body (avf0, which only Survive ships); Survive's women carry the woman's hit target
+				// (npc1, 3, 5, 7, 15, the nurse)
+				|| Prefix( body ).StartsWith( "avf", StringComparison.OrdinalIgnoreCase )
+				|| survive && parts.References.Exists( r => r.Path != null && r.Path.EndsWith( "/NpcWomanTargetDefense.tgt", StringComparison.OrdinalIgnoreCase ) );
 
 			// The avatar wears the avatar editor's first skin, face and hair (its body has no head); plus Snake's arm, as other player bodies
 			string headNote = null;
@@ -231,7 +326,7 @@ namespace FoxEngine.Formats
 
 			// A person with no head of their own gets one; only bodies on the human rig are people (san0, a small
 			// Sahelanthropus model with no rig, once got a soldier's face)
-			else if ( !animal && humanRig && recipe.Models.Sum( m => resolver.HeadVertices( m ) ) < HeadVertexMinimum )
+			else if ( !animal && !creature && humanRig && recipe.Models.Sum( m => resolver.HeadVertices( m ) ) < HeadVertexMinimum )
 			{
 				if ( player && !female && resolver.Exists( SnakeFace ) )
 				{
@@ -258,6 +353,13 @@ namespace FoxEngine.Formats
 				: kind.Group != "Other people" ? kind.Group
 				: GroupsByCode.TryGetValue( code, out var byCode ) ? byCode
 				: "Other people";
+			if ( survive )
+			{
+				bool listed = SurvivePeople.TryGetValue( SoldierTables.Stem( body ), out var person ) || SurvivePeople.TryGetValue( Prefix( body ), out person )
+					|| SurvivePeople.TryGetValue( Prefix( parts.Path ), out person );
+				name = listed ? person.Title + ( person.Group == BaseStaff ? female ? ", female" : ", male" : "" ) : code.Length > 0 ? code : Prefix( body );
+				group = listed ? person.Group : creature ? "Creatures" : "Other people";
+			}
 			recipe.Title = $"{name} ({stem})";
 			recipe.Group = group;
 			recipe.Id = $"characters/{group.ToLowerInvariant().Replace( ' ', '_' )}/{stem.ToLowerInvariant()}";
@@ -265,6 +367,105 @@ namespace FoxEngine.Formats
 				+ ( headNote != null ? "; " + headNote : "" )
 				+ ( leftOut.Count > 0 ? "; left out: " + string.Join( ", ", leftOut ) : "" );
 			return recipe;
+		}
+
+		/// <summary>
+		/// The other outfits of a Survive Wanderer body: its numbered variations in its variation folder
+		/// (/Assets/ssd/fova/chara/zmb/zmb4_main0_def_v01.fv2 ... _v37; the game picks one per Wanderer it spawns). Each
+		/// swaps clothes by hiding and showing mesh groups as well as textures, which neither a material group nor one body
+		/// group can carry, so each is a recipe of its own wearing that variation (the builder then skips the body's
+		/// default, v00, which the .parts recipe wears). The damaged versions (_dmg_vNN) are left out.
+		/// </summary>
+		void AddOutfits( CharacterRecipe recipe, PackageIndex packages, HashSet<string> ids )
+		{
+			string body = recipe.Models[0];
+			int scenes = body.IndexOf( "/Scenes/", StringComparison.OrdinalIgnoreCase );
+			int chara = body.IndexOf( "/chara/", StringComparison.OrdinalIgnoreCase );
+			if ( scenes < 0 || chara < 0 || scenes < chara ) return;
+			string folder = body.Substring( 0, chara ) + "/fova" + body.Substring( chara, scenes - chara + 1 );
+			string prefix = folder + SoldierTables.Stem( body ) + "_v";
+			var outfits = new SortedDictionary<int, string>();
+			foreach ( var file in packages.WithExtension( "fv2" ) )
+			{
+				if ( !file.Named || !file.Path.StartsWith( prefix, StringComparison.OrdinalIgnoreCase ) || !file.Path.EndsWith( ".fv2", StringComparison.OrdinalIgnoreCase ) ) continue;
+				string number = file.Path.Substring( prefix.Length, file.Path.Length - prefix.Length - ".fv2".Length );
+				if ( int.TryParse( number, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int n ) && n > 0 && !outfits.ContainsKey( n ) )
+					outfits.Add( n, file.Path );
+			}
+			string name = recipe.Title;
+			int paren = name.LastIndexOf( " (", StringComparison.Ordinal );
+			if ( paren > 0 ) name = name.Substring( 0, paren );
+			foreach ( var outfit in outfits )
+			{
+				var copy = new CharacterRecipe { Rig = recipe.Rig, Group = recipe.Group };
+				copy.Models.AddRange( recipe.Models );
+				copy.Variations.AddRange( recipe.Variations );
+				copy.Variations.Add( outfit.Value );
+				string stem = SoldierTables.Stem( outfit.Value );
+				copy.Title = $"{name}, outfit {outfit.Key} ({stem})";
+				copy.Id = $"characters/{recipe.Group.ToLowerInvariant().Replace( ' ', '_' )}/{stem.ToLowerInvariant()}";
+				copy.Source = recipe.Source + "; outfit " + outfit.Value;
+				if ( Add( copy, ids ) ) FromOutfits++;
+			}
+		}
+
+		// ---- Survive's player ----
+
+		/// <summary>Survive's male and female base bodies (plparts_base_male/female.fpk): a skeleton with no mesh.</summary>
+		static readonly string[] SurvivorBase = { "/Assets/ssd/chara/base/Scenes/bsm0_main0_def.fmdl", "/Assets/ssd/chara/base/Scenes/bsf0_main0_def.fmdl" };
+
+		/// <summary>The player's own (infected) left arm, which the base packages load with the body.</summary>
+		static readonly string[] SurvivorArm = { "/Assets/ssd/chara/arm/Scenes/arm90_main0_def.fmdl", "/Assets/ssd/chara/arm/Scenes/arf90_main0_def.fmdl" };
+
+		/// <summary>The avatar editor's first face type and hair style for each sex (TppDefine.lua AVATAR_ASSET_LIST / _FEMALE in /Assets/ssd/script/lib).</summary>
+		static readonly string[] SurvivorFace = { "/Assets/tpp/chara/avm/Scenes/avm0_type0_def.fmdl", "/Assets/ssd/chara/avm/Scenes/avf0_type0_def.fmdl" };
+		static readonly string[] SurvivorHair = { "/Assets/tpp/chara/avm/Scenes/avm_hair_a0_v0_cov.fmdl", "/Assets/ssd/chara/avm/Scenes/avf_hair_a0_v0_cov.fmdl" };
+
+		const string SurvivorRig = "/Assets/ssd/rig/frig/human_finger.frig";
+
+		/// <summary>Highest outfit number looked for in the player's clothing slots.</summary>
+		const int SurvivorOutfits = 60;
+
+		/// <summary>
+		/// Survive's player: a base body (<see cref="SurvivorBase"/>, a skeleton with no mesh) with the player's left arm,
+		/// dressed in clothes from four slots, each a model its own package attaches (/Assets/ssd/pack/player/fova/
+		/// body/bdm3_main0_v00.fpk holds bdm3_main0_def.fmdl and an .fv2 that binds it to the body's bones): body (bdm/bdf),
+		/// legs (lgm/lgf), right arm (arm/arf) and head gear (hdm/hdf); plus the avatar editor's first face and hair, the
+		/// hair coloured by its .fv2 when <paramref name="dressing"/> can read the avatar lists (<see cref="TableDressing.AvatarHair"/>).
+		/// Each slot's default variation gives it its colours (bdm0_main0_skin0_c00.fv2 ...). Outfit n wears slot item n in
+		/// every slot (the game's sets share their numbers); "Survivor" is outfit 0 without its gas mask and with hair.
+		/// Hair is left off under head gear. Outfits missing any slot are skipped.
+		/// </summary>
+		void AddSurvivors( SoldierTables.Resolver resolver, TableDressing dressing, HashSet<string> ids )
+		{
+			for ( int sex = 0; sex < 2; sex++ )
+			{
+				string m = sex == 0 ? "m" : "f", sexName = sex == 0 ? "male" : "female";
+				if ( !resolver.Exists( SurvivorBase[sex] ) || !resolver.Exists( SurvivorFace[sex] ) ) continue;
+				string hairColour = dressing?.AvatarHair( sex == 1 );
+				for ( int set = -1; set <= SurvivorOutfits; set++ )
+				{
+					int n = Math.Max( set, 0 );
+					string Slot( string folder, string code ) => $"/Assets/ssd/chara/{folder}/Scenes/{code}{n}_main0_def.fmdl";
+					var clothes = new List<string> { Slot( "body", "bd" + m ), Slot( "leg", "lg" + m ), Slot( "arm", "ar" + m ) };
+					if ( set >= 0 ) clothes.Add( Slot( "head", "hd" + m ) );
+					if ( !clothes.TrueForAll( resolver.Exists ) ) continue;
+
+					var recipe = new CharacterRecipe { Rig = resolver.Exists( SurvivorRig ) ? SurvivorRig : null };
+					recipe.Models.Add( SurvivorBase[sex] );
+					if ( resolver.Exists( SurvivorArm[sex] ) ) recipe.Models.Add( SurvivorArm[sex] );
+					recipe.Models.AddRange( clothes );
+					recipe.Models.Add( SurvivorFace[sex] );
+					bool hair = set < 0 && resolver.Exists( SurvivorHair[sex] );
+					if ( hair ) recipe.Models.Add( SurvivorHair[sex] );
+					if ( hair && hairColour != null ) recipe.Variations.Add( hairColour );
+					recipe.Group = "Survivors";
+					recipe.Title = set < 0 ? $"Survivor, {sexName}" : $"Survivor, {sexName}, outfit {n}";
+					recipe.Id = set < 0 ? $"characters/survivors/survivor_{m}" : $"characters/survivors/survivor_{m}_outfit{n:00}";
+					recipe.Source = $"{SurvivorBase[sex]} (plparts_base_{sexName}.fpk) dressed from /Assets/ssd/pack/player/fova/ slot item {n}; face and hair: the avatar editor's first (TppDefine.lua)";
+					if ( Add( recipe, ids ) ) FromAvatar++;
+				}
+			}
 		}
 
 		/// <summary>Adds a soldier-table face: the head and hair models its variations attach, and the variations that do more than attach.</summary>
@@ -282,6 +483,16 @@ namespace FoxEngine.Formats
 			}
 			return any;
 		}
+
+		/// <summary>
+		/// True for a Survive character The Phantom Pain also has: one whose body is a /Assets/tpp/ model (the animals, the
+		/// TPP avatar bodies, Snake, Miller, the staff and soldier bodies Survive ships again). Survive's own people, creatures
+		/// and player outfits have /Assets/ssd/ bodies. The female avatar body (avf0) is the exception: Survive keeps it under
+		/// /Assets/tpp/ but The Phantom Pain never shipped it, so its mount doesn't list it.
+		/// </summary>
+		public static bool IsSharedWithTpp( CharacterRecipe recipe ) =>
+			recipe != null && recipe.Models.Count > 0 && recipe.Models[0].StartsWith( FoxContent.TppRoot, StringComparison.OrdinalIgnoreCase )
+			&& !Prefix( recipe.Models[0] ).StartsWith( "avf", StringComparison.OrdinalIgnoreCase );
 
 		/// <summary>
 		/// Models that only make sense as part of a person: every head, face and hair model some recipe adds to a body
@@ -365,8 +576,8 @@ namespace FoxEngine.Formats
 		public override string ToString()
 		{
 			var groups = Recipes.GroupBy( r => r.Group ?? "?" ).OrderBy( g => g.Key ).Select( g => $"{g.Key} {g.Count()}" );
-			return $"{Recipes.Count} characters ({FromTables} from the soldier tables, {FromPartsFiles} from .parts; {HeadsAdded} heads added; "
-				+ $"{PartsCovered} .parts already dressed by the tables, {PartsDuplicated} duplicates, {PartsSkipped} unusable): {string.Join( ", ", groups )}";
+			return $"{Recipes.Count} characters ({FromTables} from the soldier tables, {FromPartsFiles} from .parts{( FromAvatar > 0 ? $", {FromAvatar} player outfits from parts" : "" )}{( FromOutfits > 0 ? $", {FromOutfits} Wanderer outfits" : "" )}; {HeadsAdded} heads added; "
+				+ $"{PartsCovered} .parts already dressed by the tables, {PartsDuplicated} duplicates, {PartsSkipped} unusable{( PartsNotPeople > 0 ? $", {PartsNotPeople} props or base bodies" : "" )}): {string.Join( ", ", groups )}";
 		}
 	}
 }

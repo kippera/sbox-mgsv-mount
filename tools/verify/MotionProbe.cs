@@ -445,11 +445,11 @@ public static class MotionProbe
 			{
 				variations = new FormVariationLibrary( index, packages );
 				variations.EnsureLoaded();
-				dressing = new TableDressing( index, packages, variations, new TextureLibrary( index, packages ), SoldierTables.Read( index, new List<string>() ) );
+				dressing = new TableDressing( index, packages, variations, new TextureLibrary( index, packages ), SoldierTables.Read( index, new List<string>(), FoxContent.FromName( game ) ), FoxContent.FromName( game ) );
 			}
 			FoxDataNames partsNames = null;
 			if ( packages.Unnamed > 0 ) { partsNames = new FoxDataNames(); partsNames.AddKnownPaths( index, packages ); }
-			var catalog = CharacterCatalog.Build( index, packages, partsNames, dressing );
+			var catalog = CharacterCatalog.Build( index, packages, partsNames, dressing, FoxContent.FromName( game ) );
 			var builder = new CharacterBuilder( packages, variations, FmdlNames.CreateDefault(), dressing, partsNames );
 			string wanted = Env( "MOTION_CHARACTER" ) ?? (game == "gz" ? "uss0_main0_def_v00" : "svs0_rfl_v00_a");
 			foreach ( var rigPath in rigPaths )

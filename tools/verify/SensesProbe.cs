@@ -13,7 +13,7 @@ public static class SensesProbe
 	{
 		if ( Environment.GetEnvironmentVariable( "SENSES" ) != "1" ) return 0;
 		var problems = new List<string>();
-		var senses = SoldierSenses.Read( index, problems );
+		var senses = SoldierSenses.Read( index, problems, FoxContent.FromName( game ) );
 		foreach ( var problem in problems ) Console.WriteLine( $"{game}: senses: ! {problem}" );
 		if ( senses == null )
 		{

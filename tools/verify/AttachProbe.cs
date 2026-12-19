@@ -122,7 +122,7 @@ public static class AttachProbe
 			partsNames = new FoxDataNames();
 			partsNames.AddKnownPaths( index, packages );
 		}
-		var catalog = CharacterCatalog.Build( index, packages, partsNames );
+		var catalog = CharacterCatalog.Build( index, packages, partsNames, null, FoxContent.FromName( game ) );
 		var variations = game != "gz" ? new FormVariationLibrary( index, packages ) : null;
 		variations?.EnsureLoaded();
 		var builder = new CharacterBuilder( packages, variations, FmdlNames.CreateDefault() );
