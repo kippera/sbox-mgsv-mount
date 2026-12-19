@@ -84,7 +84,9 @@ public static class MotionCatalogProbe
 				if ( rigCounts.Count > 0 )
 					rigNote = rigCounts.Any( c => c.Units == list.UnitCount && c.Segments == list.SegmentCount ) ? "  rig counts match"
 						: $"  (note) archive has {list.UnitCount} units / {list.SegmentCount} segments, unlike its rig";
-				string loopNote = clip.Looping && !info.Loops ? "  ! not flagged to loop" : "";
+				// The look-around plays only a couple of seconds of each side's clip, never reaching the end: unflagged is fine
+				bool shortPlay = clip.Role == MotionRoles.Check || clip.Role == MotionRoles.CheckAlt;
+				string loopNote = clip.Looping && !info.Loops ? shortPlay ? "  (not flagged to loop; played in short turns)" : "  ! not flagged to loop" : "";
 				if ( loopNote.Length > 0 ) failures++;
 				string curves = info.Segments > 0 ? $"{info.AnimatedSegments}/{info.Segments} curves" : $"{info.Units} units (FoxData layout)";
 				Console.WriteLine( $"{game}: motions:   {clip.Role,-12} {clip.Name,-34} #{info.Index,-5} {info.FrameCount,5} frames, {info.LoopingUnits}/{info.Units} units loop, {curves}  [{Short( clip.Mtar )}, {list.Clips.Count} clips, {Size( index, packages, clip.Mtar )}]{rigNote}{loopNote}" );

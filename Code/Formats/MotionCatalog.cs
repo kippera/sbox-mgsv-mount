@@ -221,8 +221,11 @@ namespace FoxEngine.Formats
 		/// </summary>
 		public const string Notice = "notice", CautionWalk = "caution_walk", Check = "check";
 
+		/// <summary>The look-around's other side: <see cref="Check"/> while turning left, this while turning right.</summary>
+		public const string CheckAlt = "check_alt";
+
 		/// <summary>The order clips are listed in: the idle first (the loop a spawned character plays), then the others.</summary>
-		public static readonly string[] Order = { Idle, Walk, Run, CrouchIdle, AimIdle, Fly, Notice, CautionWalk, Check };
+		public static readonly string[] Order = { Idle, Walk, Run, CrouchIdle, AimIdle, Fly, Notice, CautionWalk, Check, CheckAlt };
 
 		/// <summary>Roles played once rather than looped.</summary>
 		public static bool IsOneShot( string role ) => role == Notice;
@@ -355,7 +358,8 @@ namespace FoxEngine.Formats
 				( MotionRoles.AimIdle, "enet/enetasr/enetasr_s_rdy_idl", null ),
 				( MotionRoles.Notice, "enet/enetasr/enetasr_s_ntc_ner_pat_a", null ),
 				( MotionRoles.CautionWalk, "enet/enetasr/enetasr_s_rdywlk_f000", null ),
-				( MotionRoles.Check, "enet/enetasr/enetasr_s_rdy_idl", null ) );
+				( MotionRoles.Check, "enet/enetasr/enetasr_s_pat_idl_mov_l", null ),
+				( MotionRoles.CheckAlt, "enet/enetasr/enetasr_s_pat_idl_mov_r", null ) );
 			Add( "tpp_unarmed", false, HumanRig, null, "player2/player2_resident.mtar",
 				"TPP player, no weapon (snapnon): stand and crouch idles, walk, run",
 				( MotionRoles.Idle, "snap/snapnon/snapnon_s_idl_l", null ),

@@ -40,6 +40,9 @@ public sealed partial class MgsvSoldier : BaseNpc
 	/// <summary>Standing and looking around where he went to check. Synced for the animation.</summary>
 	[Sync( SyncFlags.FromHost )] public bool Checking { get; set; }
 
+	/// <summary>While checking: turning right (the look-around's other clip) rather than left. Synced for the animation.</summary>
+	[Sync( SyncFlags.FromHost )] public bool CheckingRight { get; set; }
+
 	/// <summary>The one-shot he is playing (a start at a noise), and a count that changes each time one starts.</summary>
 	[Sync( SyncFlags.FromHost )] public string Action { get; set; }
 	[Sync( SyncFlags.FromHost )] public int ActionSerial { get; set; }
@@ -229,7 +232,7 @@ public sealed partial class MgsvSoldier : BaseNpc
 		{
 			var parameters = Renderer.Animation.Parameters;
 			parameters.Set( "speed", smoothedSpeed );
-			parameters.Set( "stance", Checking ? "check" : Awareness == SoldierAwareness.Relaxed && Phase == SoldierPhase.Sneak ? "relaxed" : "alert" );
+			parameters.Set( "stance", Checking ? ( CheckingRight ? "check_alt" : "check" ) : Awareness == SoldierAwareness.Relaxed && Phase == SoldierPhase.Sneak ? "relaxed" : "alert" );
 			parameters.Set( "noticing", oneShot == MotionRoles.Notice );
 			return;
 		}
@@ -245,7 +248,7 @@ public sealed partial class MgsvSoldier : BaseNpc
 		if ( speed > ( WalkSpeed + RunSpeed ) * 0.5f ) motion = MotionRoles.Run;
 		else if ( speed > 5f ) motion = Awareness == SoldierAwareness.Relaxed && Phase == SoldierPhase.Sneak ? MotionRoles.Walk : MotionRoles.CautionWalk;
 		else if ( Awareness == SoldierAwareness.Spotted || Phase != SoldierPhase.Sneak && !Checking ) motion = MotionRoles.AimIdle;
-		else if ( Checking ) motion = MotionRoles.Check;
+		else if ( Checking ) motion = CheckingRight && HasSequence( MotionRoles.CheckAlt ) ? MotionRoles.CheckAlt : MotionRoles.Check;
 		else motion = MotionRoles.Idle;
 		Play( motion, looping: true, restart: false );
 	}

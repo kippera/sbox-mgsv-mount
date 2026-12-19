@@ -97,7 +97,7 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 	{
 		var builder = new GraphBuilder().WithSkeleton( skeleton );
 		var speed = builder.FloatParameter( "speed", 0, 400 );
-		var stance = builder.IdParameter( "stance", "relaxed", "alert", "check" );
+		var stance = builder.IdParameter( "stance", "relaxed", "alert", "check", "check_alt" );
 		var noticing = builder.BoolParameter( "noticing" );
 
 		GraphBuilder.Node Loop( string role, string fallback = null ) =>
@@ -111,8 +111,9 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 		var relaxed = stances.AddState( Gait( Loop( MotionRoles.Idle ), MotionRoles.Walk, WalkSpeed ) );
 		var alert = stances.AddState( Gait( Loop( MotionRoles.AimIdle ), MotionRoles.CautionWalk, CautionSpeed ) );
 		var check = stances.AddState( Gait( Loop( MotionRoles.Check, MotionRoles.AimIdle ), MotionRoles.CautionWalk, CautionSpeed ) );
-		var fade = new GraphBuilder.TransitionSettings { Duration = 0.3f };
-		var named = new[] { (relaxed, "relaxed"), (alert, "alert"), (check, "check") };
+		var checkAlt = stances.AddState( Gait( Loop( MotionRoles.CheckAlt, MotionRoles.Check ), MotionRoles.CautionWalk, CautionSpeed ) );
+		var fade = new GraphBuilder.TransitionSettings { Duration = 0.4f };
+		var named = new[] { (relaxed, "relaxed"), (alert, "alert"), (check, "check"), (checkAlt, "check_alt") };
 		foreach ( var (from, _) in named )
 			foreach ( var (to, id) in named )
 				if ( from != to ) stances.AddTransition( from, to, builder.IdCompare( stance, id ), fade );

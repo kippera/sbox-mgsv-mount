@@ -190,6 +190,7 @@ public sealed class SoldierLookAroundTask : BaseTask
 		{
 			nextTurnAt = started + Game.Random.Float( 1.4f, 2.2f );
 			yaw = Game.Random.Float( -70f, 70f );
+			soldier.CheckingRight = yaw < 0; // negative yaw turns him right: the matching clip
 		}
 		soldier.TurnToward( soldier.WorldPosition + ( facing * Rotation.FromYaw( yaw ) ).Forward * 100f );
 		return started >= Duration ? TaskResult.Success : TaskResult.Running;
