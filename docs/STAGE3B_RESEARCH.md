@@ -155,27 +155,47 @@ This is fully visible in Lua and maps straight onto the body groups built on 202
 
 None of this blocks the plan; each item is a tuning number to match against the real game, not a missing system.
 
-## 9. Proposed sub-stages
+## 9. Scope: NPCs, not the game
 
-Each one stops for the owner's s&box test and approval, as the other stages do. Weapons are Stage 5, so until then
-"firing" is a placeholder hitscan with the game's muzzle flash missing.
+This is a mount, so the aim is MGSV soldiers you spawn in s&box that **behave like MGSV soldiers**: they see and hear
+you by the game's own rules, get suspicious, check it out, raise the alarm with the soldiers around them, fight,
+search, give up, and react to hold-ups, CQC, tranquillisers and bodies. It is not a rebuild of MGSV's mission
+systems.
+
+**In scope** (all on spawned NPCs, any map):
+
+- Perception from the real tables in §1: the four sight bands, day/night/weather, camouflage, hearing by noise class.
+- The notice step ("?"), turning to look, walking over to check, going back to where they were.
+- Alert states (sneak, caution, evasion, alert) held by the NPC itself. Soldiers near each other share them: an
+  automatic local group (nearby spawned soldiers of the same faction), with no command-post object to set up.
+- Combat and search: cover found on the fly, placeholder firing until Stage 5 weapons, search at the last known
+  position, then standing down on the measured timers.
+- Reactions: hold-up, CQC (grab, throw, choke), sleep / faint / dying with the real recovery times, waking a
+  sleeping comrade, finding a body and raising caution.
+- Idle behaviour: standing in place, or wandering near the spawn point using the relaxed clips.
+- Equipment stays as it is now: the body groups chosen in the spawn menu.
+
+**Out of scope** (the game's mission layer; §2–§5 stay as reference only):
+
+- Command posts, route sets, shift changes, reinforcements, radio networks, interrogation intel, cameras and UAVs,
+  phase music.
+- The revenge system (it works across missions; equipment is already a body-group choice).
+- Real patrol routes (`.frt`). If wanted, NPCs placed on Stage 4 maps could walk their real routes later, as an
+  optional part of Stage 4. Not part of Stage 3.
+
+## 10. Proposed sub-stages
+
+Each one stops for the owner's s&box test and approval.
 
 | Stage | What | Test in s&box |
 | --- | --- | --- |
-| **3b** Perception and notice | A soldier brain component: four-band sight cones from the real table (day, night, weather), a notice meter, the white "?" step, a noise bus with the real hearing ranges, turning to look, walking to investigate. A test map: a flat area with cover boxes and a toggle for day/night/fog. Needs the clip dictionary to pick suspicious and search clips | Walk around a standing soldier: notices at the right distances, slower at night, turns and checks a thrown noise, goes back |
-| **3c** Phases and command posts | A CP object with SNEAK/CAUTION/EVASION/ALERT, soldiers linked to it, phase escalation and decay, alert spreading to the CP, combat sight while alert, radio check for a missing soldier, body discovery | Several soldiers in one CP: spot one, the others react; knock one out, a comrade finds him and the CP goes to caution |
-| **3d** Routes | The `.frt` v3 reader, route node events (walk, idle act, search, aim, squat, switch route), route sets and shift changes. On the flat map: hand-placed routes; with Stage 4: the real f30010 routes | Soldiers walk their patrol, stop and act at nodes, switch to caution routes on caution |
-| **3e** Combat and search | Combat locators and guard targets, cover, last-known-position search, evasion sweep, placeholder firing, ability levels | Get spotted: they take cover, push, lose you and search the last known spot, then stand down |
-| **3f** Hold-ups, CQC, life states | Hold-up (hands up, lie down, interrogation cue), CQC grab and throw reactions, sleep / faint / dying with the real recovery times, comrades waking each other | Hold one up, it stays down; tranq one, he sleeps 300 s or is woken by a comrade |
-| **3g** Revenge and reinforcements | Revenge points and levels driving the body groups (helmets, NVG, gas masks, armour) and the weapon mix; reinforcement requests (soldiers first, vehicles after Stage 6) | Headshot a few soldiers, respawn the CP: more helmets |
-
-3d is the one that really wants Stage 4 (terrain). The owner can either do 3b and 3c on the flat map first and then
-Stage 4, or build Stage 4 earlier and come back.
+| **3b** See, hear, check it out | Sight bands, weather, camouflage, hearing (a noise bus with the real ranges), the "?" step, turning and walking over to look, returning. Idle or wander. A flat test map with cover boxes and day/night/fog toggles | Walk around a spawned soldier: he notices at the right distances (shorter at night, in fog, crouched), investigates a thrown noise, goes back |
+| **3c** Alert, fight, search | The four alert states on the NPC, shared with nearby soldiers; combat sight; taking cover; placeholder firing; searching the last known position; standing down | Get spotted by one of three soldiers: all react, take cover, lose you, search, then relax |
+| **3d** Reactions | Hold-up (hands up, lie down), CQC reactions, sleep / faint / dying on the real timers, waking comrades, finding bodies | Hold one up; choke one out; a comrade finds or wakes him and goes into caution |
 
 ## Decisions for the owner
 
 1. **Approve the clip-name dictionary download** (community MtarTool dictionary, data only, used locally like the
-   existing QAR dictionary). Without it, clips can't be matched to behaviours.
-2. **Order:** 3b–3c on a flat test map, then Stage 4 maps, then 3d–3g on real terrain (recommended), or 3b–3g first.
-3. **Phase timers:** measure them in the game (a few minutes with a stopwatch), or accept community estimates.
-4. **Survive:** its zombie AI is different. Keep 3b–3g TPP/GZ only (recommended) and do Survive separately.
+   existing QAR dictionary). Without it, clips can't be matched to behaviours (investigate, aim, reload, hands up).
+2. **Phase timers:** measure them in the game (a few minutes with a stopwatch), or accept community estimates.
+3. **Survive:** its zombie AI is different. Keep 3b–3d TPP/GZ only (recommended) and do Survive separately.
