@@ -246,6 +246,7 @@ static class Program
 		failures += MotionCatalogProbe.Run( game, index, names );
 		failures += PoseProbe.Run( game, index, names );
 		failures += SensesProbe.Run( game, index, names );
+		failures += CensusProbe.Run( game, index, names );
 		if ( Env( "READALL" ) == "1" ) failures += ReadAll( game, index, names );
 		return failures;
 	}

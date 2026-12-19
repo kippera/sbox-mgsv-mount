@@ -348,6 +348,30 @@ What to look for:
 What to report: the title, the group and choice, and what you saw (gear floating, missing, doubled, white or wrong
 textures, a ragdoll that drops the gear).
 
+## Survive S1: how to test
+
+Props (built 2026-12-19, offline only). On top of S0:
+- When The Phantom Pain is installed, the 2,185 models Survive ships byte-identical to it stay off Survive's Props
+  page (they are still loadable by path; `PropCatalog.IsSharedWithTpp`, a generated hash list). Survive then lists
+  about 2,690 models, mostly `Assets/ssd/…` plus the Phantom Pain models it changed or added (mafr, gntn, ombs …).
+- Models with nothing to draw, Survive's two fog walls and the distant-terrain tiles whose textures Survive doesn't
+  ship are hidden.
+- Glows (all games): the "constant" techniques now draw unlit as emission in the material's own colour: the Lord of
+  Dust's blue, Wanderer crystals, boss and avatar glows, Phantom Pain lamps. The intensity (1-4) is a first guess.
+- Textures in the bundles next to unnamed packages are found (npc18, walker-gear backpack); Survive's female hair
+  borrows The Phantom Pain's colour maps as the game does; avatar face decals that only carry normals no longer draw
+  as a white film.
+- Collision weight: more words map to concrete, metal, wood, and Survive's crystals to glass (all games; 1,190 TPP
+  models moved off the 150 kg/m³ default).
+
+1. Expand **Metal Gear Survive** on the Props page: the log line `registered … models (… listed by another game's
+   mount)` should say 2179 with The Phantom Pain installed.
+2. Spawn `ssd/chara/kaiju/…/kij0_main0_def` (the Lord of Dust): its veins should glow blue. Spawn a Wanderer piece
+   (`ssd/chara/zmb/…`) and a crystal (`ssd/environ/object/ssd_afgh/crystal/…`).
+3. In The Phantom Pain, check a few lamps still look right with the glow change.
+
+What to report: glows too bright or too dim (give a model), white or missing textures, props that weigh wrong.
+
 ## Survive S0: how to test
 
 Install with `tools/install.sh` and restart s&box. Metal Gear Survive (app 543900) must be installed.
@@ -420,8 +444,8 @@ backup exists, so mods don't leak into the mount. See `docs/STAGE0_RESEARCH.md`.
 5. Weapons: models, ammo GameResources, stats from the game's Lua tables.
 6. Vehicles: drivable jeeps, trucks and APCs from their vehicle setup files.
 
-Metal Gear Survive follows the same stages (see `docs/SURVIVE_RESEARCH.md`): S0 readers and the mount (done, awaiting
-s&box test), S1 props, S2 characters (avatar parts, NPCs, Wanderers and other creatures; asset roots
+Metal Gear Survive follows the same stages (see `docs/SURVIVE_RESEARCH.md`): S0 readers and the mount, S1 props (both
+built, awaiting s&box test), S2 characters (avatar parts, NPCs, Wanderers and other creatures; asset roots
 `/Assets/tpp` + `/Assets/ssd`), S3 animation (Survive's own motion sets), S4 maps (Dite, Africa, base camp),
 S5 weapons, S6 vehicles and mecha.
 

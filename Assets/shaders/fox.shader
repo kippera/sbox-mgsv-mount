@@ -28,6 +28,8 @@ public struct Fox : ISurface
 	[Feature] bool Layered;
 	[Feature] bool SecondaryUv;
 	bool Unlit;
+	bool Emissive;
+	float4 SelfColor = float4( 1, 1, 1, 1 );
 
 	[Srgb, TextureAttribute( "RepresentativeTexture" )] Texture2D Color;
 	Texture2D Normal;
@@ -85,6 +87,12 @@ public struct Fox : ISurface
 		o.Metalness = Unlit || Eye ? 0 : specular.b;
 		o.SpecularScale = specular.r;
 		o.Unlit = Unlit;
+		if ( Emissive )
+		{
+			// Glow techniques: the greyscale texture times the material's colour and intensity
+			o.Emission = o.Albedo * SelfColor.rgb * SelfColor.w;
+			o.Albedo = 0;
+		}
 		o.Additive = Additive;
 	}
 }

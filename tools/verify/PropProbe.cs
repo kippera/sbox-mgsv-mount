@@ -57,6 +57,15 @@ public static class PropProbe
 		var models = packages.WithExtension( "fmdl" ).Where( f => filter == null || f.Path.IndexOf( filter, StringComparison.OrdinalIgnoreCase ) >= 0 ).ToList();
 		Console.WriteLine( $"{game}: props: {models.Count} models, package index {watch.ElapsedMilliseconds} ms" );
 
+		if ( game == "survive" )
+		{
+			// What the Survive mount keeps off its spawn menu when The Phantom Pain is installed (PropCatalog.IsSharedWithTpp)
+			var timer = Stopwatch.StartNew();
+			int shared = models.Count( f => PropCatalog.IsSharedWithTpp( f.Path ) );
+			int sharedListed = models.Count( f => PropCatalog.IsSharedWithTpp( f.Path ) && !PropCatalog.IsHidden( f.Path, f.Named ) );
+			Console.WriteLine( $"{game}: props: {shared} models are The Phantom Pain's unchanged ({sharedListed} of them otherwise listed); checked twice in {timer.Elapsed.TotalMilliseconds:0.0} ms" );
+		}
+
 		var stats = new Stats();
 		var textures = new ConcurrentDictionary<string, FtexSource>();
 		watch.Restart();
@@ -155,7 +164,7 @@ public static class PropProbe
 				Lookup( "specular", batch.Surface.Specular, batch.Surface.Override( "SpecularMap_Tex_LIN" ) );
 				if ( batch.Surface.LayerMode != PropLayerMode.None )
 				{
-					Count( $"layer: {batch.Surface.LayerMode} batches{( batch.Surface.LayerNeedsSecondUv ? " needing the second uv set (drawn without the layer)" : "" )}" );
+					Count( $"layer: {batch.Surface.LayerMode} batches{( batch.Surface.LayerNeedsSecondUv ? " on the second uv set" : "" )}" );
 					Lookup( "layer colour", batch.Surface.Layer, batch.Surface.Override( "Layer_Tex_SRGB" ) );
 					Lookup( "layer mask", batch.Surface.LayerMask, batch.Surface.Override( "LayerMask_Tex_LIN" ) );
 					if ( listLayers ) layered.Add( $"{batch.Surface.Technique} uv {batch.Surface.LayerUv} layer {Name( batch.Surface.Layer )} mask {Name( batch.Surface.LayerMask )} base {Name( batch.Surface.Color )}: {file.Path}" );

@@ -71,6 +71,13 @@ namespace FoxEngine.Formats
 		/// <summary>Not lit (the game's "constant" shaders).</summary>
 		public bool Unlit;
 
+		/// <summary>
+		/// The glow ("constant") techniques, fox3DFW_Constant*: drawn unlit as emission, the texture times
+		/// <see cref="SelfColor"/> (rgb colour, w intensity). Survive's kaiju, Wanderer crystals and boss glows; TPP's lamps.
+		/// </summary>
+		public bool Emissive;
+		public Vector4 SelfColor = Vector4.One;
+
 		/// <summary>The textures, or null when the material has none in that role.</summary>
 		public FmdlTexture Color, Normal, Specular;
 
@@ -87,7 +94,7 @@ namespace FoxEngine.Formats
 		/// <summary>A copy of this surface (the texture swaps dictionary shared until replaced).</summary>
 		public PropSurface Copy() => new PropSurface
 		{
-			Material = Material, Shader = Shader, Technique = Technique, Blend = Blend, TwoSided = TwoSided, Unlit = Unlit,
+			Material = Material, Shader = Shader, Technique = Technique, Blend = Blend, TwoSided = TwoSided, Unlit = Unlit, Emissive = Emissive, SelfColor = SelfColor,
 			Color = Color, Normal = Normal, Specular = Specular, Layer = Layer, LayerMask = LayerMask, Overrides = Overrides,
 			LayerMode = LayerMode, LayerUv = LayerUv, MaskOnSecondUv = MaskOnSecondUv, LayerOnSecondUv = LayerOnSecondUv,
 			Eye = Eye, Iris = Iris, Lens = Lens,
@@ -146,7 +153,7 @@ namespace FoxEngine.Formats
 		public bool Solid => Blend == PropBlend.Opaque || ( Blend == PropBlend.AlphaTest && !TwoSided );
 
 		/// <summary>Meshes with the same key draw the same way and are merged into one batch.</summary>
-		public string Key => Material + "|" + (int)Blend + "|" + (TwoSided ? 1 : 0) + "|" + (Unlit ? 1 : 0);
+		public string Key => Material + "|" + (int)Blend + "|" + (TwoSided ? 1 : 0) + "|" + (Unlit ? 1 : 0) + "|" + (Emissive ? SelfColor.ToString() : "");
 
 		/// <summary>Reads how a mesh is drawn.</summary>
 		public static PropSurface Of( FmdlFile model, FmdlMesh mesh )
@@ -176,8 +183,28 @@ namespace FoxEngine.Formats
 					surface.Iris = TextureOf( model, material, "Base_Tex2_SRGB" );
 					surface.Lens = TextureOf( model, material, "LensHeight_Tex_LIN" );
 				}
+				ReadGlow( material, surface );
 			}
 			return surface;
+		}
+
+		/// <summary>
+		/// Glow techniques: the texture is greyscale and the colour is the material's SelfColor (kaiju blue, boss yellow);
+		/// a black SelfColor (lamps the game animates) draws white. The intensity (1 to 50 in the data) is clamped to 1-4
+		/// as a starting point for tuning in s&amp;box.
+		/// </summary>
+		static void ReadGlow( FmdlMaterialInstance material, PropSurface surface )
+		{
+			string technique = material.Technique ?? "";
+			if ( !technique.StartsWith( "fox3DFW_Constant", StringComparison.Ordinal ) && !technique.StartsWith( "tpp3DFW_Constant", StringComparison.Ordinal ) ) return;
+			surface.Unlit = true;
+			surface.Emissive = true;
+			var parameter = material.FindParameter( "SelfColor" );
+			var rgb = parameter == null ? Vector3.One : new Vector3( parameter.Value.X, parameter.Value.Y, parameter.Value.Z );
+			float sum = rgb.X + rgb.Y + rgb.Z;
+			if ( !float.IsFinite( sum ) || sum <= 0.01f ) rgb = Vector3.One;
+			float intensity = Parameter( material, "SelfColorIntensityMin", Parameter( material, "SelfColorIntensity", 1 ) );
+			surface.SelfColor = new Vector4( rgb, Math.Clamp( intensity, 1f, 4f ) );
 		}
 
 		/// <summary>The layer textures and their UV transform, for the layered techniques.</summary>
@@ -214,7 +241,7 @@ namespace FoxEngine.Formats
 			return float.IsFinite( value ) ? value : fallback;
 		}
 
-		static FmdlTexture TextureOf( FmdlFile model, FmdlMaterialInstance material, string role )
+		internal static FmdlTexture TextureOf( FmdlFile model, FmdlMaterialInstance material, string role )
 		{
 			var slot = material.FindTexture( role );
 			return slot != null && slot.Texture >= 0 && slot.Texture < model.Textures.Count ? model.Textures[slot.Texture] : null;
@@ -319,6 +346,13 @@ namespace FoxEngine.Formats
 					geometry.BrokenMeshes++;
 					continue;
 				}
+				// Decals that only write normal and specular (Survive's avatar faces: fox3DDC_ with no colour map) would draw
+				// as a white film
+				if ( IsNormalOnlyDecal( model, mesh ) )
+				{
+					geometry.HiddenMeshes++;
+					continue;
+				}
 
 				var surface = PropSurface.Of( model, mesh );
 				PropBatch batch;
@@ -369,6 +403,14 @@ namespace FoxEngine.Formats
 			geometry.Min = any ? min : Vector3.Zero;
 			geometry.Max = any ? max : Vector3.Zero;
 			return geometry;
+		}
+
+		static bool IsNormalOnlyDecal( FmdlFile model, FmdlMesh mesh )
+		{
+			if ( mesh.Material < 0 || mesh.Material >= model.Materials.Count ) return false;
+			var material = model.Materials[mesh.Material];
+			return ( material.Technique ?? "" ).StartsWith( "fox3DDC_", StringComparison.Ordinal )
+				&& PropSurface.TextureOf( model, material, "Base_Tex_SRGB" ) == null && PropSurface.TextureOf( model, material, "Base_Tex_LIN" ) == null;
 		}
 
 		static bool AllFinite( Vector3[] positions )

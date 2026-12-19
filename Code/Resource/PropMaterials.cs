@@ -61,7 +61,7 @@ internal sealed class PropMaterials( FoxMount mount )
 		var uv = surface.LayerUv;
 		var layerKey = layered ? $"{layer.Key}|{layerMask?.Key}|{(int)surface.LayerMode}|{uv.X}|{uv.Y}|{uv.Z}|{uv.W}|{surface.LayerOnSecondUv}|{surface.MaskOnSecondUv}" : "";
 
-		var key = $"{color?.Key}|{normal?.Key}|{specular?.Key}|{(int)surface.Blend}|{surface.TwoSided}|{surface.Unlit}|{layerKey}|{surface.Eye}|{iris?.Key}|{lens?.Key}";
+		var key = $"{color?.Key}|{normal?.Key}|{specular?.Key}|{(int)surface.Blend}|{surface.TwoSided}|{surface.Unlit}|{surface.Emissive}|{surface.SelfColor}|{layerKey}|{surface.Eye}|{iris?.Key}|{lens?.Key}";
 		lock ( materials )
 		{
 			if ( materials.TryGetValue( key, out var cached ) ) return cached;
@@ -78,6 +78,8 @@ internal sealed class PropMaterials( FoxMount mount )
 		material.Set( "g_bLayerOnUv2", layered && surface.LayerOnSecondUv );
 		material.Set( "g_bMaskOnUv2", layered && surface.MaskOnSecondUv );
 		material.Set( "g_bUnlit", surface.Unlit );
+		material.Set( "g_bEmissive", surface.Emissive );
+		material.Set( "g_vSelfColor", new Vector4( surface.SelfColor.X, surface.SelfColor.Y, surface.SelfColor.Z, surface.SelfColor.W ) );
 		material.Set( "g_tColor", Load( color, problems ) ?? Texture.White );
 		// x in alpha, y in green: 128 in both is a flat surface
 		material.Set( "g_tNormal", Load( normal, problems ) ?? Flat( "normal", new Color32( 128, 128, 128, 128 ) ) );

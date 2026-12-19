@@ -21,6 +21,10 @@ public sealed class SurviveMount : FoxMount
 
 	protected override bool UsesFormVariations => true;
 
+	/// <summary>The Phantom Pain's Steam app: when it is installed its mount lists the props both games share.</summary>
+	const long TppAppId = 287700;
+	bool tppInstalled;
+
 	BaseFileSystem fileSystem;
 	readonly object namesGate = new();
 	NameDictionary names;
@@ -46,6 +50,7 @@ public sealed class SurviveMount : FoxMount
 			return;
 
 		fileSystem = context.GetFileSystem( AppId );
+		tppInstalled = context.IsAppInstalled( TppAppId );
 		IsInstalled = fileSystem is not null && fileSystem.FileExists( "master/chunk1.dat" );
 	}
 
@@ -133,6 +138,8 @@ public sealed class SurviveMount : FoxMount
 			+ $"({errors.Count} skipped), {Packages.TotalFiles} files inside ({Packages.Count} distinct paths); "
 			+ $"{Names.QarNameCount} dictionary names" );
 	}
+
+	protected override bool ListedByAnotherMount( string gamePath ) => tppInstalled && PropCatalog.IsSharedWithTpp( gamePath );
 
 	IEnumerable<string> Subfolders( string folder )
 	{

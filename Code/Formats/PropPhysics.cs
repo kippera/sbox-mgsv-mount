@@ -111,9 +111,15 @@ namespace FoxEngine.Formats
 			string parent = scenes > 0 ? p.Substring( 0, scenes - folder.Length - 1 ) : "";
 			parent = parent.Substring( parent.LastIndexOf( '/' ) + 1 );
 			p = parent + "/" + folder + "/" + p.Substring( p.LastIndexOf( '/' ) + 1 );
-			if ( Has( p, "rock", "stone", "cncr", "concrete", "brick", "brck", "sand_bag", "sandbag", "sndb" ) ) { density = 2200; surface = "concrete"; return; }
-			if ( Has( p, "wood", "wdbx", "wbox", "plank", "pallet", "plt0", "log0" ) ) { density = 250; surface = "wood"; return; }
-			if ( Has( p, "drum", "barrel", "brrl", "cntn", "container", "metal", "steel", "pipe", "tank" ) ) { density = 300; surface = "metal"; return; }
+			// Survive's crystals first: "crys" folders hold rock-like parts too
+			if ( Has( p, "crystal/", "crys0" ) ) { density = 2600; surface = "glass"; return; }
+			if ( Has( p, "rock", "stone", "cncr", "concrete", "brick", "brck", "sand_bag", "sandbag", "sndb",
+				"rubble", "rbbl", "asphalt", "asph0", "ruins/", "rins0", "cliff", "clff", "foundation", "fndt", "gunny_sack", "gnsc" ) ) { density = 2200; surface = "concrete"; return; }
+			if ( Has( p, "wood", "wdbx", "wbox", "plank", "pallet", "plt0", "log0", "pllt0", "timber", "tmbr" ) ) { density = 250; surface = "wood"; return; }
+			if ( Has( p, "drum", "barrel", "brrl", "cntn", "container", "metal", "steel", "pipe", "tank",
+				"fence/", "fenc0", "gate/", "gate0", "cage/", "cage0", "crane/", "cran0", "machine/", "mchn0", "truck/", "trck0",
+				"helicopter/", "hlcp0", "cat_walk", "ctwk0", "handrail", "hndr0", "antenna", "antn0", "ladder", "lddr0", "shutter",
+				"shtt0", "duct/", "grate/", "grat0", "iron/", "ship/", "ship0", "carr0", "heliport/", "hlpr0" ) ) { density = 300; surface = "metal"; return; }
 			density = 150;
 			surface = null;
 		}

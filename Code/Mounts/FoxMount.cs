@@ -132,12 +132,13 @@ public abstract class FoxMount : BaseGameMount
 			if ( file.Named && AddTexture( context, TextureLibrary.FromPackage( file ), file.Path, taken ) ) textures++;
 
 		// Models: the package index already keeps only the first copy of each path (copies of a model never differ)
-		int models = 0, hidden = 0;
+		int models = 0, hidden = 0, elsewhere = 0;
 		foreach ( var file in Packages.WithExtension( "fmdl" ) )
 		{
 			var path = PropCatalog.ResourcePath( file.Path, file.Named );
 			if ( !taken.Add( path + ".vmdl" ) ) continue;
 			bool hide = PropCatalog.IsHidden( file.Path, file.Named ) || worn.Contains( file.Path );
+			if ( !hide && ListedByAnotherMount( file.Path ) ) { hide = true; elsewhere++; }
 			if ( hide ) hidden++;
 			context.Add( ResourceType.Model, path, new PropLoader( file ) { Flags = hide ? ResourceFlags.DeveloperOnly : default } );
 			models++;
@@ -145,10 +146,16 @@ public abstract class FoxMount : BaseGameMount
 
 		int people = RegisterCharacters( context, taken );
 
-		Log.Info( $"{LogName}: registered {models} models ({hidden} hidden from the spawn menu, {worn.Count} of them heads, faces and hair the people wear), "
+		Log.Info( $"{LogName}: registered {models} models ({hidden} hidden from the spawn menu, {worn.Count} of them heads, faces and hair the people wear, {elsewhere} listed by another game's mount), "
 			+ $"{textures} textures and {people} people in {timer.ElapsedMilliseconds} ms (character list {( reused ? "reopened" : "built" )} in {charactersMs} ms: {Characters})" );
 		foreach ( var problem in Characters.Problems.Distinct().Take( 10 ) ) Log.Info( $"{LogName}: character list: {problem}" );
 	}
+
+	/// <summary>
+	/// True for a model another installed game's mount already lists on the spawn menu unchanged; it is registered but kept
+	/// off this game's Props page (Survive: the Phantom Pain props it ships again, see <see cref="PropCatalog.IsSharedWithTpp"/>).
+	/// </summary>
+	protected virtual bool ListedByAnotherMount( string gamePath ) => false;
 
 	/// <summary>The dressing, with the soldier tables' body order to break ties when they can be read.</summary>
 	TableDressing CreateDressing()

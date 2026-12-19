@@ -82,9 +82,9 @@ namespace FoxEngine.Formats
 			PftxsEntry entry;
 			ulong hash = FmdlTextureResolver.FtexHash( texture );
 			if ( hash != 0 && bundle.TryGetValue( hash.ToString( "x16" ), out entry ) )
-				return new FtexSource { Pftxs = entry, Hash = hash, Path = texture.FtexPath, Origin = Hashing.StripExtension( modelPackage.Path ) + ".pftxs" };
+				return new FtexSource { Pftxs = entry, Hash = hash, Path = texture.FtexPath, Origin = BundleName( modelPackage ) };
 			if ( texture.FtexPath != null && bundle.TryGetValue( Hashing.StripExtension( texture.FtexPath ).ToLowerInvariant(), out entry ) )
-				return new FtexSource { Pftxs = entry, Path = texture.FtexPath, Origin = Hashing.StripExtension( modelPackage.Path ) + ".pftxs" };
+				return new FtexSource { Pftxs = entry, Path = texture.FtexPath, Origin = BundleName( modelPackage ) };
 			return null;
 		}
 
@@ -134,12 +134,19 @@ namespace FoxEngine.Formats
 			return ftex.ToDds( sides, maxSize, out skipped );
 		}
 
+		static readonly ulong PftxsTypeBits = Hashing.HashFileNameWithExtension( "/a.pftxs" ) & ~( ( 1UL << Hashing.ExtensionShift ) - 1 );
+
+		static string BundleName( PackageInfo package ) =>
+			package.Path != null ? Hashing.StripExtension( package.Path ) + ".pftxs" : package.Label + ".pftxs";
+
 		/// <summary>The textures in the .pftxs next to a package, by hash (hex) or by lower-case path without extension.</summary>
 		Dictionary<string, PftxsEntry> Bundle( PackageInfo package )
 		{
-			string packagePath = package?.Path;
-			if ( packagePath == null ) return null;
-			string path = Hashing.StripExtension( packagePath ) + ".pftxs";
+			if ( package?.Location == null ) return null;
+			string packagePath = package.Path;
+			// Unnamed packages (Survive's mission packs): the sibling bundle has the same path hash under the pftxs id
+			ulong siblingHash = ( package.Location.Entry.Hash & ( ( 1UL << Hashing.ExtensionShift ) - 1 ) ) | PftxsTypeBits;
+			string path = packagePath != null ? Hashing.StripExtension( packagePath ) + ".pftxs" : siblingHash.ToString( "x16" );
 
 			lock ( gate )
 			{
@@ -153,7 +160,7 @@ namespace FoxEngine.Formats
 			}
 
 			FileLocation location;
-			if ( !index.TryGet( path, out location ) ) return null;
+			if ( !( packagePath != null ? index.TryGet( path, out location ) : index.TryGet( siblingHash, out location ) ) ) return null;
 			var file = PftxsFile.Read( location.Read() );
 			var entries = new Dictionary<string, PftxsEntry>();
 			foreach ( var entry in file.Entries )

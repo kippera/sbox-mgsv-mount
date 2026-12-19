@@ -472,13 +472,10 @@ namespace FoxEngine.Formats
 				string code = FirstPart( Path.GetFileNameWithoutExtension( fmdlPath ) );
 				if ( family == null || !string.Equals( FirstPart( family ), code, StringComparison.OrdinalIgnoreCase ) ) continue;
 
-				var candidates = new List<string>();
-				foreach ( var file in FilesIn( folder ) )
-				{
-					string name = file.Substring( folder.Length );
-					if ( name.StartsWith( family + "_", StringComparison.OrdinalIgnoreCase ) && name.IndexOf( "_bsm", StringComparison.OrdinalIgnoreCase ) > 0
-						&& name.EndsWith( ".ftex", StringComparison.OrdinalIgnoreCase ) ) candidates.Add( file );
-				}
+				var candidates = Candidates( folder, family );
+				// Survive keeps the maps of its own copies under /Assets/ssd but the colours under the Phantom Pain folder
+				if ( candidates.Count == 0 && folder.StartsWith( SurviveRoot, StringComparison.OrdinalIgnoreCase ) )
+					candidates = Candidates( PhantomPainRoot + folder.Substring( SurviveRoot.Length ), family );
 				if ( candidates.Count == 0 ) continue;
 				candidates.Sort( StringComparer.Ordinal );
 
@@ -502,6 +499,21 @@ namespace FoxEngine.Formats
 				Decide( slot, DressVerdict.Fixed, "texture family",
 					$"its maps name the family {family}; {candidates.Count} colour maps exist ({string.Join( ", ", ShortNames( candidates, family ) )}); took {Path.GetFileName( chosen )}: {why}. No table names the colour; the executable picks it" );
 			}
+		}
+
+		const string SurviveRoot = "/Assets/ssd/", PhantomPainRoot = "/Assets/tpp/";
+
+		/// <summary>The colour maps ("family_..._bsm....ftex") of a texture family in a folder.</summary>
+		List<string> Candidates( string folder, string family )
+		{
+			var candidates = new List<string>();
+			foreach ( var file in FilesIn( folder ) )
+			{
+				string name = file.Substring( folder.Length );
+				if ( name.StartsWith( family + "_", StringComparison.OrdinalIgnoreCase ) && name.IndexOf( "_bsm", StringComparison.OrdinalIgnoreCase ) > 0
+					&& name.EndsWith( ".ftex", StringComparison.OrdinalIgnoreCase ) ) candidates.Add( file );
+			}
+			return candidates;
 		}
 
 		static string FirstPart( string stem )
