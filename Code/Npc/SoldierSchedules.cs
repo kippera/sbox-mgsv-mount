@@ -98,9 +98,6 @@ public sealed class SoldierNoticeTask : BaseTask
 {
 	public Vector3 Point { get; set; }
 
-	/// <summary>Ground Zeroes' notice clip runs on for 11 s of looking; the start itself is over well before.</summary>
-	const float MaxSeconds = 2.5f;
-
 	TimeSince started;
 
 	protected override void OnStart()
@@ -114,8 +111,8 @@ public sealed class SoldierNoticeTask : BaseTask
 	{
 		if ( Npc is not MgsvSoldier soldier ) return TaskResult.Failed;
 		soldier.TurnToward( Point );
-		var sequence = soldier.Renderer.IsValid() ? soldier.Renderer.Sequence : null;
-		bool done = started > MaxSeconds || ( started > 0.3f && sequence is not null && ( sequence.Name != MotionRoles.Notice || sequence.IsFinished ) );
+		// The soldier's own clock (the same on the graph and with clips by name), with a margin for the first frame
+		bool done = started > 0.2f && !soldier.ActionPlaying || started > MgsvSoldier.ActionSeconds + 0.5f;
 		return done ? TaskResult.Success : TaskResult.Running;
 	}
 }

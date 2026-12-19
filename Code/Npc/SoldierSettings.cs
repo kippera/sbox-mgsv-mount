@@ -24,6 +24,10 @@ public static class SoldierSettings
 	[ConVar( "mgsv_ai_debug", Help = "Show MGSV soldiers' awareness above their heads" )]
 	public static bool Debug { get; set; }
 
+	/// <summary>Soldiers animate through their run-time graph (blended); 0 plays the baked clips by name, as in stage 3a.</summary>
+	[ConVar( "mgsv_ai_animgraph", Help = "MGSV soldiers use their blended animation graph (1) or play clips by name (0)" )]
+	public static bool AnimGraph { get; set; } = true;
+
 	static SoldierSenses senses;
 
 	/// <summary>The game's sight and hearing tables, or TPP's values when no TPP install has been read.</summary>

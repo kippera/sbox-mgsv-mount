@@ -40,13 +40,22 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 	/// <summary>Loads slower than this are logged.</summary>
 	const long SlowMs = 500;
 
-	/// <summary>"ragdoll.vmdl" below a character is the same character with a jointed ragdoll.</summary>
+	/// <summary>
+	/// "ragdoll.vmdl" below a character is the same character with a jointed ragdoll; "soldier.ag" below an armed
+	/// soldier is his animation graph (<see cref="SoldierGraphLoader"/>).
+	/// </summary>
 	protected override ResourceLoader ResolveChild( string name, out ResourceType type )
 	{
 		type = ResourceType.Model;
-		return !ragdoll && name.Equals( "ragdoll.vmdl", StringComparison.OrdinalIgnoreCase )
-			? new CharacterLoader( recipe, true ) { Flags = ResourceFlags.DeveloperOnly }
-			: null;
+		if ( ragdoll ) return null;
+		if ( name.Equals( "ragdoll.vmdl", StringComparison.OrdinalIgnoreCase ) )
+			return new CharacterLoader( recipe, true ) { Flags = ResourceFlags.DeveloperOnly };
+		if ( animate && name.Equals( SoldierGraphLoader.ChildName, StringComparison.OrdinalIgnoreCase ) )
+		{
+			type = ResourceType.AnimationGraph;
+			return new SoldierGraphLoader( recipe ) { Flags = ResourceFlags.DeveloperOnly };
+		}
+		return null;
 	}
 
 	protected override object Load()
@@ -86,6 +95,8 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 		var bounds = new BBox( ToEngine( geometry.Min ), ToEngine( geometry.Max ) );
 		long animationMs = timer.ElapsedMilliseconds;
 		var clips = animate && !ragdoll ? Clips( geometry, problems ) : null;
+		// A soldier's graph (soldier.ag) is made from the same bones and clips: kept for it so it needn't build them again
+		if ( clips is { Count: > 0 } && clips.Any( c => c.Name == MotionRoles.Notice ) ) SoldierGraphLoader.Remember( recipe.Id, geometry, clips );
 		// Moving limbs reach outside the bind pose's box: draw bounds cover every baked frame, so nothing is culled early
 		if ( clips is { Count: > 0 } ) bounds = AnimationBaker.Bounds( geometry, clips, bounds );
 		animationMs = timer.ElapsedMilliseconds - animationMs;
@@ -281,7 +292,7 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 	/// One <see cref="CharacterBuilder"/> per mount, kept while its package index stays the same (it caches which model each
 	/// path hash names).
 	/// </summary>
-	static class Builders
+	internal static class Builders
 	{
 		static readonly Dictionary<string, (PackageIndex Packages, FormVariationLibrary Variations, CharacterBuilder Builder)> byMount = new();
 

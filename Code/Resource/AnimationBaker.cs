@@ -90,6 +90,6 @@ internal static class AnimationBaker
 
 	static string Name( AnimationClip clip ) => string.IsNullOrWhiteSpace( clip.Name ) ? "clip" : clip.Name.Trim().ToLowerInvariant();
 
-	static Transform ToEngine( BoneTransform t )
+	internal static Transform ToEngine( BoneTransform t )
 		=> new( new Vector3( t.Position.X, t.Position.Y, t.Position.Z ), new Rotation( t.Rotation.X, t.Rotation.Y, t.Rotation.Z, t.Rotation.W ) );
 }

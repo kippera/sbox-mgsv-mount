@@ -251,6 +251,15 @@ spawns, so give it a second before testing walking.
 | 8 | `mgsv_ai_night 1`, then `mgsv_ai_weather fog` | Night: shorter sight (35 m dim cone, no far cone). Fog halves sight distances. `mgsv_ai_weather rain` mutes crouch-walking and walking; back with `mgsv_ai_night 0`, `mgsv_ai_weather clear` |
 | 9 | Shoot him | Ragdoll, as before |
 
+Animation graph spike (built 2026-12-19, not yet seen in s&box): soldiers now animate through a graph built at run
+time (`soldier.ag` below the model, `Code/Resource/SoldierGraphLoader.cs`) instead of playing clips by name: standing,
+walking and running blend by speed, the relaxed, alert and checking stances cross-fade (0.3 s), and the notice start
+blends in and out over whatever he is doing. `mgsv_ai_animgraph 0` switches back to clips by name to compare. Look
+for: no pops when he starts or stops walking or changes stance; the notice start blending in; the same poses as with
+`mgsv_ai_animgraph 0` (if a soldier is twisted, stretched or in a T-pose only with the graph on, the skeleton the graph
+was built on doesn't match the model: say which). A console warning "no animation graph; playing clips by name" means
+the graph didn't load.
+
 What to report: a number from the table and what happened instead (never notices, notices through walls, doesn't
 walk, slides or floats, wrong clip, stuck turning). With `mgsv_ai_debug 1` on, the text above his head says what he
 thinks. Known: the rates at which each cone fills the meter, and which movement makes which noise, are our tuning

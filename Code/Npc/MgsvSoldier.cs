@@ -180,29 +180,53 @@ public sealed partial class MgsvSoldier : BaseNpc
 		if ( SoldierSettings.Debug ) DrawDebug();
 	}
 
-	// Animation: the baked clips played by name, picked from what every client knows (the synced state and the
-	// mover's synced velocity). A one-shot plays until it ends, then the loop resumes.
+	// Animation. With the soldier graph (soldier.ag, SoldierGraphLoader) each client sets its parameters from what it
+	// knows: the synced state and the mover's synced velocity. Without it (mgsv_ai_animgraph 0, or the graph didn't
+	// load) the baked clips are played by name, as in stage 3a. A one-shot plays for ActionSeconds either way.
 	int playedSerial;
 	string oneShot;
+	bool oneShotStarted;
+	TimeSince sinceAction;
+	float smoothedSpeed;
+
+	/// <summary>How long a one-shot plays. Ground Zeroes' notice clip runs on for 11 s of looking; the start is over well before.</summary>
+	internal const float ActionSeconds = 2.5f;
+
+	/// <summary>True while a one-shot plays (host and clients).</summary>
+	internal bool ActionPlaying => oneShot is not null && sinceAction < ActionSeconds;
 
 	void Animate()
 	{
-		if ( !Renderer.IsValid() || Renderer.UseAnimGraph ) return;
+		if ( !Renderer.IsValid() ) return;
 
 		if ( ActionSerial != playedSerial )
 		{
 			playedSerial = ActionSerial;
 			oneShot = Action;
-			Play( oneShot, looping: false, restart: true );
+			sinceAction = 0;
+			oneShotStarted = false;
+		}
+		if ( oneShot is not null && sinceAction >= ActionSeconds ) oneShot = null;
+
+		float speed = Animation.IsValid() ? Animation.MoveVelocity.WithZ( 0 ).Length : 0f;
+		smoothedSpeed = smoothedSpeed.LerpTo( speed, MathF.Min( 1f, Time.Delta * 8f ) );
+
+		if ( UseGraph() )
+		{
+			var parameters = Renderer.Animation.Parameters;
+			parameters.Set( "speed", smoothedSpeed );
+			parameters.Set( "stance", Awareness == SoldierAwareness.Relaxed ? "relaxed" : Checking ? "check" : "alert" );
+			parameters.Set( "noticing", oneShot == MotionRoles.Notice );
 			return;
 		}
+
 		if ( oneShot is not null )
 		{
+			if ( !oneShotStarted ) { oneShotStarted = true; Play( oneShot, looping: false, restart: true ); }
 			if ( Renderer.Sequence.Name == oneShot && !Renderer.Sequence.IsFinished ) return;
 			oneShot = null;
 		}
 
-		float speed = Animation.IsValid() ? Animation.MoveVelocity.WithZ( 0 ).Length : 0f;
 		string motion;
 		if ( speed > ( WalkSpeed + RunSpeed ) * 0.5f ) motion = MotionRoles.Run;
 		else if ( speed > 5f ) motion = Awareness == SoldierAwareness.Relaxed ? MotionRoles.Walk : MotionRoles.CautionWalk;
@@ -212,8 +236,36 @@ public sealed partial class MgsvSoldier : BaseNpc
 		Play( motion, looping: true, restart: false );
 	}
 
+	Sandbox.Animation.Graph graph;
+	bool graphTried;
+
+	/// <summary>Puts the soldier graph on the renderer (again, if a network refresh dropped it); false to play clips by name.</summary>
+	bool UseGraph()
+	{
+		if ( !SoldierSettings.AnimGraph )
+		{
+			if ( Renderer.UseAnimGraph ) Renderer.UseAnimGraph = false;
+			return false;
+		}
+		if ( !graphTried )
+		{
+			graphTried = true;
+			if ( Renderer.Model?.ResourcePath is { Length: > 0 } model )
+				graph = Sandbox.Animation.Graph.Load( $"{model}/{Resource.SoldierGraphLoader.ChildName}" );
+			if ( graph is null ) Log.Warning( $"MGSV soldier {DisplayName}: no animation graph; playing clips by name" );
+		}
+		if ( graph is null ) return false;
+		if ( !Renderer.UseAnimGraph || Renderer.Animation.Graph != graph )
+		{
+			Renderer.Animation.Graph = graph;
+			Renderer.UseAnimGraph = true;
+		}
+		return true;
+	}
+
 	void Play( string motion, bool looping, bool restart )
 	{
+		if ( Renderer.UseAnimGraph ) Renderer.UseAnimGraph = false;
 		if ( string.IsNullOrEmpty( motion ) || !HasSequence( motion ) ) motion = MotionRoles.Idle;
 		if ( !restart && Renderer.Sequence.Name == motion ) return;
 		Renderer.Sequence.Name = motion;
