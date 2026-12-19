@@ -58,6 +58,9 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 		return null;
 	}
 
+	/// <summary>The one-choice body group holding the meshes every outfit draws, when a character has body groups.</summary>
+	const string BaseGroup = "body";
+
 	protected override object Load()
 	{
 		var timer = System.Diagnostics.Stopwatch.StartNew();
@@ -102,6 +105,7 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 		animationMs = timer.ElapsedMilliseconds - animationMs;
 		// Body groups: every choice is registered in order first, so choice 0 (the outfit as built) is each group's default
 		// (s&box makes a group's first registered choice its default) and choices that draw nothing ("none") still exist
+		if ( geometry.BodyGroups.Count > 0 ) builder.AddMesh( null, BaseGroup, 0 );
 		foreach ( var group in geometry.BodyGroups )
 			for ( int c = 0; c < group.Choices.Count; c++ ) builder.AddMesh( null, group.Name, c );
 		var meshMaterials = new Material[geometry.Batches.Count];
@@ -141,7 +145,11 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 		{
 			var batch = geometry.Batches[b];
 			if ( built[b] is null ) continue;
-			if ( batch.BodyGroup < 0 ) builder.AddMesh( built[b] );
+			// With body groups, the always-drawn meshes sit in a one-choice "body" group of their own (as Facepunch's GoldSrc
+			// mount does): a mesh added "in every group" (mask all ones) counts as part of every choice, so every choice
+			// was named after it and picking any choice switched on every group's meshes
+			if ( batch.BodyGroup < 0 && geometry.BodyGroups.Count > 0 ) builder.AddMesh( built[b], BaseGroup, 0 );
+			else if ( batch.BodyGroup < 0 ) builder.AddMesh( built[b] );
 			else foreach ( int choice in batch.Choices ) builder.AddMesh( built[b], geometry.BodyGroups[batch.BodyGroup].Name, choice );
 		}
 		AddMaterialGroups( builder, geometry, meshMaterials, problems );
