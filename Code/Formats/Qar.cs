@@ -33,9 +33,10 @@ namespace FoxEngine.Formats
 		public bool Compressed;
 
 		/// <summary>
-		/// Recorded MD5. Checked on every Phantom Pain archive: for a compressed file it is the MD5 of the unpacked file;
-		/// otherwise of the stored bytes after layer 1 (any layer 2 header and scrambling still on). Version 2 also keys
-		/// layer 1 with it.
+		/// Recorded MD5. Checked on every Phantom Pain archive (version 1): for a compressed file it is the MD5 of the
+		/// unpacked file; otherwise of the stored bytes after layer 1 (any layer 2 header and scrambling still on). In
+		/// version 2 (Metal Gear Survive) it is always the MD5 of the stored bytes after layer 1, compressed or not, and
+		/// it also keys layer 1.
 		/// </summary>
 		public byte[] DataHash;
 
@@ -47,7 +48,8 @@ namespace FoxEngine.Formats
 	}
 
 	/// <summary>
-	/// Reads a Phantom Pain "SQAR" archive (master/*.dat, mgo/*.dat).
+	/// Reads an "SQAR" archive: The Phantom Pain's master/*.dat and mgo/*.dat (version 1), Metal Gear Survive's master/*.dat
+	/// (version 2).
 	/// <para>
 	/// Layout: a 32-byte header (magic "SQAR", then words XORed with fixed masks: flags, file count, an unused second
 	/// count, end block, first file offset, version), then one scrambled 64-bit word per file. Each word holds 40 bits of
@@ -341,12 +343,12 @@ namespace FoxEngine.Formats
 			{
 				Hash = (ulong)hashHigh << 32 | hashLow,
 				DataOffset = headerOffset + EntryHeaderSize,
-				// Version 1 (all of The Phantom Pain) stores the packed size first, which the data proves: the zlib stream
-				// ends, checksum included, exactly at size1 and unpacks to size2. GzsTool labels the two the other way
-				// round and gets away with it because its zlib reader stops by itself. Version 2 (taken from GzsTool,
-				// untested) swaps them.
-				StoredSize = Version != 2 ? size1 : size2,
-				UncompressedSize = Version != 2 ? size2 : size1,
+				// Both versions store the packed size first, which the data proves: the zlib stream ends, checksum
+				// included, exactly at size1 and unpacks to size2. That holds for all of The Phantom Pain (version 1) and
+				// all of Metal Gear Survive (version 2, 15,292 compressed packages). GzsTool labels the two the other way
+				// round, and swaps them for version 2, and gets away with it because its zlib reader stops by itself.
+				StoredSize = size1,
+				UncompressedSize = size2,
 				DataHash = md5,
 			};
 			qar.MetaFlag = (qar.Hash & Hashing.MetaFlag) != 0;
