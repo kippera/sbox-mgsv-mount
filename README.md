@@ -155,7 +155,7 @@ Props page, or pick it on the menu's maps page. The log (`logs/sbox.log`) then s
   out (none is today). Material groups: one kind per model (s&box picks one at a time): skin tone (choice kind 100)
   where a recipe variation offers it, else the body's own variation's texture-only siblings (up to 16). The model's
   "default" material group is the look as built; the matching named group is the same textures.
-- **Not yet:** UAVs (stage 3e); texture-only looks other than skin (camouflage layers, eyes) stay at their first
+- **Not yet:** texture-only looks other than skin (camouflage layers, eyes) stay at their first
   option; material parameters from variations; GZ variations.
 
 ### Animation
