@@ -137,7 +137,7 @@ public static class SensesProbe
 			failures += Attacks( game, pair.Key, pair.Value, roles );
 			failures += Muzzles( game, index, pair.Key, pair.Value );
 		}
-		// The machines that drive (Shagohod): a set with an idle and a drive loop, and attacks
+		// The huge ones that move (Shagohod drives, Gluttony and the Lord of Dust walk): a set with an idle and its moving loops, and attacks
 		int machines = 0;
 		foreach ( var machine in MachineProfiles.All )
 		{
@@ -146,12 +146,21 @@ public static class SensesProbe
 			var roles = new HashSet<string>();
 			for ( var s = MotionCatalog.Find( machine.Set ); s != null; s = MotionCatalog.Find( s.Base ) )
 				foreach ( var clip in s.Clips ) roles.Add( clip.Role );
-			string problem = !roles.Contains( MotionRoles.Idle ) || !roles.Contains( MotionRoles.Run ) ? "its set has no idle and drive (run) loops"
+			string problem = !roles.Contains( MotionRoles.Idle ) || machine.Gaits.Length == 0 || !machine.Gaits.All( g => roles.Contains( g.Role ) ) ? "its set lacks its idle or one of its moving loops"
 				: BossProfiles.Find( machine.Set ) == null ? "no attacks (BossProfiles)"
-				: machine.DriveSpeed <= 0 || machine.TurnRate <= 0 || machine.ClipSpeed <= 0 || machine.OpenGround <= 0 ? "bad speeds or ranges" : null;
+				: machine.DriveSpeed <= 0 || machine.TurnRate <= 0 || machine.PivotRate <= 0 || machine.Gaits.Any( g => g.ClipSpeed <= 0 ) || machine.OpenGround <= 0
+					|| machine.MaxPlayback < machine.MinPlayback || machine.RunSpeed > 0 && machine.RunBeyond <= machine.StopRange ? "bad speeds or ranges"
+				// Its fastest speed must play its fastest loop no faster than it may (else its feet slide)
+				: Math.Max( machine.DriveSpeed, machine.RunSpeed ) > machine.Gaits[^1].ClipSpeed * machine.MaxPlayback + 0.01f && machine.Walks ? "faster than its loops play" : null;
 			if ( problem == null ) continue;
 			Console.WriteLine( $"{game}: senses: ! machine {machine.Set}: {problem}" );
 			failures++;
+		}
+		// The Lord of Dust's chain: the joints its segments hang on each other by, against the game's connection points
+		if ( CharacterChains.Find( "kij0_main0_def_v00" ) is { } chain )
+		{
+			Console.WriteLine( $"{game}: senses: chain kij0: {chain.Count} segments {chain.Spacing} in apart, front joint {chain.FrontRest} in, back joint {chain.BackRest} in" );
+			failures += Muzzles( game, index, "kij0 chain", new[] { new SurviveAttack { Name = "joints", Muzzles = new[] { chain.Front, chain.Back } } } );
 		}
 		// The flyers (Siren camera, Aerial): a set with an idle and a fly loop, every clip baked as stored (the flyer holds it up)
 		int flyers = 0;

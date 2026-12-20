@@ -4,34 +4,41 @@ using Sandbox.Npcs;
 namespace FoxEngine.Npc;
 
 /// <summary>
-/// Drives one of Survive's machines that is far too big for the navigation mesh (Shagohod: 22 m long, 8 m wide; the mesh
-/// is baked for a 1 m agent) in straight lines over open ground (stage 3c), by its <see cref="MachineProfile"/>. It sweeps
-/// a box as wide as its hull ahead of it for walls, buildings, other NPCs and drops, turns by itself (slowly while it
-/// drives, more slowly still on the spot), follows the ground's height and stays level. It goes for the nearest one of
-/// the player's side it can see, stops <see cref="MachineProfile.StopRange"/> short and faces them; with no one in
-/// sight it drives legs about where it was put, pausing between them. When the way ahead is shut it tries headings to
-/// either side, then pivots; stuck for long, it stops for good.
+/// Moves one of Survive's huge characters that is far too big for the navigation mesh (the mesh is baked for a 1 m agent)
+/// in straight lines over open ground (stage 3c), by its <see cref="MachineProfile"/>: the Shagohod (22 m long, 8 m wide)
+/// drives, Gluttony and the Lord of Dust (<see cref="MachineProfile.Walks"/>) walk, the Lord of Dust's other segments
+/// following its head's trail (<see cref="SurviveChain"/>). It sweeps a box as wide as its hull ahead of it for walls,
+/// buildings, other NPCs and drops, turns by itself (slowly while it moves, more slowly still on the spot), follows the
+/// ground's height and stays level. It goes for the nearest one of the player's side it can see (a walker runs at one
+/// far off), stops <see cref="MachineProfile.StopRange"/> short and faces them; with no one in sight it goes legs about
+/// where it was put, pausing between them. When the way ahead is shut it tries headings to either side, then pivots;
+/// stuck for long, it stops for good. Its loop (<see cref="Gait"/>: drive, walk or run) plays at the speed over the
+/// loop's own root travel, so feet keep pace with the ground.
 /// Its attacks are the <see cref="SurviveBoss"/> beside it (<see cref="BossProfiles"/>): it keeps driving at its target
 /// through a machine-gun burst, stops for a taunt, and runs a ram itself (<see cref="AttackKind.Ram"/>: the jets light,
 /// it lines up, then charges straight at where the target stood, hurting each one of the player's side its front meets
-/// once, never another monster). Where it is put with no ground under it or no open ground around it
-/// (<see cref="MachineProfile.OpenGround"/> in some direction) it is <see cref="Parked"/>: the boss then turns and
-/// attacks as a statue, without the ram. Host only; <see cref="Driving"/>, <see cref="DriveRate"/> and
-/// <see cref="Boosting"/> are synced for the animation and the jets.
+/// once, never another monster). A walker stands for each attack, turning to face its target through the windup, and
+/// one with root travel in its clip (Gluttony's lunging bite) is carried along by it. Where it is put with no ground
+/// under it or no open ground around it (<see cref="MachineProfile.OpenGround"/> in some direction) it is
+/// <see cref="Parked"/>: the boss then turns and attacks as a statue, without the ram. Host only; <see cref="Driving"/>,
+/// <see cref="Gait"/>, <see cref="DriveRate"/> and <see cref="Boosting"/> are synced for the animation and the jets.
 /// </summary>
 [Title( "Survive Mover" ), Category( "Metal Gear Survive" ), Icon( "local_shipping" )]
 public sealed class SurviveMover : Component
 {
-	/// <summary>The motion set whose <see cref="MachineProfiles"/> entry it drives by ("ssd_shagohod").</summary>
+	/// <summary>The motion set whose <see cref="MachineProfiles"/> entry it moves by ("ssd_shagohod", "ssd_gluttony", "ssd_kaiju").</summary>
 	[Property] public string ProfileSet { get; set; }
 
-	/// <summary>Its model (its size gives the hull it traces with).</summary>
+	/// <summary>Its model (its size gives the hull it traces with); a chain's head segment.</summary>
 	[Property] public SkinnedModelRenderer Renderer { get; set; }
 
-	/// <summary>True while it plays its drive loop (moving, or pivoting on the spot). Synced.</summary>
+	/// <summary>True while it plays its moving loop (moving, or pivoting on the spot). Synced.</summary>
 	[Sync( SyncFlags.FromHost )] public bool Driving { get; set; }
 
-	/// <summary>How fast the drive loop plays (<see cref="MachineProfile.Playback"/>). Synced.</summary>
+	/// <summary>Which moving loop it plays (<see cref="MachineProfile.Gaits"/>: the Shagohod's drive, a walker's walk or run). Synced.</summary>
+	[Sync( SyncFlags.FromHost )] public string Gait { get; set; } = MotionRoles.Run;
+
+	/// <summary>How fast the moving loop plays (<see cref="MachineProfile.Playback"/>). Synced.</summary>
 	[Sync( SyncFlags.FromHost )] public float DriveRate { get; set; } = 1f;
 
 	/// <summary>True while its jets burn (a ram). Synced.</summary>
@@ -54,6 +61,7 @@ public sealed class SurviveMover : Component
 	MachineProfile profile;
 	SurviveBoss boss;
 	float yaw, speed;
+	int gait;
 	Vector3 home;
 	bool checkedGround;
 	TimeSince sinceStart;
@@ -89,6 +97,7 @@ public sealed class SurviveMover : Component
 		yaw = MathF.Atan2( forward.y, forward.x ) * 180f / MathF.PI;
 		home = WorldPosition;
 		sinceStart = 0;
+		if ( !IsProxy && profile is { Gaits.Length: > 0 } ) Gait = profile.Gaits[0].Role;
 	}
 
 	protected override void OnUpdate()
@@ -100,7 +109,9 @@ public sealed class SurviveMover : Component
 
 	protected override void OnFixedUpdate()
 	{
-		if ( IsProxy || profile is null || !Renderer.IsValid() ) return;
+		if ( IsProxy || profile is null ) return;
+		// Its model (a chain's head) is gone: it stops where it is
+		if ( !Renderer.IsValid() ) { Driving = false; Boosting = false; return; }
 		if ( !checkedGround )
 		{
 			// Once it has settled where it was put: no ground under it, or no open ground round it, and it stays a statue
@@ -108,7 +119,7 @@ public sealed class SurviveMover : Component
 			checkedGround = true;
 			home = WorldPosition;
 			Parked = !CanDrive();
-			if ( Parked ) Log.Info( $"{GameObject.Name}: no open ground to drive on here; it stands as a statue" );
+			if ( Parked ) Log.Info( $"{GameObject.Name}: no open ground to move on here; it stands as a statue" );
 		}
 		if ( Parked ) { Driving = false; Boosting = false; return; }
 
@@ -127,6 +138,7 @@ public sealed class SurviveMover : Component
 			Move( 0f, null, dt );
 			return;
 		}
+		if ( profile.Walks && attack is not null ) { Attack( attack, dt ); return; }
 		var aimAt = attack is not null && boss.CurrentTarget.IsValid() ? boss.CurrentTarget : target;
 		if ( aimAt.IsValid() )
 		{
@@ -134,8 +146,10 @@ public sealed class SurviveMover : Component
 			var at = aimAt.WorldPosition;
 			float distance = Flat( at );
 			bool close = distance <= profile.StopRange * Metre;
-			state = attack is not null ? "firing" : close ? "facing" : "driving at";
-			Move( close ? 0f : attack is not null ? cruise * 0.6f : cruise, at, dt );
+			// A walker runs at one far off
+			bool run = profile.RunSpeed > 0 && distance > profile.RunBeyond * Metre;
+			state = attack is not null ? "firing" : close ? "facing" : run ? "running at" : profile.Walks ? "walking at" : "driving at";
+			Move( close ? 0f : attack is not null ? cruise * 0.6f : run ? profile.RunSpeed * Metre : cruise, at, dt );
 			return;
 		}
 		if ( lastSeen is { } seen )
@@ -145,18 +159,50 @@ public sealed class SurviveMover : Component
 			Move( cruise, seen, dt );
 			return;
 		}
-		Wander( cruise, dt );
+		Wander( profile.Cruise * Metre, dt );
 	}
 
-	/// <summary>Legs about where it was put: drive to a point, pause, pick another.</summary>
+	/// <summary>
+	/// A walker's attack: it stands, turning to face its target through the windup (not for a stamp, felt all round, nor
+	/// one that only turns as it walks);
+	/// over an attack's root travel (<see cref="SurviveAttack.Travel"/>, baked in place) it goes straight ahead at the
+	/// clip's own pace, steering a little at the target until the blow, stopped only by what is in its way.
+	/// </summary>
+	void Attack( SurviveAttack attack, float dt )
+	{
+		float t = boss.AttackTime;
+		var victim = boss.CurrentTarget;
+		bool aim = victim.IsValid() && t < attack.FirstHit - 0.3f && attack.Kind != AttackKind.Shockwave;
+		if ( attack.Travel > 0 && t >= attack.TravelFrom / 60f && t < attack.TravelTo / 60f )
+		{
+			state = "lunging";
+			float travel = attack.TravelSpeed * Metre;
+			speed = travel;
+			Move( travel, aim ? victim.WorldPosition : null, dt, true, victim );
+			return;
+		}
+		state = "attacking";
+		// The lunge is over: it stands where it took it (no sliding on)
+		if ( attack.Travel > 0 ) speed = 0;
+		// One that can't turn on the spot doesn't turn to face for it
+		Move( 0f, aim && profile.TurnRadius <= 0 ? victim.WorldPosition : null, dt );
+	}
+
+	/// <summary>
+	/// How near a point it must come to have reached it: 5 m, or for a walker a little more than its turning circle's
+	/// radius at <paramref name="cruise"/> (inches a second) or its <see cref="MachineProfile.TurnRadius"/>, so it never circles a point it can't turn onto (wander legs only).
+	/// </summary>
+	float Arrival( float cruise ) => profile.Walks ? MathF.Max( 5f * Metre, 1.2f * MathF.Max( cruise / ( profile.TurnRate * MathF.PI / 180f ), profile.TurnRadius * Metre ) ) : 5f * Metre;
+
+	/// <summary>Legs about where it was put: go to a point, pause, pick another.</summary>
 	void Wander( float cruise, float dt )
 	{
-		if ( leg is { } goal && Flat( goal ) < 5f * Metre ) { leg = null; pause = profile.WanderPause * Game.Random.Float( 0.75f, 1.5f ); }
+		if ( leg is { } goal && Flat( goal ) < Arrival( cruise ) ) { leg = null; pause = profile.WanderPause * Game.Random.Float( 0.75f, 1.5f ); }
 		if ( pause > 0 ) { state = "pausing"; Move( 0f, null, dt ); return; }
 		if ( leg is null )
 		{
 			// Ahead-ish of where it faces, pulled back toward home when it has strayed
-			float heading = yaw + Game.Random.Float( -120f, 120f );
+			float heading = yaw + Game.Random.Float( -profile.WanderArc, profile.WanderArc );
 			var point = WorldPosition + Rotation.FromYaw( heading ).Forward * profile.WanderLeg * Metre;
 			float radius = profile.WanderRadius * Metre;
 			if ( point.WithZ( 0 ).Distance( home.WithZ( 0 ) ) > radius ) point = home + ( point - home ).WithZ( 0 ).Normal * radius * 0.5f;
@@ -212,10 +258,15 @@ public sealed class SurviveMover : Component
 		float rate = speed > 0.3f * profile.DriveSpeed * Metre ? profile.TurnRate : profile.PivotRate;
 		if ( ram ) rate *= 0.4f;
 		float delta = Angle( desired - yaw );
+		bool circles = profile.TurnRadius > 0;
+		// One that can't turn on the spot (a chain's head: its segments would fold into it) turns only as it walks, on
+		// a circle no tighter than its turning radius
+		if ( circles ) rate = MathF.Min( rate, speed / ( profile.TurnRadius * Metre ) * 180f / MathF.PI );
 		float turn = Math.Clamp( delta, -rate * dt, rate * dt );
 		yaw = Angle( yaw + turn );
-		// It doesn't set off along a heading far from where it wants to go: it pivots first
-		if ( MathF.Abs( delta ) > 60f && !ram ) want = MathF.Min( want, profile.DriveSpeed * 0.25f * Metre );
+		// It doesn't set off along a heading far from where it wants to go: it pivots first; one that can't creeps round
+		if ( MathF.Abs( delta ) > 60f && !ram && !circles ) want = MathF.Min( want, profile.DriveSpeed * 0.25f * Metre );
+		if ( circles && toward is not null && open && MathF.Abs( delta ) > 20f ) want = MathF.Max( want, profile.Cruise * 0.5f * Metre );
 
 		// Slowing for something in its way, it brakes hard (out of a charge it would otherwise run on for 50 m)
 		float accel = ( want > speed ? ( ram ? profile.Acceleration * 4f : profile.Acceleration ) : open ? profile.Braking : profile.Braking * EmergencyBraking ) * Metre;
@@ -243,7 +294,9 @@ public sealed class SurviveMover : Component
 		}
 
 		Driving = moving || MathF.Abs( turn ) > 0.5f * dt;
-		DriveRate = profile.Playback( MathF.Max( speed / Metre, 3f ) );
+		gait = profile.GaitFor( speed / Metre, gait );
+		if ( gait < profile.Gaits.Length && Gait != profile.Gaits[gait].Role ) Gait = profile.Gaits[gait].Role;
+		DriveRate = profile.Playback( speed / Metre, gait );
 		return open;
 	}
 

@@ -4,8 +4,8 @@ using Sandbox.Npcs;
 namespace FoxEngine.Npc;
 
 /// <summary>
-/// One of Survive's huge characters that stand as statues (Gluttony, Aerial, Lord of Dust, REX), attacking from where it
-/// stands (stage 3c). Its attacks are its set's <see cref="BossProfiles"/>: when someone on the player's side is where
+/// One of Survive's huge characters (Gluttony, Aerial, Lord of Dust, REX, Shagohod), attacking (stage 3c): from where it
+/// stands, or as its mover, flyer or chain takes it. Its attacks are its set's <see cref="BossProfiles"/>: when someone on the player's side is where
 /// an attack reaches (in front for a bite or a breath, behind for a tail sweep, close to any segment for a stamp) and it
 /// is ready, it plays its clip (one-part statues) or warns and blows (Lord of Dust's chain, whose segments must keep
 /// playing one idle to stay joined). Guns and launchers (<see cref="AttackKind.Burst"/>, <see cref="AttackKind.Missile"/>)
@@ -15,9 +15,11 @@ namespace FoxEngine.Npc;
 /// with a facing range and a line-of-sight trace, not the wanderers' cones (those need an NPC, and a statue isn't one).
 /// It sits on the prefab root with no collider or body, so the parts' own ragdoll switches still drop them one by one;
 /// it stops when its first part (the head of a chain) is gone. mgsv_ai_attack 0 turns it off.
-/// A machine that drives (Shagohod) has a <see cref="SurviveMover"/> beside it: the mover turns it and picks its loop
-/// (idle or drive), it keeps driving through a burst and stands for a taunt (<see cref="AttackKind.Taunt"/>), and it runs
-/// the ram (<see cref="AttackKind.Ram"/>) itself; parked (no open ground), it is a statue like the others, without the ram.
+/// One that moves by itself has a <see cref="SurviveMover"/> beside it: the mover turns it and picks its loop (idle, or
+/// its drive, walk or run). The Shagohod keeps driving through a burst, stands for a taunt (<see cref="AttackKind.Taunt"/>),
+/// and its mover runs the ram (<see cref="AttackKind.Ram"/>); Gluttony and the Lord of Dust walk, stand for each attack
+/// and are carried by a lunge's root travel; the Lord of Dust's other segments follow its head (<see cref="SurviveChain"/>).
+/// Parked (no open ground), it is a statue like the others, without the ram.
 /// One that flies (Aerial) has a <see cref="SurviveFlyer"/>: it flies and turns it, and swoops it in for its pierce.
 /// </summary>
 [Title( "Survive Boss" ), Category( "Metal Gear Survive" ), Icon( "warning" )]
@@ -59,6 +61,7 @@ public sealed class SurviveBoss : Component
 
 	SurviveMover mover;
 	SurviveFlyer flyer;
+	SurviveChain chain;
 
 	/// <summary>A machine's mover drives and turns it, a flyer's flyer flies it (else, a statue, it turns itself).</summary>
 	bool Steered => mover.IsValid() && mover.Steers || flyer.IsValid() && flyer.Steers;
@@ -69,6 +72,7 @@ public sealed class SurviveBoss : Component
 		// head first (a chain's segments stand one behind the other, the head at the front)
 		mover = GetComponent<SurviveMover>();
 		flyer = GetComponent<SurviveFlyer>();
+		chain = GetComponent<SurviveChain>();
 		if ( Parts is { Count: > 0 } && Parts.TrueForAll( part => part.IsValid() ) ) return;
 		var found = new List<SkinnedModelRenderer>( GetComponentsInChildren<SkinnedModelRenderer>( true, true ) );
 		found.Sort( ( a, b ) => Front( b ).CompareTo( Front( a ) ) );
@@ -448,23 +452,29 @@ public sealed class SurviveBoss : Component
 	}
 
 	/// <summary>
-	/// A machine's loop between one-shots: its drive while the mover drives or pivots (at the mover's rate), else its
-	/// idle; a flyer's busier hover (<see cref="MotionRoles.Fly"/>) while it is after someone, else its calm one.
+	/// A mover's loop between one-shots: its moving loop (<see cref="SurviveMover.Gait"/>: drive, walk or run) while the
+	/// mover moves or pivots (at the mover's rate), else its idle; a chain's segments that no longer follow the head
+	/// (<see cref="SurviveChain.Follows"/>) idle. A flyer's busier hover (<see cref="MotionRoles.Fly"/>) while it is after
+	/// someone, else its calm one.
 	/// </summary>
 	void AnimateMachine()
 	{
 		bool drive = mover.IsValid() ? mover.Driving : flyer.IsValid() && flyer.Busy;
-		var loop = drive ? mover.IsValid() ? MotionRoles.Run : MotionRoles.Fly : MotionRoles.Idle;
-		foreach ( var part in Parts )
+		var moving = mover.IsValid() ? mover.Gait ?? MotionRoles.Run : MotionRoles.Fly;
+		for ( int i = 0; i < Parts.Count; i++ )
 		{
+			var part = Parts[i];
 			if ( !part.IsValid() ) continue;
 			if ( oneShot is not null && part.Sequence.Name == oneShot && !part.Sequence.IsFinished ) continue;
+			bool on = drive && ( !chain.IsValid() || chain.Follows( i ) );
+			var loop = on ? moving : MotionRoles.Idle;
 			if ( part.Sequence.Name != loop && HasAnimation( part, loop ) )
 			{
 				part.Sequence.Name = loop;
 				part.Sequence.Looping = true;
 			}
-			part.Sequence.PlaybackRate = drive && mover.IsValid() ? mover.DriveRate : 1f;
+			float rate = on && mover.IsValid() ? mover.DriveRate : 1f;
+			if ( part.Sequence.PlaybackRate != rate ) part.Sequence.PlaybackRate = rate;
 		}
 	}
 

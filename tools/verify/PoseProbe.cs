@@ -25,7 +25,8 @@ using FoxEngine.Formats;
 ///                         "&lt;set&gt;#&lt;role&gt;" a named set's (e.g. tpp_soldier#walk), decoded by MotionLibrary as the mount does
 ///   POSE_FRAMES=0,7       frames to report and render (default: first, middle and last of each clip; "quarters": 0, 1/4,
 ///                         1/2 and 3/4 of the clip)
-///   POSE_TRACK=a,b        print those bones' model-space positions each frame (where a pose sheet points the hands)
+///   POSE_TRACK=a,b        print those bones' model-space positions each frame (where a pose sheet points the hands);
+///                         "bone@x/y/z" a point that far from the bone in its Fox frame (metres), as a connection point
 ///   POSE_MUZZLES=set      print where the set's attacks fire from (SurviveAttack.Muzzles) in each reported frame
 ///   POSE_HEADING=1        print which way the root faces in each reported frame (degrees about Z from the model's
 ///                         front, nose up) and where it is (with POSE_ROOTMOVE=1, the clip's own travel)
@@ -423,9 +424,19 @@ public static class PoseProbe
 			if ( moved.Count > 0 ) Console.WriteLine( $"{game}: pose:     child bones moved furthest from their bind offset: {string.Join( ", ", moved.Select( x => $"{x.Bone} {x.Distance:0.##} in" ) )}" );
 			// POSE_TRACK=bone,bone: those bones' model-space positions (s&box axes, inches), to read where a pose sheet points
 			if ( Env( "POSE_TRACK" ) is { } track )
-				foreach ( var name in track.Split( ',' ) )
-					if ( geometry.Bones.FindIndex( b => string.Equals( b.Name, name, StringComparison.OrdinalIgnoreCase ) ) is var tb and >= 0 )
-						Console.WriteLine( $"{game}: pose:     track {name} at {F( model[tb].Position )}" );
+				foreach ( var entry in track.Split( ';', ',' ) )
+				{
+					// "bone@x/y/z": a point that far from the bone in its own Fox frame (metres), as a connection point hangs
+					var parts = entry.Split( '@' );
+					string name = parts[0];
+					int tb = geometry.Bones.FindIndex( b => string.Equals( b.Name, name, StringComparison.OrdinalIgnoreCase ) );
+					if ( tb < 0 ) tb = geometry.FindBone( name );
+					if ( tb < 0 ) continue;
+					var at = model[tb].Position;
+					if ( parts.Length > 1 && parts[1].Split( '/' ) is { Length: 3 } o )
+						at += Vector3.Transform( AnimationSpace.Position( new Vector3( float.Parse( o[0], CultureInfo.InvariantCulture ), float.Parse( o[1], CultureInfo.InvariantCulture ), float.Parse( o[2], CultureInfo.InvariantCulture ) ) ), model[tb].Rotation );
+					Console.WriteLine( $"{game}: pose:     track {entry} at {F( at )}" );
+				}
 			// POSE_HEADING=1: which way the root faces (s&box degrees about Z from +X, and how far its nose is up), and where it is
 			if ( Env( "POSE_HEADING" ) == "1" )
 			{

@@ -223,11 +223,11 @@ namespace FoxEngine.Formats
 	}
 
 	/// <summary>
-	/// The stage 3c attacks of Survive's huge characters, which stand as statues (CharacterPrefab): what each does from
-	/// where it stands, by motion set. Lord of Dust's attacks play no clip: each segment of its chain plays the same idle
-	/// so they meet, and any other clip would pull them apart. REX is a support summon on the player's side in
-	/// Survive: their attacks are our own design on their clips and connection points. Shagohod, also a summon there, drives
-	/// (<see cref="MachineProfiles"/>) and attacks on the move, with attacks of ours too.
+	/// The stage 3c attacks of Survive's huge characters (CharacterPrefab), by motion set. Gluttony and the Lord of Dust
+	/// walk (<see cref="MachineProfiles"/>) and stand to attack; Aerial flies; REX stands as a statue. Lord of Dust's attacks
+	/// play no clip: each segment of its chain plays the same loop (idle or walk) so they meet, and any other clip would pull
+	/// them apart. REX is a support summon on the player's side in Survive: their attacks are our own design on their
+	/// clips and connection points. Shagohod, also a summon there, drives and attacks on the move, with attacks of ours too.
 	/// </summary>
 	public static class BossProfiles
 	{
@@ -242,11 +242,14 @@ namespace FoxEngine.Formats
 		static BossProfiles()
 		{
 			// Gluttony ("Big Mouth"): the lunging bite (#37: rears up by f44, the head comes down f70-87) and the tail
-			// sweep (#6: the tail whips round behind, f84-150). Its 6.5 m of lunge travel is left out: it bites from where it stands
+			// sweep (#6: the tail whips round behind, f84-150). The bite's 6.5 m of root travel (baked in place) is the
+			// mover's to cover, over the whole clip, so the body lands where the clip takes it; standing as a statue
+			// (no room to walk) it bites from where it stands
 			bySet["ssd_gluttony"] = new List<SurviveAttack>
 			{
 				new SurviveAttack { Name = "bite", Kind = AttackKind.Strike, Role = MotionRoles.Attack, Frames = 219, HitFrames = new[] { 78 },
 					Damage = 45, MinRange = 0, MaxRange = 10, Reach = 11, Arc = 60, Cooldown = 6, Weight = 2,
+					Travel = 6.46f, TravelFrom = 0, TravelTo = 218,
 					Source = "Gluttony_layers #37 0xfc5281ddf31965d2" },
 				new SurviveAttack { Name = "tail sweep", Kind = AttackKind.Strike, Role = MotionRoles.Attack2, Frames = 220, HitFrames = new[] { 100, 140 },
 					Damage = 30, MinRange = 0, MaxRange = 8, Reach = 8.5f, Arc = 220, Behind = true, Cooldown = 8, Knockback = true,

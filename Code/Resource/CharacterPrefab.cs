@@ -24,13 +24,15 @@ namespace FoxEngine.Resource;
 /// when it has one (else in its bind pose), until the first hit turns it into its ragdoll. It collides with boxes on its
 /// bones that move with it (<see cref="CharacterBoneColliders"/>), so you can walk between its legs and shots hit only its
 /// body.
-/// Survive's Gluttony, Aerial, Lord of Dust and REX attack from where they stand (<see cref="SurviveBoss"/>).</item>
+/// Survive's Aerial and REX attack from where they stand (<see cref="SurviveBoss"/>); Gluttony and the Lord of Dust walk
+/// (below).</item>
 /// <item>A creature that flies (<see cref="FlyerProfiles"/>: the Siren camera, Aerial) is baked as stored and gets a
 /// <see cref="SurviveFlyer"/> that holds it in the air and flies it, with no navigation; its box sits about its body (Aerial,
 /// huge, has the boxes on its bones instead).</item>
-/// <item>A machine that drives (<see cref="MachineProfiles"/>: Survive's Shagohod, too big for the navigation mesh) is such
-/// a statue that moves: a <see cref="SurviveMover"/> drives it over open ground and its <see cref="SurviveBoss"/> attacks on
-/// the move; where it can't drive it stays a statue.</item>
+/// <item>One that moves by itself (<see cref="MachineProfiles"/>: Survive's Shagohod drives, Gluttony and the Lord of Dust
+/// walk; all too big for the navigation mesh) is such a statue that moves: a <see cref="SurviveMover"/> takes it over open
+/// ground, the Lord of Dust's other segments following its head (<see cref="SurviveChain"/>), and its
+/// <see cref="SurviveBoss"/> attacks; where it can't move it stays a statue.</item>
 /// </list>
 /// The standing model (the prefab's PreviewModel) sizes the spawn preview and stands the character on the floor.
 /// </summary>
@@ -59,10 +61,10 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 			var wanderer = WandererProfiles.Find( set?.Name );
 			bool idle = standing is { IsError: false } && HasAnimation( standing, Idle );
 			if ( soldier && idle ) Soldier( go, title, standing, ragdoll );
-			// A machine that drives (Shagohod): a statue part that moves, before the size checks
-			else if ( idle && ragdoll is { IsError: false } && MachineProfiles.Find( set?.Name ) is { } machine ) Machine( go, standing, ragdoll, machine );
-			// Huge ones first, animated or not: a standing box on a moving body is capped at a person's size
-			else if ( standing is { IsError: false } && ragdoll is { IsError: false } && standing.Bounds.Size.z > HugeHeight ) Statue( go, standing, ragdoll, idle, CharacterChains.Find( recipe.Id ), set?.Name );
+			// Huge ones first, animated or not: a standing box on a moving body is capped at a person's size. One that moves by
+			// itself (Shagohod, Gluttony, Lord of Dust) is such a statue too, whatever its size
+			else if ( standing is { IsError: false } && ragdoll is { IsError: false } && ( standing.Bounds.Size.z > HugeHeight || idle && MachineProfiles.Find( set?.Name ) is not null ) )
+				Statue( go, standing, ragdoll, idle, recipe.Id, set?.Name );
 			else if ( wanderer is not null && idle && ( wanderer.Kind == WandererKind.Sentinel || HasAnimation( standing, MotionRoles.Walk ) ) ) Wanderer( go, title, standing, ragdoll, wanderer );
 			else if ( idle ) Standing( go, standing, ragdoll );
 			else if ( ragdoll is { IsError: false } ) Ragdoll( go, ragdoll );
@@ -112,11 +114,14 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 	/// A huge character on a box that stays put, playing its idle when it has one (else in its bind pose); turns into the
 	/// ragdoll when hurt. One made of several copies of its model (<see cref="CharacterChains"/>, the Lord of Dust) stands
 	/// them in a row behind the first, each on a child of its own with its own box, so a hit drops only that segment.
-	/// One whose set has attacks (<see cref="BossProfiles"/>: Gluttony, Aerial, Lord of Dust, REX) gets a <see cref="SurviveBoss"/>
-	/// on the root that attacks from where it stands.
+	/// One whose set has attacks (<see cref="BossProfiles"/>: Gluttony, Aerial, Lord of Dust, REX, Shagohod) gets a
+	/// <see cref="SurviveBoss"/> on the root. One that moves (<see cref="MachineProfiles"/>) also gets a
+	/// <see cref="SurviveMover"/> on the root, which moves it (a chain's head, and the rest with a <see cref="SurviveChain"/>);
+	/// where it can't move, the mover parks it and the boss turns it as a statue.
 	/// </summary>
-	static void Statue( GameObject go, Model model, Model ragdoll, bool idle, CharacterChains.Chain? chain, string set )
+	static void Statue( GameObject go, Model model, Model ragdoll, bool idle, string recipeId, string set )
 	{
+		var chain = CharacterChains.Find( recipeId );
 		var parts = new List<SkinnedModelRenderer>();
 		if ( chain is not { Count: > 1 } chained ) parts.Add( StatuePart( go, model, ragdoll, idle ) );
 		else
@@ -136,10 +141,22 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 		var boss = go.AddComponent<SurviveBoss>();
 		boss.ProfileSet = set;
 		boss.Parts = parts;
-		if ( flyer is null ) return;
-		var flying = go.AddComponent<SurviveFlyer>();
-		flying.ProfileSet = set;
-		flying.Renderer = parts[0];
+		if ( flyer is not null )
+		{
+			var flying = go.AddComponent<SurviveFlyer>();
+			flying.ProfileSet = set;
+			flying.Renderer = parts[0];
+			return;
+		}
+		if ( !idle || MachineProfiles.Find( set ) is not { } machine ) return;
+		boss.TurnRate = machine.PivotRate;
+		var mover = go.AddComponent<SurviveMover>();
+		mover.ProfileSet = machine.Set;
+		mover.Renderer = parts[0];
+		if ( parts.Count < 2 ) return;
+		var follow = go.AddComponent<SurviveChain>();
+		follow.Parts = parts;
+		follow.Recipe = recipeId;
 	}
 
 	/// <summary>
@@ -152,23 +169,6 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 		float metre = SoldierSettings.Metre, below = flyer.Below * metre, above = flyer.Above * metre;
 		hull.Center = new Vector3( bounds.Center.x, bounds.Center.y, ( above - below ) * 0.5f );
 		hull.Scale = new Vector3( Math.Max( bounds.Size.x * 0.8f, 8f ), Math.Max( bounds.Size.y * 0.8f, 8f ), Math.Max( ( above + below ) * 0.8f, 8f ) );
-	}
-
-	/// <summary>
-	/// A machine that drives (<see cref="MachineProfiles"/>): one statue part (its collision, the
-	/// ragdoll switch) on the root, which a <see cref="SurviveMover"/> drives and turns, and a <see cref="SurviveBoss"/> for
-	/// its attacks. Where it can't drive (no open ground) the mover parks it, and the boss turns it as a statue.
-	/// </summary>
-	static void Machine( GameObject go, Model model, Model ragdoll, MachineProfile machine )
-	{
-		var part = StatuePart( go, model, ragdoll, true );
-		var boss = go.AddComponent<SurviveBoss>();
-		boss.ProfileSet = machine.Set;
-		boss.Parts = new List<SkinnedModelRenderer> { part };
-		boss.TurnRate = machine.PivotRate;
-		var mover = go.AddComponent<SurviveMover>();
-		mover.ProfileSet = machine.Set;
-		mover.Renderer = part;
 	}
 
 	/// <summary>

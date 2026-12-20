@@ -29,8 +29,9 @@ and the Spider, Mimic and Gecko into NPCs that wander, notice you by Survive's o
 look and go for you. S3c makes them attack, each kind in its own way with the game's own attack clips (swipes, grabs,
 charging blows, the Shell's crystal slam, the Bomber's blast, the Spider's pounce, the Mimic's tail stab and leap, the
 Gecko's kicks, charge and gatling), buries the Mimic as a plant-like lure that grabs from under the floor and bursts out, adds the Siren camera as
-a flying sentinel that follows you and raises the alarm, flies Aerial in high circles with swoops, and lets Gluttony,
-Aerial, the Lord of Dust and Metal Gear REX attack (Metal Gear RAY only stands: its archive has too little to fight with).
+a flying sentinel that follows you and raises the alarm, flies Aerial in high circles with swoops, walks Gluttony and the
+Lord of Dust (its four segments following the head like a snake), and lets Gluttony, Aerial, the Lord of Dust and Metal
+Gear REX attack (Metal Gear RAY only stands: its archive has too little to fight with).
 
 Models and Materials are static props (stage 1), checked in s&box on 2026-12-17 for both games. Materials are partial:
 "layer" materials on the second UV set (579 TPP and 107 GZ surfaces: rocks, cliffs, buildings, D-Dog's coat) are drawn
@@ -327,8 +328,8 @@ game pairs with each of them:
 Known gaps: the Wanderer models draw a black low-poly body over their clothes (one mesh group whose material the
 mount colours wrong; it needs a look in s&box before anything hides it); the female player's face has no colour map
 (grey); huge characters aren't moved
-clear of the spawn point (the Lord of Dust is 58 m across and 200 m long); the Lord of Dust's segments stand in a
-straight row and each falls on its own when hit (the game links them in code, which the mount doesn't follow). Animation: RAY's idle is a still pose; the Bomber's sac
+clear of the spawn point (the Lord of Dust is 58 m across and 200 m long); each of the Lord of Dust's segments falls on
+its own when hit (the game links them in code, which the mount follows only for walking, S3c). Animation: RAY's idle is a still pose; the Bomber's sac
 and the Shell's armour carry extra bones whose extension archives have no rig, so they stay at rest; Shagohod (6.7 m)
 is under the 8 m line, but as a machine that drives (S3c) it collides with boxes on its bones (the Gecko, 4.2 m, walks
 with a hull capped at 5 m); the creature clips' roles
@@ -402,7 +403,7 @@ Ranges are from its centre to yours. The human-sized wanderers close in to about
 | | gatling: 0.8 s spin-up, 15 rounds at 10 a second, from the barrel on its right arm | none (its idle) | 8-35 m | | 3 a round | 3 s |
 | | missile pod: 1 s windup, 4 missiles 0.3 s apart from the left arm's tubes A-D, 22 m/s, homing 70 degrees a second, 3 m blast | none (its idle) | 12-45 m | | 30 at the centre | 14 s |
 | Siren camera | unfolds (#0) and follows you 8 m off in its wing-beat hover (#12) with a red sight line on you; after 1.5 s, and every 5 s, every wanderer and creature within 40 m goes for you; 3-round bursts | SirenCamera_layers #0, #12 | 0-30 m | | 2 a round | 2 s |
-| Gluttony | lunging bite, 60 degrees in front (its 6.5 m of lunge travel is left out) | Gluttony_layers #37, 219 | 0-10 m | f78 | 45 | 6 s |
+| Gluttony | lunging bite, 60 degrees in front (walking, it is carried the clip's 6.5 m; as a statue it bites in place) | Gluttony_layers #37, 219 | 0-10 m | f78 | 45 | 6 s |
 | | tail sweep, beside and behind, throws you back | Gluttony_layers #6, 220 | 0-8 m | f100, 140 | 30 | 8 s |
 | Aerial | swoops down to 8 m and in to 9 m, then a tentacle pierce along a line 14 m ahead, its body pitched down to aim it | Aerial_layers #30, 60 | 0-13 m | f24 | 35 | 4 s |
 | | frost breath: 1.5 s windup, 2.5 s in a 30-degree cone | none | 8-25 m | | 10 a second | 10 s |
@@ -481,7 +482,7 @@ Ranges are from its centre to yours. The human-sized wanderers close in to about
 - **The statues** (`SurviveBoss`, a component on the root with no collider or body, so each part still drops as its
   own ragdoll) look by distance, facing and a line-of-sight trace, not the wanderers' cones. A one-part statue plays
   its attack clip and turns slowly (25 degrees a second) toward whoever is nearest; the Lord of Dust plays none, since
-  its four segments must keep playing one idle to stay joined. It stops when its first part (the head) is down.
+  its four segments must keep playing one loop (idle or walk) to stay joined. It stops when its first part (the head) is down.
   Windups, breath cones and the stamp's reach are drawn as debug lines. A statue can also fire bursts and missiles
   (from muzzle points on its head part's bones; it keeps turning toward you until the last round, a faint line marks
   whom it aims at through the windup, and it aims at anyone in its arc at any height). A beam (REX's laser) shows a faint line where it will fall until a pair of hit frames begins, then burns along its muzzle's
@@ -506,6 +507,28 @@ Ranges are from its centre to yours. The human-sized wanderers close in to about
   a jet ram (its jets drawn as flickering debug flames back from `CNP_JET_L`/`R`, the points the game hangs its Jet
   effects on) and the launcher raise as a taunt. The ram hurts only the player's side; another monster in its way
   stops it. `mgsv_ai_debug 1` shows its state and speed, its wander leg and where a ram aims.
+- **Gluttony and the Lord of Dust walk** (`SurviveMover` with `MachineProfile.Walks`): too big for the navigation mesh
+  too, they go over open ground as the Shagohod drives (the same box traces ahead, ground following, detours, and a
+  statue where there is no room or after 20 s stuck), but stand for each attack, and play their walk or run at the
+  speed over the clip's own root travel, so the feet keep pace with the ground (`MachineProfile.Gaits`; the loop that
+  plays is synced as `SurviveMover.Gait`).
+  - Gluttony: walk #16 (6.0 m in 159 frames, 2.26 m/s), run #29 (5.5 m in 119, 2.77 m/s). It ambles at 1.8 m/s within
+    60 m of where it was put, walks at whoever it sees within 60 m at 2.26 m/s and runs at one further than 25 m at
+    4.2 m/s (the run at 1.5 times its speed), turning 40 degrees a second (30 standing), and stops 8 m short (its jaws
+    are 7 m ahead of its middle). Its lunging bite carries it the clip's 6.5 m forward (the clip is baked in place; the
+    mover covers the travel at the clip's own pace over the whole clip, steering a little at you until the bite).
+  - Lord of Dust: the head segment walks (#3, 18.0 m in 579 frames, 1.87 m/s), wandering at 1.5 m/s within 300 m and
+    going for whoever it sees within 150 m at 2.4 m/s; it stops 30 m short, breathes and stamps as before. It never turns
+    on the spot, only as it walks, on a circle no tighter than 70 m (to turn round it creeps on at 0.75 m/s), so the
+    segments behind never fold into it. The other three follow its trail (`SurviveChain`, on every machine): each hangs
+    its front joint (`CNP_FRONT`, 2.27 m ahead of `SKL_109_SPINE`) on the back joint before it (`CNP_BACK`, 2.27 m behind
+    `SKL_104_TAIL`), both where the animation has them now, and turns so its own back joint lies on the head's path a
+    segment's length (about 49 m) behind. Simulated offline on an S-bend at walk frames 0 to 460, the joints meet within
+    a millimetre on the level; in height they part by -1.6 to +2.6 m through the walk (+2.2 to +2.8 m in the idle, as
+    the clips have them), and each segment's middle stays within 5 m of the head's path. A segment that drops (hit)
+    leaves those behind it standing where they are, idling (taken off the moving root, removed with the character).
+  - Both: they hurt only the player's side; their per-bone boxes follow the bones as the root moves; the first hit still
+    turns a part into its ragdoll. `mgsv_ai_debug 1` shows the state and speed.
 - **Shagohod's clips**: its archive holds summon clips only (Shagohod_layers: idle #3, its only loop, with the launcher
   raised; launcher raise #0; rampage runs #2 and #5; arrival and departure #1 and #4), so its drive is a stretch of the
   rampage run #5, frames 609-705 (the screws turning at speed, launcher down, the two ends 6 cm apart), baked as a loop
@@ -537,7 +560,12 @@ missiles, REX's laser, the Siren's sight line and the statues' warnings are debu
 Shagohod's jets are debug lines too (drawn wherever the overlay shows), it drives level (no pitch or roll on slopes),
 passes through anything lower than 1.8 m, moves by setting its position (it doesn't push the player; the ram's
 knockback does), its drive loop is a slowing stretch of a run played at a third of its speed, and it pops between
-the drive (launcher down) and the idle (raised) unless the taunt raises it first; one hit still drops it, as any statue; the Bomber leaves its body behind
+the drive (launcher down) and the idle (raised) unless the taunt raises it first; one hit still drops it, as any statue;
+Gluttony and the Lord of Dust walk level (no pitch on slopes) and set their position (they push the player only through
+their bone boxes); the Lord of Dust's segments are placed on each machine from the head's movement (not synced), its
+segments cut corners a little on bends (straight 49 m chords of a curved path), it can't turn to face anyone it has
+walked past without circling, and its hanging joints still part in height through the walk as the clip has them; the
+Bomber leaves its body behind
 rather than bursting, and isn't spared by a stab in the back; no fence or barricade attacks (the in-place pounding
 clips exist); every number above is our tuning (no data file carries them).
 

@@ -77,8 +77,9 @@ Survive also contains TPP leftovers, such as /Assets/tpp props and Snake/Kaz; ei
   no looping clip (S3c gives it a set: its arrival's last frame held as idle, so 145 and 135). Open: the Bomber / Shell extension archives (no .frig), clip roles of unnamed clips, s&box check.
 - **S3b Wanderer behaviour (built 2026-12-19, offline):** see "Wanderer behaviour" below.
 - **S3c Attacks (built 2026-12-20, offline):** every wanderer kind, the Spider, Mimic and Gecko attack with the game's
-  own attack clips, the Siren camera raises the alarm, Gluttony, Aerial, the Lord of Dust and REX attack from
-  where they stand, and Shagohod drives over open ground and attacks on the move; see "Attacks" below.
+  own attack clips, the Siren camera raises the alarm, Aerial and REX attack from where they stand (Aerial flying),
+  Gluttony and the Lord of Dust walk over open ground (the Lord of Dust's segments following its head's trail, joint
+  on joint) and stand to attack, and Shagohod drives over open ground and attacks on the move; see "Attacks" below.
 - **S4 Maps:** Dite/afgh, Africa (mafr/spfc/ssav) and the base camp, using the TPP map stage's approach when it exists.
 - **S5 Weapons / S6 Vehicles+mecha:** melee/bow/spear, walker gear, turrets, Destroyers. These follow TPP stages 5 and 6.
 - Optional: a Survive name supplement for the ~23k unnamed hashes (mostly textures). It is cosmetic.
