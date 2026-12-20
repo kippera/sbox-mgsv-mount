@@ -238,7 +238,11 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 		var bounds = CharacterStances.Of( model );
 		// A person's height (his idle's, capped) and a narrow box
 		float height = Math.Clamp( bounds.Maxs.z, 40f, 80f );
-		var hull = go.AddComponent<BoxCollider>();
+		// The hull on a child tagged "playercontroller", as the sandbox's own NPCs have it: it blocks players and props,
+		// but the sandbox's guns trace past it to the model's hitboxes (SoldierHitboxes), so a shot lands on a body part
+		var hullObject = new GameObject( go, true, "Hull" );
+		hullObject.Tags.Add( "playercontroller" );
+		var hull = hullObject.AddComponent<BoxCollider>();
 		hull.Center = Vector3.Up * ( height * 0.5f );
 		hull.Scale = new Vector3( 22f, 22f, height );
 		hull.Surface = Surface.FindByName( "flesh" );
@@ -277,6 +281,11 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 		renderer.Sequence.Name = Idle;
 		renderer.Sequence.Looping = true;
 		renderer.Sequence.Blending = true;
+
+		// Hit areas from the model (flesh, or metal under a helmet or armour), reported as hits on the soldier
+		var hitboxes = go.AddComponent<ModelHitboxes>();
+		hitboxes.Renderer = renderer;
+		hitboxes.Target = go;
 
 		var soldier = go.AddComponent<MgsvSoldier>();
 		soldier.DisplayName = title;

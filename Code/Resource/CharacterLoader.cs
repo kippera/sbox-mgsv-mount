@@ -165,6 +165,9 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 		// physics, so this doesn't change them. A character with no ragdoll layout keeps the single hull.
 		if ( ragdoll || layout.Bodies.Count > 1 ) AddRagdoll( builder, geometry, layout );
 		else AddHull( builder, geometry, layout );
+		// A soldier's hit areas (stage 3d): flesh, or metal under his helmet and armour
+		if ( !ragdoll && clips is { Count: > 0 } && clips.Any( c => c.Name == MotionRoles.Notice ) )
+			SoldierHitboxes.Add( builder, geometry, layout, recipe, Path, ToEngine );
 		int baked = 0;
 		if ( clips is { Count: > 0 } )
 		{

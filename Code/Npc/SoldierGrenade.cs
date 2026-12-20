@@ -114,6 +114,7 @@ public sealed class SoldierGrenade : Component
 		damage.Radius = radius;
 		damage.DamageAmount = SoldierSettings.GrenadeDamage;
 		damage.Occlusion = true;
+		damage.DamageTags?.Add( "explosion" ); // knocks MGSV soldiers about (MgsvSoldier.Damage)
 		damage.Attacker = Thrower;
 		damage.Ignore = GameObject;
 		damage.Apply();

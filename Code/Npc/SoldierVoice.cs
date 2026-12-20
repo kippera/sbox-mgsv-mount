@@ -36,6 +36,10 @@ public static class Callouts
 	public const string OrderAdvance = "order_advance";
 	/// <summary>The leader's order to hold / take cover.</summary>
 	public const string OrderHold = "order_hold";
+	/// <summary>A grunt at being hit (stage 3d).</summary>
+	public const string Hurt = "hurt";
+	/// <summary>A cry at a hard hit: knocked down, a limb shot out from under him (stage 3d).</summary>
+	public const string HurtBad = "hurt_bad";
 }
 
 /// <summary>

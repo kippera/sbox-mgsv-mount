@@ -258,8 +258,33 @@ namespace FoxEngine.Formats
 			RoutineStretch = "routine_stretch", RoutineNeck = "routine_neck", RoutineBrow = "routine_brow", RoutineYawn = "routine_yawn",
 			RoutineWeapon = "routine_weapon", RoutineWatch = "routine_watch", RoutineWinded = "routine_winded", RoutineWindedEnd = "routine_winded_end";
 
-		/// <summary>Loops played on the one-shot layer for as long as the soldier says (the middle of a routine).</summary>
-		public static readonly string[] ActionLoops = { RoutineSmoke, RoutineShade };
+		/// <summary>
+		/// Hit reactions (stage 3d), one-shots: flinches standing (body hit from the front or the back, turning left or
+		/// right; either arm; either leg; a small one for a round that glances off), and crouched (front, back, arms, leg);
+		/// knocked down (thrown backward by a hit from the front, forward by one from behind); lying there (each fall's
+		/// own get-up's first frame, held: the fall ends exactly on it) and the slow, groggy get-up from it. TPP and GZ
+		/// name them alike (enetasr_ / enemasr_s_dm_rd_..., s_blow_rdyidl_f_bd_f to s_swn_get_up_a, s_blow_rdyidl_b_bd_b to
+		/// s_swn_get_up_b); picked and paired by posing them (POSE=1). The quicker s_dwn_*_rise get-ups start from other
+		/// poses, so they are not used.
+		/// </summary>
+		public const string HitFrontL = "hit_front_l", HitFrontR = "hit_front_r", HitBackL = "hit_back_l", HitBackR = "hit_back_r",
+			HitArmL = "hit_arm_l", HitArmR = "hit_arm_r", HitLegL = "hit_leg_l", HitLegR = "hit_leg_r", HitSmall = "hit_small",
+			CrouchHitFront = "crouch_hit_front", CrouchHitBack = "crouch_hit_back", CrouchHitArmL = "crouch_hit_arm_l", CrouchHitArmR = "crouch_hit_arm_r",
+			CrouchHitLeg = "crouch_hit_leg", KnockdownFront = "knockdown_front", KnockdownBack = "knockdown_back",
+			Down = "down", DownBack = "down_back", GetUp = "get_up", GetUpBack = "get_up_back";
+
+		/// <summary>Every hit reaction (they chain into each other directly on the graph, and hold the soldier still).</summary>
+		public static readonly string[] Reactions =
+		{
+			HitFrontL, HitFrontR, HitBackL, HitBackR, HitArmL, HitArmR, HitLegL, HitLegR, HitSmall,
+			CrouchHitFront, CrouchHitBack, CrouchHitArmL, CrouchHitArmR, CrouchHitLeg, KnockdownFront, KnockdownBack, Down, DownBack, GetUp, GetUpBack,
+		};
+
+		/// <summary>Loops played on the one-shot layer for as long as the soldier says (the middle of a routine, lying out cold).</summary>
+		public static readonly string[] ActionLoops = { RoutineSmoke, RoutineShade, Down, DownBack };
+
+		/// <summary>True for a role that moves straight on to the next one on the graph (a routine's parts, the hit reactions).</summary>
+		public static bool IsChained( string role ) => Array.IndexOf( Routines, role ) >= 0 || Array.IndexOf( Reactions, role ) >= 0;
 
 		/// <summary>True for a role played on the one-shot layer but looped (<see cref="ActionLoops"/>).</summary>
 		public static bool IsActionLoop( string role ) => Array.IndexOf( ActionLoops, role ) >= 0;
@@ -322,6 +347,8 @@ namespace FoxEngine.Formats
 			AimSheet, CautionWalkB, CautionWalkL, CautionWalkR, CautionWalkFL, CautionWalkFR, CautionWalkBL, CautionWalkBR,
 			CrouchWalk, RoutineSmokeStart, RoutineSmoke, RoutineSmokeEnd, RoutineShadeStart, RoutineShade, RoutineShadeEnd,
 			RoutineStretch, RoutineNeck, RoutineBrow, RoutineYawn, RoutineWeapon, RoutineWatch, RoutineWinded, RoutineWindedEnd,
+			HitFrontL, HitFrontR, HitBackL, HitBackR, HitArmL, HitArmR, HitLegL, HitLegR, HitSmall,
+			CrouchHitFront, CrouchHitBack, CrouchHitArmL, CrouchHitArmR, CrouchHitLeg, KnockdownFront, KnockdownBack, Down, DownBack, GetUp, GetUpBack,
 			Attack, Attack2, Lunge, Slam, Grab, GrabHold, Alarm, Lure, Emerge, EmergeEnd, Bury, LureUp, Attack3, GroundGrab,
 		};
 
@@ -331,6 +358,8 @@ namespace FoxEngine.Formats
 			Notice, Reload, Radio, GrenadeHigh, GrenadeLow, SignalGoF, SignalGoL, SignalGoR, SignalComeF, SignalStop, SignalStopEnd, SignalWithMe,
 			RoutineSmokeStart, RoutineSmokeEnd, RoutineShadeStart, RoutineShadeEnd, RoutineStretch, RoutineNeck, RoutineBrow, RoutineYawn,
 			RoutineWeapon, RoutineWatch, RoutineWinded, RoutineWindedEnd,
+			HitFrontL, HitFrontR, HitBackL, HitBackR, HitArmL, HitArmR, HitLegL, HitLegR, HitSmall,
+			CrouchHitFront, CrouchHitBack, CrouchHitArmL, CrouchHitArmR, CrouchHitLeg, KnockdownFront, KnockdownBack, GetUp, GetUpBack,
 			Attack, Attack2, Lunge, Slam, Grab, Alarm, Emerge, EmergeEnd, Bury, LureUp, Attack3, GroundGrab,
 		};
 
@@ -555,7 +584,28 @@ namespace FoxEngine.Formats
 				( MotionRoles.RoutineWeapon, "enet/enetasr/enetasr_s_pat_idl_act_g", null ),
 				( MotionRoles.RoutineWatch, "enet/enetasr/enetasr_s_pat_idl_act_o", null ),
 				( MotionRoles.RoutineWinded, "enet/enetasr/enetasr_s_pat_idl_act_sds_st", null ),
-				( MotionRoles.RoutineWindedEnd, "enet/enetasr/enetasr_s_pat_idl_act_sds_ed", null ) );
+				( MotionRoles.RoutineWindedEnd, "enet/enetasr/enetasr_s_pat_idl_act_sds_ed", null ),
+				// Hit reactions (stage 3d)
+				( MotionRoles.HitFrontL, "enet/enetasr/enetasr_s_dm_rd_f_bd_f_f_l", null ),
+				( MotionRoles.HitFrontR, "enet/enetasr/enetasr_s_dm_rd_f_bd_f_f_r", null ),
+				( MotionRoles.HitBackL, "enet/enetasr/enetasr_s_dm_rd_f_bd_b_f_l", null ),
+				( MotionRoles.HitBackR, "enet/enetasr/enetasr_s_dm_rd_f_bd_b_f_r", null ),
+				( MotionRoles.HitArmL, "enet/enetasr/enetasr_s_dm_rd_f_aml_l", null ),
+				( MotionRoles.HitArmR, "enet/enetasr/enetasr_s_dm_rd_f_amr_r", null ),
+				( MotionRoles.HitLegL, "enet/enetasr/enetasr_s_dm_rd_f_lgl_l", null ),
+				( MotionRoles.HitLegR, "enet/enetasr/enetasr_s_dm_rd_f_lgr_r", null ),
+				( MotionRoles.HitSmall, "enet/enetasr/enetasr_s_dm_rd_b_bd_l", null ),
+				( MotionRoles.CrouchHitFront, "enet/enetasr/enetasr_q_dm_rd_f_bd_f_f_l", null ),
+				( MotionRoles.CrouchHitBack, "enet/enetasr/enetasr_q_dm_rd_f_bd_b_f_l", null ),
+				( MotionRoles.CrouchHitArmL, "enet/enetasr/enetasr_q_dm_rd_f_aml_l", null ),
+				( MotionRoles.CrouchHitArmR, "enet/enetasr/enetasr_q_dm_rd_f_amr_r", null ),
+				( MotionRoles.CrouchHitLeg, "enet/enetasr/enetasr_q_dm_rd_f_lgl_l", null ),
+				( MotionRoles.KnockdownFront, "enet/enetasr/enetasr_s_blow_rdyidl_f_bd_f", null ),
+				( MotionRoles.KnockdownBack, "enet/enetasr/enetasr_s_blow_rdyidl_b_bd_b", null ),
+				( MotionRoles.Down, "enet/enetasr/enetasr_s_swn_get_up_a", null ),
+				( MotionRoles.DownBack, "enet/enetasr/enetasr_s_swn_get_up_b", null ),
+				( MotionRoles.GetUp, "enet/enetasr/enetasr_s_swn_get_up_a", null ),
+				( MotionRoles.GetUpBack, "enet/enetasr/enetasr_s_swn_get_up_b", null ) );
 			Add( "tpp_unarmed", false, HumanRig, null, "player2/player2_resident.mtar",
 				"TPP player, no weapon (snapnon): stand and crouch idles, walk, run",
 				( MotionRoles.Idle, "snap/snapnon/snapnon_s_idl_l", null ),
@@ -588,7 +638,32 @@ namespace FoxEngine.Formats
 				( MotionRoles.CautionWalkFL, "enem/enemasr/enemasr_s_rdywlk_l045", null ),
 				( MotionRoles.CautionWalkFR, "enem/enemasr/enemasr_s_rdywlk_r045", null ),
 				( MotionRoles.CautionWalkBL, "enem/enemasr/enemasr_s_rdywlk_l135", null ),
-				( MotionRoles.CautionWalkBR, "enem/enemasr/enemasr_s_rdywlk_r135_f", null ) );
+				( MotionRoles.CautionWalkBR, "enem/enemasr/enemasr_s_rdywlk_r135_f", null ),
+				// Hit reactions (stage 3d)
+				( MotionRoles.HitFrontL, "enem/enemasr/enemasr_s_dm_rd_f_bd_f_f_l", null ),
+				( MotionRoles.HitFrontR, "enem/enemasr/enemasr_s_dm_rd_f_bd_f_f_r", null ),
+				( MotionRoles.HitBackL, "enem/enemasr/enemasr_s_dm_rd_f_bd_b_f_l", null ),
+				( MotionRoles.HitBackR, "enem/enemasr/enemasr_s_dm_rd_f_bd_b_f_r", null ),
+				( MotionRoles.HitArmL, "enem/enemasr/enemasr_s_dm_rd_f_aml_l", null ),
+				( MotionRoles.HitArmR, "enem/enemasr/enemasr_s_dm_rd_f_amr_r", null ),
+				( MotionRoles.HitLegL, "enem/enemasr/enemasr_s_dm_rd_f_lgl_l", null ),
+				( MotionRoles.HitLegR, "enem/enemasr/enemasr_s_dm_rd_f_lgr_r", null ),
+				( MotionRoles.HitSmall, "enem/enemasr/enemasr_s_dm_rd_b_bd_l", null ),
+				( MotionRoles.CrouchHitFront, "enem/enemasr/enemasr_q_dm_rd_f_bd_f_f_l", null ),
+				( MotionRoles.CrouchHitBack, "enem/enemasr/enemasr_q_dm_rd_f_bd_b_f_l", null ),
+				( MotionRoles.CrouchHitArmL, "enem/enemasr/enemasr_q_dm_rd_f_aml_l", null ),
+				( MotionRoles.CrouchHitArmR, "enem/enemasr/enemasr_q_dm_rd_f_amr_r", null ),
+				( MotionRoles.CrouchHitLeg, "enem/enemasr/enemasr_q_dm_rd_f_lgl_l", null ),
+				( MotionRoles.KnockdownFront, "enem/enemasr/enemasr_s_blow_rdyidl_f_bd_f", null ),
+				( MotionRoles.KnockdownBack, "enem/enemasr/enemasr_s_blow_rdyidl_b_bd_b", null ),
+				( MotionRoles.Down, "enem/enemasr/enemasr_s_swn_get_up_a", null ),
+				( MotionRoles.DownBack, "enem/enemasr/enemasr_s_swn_get_up_b", null ),
+				( MotionRoles.GetUp, "enem/enemasr/enemasr_s_swn_get_up_a", null ),
+				( MotionRoles.GetUpBack, "enem/enemasr/enemasr_s_swn_get_up_b", null ) );
+			// Lying where the fall left him: his get-up's first frame, held
+			foreach ( var soldier in new[] { "tpp_soldier", "gz_soldier" } )
+				foreach ( var clip in byName[soldier].Clips )
+					if ( clip.Role is MotionRoles.Down or MotionRoles.DownBack ) clip.HeldFrame = 0;
 			Add( "gz_unarmed", true, HumanRig, null, "player/TppGzPlayer_layers.mtar",
 				"GZ player, no weapon (snapnon): stand and crouch idles, walk, run",
 				( MotionRoles.Idle, "snap/snapnon/snapnon_s_idl_l", null ),

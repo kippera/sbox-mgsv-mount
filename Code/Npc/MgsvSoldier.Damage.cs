@@ -1,0 +1,321 @@
+using FoxEngine.Formats;
+using FoxEngine.Resource;
+using Sandbox.Npcs;
+
+namespace FoxEngine.Npc;
+
+/// <summary>
+/// Being hurt (stage 3d), by the game's soldier numbers (Soldier2ParameterTables lifeParameterTable: life 2600, stamina
+/// 3000, helmet 500, faint 50 s). The sandbox's damage is scaled to the game's per-hit values
+/// (<see cref="SoldierSettings.DamageTaken"/>) and by where the round lands (the model's hitboxes,
+/// <see cref="SoldierHitboxes"/>): the head kills, arms and legs take about half.
+/// <list type="bullet">
+/// <item>A helmet stops rounds lighter than <see cref="SoldierSettings.ArmourPierce"/> (sparks off the metal hitbox)
+/// until it has soaked up its 500, then it comes off. Armour plate (the armoured soldiers, and body armour over the
+/// chest) stops them for good; heavier rounds get through for less, explosions as usual.</item>
+/// <item>Melee (fists, crowbar) takes stamina, not life: at none he is knocked down and lies out cold for the faint
+/// time, then gets up groggy with his stamina back. Explosions take both.</item>
+/// <item>Every hit turns him on whoever fired, with a grunt; he flinches by where he was hit (crouched or standing,
+/// from the front or behind), or is knocked off his feet by a hard one and gets back up.</item>
+/// </list>
+/// Death leaves his ragdoll, pushed by the killing hit.
+/// </summary>
+public sealed partial class MgsvSoldier : Component.IDamageable
+{
+	public const float MaxStamina = 3000f, HelmetLife = 500f;
+
+	/// <summary>Damage (the game's units, after scaling) that knocks him off his feet: more than half his life in one go.</summary>
+	const float KnockdownDamage = 1400f;
+
+	/// <summary>Stamina: melee and blasts drain it; at none he is knocked out. Synced for the debug overlay.</summary>
+	[Sync( SyncFlags.FromHost )] public float Stamina { get; set; } = MaxStamina;
+
+	/// <summary>Out cold (stamina gone) until he gets up again. Synced.</summary>
+	[Sync( SyncFlags.FromHost )] public bool KnockedOut { get; set; }
+
+	/// <summary>On the ground: knocked down or out, until he is back on his feet. Synced for the hull.</summary>
+	[Sync( SyncFlags.FromHost )] public bool Lying { get; set; }
+
+	float helmetLife = HelmetLife;
+	int deflected;
+	float pendingStamina;
+	Vector3 lastHitPosition, lastHitImpulse;
+	TimeSince sinceGrunt = 10f, sinceWinded;
+
+	/// <summary>Stamina back per second, from a few seconds after the last blow (awake).</summary>
+	const float StaminaRecovery = 150f, StaminaRecoveryDelay = 5f;
+
+	/// <summary>The reaction still to play after the current one: each part, and how long (0: its clip's length).</summary>
+	readonly Queue<(string Role, float Seconds)> reactions = new();
+	string reactionPlaying;
+	float reactionLength;
+	TimeSince inReaction;
+
+	/// <summary>True while a hit reaction plays or he is down (host): no orders, no moving.</summary>
+	internal bool Reacting => reactionPlaying is not null;
+
+	/// <summary>
+	/// Each round of a sandbox gun, before the volley is added up (host): one that glances off a helmet or armour plate
+	/// does nothing (the plate's metal hitbox gave the sparks), and wears the helmet down.
+	/// </summary>
+	bool IDamageable.OnTraceAttack( in DamageInfo hit )
+	{
+		var tags = hit.Tags;
+		if ( tags is null || tags.Has( "melee" ) || tags.Has( "explosion" ) ) return false;
+		bool helmet = tags.Has( "helmet" ), armour = tags.Has( "armour" );
+		if ( !helmet && !armour ) return false;
+		if ( hit.Damage >= SoldierSettings.ArmourPierce )
+		{
+			// Heavy enough to go through: the helmet comes off with it
+			if ( helmet ) LoseHelmet();
+			return false;
+		}
+		if ( helmet )
+		{
+			helmetLife -= hit.Damage * SoldierSettings.DamageTaken;
+			if ( helmetLife <= 0 ) LoseHelmet();
+		}
+		deflected++;
+		hit.Damage = 0;
+		return false;
+	}
+
+	protected override void OnDamaging( IDamageable.DamageEvent e )
+	{
+		base.OnDamaging( e );
+		var info = e.DamageInfo;
+		var tags = info.Tags;
+		bool explosion = tags is not null && tags.Has( "explosion" );
+		bool melee = !explosion && tags is not null && tags.Has( "melee" );
+		float raw = e.AcceptedDamage;
+
+		if ( melee )
+		{
+			// The game's CQC: stamina, not life (unless he is already down)
+			pendingStamina += raw * SoldierSettings.MeleeStamina * ( tags.Has( "head" ) ? 1.5f : 1f );
+			e.AcceptedDamage = KnockedOut ? raw * SoldierSettings.DamageTaken : 0f;
+			return;
+		}
+
+		float scale = SoldierSettings.DamageTaken;
+		if ( !explosion && tags is not null )
+		{
+			// A round that got through a helmet or plate: the head still kills, plate takes the edge off
+			if ( tags.Has( "head" ) ) scale *= SoldierSettings.Headshot;
+			else if ( tags.Has( "arm" ) ) scale *= 0.5f;
+			else if ( tags.Has( "leg" ) ) scale *= 0.6f;
+			if ( tags.Has( "armour" ) && !tags.Has( "head" ) ) scale *= 0.4f;
+		}
+		if ( explosion ) pendingStamina += raw * SoldierSettings.DamageTaken;
+		e.AcceptedDamage = raw * scale;
+	}
+
+	protected override void OnDamaged( IDamageable.DamageEvent damage )
+	{
+		base.OnDamaged( damage );
+		var info = damage.DamageInfo;
+		lastHitPosition = info.Position;
+		lastHitImpulse = info.Impulse ?? Vector3.Zero;
+		float stamina = pendingStamina;
+		int glanced = deflected;
+		pendingStamina = 0;
+		deflected = 0;
+		if ( Health < 1f ) return; // dying: OnDeath leaves the ragdoll
+
+		var tags = info.Tags;
+		bool explosion = tags is not null && tags.Has( "explosion" );
+		float hurt = damage.AcceptedDamage;
+		if ( stamina > 0 )
+		{
+			Stamina = MathF.Max( 0f, Stamina - stamina );
+			sinceWinded = 0;
+		}
+		if ( KnockedOut ) return; // out cold: he feels nothing more till he wakes
+
+		bool front = Vector3.Dot( WorldRotation.Forward.WithZ( 0 ), ( info.Origin - WorldPosition ).WithZ( 0 ) ) >= 0f;
+		if ( Stamina <= 0 )
+		{
+			KnockOut( front );
+			return;
+		}
+		// He knows where that came from: up, and on whoever did it
+		Attacked( damage.Instigator ?? info.Attacker, info.Origin );
+		bool hard = hurt >= KnockdownDamage || explosion && hurt + stamina >= 600f;
+		if ( hurt > 0 || stamina > 0 ) Grunt( hard );
+		if ( Lying ) return; // already knocked down: he gets up as he was going to
+		React( tags, front, hard, glancedOnly: hurt <= 0 && stamina <= 0 && glanced > 0 );
+	}
+
+	/// <summary>Hit by <paramref name="attacker"/> from <paramref name="origin"/>: alert, and on them if they are an enemy.</summary>
+	void Attacked( GameObject attacker, Vector3 origin )
+	{
+		var root = attacker.IsValid() ? attacker.Root : null;
+		if ( root.IsValid() && root != GameObject && IsLiveTarget( root ) && GetDisposition( root ) == Disposition.Hostile )
+			Spot( root );
+		else
+			RaisePhase( SoldierPhase.Alert, origin, radio: true );
+	}
+
+	void Grunt( bool hard )
+	{
+		if ( sinceGrunt < 0.7f ) return;
+		sinceGrunt = 0;
+		SoldierVoice.Say( this, hard ? Callouts.HurtBad : Callouts.Hurt );
+	}
+
+	/// <summary>The flinch (or knock-down) for a hit, by where it landed and which way it came from.</summary>
+	void React( TagSet tags, bool front, bool hard, bool glancedOnly )
+	{
+		bool Has( string tag ) => tags is not null && tags.Has( tag );
+		bool left = Game.Random.Int( 1 ) == 0;
+		if ( hard && !Crouched )
+		{
+			Lying = true;
+			KnockDown( front, Game.Random.Float( 0.5f, 1.5f ) );
+			return;
+		}
+		string role;
+		if ( Crouched )
+			role = glancedOnly ? ( front ? MotionRoles.CrouchHitFront : MotionRoles.CrouchHitBack )
+				: Has( "arm" ) ? ( left ? MotionRoles.CrouchHitArmL : MotionRoles.CrouchHitArmR )
+				: Has( "leg" ) ? MotionRoles.CrouchHitLeg
+				: front ? MotionRoles.CrouchHitFront : MotionRoles.CrouchHitBack;
+		else
+			role = glancedOnly ? MotionRoles.HitSmall
+				: Has( "arm" ) ? ( left ? MotionRoles.HitArmL : MotionRoles.HitArmR )
+				: Has( "leg" ) ? ( left ? MotionRoles.HitLegL : MotionRoles.HitLegR )
+				: front ? ( left ? MotionRoles.HitFrontL : MotionRoles.HitFrontR ) : ( left ? MotionRoles.HitBackL : MotionRoles.HitBackR );
+		Start( (role, 0f) );
+	}
+
+	/// <summary>Stamina gone: knocked off his feet, out cold for the faint time, then the slow get-up.</summary>
+	void KnockOut( bool front )
+	{
+		KnockedOut = true;
+		Lying = true;
+		Grunt( true );
+		// Out of the fight: his squad calls him down; awake again, he is drawn back in like anyone else
+		LeaveSquad( down: true );
+		SpottedTarget = null;
+		Awareness = SoldierAwareness.Relaxed;
+		CheckPoint = null;
+		Checking = false;
+		KnockDown( front, MathF.Max( 1f, SoldierSettings.FaintTime ) );
+	}
+
+	/// <summary>
+	/// Off his feet (a hit from the front throws him on his back, one from behind on his face), lying there for
+	/// <paramref name="seconds"/>, then the game's slow get-up from just that pose.
+	/// </summary>
+	void KnockDown( bool front, float seconds )
+	{
+		if ( front ) Start( (MotionRoles.KnockdownFront, 0f), (MotionRoles.Down, seconds), (MotionRoles.GetUp, 0f) );
+		else Start( (MotionRoles.KnockdownBack, 0f), (MotionRoles.DownBack, seconds), (MotionRoles.GetUpBack, 0f) );
+	}
+
+	/// <summary>Plays a reaction (parts in order) from now, over whatever he was doing.</summary>
+	void Start( params (string Role, float Seconds)[] parts )
+	{
+		reactions.Clear();
+		foreach ( var part in parts )
+			if ( HasSequenceSafe( part.Role ) ) reactions.Enqueue( part );
+		Movement?.Stop();
+		Crouched = Crouched && !Lying;
+		if ( Lying ) InCover = false;
+		reactionPlaying = null;
+		NextReaction();
+	}
+
+	void NextReaction()
+	{
+		if ( !reactions.TryDequeue( out var part ) )
+		{
+			// Back on his feet: whatever he was doing is stale
+			bool wasDown = reactionPlaying is MotionRoles.GetUp or MotionRoles.GetUpBack;
+			reactionPlaying = null;
+			Lying = false;
+			if ( wasDown && KnockedOut )
+			{
+				KnockedOut = false;
+				Stamina = MaxStamina;
+				// He wakes knowing something happened
+				RaisePhase( SoldierPhase.Caution, WorldPosition, radio: false );
+			}
+			EndCurrentSchedule();
+			return;
+		}
+		reactionPlaying = part.Role;
+		reactionLength = part.Seconds > 0 ? part.Seconds : ActionLength( part.Role );
+		inReaction = 0;
+		PlayAction( part.Role, part.Seconds );
+	}
+
+	/// <summary>Runs the reaction (host, each think); true while it holds him (no looking, no orders, no moving).</summary>
+	bool UpdateReaction()
+	{
+		if ( !KnockedOut && Stamina < MaxStamina && sinceWinded > StaminaRecoveryDelay )
+			Stamina = MathF.Min( MaxStamina, Stamina + StaminaRecovery * Time.Delta );
+		if ( reactionPlaying is null ) return false;
+		Movement?.Stop();
+		// The next part a moment before this one ends, so the graph moves straight on
+		if ( inReaction >= reactionLength - 0.1f ) NextReaction();
+		return reactionPlaying is not null;
+	}
+
+	/// <summary>His helmet has been knocked off (synced, so every machine takes it off him).</summary>
+	[Sync( SyncFlags.FromHost )] public bool HelmetLost { get; set; }
+
+	/// <summary>Knocks his helmet off (host).</summary>
+	void LoseHelmet()
+	{
+		helmetLife = 0;
+		HelmetLost = true;
+		nextHitboxCheck = 0;
+	}
+
+	/// <summary>
+	/// With <see cref="HelmetLost"/> (every machine): the helmet body group goes to bare-headed, so his head is flesh
+	/// again. Put back on in the inspector, it stays on (and the helmet is as good as new).
+	/// </summary>
+	void ApplyHelmetLost()
+	{
+		if ( !HelmetLost )
+		{
+			helmetTakenOff = false;
+			return;
+		}
+		if ( !Renderer.IsValid() ) return;
+		if ( helmetTakenOff )
+		{
+			// Put back on in the inspector: a fresh helmet
+			if ( !IsProxy && SoldierHitboxes.SetFor( Renderer ).StartsWith( "helmet" ) )
+			{
+				HelmetLost = false;
+				helmetLife = HelmetLife;
+			}
+			return;
+		}
+		var gear = SoldierHitboxes.For( Renderer.Model?.ResourcePath );
+		if ( gear?.HelmetGroup is null || gear.HelmetOn is null ) return;
+		helmetTakenOff = true;
+		int current = Renderer.GetBodyGroup( gear.HelmetGroup );
+		if ( current < 0 || current >= gear.HelmetOn.Length || !gear.HelmetOn[current] ) return;
+		int bare = Array.FindIndex( gear.HelmetOn, on => !on );
+		if ( bare >= 0 ) Renderer.SetBodyGroup( gear.HelmetGroup, bare );
+	}
+
+	bool helmetTakenOff;
+
+	protected override void OnDeath( IDamageable.DeathEvent e )
+	{
+		LeaveSquad( down: true );
+		base.OnDeath( e );
+	}
+
+	/// <summary>His ragdoll, from the pose he is in, pushed by the hit that killed him.</summary>
+	protected override GameObject CreateRagdoll()
+	{
+		if ( Ragdoll.IsValid() && Ragdoll.Spawn( lastHitPosition, lastHitImpulse ) is { } body ) return body;
+		return base.CreateRagdoll();
+	}
+}

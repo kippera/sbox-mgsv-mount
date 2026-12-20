@@ -186,6 +186,31 @@ public static class SoldierSettings
 	[ConVar( "mgsv_ai_routine_gap", Help = "Average seconds between a relaxed MGSV soldier's idle routines (default 40)" )]
 	public static float RoutineGap { get; set; } = 40f;
 
+	// Damage (stage 3d): the game's life and stamina, the sandbox's damage scaled to the game's per-hit values
+
+	/// <summary>
+	/// Sandbox damage to the game's: a sandbox M4 round (16) lands as 480, near the game's assault rifles (550-680 at
+	/// the game's impact falloff), so a soldier's 2600 life takes about five body hits, as in the game.
+	/// </summary>
+	[ConVar( "mgsv_ai_damage_taken", Help = "Multiplier from sandbox damage to MGSV damage on soldiers (default 30: about 5 rifle body hits kill)" )]
+	public static float DamageTaken { get; set; } = 30f;
+
+	/// <summary>Head hits: the game kills with a lethal headshot.</summary>
+	[ConVar( "mgsv_ai_headshot", Help = "Damage multiplier for a hit to an MGSV soldier's head (default 10: one shot)" )]
+	public static float Headshot { get; set; } = 10f;
+
+	/// <summary>Sandbox damage per round needed to go through a helmet or armour plate (the sniper's 100; everything lighter glances off).</summary>
+	[ConVar( "mgsv_ai_armour_pierce", Help = "Sandbox damage per round needed to get through an MGSV helmet or armour (default 60: only the sniper)" )]
+	public static float ArmourPierce { get; set; } = 60f;
+
+	/// <summary>Stamina per point of melee damage (fists, crowbar): the game's CQC knocks out rather than kills.</summary>
+	[ConVar( "mgsv_ai_melee_stamina", Help = "MGSV soldier stamina lost per point of sandbox melee damage (default 100: three punches knock out)" )]
+	public static float MeleeStamina { get; set; } = 100f;
+
+	/// <summary>How long a knocked-out soldier stays down (the game's faintRecoverSec).</summary>
+	[ConVar( "mgsv_ai_faint_time", Help = "Seconds an MGSV soldier stays knocked out (default 50, the game's)" )]
+	public static float FaintTime { get; set; } = 50f;
+
 	[ConVar( "mgsv_ai_aim_test", Help = "Sweep every soldier's aim and head look through their range (diagnostic)" )]
 	public static bool AimTest { get; set; } = false;
 

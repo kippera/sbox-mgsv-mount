@@ -36,6 +36,8 @@ public sealed partial class MgsvSoldier
 
 	protected override void Think()
 	{
+		UpdateReaction();
+		if ( KnockedOut ) nextScan = ScanInterval; // out cold: sees and hears nothing
 		if ( nextScan <= 0 )
 		{
 			float dt = ScanInterval - nextScan;

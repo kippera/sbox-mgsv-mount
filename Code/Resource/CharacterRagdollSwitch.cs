@@ -32,7 +32,17 @@ public sealed class CharacterRagdollSwitch : Component, Component.IDamageable
 	{
 		if ( switched && ManualOnly ) return;
 		switched = true;
-		if ( RagdollModel is null || RagdollModel.IsError || !Renderer.IsValid() ) return;
+		if ( Spawn( at, impulse ).IsValid() ) GameObject.Destroy();
+	}
+
+	/// <summary>
+	/// The ragdoll in this object's pose, pushed at <paramref name="at"/> by <paramref name="impulse"/>, leaving this object
+	/// as it is (an NPC's death removes it itself); null when there is no ragdoll model.
+	/// </summary>
+	public GameObject Spawn( Vector3 at, Vector3 impulse )
+	{
+		switched = true;
+		if ( RagdollModel is null || RagdollModel.IsError || !Renderer.IsValid() ) return null;
 
 		var go = new GameObject( true, GameObject.Name ) { NetworkMode = NetworkMode.Object };
 		go.Tags.Add( "ragdoll" );
@@ -58,6 +68,6 @@ public sealed class CharacterRagdollSwitch : Component, Component.IDamageable
 		}
 
 		if ( Networking.IsActive ) go.NetworkSpawn();
-		GameObject.Destroy();
+		return go;
 	}
 }

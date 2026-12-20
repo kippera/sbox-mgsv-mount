@@ -152,7 +152,7 @@ Props page, or pick it on the menu's maps page. The log (`logs/sbox.log`) then s
   out (none is today). Material groups: one kind per model (s&box picks one at a time): skin tone (choice kind 100)
   where a recipe variation offers it, else the body's own variation's texture-only siblings (up to 16). The model's
   "default" material group is the look as built; the matching named group is the same textures.
-- **Not yet:** behaviour beyond stage 3b (combat and squads 3c, reactions 3d, UAVs 3e); texture-only looks other than skin (camouflage layers, eyes) stay at their first
+- **Not yet:** UAVs (stage 3e); texture-only looks other than skin (camouflage layers, eyes) stay at their first
   option; material parameters from variations; GZ variations.
 
 ### Animation
@@ -203,8 +203,7 @@ a pop at the loop).
 Soldiers behave like MGSV guards (stage 3b, built 2026-12-19, not yet seen in s&box). Every armed soldier (213 TPP and 6 GZ
 characters, the ones with the rifle idle) spawns from the NPCs page as an MGSV soldier: he sees by the game's own
 four sight cones (read from TPP's `Soldier2ParameterTables.lua`), fills a notice meter, hears footsteps, gunshots and
-things landing by the game's hearing ranges, and checks out what he noticed. He doesn't shoot or raise an alarm yet
-(3c), and the first hit still drops him as a ragdoll (3d). Plan and sources: `docs/STAGE3B_RESEARCH.md`.
+things landing by the game's hearing ranges, and checks out what he noticed. Plan and sources: `docs/STAGE3B_RESEARCH.md`.
 
 Soldiers animate through a graph built at run time (`soldier.ag` below the model, `Code/Resource/SoldierGraphLoader.cs`,
 a spike built 2026-12-19): standing, walking and running blend by speed, stances cross-fade (0.3 s) and the notice start
@@ -244,6 +243,28 @@ and his legs blend the eight ready walks (`rdywlk_f000`, `l045`, `l090_b`, `l135
 `r045`) on his own velocity, so he strafes and back-pedals; running, he turns his way. His head turns toward what he
 watches (you, the spot he checks, the noise that startled him) through the graph's look-at chain on head and neck,
 clamped and smoothed. Console: `mgsv_ai_aim 0|1`, `mgsv_ai_strafe 0|1`, `mgsv_ai_headlook 0|1`.
+
+Crouching and idling (built 2026-12-20, not yet seen in s&box): TPP soldiers crouch-walk (`enetasr_q_rdy_wlk_lp`)
+into cover within 5 m and back down from a peek; further, or in GZ (which has no crouched walk), they stand to move.
+At his post a relaxed soldier now and then plays one of the game's idle routines (`pat_idl_act_*`: smoking, shading
+his eyes, stretching, rubbing his neck, wiping his brow, a yawn, checking his rifle or his watch, getting his breath
+back); any alarm breaks it off. TPP only (GZ's soldiers have none). The names are read off the poses; there is no
+cigarette prop. Console: `mgsv_ai_crouch_move` (metres), `mgsv_ai_routines 0|1`, `mgsv_ai_routine_gap` (seconds).
+
+Being hit (stage 3d, built 2026-12-20, not yet seen in s&box; `MgsvSoldier.Damage.cs`, `SoldierHitboxes.cs`): the
+game's soldier numbers from `Soldier2ParameterTables.lua` (life 2600, stamina 3000, helmet 500, out cold 50 s), with
+the sandbox's damage scaled to the game's per-hit values (`mgsv_ai_damage_taken`, default 30: a rifle kills in about
+five body hits). Each soldier model carries hitboxes on its ragdoll's capsules, tagged head, body, arm or leg: the
+head kills (`mgsv_ai_headshot`), arms and legs take about half. Helmets are a metal hitbox over the crown, body armour
+makes the chest metal, and the armoured soldiers (sva0, pfa0) are metal all over, one hitbox set per helmet and armour
+combination so taking them off in the inspector makes those parts flesh again. Rounds lighter than
+`mgsv_ai_armour_pierce` (default 60: of the sandbox's guns only the sniper) spark off metal and do nothing; a helmet
+comes off once it has soaked up 500, or at once to a heavier round; plate softens what gets through. Explosions hurt
+as usual. Melee takes stamina instead (`mgsv_ai_melee_stamina`): with none he is knocked out for `mgsv_ai_faint_time`
+seconds, then gets up groggy and wary. A hit turns him on whoever fired, with a grunt (the game's damage voices), and
+plays the game's flinch for where he was hit, crouched or standing, front or back; a hit for over half his life, or
+a blast, throws him off his feet (the game's blow clips, each ending on the first frame of its slow get-up). Death
+leaves his ragdoll from the pose he was in. The soldiers' own rounds use the same hitboxes.
 
 Known: the rates at which each cone fills the meter, and which movement makes which noise, are our tuning (the game
 keeps them in C++).

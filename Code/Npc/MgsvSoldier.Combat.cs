@@ -91,7 +91,8 @@ public sealed partial class MgsvSoldier
 		direction = ( Rotation.LookAt( direction ) * off ).Forward;
 		var end = muzzle + direction * FireRange * SoldierSettings.Metre * 1.2f;
 
-		var trace = Scene.Trace.Ray( muzzle, end ).IgnoreGameObjectHierarchy( GameObject ).UseHitboxes().Run();
+		// As the sandbox's guns trace: past movement hulls, onto hitboxes (where a body was hit, flesh or armour)
+		var trace = Scene.Trace.Ray( muzzle, end ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "playercontroller", "trigger", "playerclip" ).UseHitboxes().Run();
 		if ( trace.Hit ) end = trace.HitPosition;
 		DebugOverlay.Line( muzzle, end, new Color( 1f, 0.85f, 0.4f, 0.9f ), 0.05f, default, false );
 		EmitStimulus( StimulusKinds.Gunshot, 3000f, 1.5f );
@@ -99,13 +100,19 @@ public sealed partial class MgsvSoldier
 		if ( !trace.Hit || !trace.GameObject.IsValid() ) return;
 		var damageable = trace.GameObject.GetComponentInParent<Component.IDamageable>();
 		if ( damageable is null ) return;
+		var tags = new TagSet();
+		tags.Add( "bullet" );
+		if ( trace.Hitbox?.Tags is { } hitboxTags ) tags.Add( hitboxTags );
 		var hit = new DamageInfo( SoldierSettings.Damage, GameObject, null )
 		{
 			Origin = muzzle,
 			Position = trace.HitPosition,
 			Normal = trace.Normal,
 			Shape = trace.Shape,
+			Hitbox = trace.Hitbox,
+			Tags = tags,
+			Impulse = direction * 2000f,
 		};
-		damageable.OnDamage( hit );
+		if ( !damageable.OnTraceAttack( hit ) ) damageable.OnDamage( hit );
 	}
 }

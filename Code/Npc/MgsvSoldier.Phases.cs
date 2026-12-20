@@ -42,7 +42,7 @@ public sealed partial class MgsvSoldier
 	/// </summary>
 	internal void RaisePhase( SoldierPhase phase, Vector3 where, bool radio )
 	{
-		if ( phase < Phase ) return;
+		if ( phase < Phase || KnockedOut ) return;
 		bool changed = phase != Phase;
 		bool moved = LastKnown is not { } old || old.Distance( where ) > 4f * SoldierSettings.Metre;
 		Phase = phase;

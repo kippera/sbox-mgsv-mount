@@ -113,7 +113,7 @@ public sealed partial class MgsvSoldier
 	float standingEye = -1;
 	BoxCollider hull;
 	Vector3 hullScale, hullCenter;
-	bool hullCrouched;
+	int hullStance;
 
 	/// <summary>Lowers his eye (host) and hull (every client, so shots pass over him) while crouched.</summary>
 	void UpdateCrouch()
@@ -127,16 +127,18 @@ public sealed partial class MgsvSoldier
 
 		if ( hull is null )
 		{
-			hull = GetComponent<BoxCollider>();
+			hull = GetComponentInChildren<BoxCollider>();
 			if ( hull is null ) return;
 			hullScale = hull.Scale;
 			hullCenter = hull.Center;
 		}
-		if ( !hull.IsValid() || hullCrouched == Crouched ) return;
-		hullCrouched = Crouched;
-		float height = Crouched ? MathF.Min( hullScale.z, 40f ) : hullScale.z;
+		// Lying (knocked down or out) lower still
+		int stance = Lying ? 2 : Crouched ? 1 : 0;
+		if ( !hull.IsValid() || hullStance == stance ) return;
+		hullStance = stance;
+		float height = stance == 2 ? MathF.Min( hullScale.z, 16f ) : stance == 1 ? MathF.Min( hullScale.z, 40f ) : hullScale.z;
 		hull.Scale = hullScale.WithZ( height );
-		hull.Center = hullCenter.WithZ( Crouched ? height * 0.5f : hullCenter.z );
+		hull.Center = hullCenter.WithZ( stance > 0 ? height * 0.5f : hullCenter.z );
 	}
 
 	// Debug -------------------------------------------------------------------------------------------------------

@@ -267,16 +267,20 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 				bool loop = MotionRoles.IsActionLoop( role );
 				states[role] = oneShots.AddState( builder.Clip( clips[role], new() { Looping = loop, SampleRootMotion = false } ) );
 			}
+			// One condition per role, shared by every transition into it
+			var chosenBy = roles.ToDictionary( r => r, r => builder.IdCompare( action, r ) );
+			var enter = roles.ToDictionary( r => r, r => builder.And( acting, chosenBy[r] ) );
 			foreach ( var role in roles )
 			{
 				var playing = states[role];
-				var chosen = builder.IdCompare( action, role );
-				oneShots.AddTransition( off, playing, builder.And( acting, chosen ), blend );
-				// An idle routine's parts follow each other directly (start, loop, end), not through the base layer
-				if ( Array.IndexOf( MotionRoles.Routines, role ) >= 0 )
+				var chosen = chosenBy[role];
+				oneShots.AddTransition( off, playing, enter[role], blend );
+				// An idle routine's parts and the hit reactions follow each other directly (start, loop, end; hit, down,
+				// get up), not through the base layer
+				if ( MotionRoles.IsChained( role ) )
 					foreach ( var next in roles )
-						if ( next != role && Array.IndexOf( MotionRoles.Routines, next ) >= 0 )
-							oneShots.AddTransition( playing, states[next], builder.And( acting, builder.IdCompare( action, next ) ), blend );
+						if ( next != role && MotionRoles.IsChained( next ) )
+							oneShots.AddTransition( playing, states[next], enter[next], blend );
 				// A loop plays until the soldier changes or drops the action; a one-shot also ends when it completes
 				var leave = MotionRoles.IsActionLoop( role ) ? builder.Or( builder.Not( acting ), builder.Not( chosen ) )
 					: builder.Or( builder.Not( acting ), builder.Not( chosen ), oneShots.Completed( playing, 0.25f ) );

@@ -301,3 +301,19 @@ public sealed class SoldierFightTask : BaseTask
 
 	protected override void OnEnd() => Npc.Movement?.Stop();
 }
+
+/// <summary>Hit, knocked down or out (stage 3d): holds him while the reaction plays (<see cref="MgsvSoldier.Reacting"/>).</summary>
+public sealed class SoldierReactSchedule : BaseSchedule
+{
+	protected override void OnStart() => AddTask( new SoldierReactTask() );
+}
+
+public sealed class SoldierReactTask : BaseTask
+{
+	protected override TaskResult OnUpdate()
+	{
+		if ( Npc is not MgsvSoldier soldier || !soldier.Reacting ) return TaskResult.Success;
+		Npc.Movement?.Stop();
+		return TaskResult.Running;
+	}
+}

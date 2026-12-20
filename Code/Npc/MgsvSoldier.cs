@@ -85,6 +85,8 @@ public sealed partial class MgsvSoldier : BaseNpc
 
 	protected override BaseSchedule SelectSchedule()
 	{
+		// Hit, or down: nothing else till he is back on his feet
+		if ( Reacting ) return GetSchedule<SoldierReactSchedule>();
 		// In a squad, the squad's orders come first; with none, he fights, hunts and searches on his own as before
 		if ( Squad is not null && SquadSchedules.Select( this ) is { } squad ) return squad;
 		if ( Awareness == SoldierAwareness.Spotted && SpottedTarget.IsValid() )
@@ -114,6 +116,7 @@ public sealed partial class MgsvSoldier : BaseNpc
 
 	internal void Suspect( Vector3 point, bool urgent, bool startle )
 	{
+		if ( KnockedOut ) return;
 		if ( Phase >= SoldierPhase.Evasion )
 		{
 			if ( Phase == SoldierPhase.Evasion ) Squad?.Heard( this, point );
@@ -139,6 +142,7 @@ public sealed partial class MgsvSoldier : BaseNpc
 	/// <summary>He sees <paramref name="target"/>: rifle up, turned to it.</summary>
 	internal void Spot( GameObject target )
 	{
+		if ( KnockedOut ) return;
 		bool changed = Awareness != SoldierAwareness.Spotted || SpottedTarget != target;
 		if ( changed ) SquadCallouts.Say( this, Callouts.Contact );
 		Awareness = SoldierAwareness.Spotted;
@@ -223,6 +227,24 @@ public sealed partial class MgsvSoldier : BaseNpc
 
 	bool bodyCatchingUp;
 
+	ModelHitboxes hitboxes;
+	TimeUntil nextHitboxCheck;
+
+	/// <summary>
+	/// Uses the hitbox set his body groups call for (every machine, now and then): taking off his helmet or body armour
+	/// in the inspector makes those parts flesh again (<see cref="SoldierHitboxes"/>).
+	/// </summary>
+	void UpdateHitboxes()
+	{
+		if ( nextHitboxCheck > 0 ) return;
+		nextHitboxCheck = 0.5f;
+		ApplyHelmetLost();
+		hitboxes ??= GetComponent<ModelHitboxes>();
+		if ( !hitboxes.IsValid() || !Renderer.IsValid() ) return;
+		string want = SoldierHitboxes.SetFor( Renderer );
+		if ( ( hitboxes.HitboxSetName ?? "" ) != want ) hitboxes.HitboxSetName = want;
+	}
+
 	TimeUntil nextRoutine;
 	bool routineTimed;
 
@@ -243,27 +265,15 @@ public sealed partial class MgsvSoldier : BaseNpc
 		return true;
 	}
 
-	protected override void OnDamaged( IDamageable.DamageEvent damage )
-	{
-		base.OnDamaged( damage );
-		// The ragdoll takes his place (and destroys him): out of his squad first, so the others notice
-		LeaveSquad( down: true );
-		// Stage 3b: the first hit still drops him, as in 3a; reactions and being knocked out come in 3d
-		if ( Ragdoll.IsValid() )
-		{
-			var info = damage.DamageInfo;
-			Ragdoll.ToRagdoll( info.Position, info.Impulse ?? Vector3.Zero );
-		}
-	}
-
 	protected override void OnUpdate()
 	{
 		base.OnUpdate();
 		UpdateCrouch();
+		UpdateHitboxes();
 		if ( !IsProxy )
 		{
 			UpdateGaze();
-			UpdateFacing();
+			if ( !Reacting ) UpdateFacing();
 		}
 		Animate();
 		if ( SoldierSettings.Debug ) DrawDebug();
@@ -316,6 +326,25 @@ public sealed partial class MgsvSoldier : BaseNpc
 		[MotionRoles.RoutineWatch] = (220, 0),
 		[MotionRoles.RoutineWinded] = (195, 0),
 		[MotionRoles.RoutineWindedEnd] = (180, 0),
+		// Hit reactions (stage 3d); the get-up after being knocked out is the game's long, groggy one
+		[MotionRoles.HitFrontL] = (80, 124),
+		[MotionRoles.HitFrontR] = (140, 154),
+		[MotionRoles.HitBackL] = (100, 138),
+		[MotionRoles.HitBackR] = (115, 159),
+		[MotionRoles.HitArmL] = (125, 169),
+		[MotionRoles.HitArmR] = (115, 145),
+		[MotionRoles.HitLegL] = (125, 149),
+		[MotionRoles.HitLegR] = (125, 169),
+		[MotionRoles.HitSmall] = (45, 58),
+		[MotionRoles.CrouchHitFront] = (150, 161),
+		[MotionRoles.CrouchHitBack] = (130, 144),
+		[MotionRoles.CrouchHitArmL] = (140, 159),
+		[MotionRoles.CrouchHitArmR] = (135, 155),
+		[MotionRoles.CrouchHitLeg] = (70, 151),
+		[MotionRoles.KnockdownFront] = (85, 117),
+		[MotionRoles.KnockdownBack] = (80, 104),
+		[MotionRoles.GetUp] = (432, 432),
+		[MotionRoles.GetUpBack] = (500, 500),
 	};
 
 	/// <summary>True when his model carries The Phantom Pain's clip set (GZ's has no left/right signals).</summary>
