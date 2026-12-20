@@ -351,18 +351,20 @@ the clips and their timing are the game's and the numbers are ours (`WandererPro
 recovery; the hit frames below come from those windows and from posing the clips offline. Damage is for the sandbox
 player's 100 health (an MGSV soldier's round does 5):
 
+Ranges are from its centre to yours. The human-sized wanderers close in to about 0.8 m and land a blow only within about 1.4 m; the moves that carry them in (charging blow, dash blow, slams) start further out and stop 0.7 m short of you.
+
 | Who | Attack | Clip (archive #, frames) | Range | Hit | Damage | Cooldown |
 |---|---|---|---|---|---|---|
-| Wanderer (all common types) | swipe: arm up, flung across | Zombie_layers #462, 56 | 0-1.7 m | f44 | 10 | 1.4 s |
-| | charging blow: runs 2.5 m in, arm comes down | `enetzmb_s_atk_blw_b`, 168 | 2-3.5 m | f51 | 14 | 3 s |
-| | grab: lunges arms wide, holds on and bites | `enetzmb_s_atk_st_f`, 90, then `atk_lp` (loop) | 0.8-2.2 m | f56, then every 0.75 s for up to 3 s | 4 a bite | 5 s |
-| Dasher | dash blow from its sprint (5 m) | `enetzmb_s_atk_blw_a`, 172 | 2.5-5.5 m | f50 | 18 | 3 s |
+| Wanderer (all common types) | swipe: arm up, flung across | Zombie_layers #462, 56 | 0-1 m | f44 | 10 | 1.4 s |
+| | charging blow: runs 2.5 m in, arm comes down | `enetzmb_s_atk_blw_b`, 168 | 1.6-3 m | f51 | 14 | 3 s |
+| | grab: lunges arms wide, holds on and bites | `enetzmb_s_atk_st_f`, 90, then `atk_lp` (loop) | 0-1 m | f56, then every 0.75 s for up to 3 s | 4 a bite | 5 s |
+| Dasher | dash blow from its sprint (5 m) | `enetzmb_s_atk_blw_a`, 172 | 2-5.5 m | f50 | 18 | 3 s |
 | | swipe | as the wanderer | | | 10 | |
-| Shell, infected Seth | swipe | ZombieShell_layers #444 | 0-1.7 m | f44 | 12 | 1.4 s |
-| | crystal sweep, low and wide (140 degrees) | ZombieShell_layers #356, 290 | 0-2.2 m | f140 | 25 | 4 s |
-| | jump into a two-armed crystal slam, 2.2 m circle, throws you back | ZombieShell_layers #440, 300 | 1.5-3.5 m | f132 | 35 | 5 s |
+| Shell, infected Seth | swipe | ZombieShell_layers #444 | 0-1 m | f44 | 12 | 1.4 s |
+| | crystal sweep, low and wide (140 degrees) | ZombieShell_layers #356, 290 | 0-1.2 m | f140 | 25 | 4 s |
+| | jump into a two-armed crystal slam, 2.2 m circle, throws you back | ZombieShell_layers #440, 300 | 1.2-2.7 m | f132 | 35 | 5 s |
 | Bomber | swipe | as the wanderer | | | 10 | |
-| | rears back, walks in, slams head and sac down (1.8 m circle, throws you back) | Zombie_layers #341, 420 | 0-3 m | f160 | 20 | 4 s |
+| | rears back, walks in, slams head and sac down (1.8 m circle, throws you back) | Zombie_layers #341, 420 | 0-1.5 m | f160 | 20 | 4 s |
 | | blows up when hurt: 5 m, falling off to nothing at the edge, walls shield | none | | | 60 | |
 | Spider | rears both front legs and slams them down | Spider_layers #39, 104 | 0-1.6 m | f50 | 8 | 1.5 s |
 | | pounce: scuttles 2.3 m, hops up | Spider_layers #41, 46 | 2.5-4.5 m | f44 | 10 | 4 s |

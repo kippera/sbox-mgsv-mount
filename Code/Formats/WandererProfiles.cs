@@ -67,7 +67,7 @@ namespace FoxEngine.Formats
 		public readonly List<SurviveAttack> Attacks = new List<SurviveAttack>();
 
 		/// <summary>How close it comes before standing to swing, metres (from its centre to the target's).</summary>
-		public float Approach = 1.2f;
+		public float Approach = 0.8f;
 
 		/// <summary>The Bomber: it blows up when it is hurt or killed, this far (metres) and this hard at the centre.</summary>
 		public float BlastRadius, BlastDamage;
@@ -144,12 +144,12 @@ namespace FoxEngine.Formats
 				swipe,
 				// The charging blow: it runs at you 2.6 m with an arm coming down (68fa755c, the attack window, opens at f51)
 				new SurviveAttack { Name = "charging blow", Kind = AttackKind.Lunge, Role = MotionRoles.Attack2, Frames = 168, HitFrames = new[] { 51 },
-					Damage = 14, MinRange = 2f, MaxRange = 3.5f, Reach = 1.9f, Arc = 90, Cooldown = 3, Weight = 1.5f,
+					Damage = 14, MinRange = 1.6f, MaxRange = 3f, Reach = 1f, Arc = 90, Cooldown = 3, Weight = 1.5f,
 					Travel = 2.5f, TravelFrom = 0, TravelTo = 60, Source = "Zombie_layers #192 enetzmb_s_atk_blw_b" },
 				// The grab: it lunges with its arms wide (f40-56; the clip's own "hit" sound at f55), and holds on and bites
 				// (the atk_lp loop, whose motion events change state about every 0.75 s) while you stay close
 				new SurviveAttack { Name = "grab", Kind = AttackKind.Grab, Role = MotionRoles.Grab, Frames = 90, HitFrames = new[] { 56 },
-					Damage = 4, MinRange = 0.8f, MaxRange = 2.2f, Reach = 1.8f, Arc = 70, Cooldown = 5, Weight = 1,
+					Damage = 4, MinRange = 0, MaxRange = 1f, Reach = 1f, Arc = 70, Cooldown = 5, Weight = 1,
 					Travel = 1.6f, TravelFrom = 30, TravelTo = 60, Tick = 0.75f, HoldMax = 3f,
 					Source = "Zombie_layers #66 enetzmb_s_atk_st_f, then #294 enetzmb_s_atk_lp" } );
 			// The Dasher shambles like the others and sprints (the Skulls' wmu0_s_dsh_spr_a, 8.47 m/s) only at someone it
@@ -157,7 +157,7 @@ namespace FoxEngine.Formats
 			Add( "ssd_dasher", WandererKind.Shambler, WandererTable.Soldier, "zombie", 0.53f, 8.47f, 120f, 6f, true,
 				"Dasher" ).With(
 				new SurviveAttack { Name = "dash blow", Kind = AttackKind.Lunge, Role = MotionRoles.Lunge, Frames = 172, HitFrames = new[] { 50 },
-					Damage = 18, MinRange = 2.5f, MaxRange = 5.5f, Reach = 2f, Arc = 90, Cooldown = 3, Weight = 3,
+					Damage = 18, MinRange = 2f, MaxRange = 5.5f, Reach = 1f, Arc = 90, Cooldown = 3, Weight = 3,
 					Travel = 5f, TravelFrom = 0, TravelTo = 90, Source = "Zombie_layers #260 enetzmb_s_atk_blw_a" },
 				Swipe( 10 ) );
 			// Shell: Volgin's heavy walk (vol0non_s_wlk_f_a, 0.97 m/s), the wanderer run; turns slower in its armour. Its
@@ -166,22 +166,22 @@ namespace FoxEngine.Formats
 				"Shell wanderers and the infected Seth" ).With(
 				Swipe( 12 ),
 				new SurviveAttack { Name = "crystal sweep", Kind = AttackKind.Strike, Role = MotionRoles.Attack2, Frames = 290, HitFrames = new[] { 140 },
-					Damage = 25, MinRange = 0, MaxRange = 2.2f, Reach = 2.6f, Arc = 140, Cooldown = 4, Weight = 1.5f,
+					Damage = 25, MinRange = 0, MaxRange = 1.2f, Reach = 1.4f, Arc = 140, Cooldown = 4, Weight = 1.5f,
 					Travel = 1.5f, TravelFrom = 72, TravelTo = 135, Source = "ZombieShell_layers #356" },
 				new SurviveAttack { Name = "crystal slam", Kind = AttackKind.Slam, Role = MotionRoles.Slam, Frames = 300, HitFrames = new[] { 132 },
-					Damage = 35, MinRange = 1.5f, MaxRange = 3.5f, Reach = 1.6f, Radius = 2.2f, Cooldown = 5, Weight = 1.5f, Knockback = true,
-					Travel = 2f, TravelFrom = 60, TravelTo = 128, Source = "ZombieShell_layers #440" } ).Approach = 1.4f;
+					Damage = 35, MinRange = 1.2f, MaxRange = 2.7f, Reach = 1f, Radius = 2.2f, Cooldown = 5, Weight = 1.5f, Knockback = true,
+					Travel = 2f, TravelFrom = 60, TravelTo = 128, Source = "ZombieShell_layers #440" } ).Approach = 0.9f;
 			// Bomber: the wanderer's swipe, its head-and-sac slam (it rears back f64-150, walks in, slams f152-173), and the
 			// blast when it is hurt (public guides: shooting one sets it off)
 			var bomber = Add( "ssd_bomber", WandererKind.Shambler, WandererTable.Soldier, "zombie", 0.53f, 2.51f, 120f, 6f, true,
 				"Bomber" ).With(
 				Swipe( 10 ),
 				new SurviveAttack { Name = "sac slam", Kind = AttackKind.Slam, Role = MotionRoles.Slam, Frames = 420, HitFrames = new[] { 160 },
-					Damage = 20, MinRange = 0, MaxRange = 3f, Reach = 1.4f, Radius = 1.8f, Cooldown = 4, Weight = 2, Knockback = true,
+					Damage = 20, MinRange = 0, MaxRange = 1.5f, Reach = 1f, Radius = 1.8f, Cooldown = 4, Weight = 2, Knockback = true,
 					Travel = 3.8f, TravelFrom = 64, TravelTo = 160, Source = "Zombie_layers #341" } );
 			bomber.BlastRadius = 5f;
 			bomber.BlastDamage = 60f;
-			bomber.Approach = 1.4f;
+			bomber.Approach = 0.9f;
 
 			// Creatures that walk. Which sight set the insects use is our choice (the boss table is for bosses)
 			Add( "ssd_spider", WandererKind.Shambler, WandererTable.Soldier, "zombie", 3.0f, 3.0f, 180f, 5f, false,
@@ -268,7 +268,7 @@ namespace FoxEngine.Formats
 		static SurviveAttack Swipe( float damage ) => new SurviveAttack
 		{
 			Name = "swipe", Kind = AttackKind.Strike, Role = MotionRoles.Attack, Frames = 56, HitFrames = new[] { 44 },
-			Damage = damage, MinRange = 0, MaxRange = 1.7f, Reach = 1.9f, Arc = 120, Cooldown = 1.4f, Weight = 3,
+			Damage = damage, MinRange = 0, MaxRange = 1f, Reach = 1f, Arc = 120, Cooldown = 1.4f, Weight = 3,
 			Travel = 0.9f, TravelFrom = 20, TravelTo = 50, Source = "Zombie_layers #462 0xfc53bd834f02782e (ZombieShell_layers #444)",
 		};
 
