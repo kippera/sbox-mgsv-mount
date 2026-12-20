@@ -155,6 +155,9 @@ public abstract class FoxMount : BaseGameMount
 
 		SharedCharacters = 0;
 		int people = RegisterCharacters( context, taken );
+		var iconTimer = System.Diagnostics.Stopwatch.StartNew();
+		int icons = CachePrefabIcons();
+		if ( icons > 0 ) Log.Info( $"{LogName}: cached {icons} NPC icons from their models' thumbnails in {iconTimer.ElapsedMilliseconds} ms" );
 
 		Log.Info( $"{LogName}: registered {models} models ({hidden} hidden from the spawn menu, {worn.Count} of them heads, faces and hair the people wear, {elsewhere} listed by another game's mount), "
 			+ $"{textures} textures and {people} people{( SharedCharacters > 0 ? $" ({SharedCharacters} more listed by another game's mount)" : "" )} in {timer.ElapsedMilliseconds} ms (character list {( reused ? "reopened" : "built" )} in {charactersMs} ms: {Characters})" );
@@ -205,6 +208,7 @@ public abstract class FoxMount : BaseGameMount
 	int RegisterCharacters( MountContext context, HashSet<string> taken )
 	{
 		int count = 0;
+		prefabIcons.Clear();
 		foreach ( var recipe in Characters.Recipes )
 		{
 			if ( !taken.Add( recipe.Id + ".vmdl" ) ) continue;
@@ -221,12 +225,46 @@ public abstract class FoxMount : BaseGameMount
 			string prefab = $"npcs/{group}/{name}";
 			for ( int n = 2; !taken.Add( prefab + ".prefab" ); n++ ) prefab = $"npcs/{group}/{name}_{n}";
 			var loader = new CharacterPrefab( recipe, $"mount://{Ident}/{recipe.Id}.vmdl" );
+			prefabIcons.Add( ($"mount://{Ident}/{prefab}.prefab", $"mount://{Ident}/{recipe.Id}.vmdl") );
 			loader.Tags.Add( "npc" );
 			context.Add( ResourceType.PrefabFile, prefab, loader );
 			count++;
 		}
 		return count;
 	}
+
+	/// <summary>Each NPC prefab and the model it shows, for <see cref="CachePrefabIcons"/>.</summary>
+	readonly List<(string Prefab, string Model)> prefabIcons = new();
+
+	/// <summary>
+	/// Gives every NPC prefab whose model already has a saved spawn-menu thumbnail that same thumbnail, saved under the
+	/// prefab's own key. The engine renders a prefab's icon from its PreviewModel but never saves it, so without this the
+	/// NPCs page builds every prefab (assembling the whole character, about a second each) every session just to show an
+	/// icon it already has. Same key as the engine's ThumbnailCache for a mount path: "preview/icons/&lt;md5 of the path&gt;.png".
+	/// Returns how many were copied.
+	/// </summary>
+	int CachePrefabIcons()
+	{
+		int copied = 0;
+		try
+		{
+			foreach ( var (prefab, model) in prefabIcons )
+			{
+				string prefabKey = IconKey( prefab );
+				if ( FileSystem.Cache.TryGet( prefabKey, out _ ) ) continue;
+				if ( !FileSystem.Cache.TryGet( IconKey( model ), out var png ) || png is not { Length: > 0 } ) continue;
+				FileSystem.Cache.Set( prefabKey, png );
+				copied++;
+			}
+		}
+		catch ( Exception e )
+		{
+			Log.Info( $"{LogName}: NPC icons not cached ({e.Message})" );
+		}
+		return copied;
+	}
+
+	static string IconKey( string path ) => $"preview/icons/{path.ToLowerInvariant().Md5()}.png";
 
 	/// <summary>Characters <see cref="CharacterListedByAnotherMount"/> kept off the NPCs page in the last registration.</summary>
 	int SharedCharacters;

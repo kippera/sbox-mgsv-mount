@@ -188,7 +188,8 @@ public sealed partial class MgsvSoldier : BaseNpc
 		// Aiming at this point: the arms lead and the body follows. He stays put while the target is within the aim's
 		// reach, then turns until he squarely faces it again; facing counts as done once the rifle can point there
 		float lead = SoldierSettings.Aim ? Math.Clamp( SoldierSettings.AimLead, 0f, 55f ) : 0f;
-		if ( lead > within && Gaze == SoldierGaze.Aim && ( GazePoint - point ).WithZ( 0 ).Length < 2f * SoldierSettings.Metre )
+		// Crouched (the aim layer is off there) or in a one-shot he faces it squarely as before
+		if ( lead > within && Gaze == SoldierGaze.Aim && !Crouched && !ActionPlaying && ( GazePoint - point ).WithZ( 0 ).Length < 2f * SoldierSettings.Metre )
 		{
 			if ( angle > lead ) bodyCatchingUp = true;
 			else if ( angle <= 8f ) bodyCatchingUp = false;
