@@ -439,7 +439,7 @@ namespace FoxEngine.Formats
 			var piece = geometry.Pieces[p];
 			var model = piece.Model;
 			var visible = new bool[model.MeshGroups.Count];
-			for ( int g = 0; g < visible.Length; g++ ) visible[g] = !model.MeshGroups[g].Invisible;
+			for ( int g = 0; g < visible.Length; g++ ) visible[g] = ShownByDefault( model, g );
 			foreach ( var change in changes )
 			{
 				// A variation's hide and show lists are for the model it dresses, never for one it attaches itself
@@ -696,7 +696,7 @@ namespace FoxEngine.Formats
 		{
 			var model = piece.Model;
 			var visible = new bool[model.MeshGroups.Count];
-			for ( int g = 0; g < visible.Length; g++ ) visible[g] = !model.MeshGroups[g].Invisible;
+			for ( int g = 0; g < visible.Length; g++ ) visible[g] = ShownByDefault( model, g );
 			var hide = new List<uint>();
 			var show = new List<uint>();
 			foreach ( var change in changes )
@@ -828,7 +828,7 @@ namespace FoxEngine.Formats
 			if ( list.Count == 1 && !AttachedBy( piece, list[0] ) ) return list[0];
 			var model = piece.Model;
 			var visible = new bool[model.MeshGroups.Count];
-			for ( int g = 0; g < visible.Length; g++ ) visible[g] = !model.MeshGroups[g].Invisible;
+			for ( int g = 0; g < visible.Length; g++ ) visible[g] = ShownByDefault( model, g );
 			var combined = new FovaDefault { Variation = list[list.Count - 1].Variation, Rule = "combined" };
 			foreach ( var change in list )
 			{
@@ -866,6 +866,21 @@ namespace FoxEngine.Formats
 						count++;
 					}
 			return count;
+		}
+
+		/// <summary>
+		/// Mesh group names (the fmdl's 48-bit name hash) of whole-body stand-ins the game draws only from afar. Every Survive
+		/// Wanderer body (zmb1, zmb2, zmb4, zmb5, zmb7, zmb11, zmb12) has one, shown by default: a 660 to 930 triangle body
+		/// from head to feet, under the real clothes and limbs, which drawn close up doubles the whole body. No other model
+		/// in the three games has a group of that name.
+		/// </summary>
+		static readonly HashSet<ulong> DistantStandIns = new HashSet<ulong> { 0x4c6dba69992fUL };
+
+		/// <summary>Whether a mesh group starts visible, before any variation: not flagged invisible and not a distant stand-in.</summary>
+		static bool ShownByDefault( FmdlFile model, int group )
+		{
+			var meshGroup = model.MeshGroups[group];
+			return !meshGroup.Invisible && !DistantStandIns.Contains( meshGroup.NameHash & 0xFFFFFFFFFFFFUL );
 		}
 
 		/// <summary>True when the mesh isn't a shadow proxy and its group and every parent group are visible.</summary>
