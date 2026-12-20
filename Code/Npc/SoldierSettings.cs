@@ -176,4 +176,8 @@ public static class SoldierSettings
 	/// <summary>Diagnostic: sweeps the aim and head-look layers through their range on every soldier.</summary>
 	[ConVar( "mgsv_ai_aim_test", Help = "Sweep every soldier's aim and head look through their range (diagnostic)" )]
 	public static bool AimTest { get; set; } = false;
+
+	/// <summary>Degrees the arms aim off his facing before the body turns to follow.</summary>
+	[ConVar( "mgsv_ai_aim_lead", Help = "Degrees a soldier's arms aim off his facing before his body turns to follow (default 40, 0 = body always faces)" )]
+	public static float AimLead { get; set; } = 40f;
 }

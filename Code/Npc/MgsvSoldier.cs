@@ -185,10 +185,23 @@ public sealed partial class MgsvSoldier : BaseNpc
 		if ( flat.LengthSquared < 1f ) return true;
 		var want = Rotation.LookAt( flat.Normal, Vector3.Up );
 		float angle = WorldRotation.Distance( want );
+		// Aiming at this point: the arms lead and the body follows. He stays put while the target is within the aim's
+		// reach, then turns until he squarely faces it again; facing counts as done once the rifle can point there
+		float lead = SoldierSettings.Aim ? Math.Clamp( SoldierSettings.AimLead, 0f, 55f ) : 0f;
+		if ( lead > within && Gaze == SoldierGaze.Aim && ( GazePoint - point ).WithZ( 0 ).Length < 2f * SoldierSettings.Metre )
+		{
+			if ( angle > lead ) bodyCatchingUp = true;
+			else if ( angle <= 8f ) bodyCatchingUp = false;
+			if ( !bodyCatchingUp ) return true;
+			WorldRotation = Rotation.Slerp( WorldRotation, want, MathF.Min( 1f, TurnRate * Time.Delta / angle ) );
+			return angle <= lead;
+		}
 		if ( angle <= within ) return true;
 		WorldRotation = Rotation.Slerp( WorldRotation, want, MathF.Min( 1f, TurnRate * Time.Delta / angle ) );
 		return false;
 	}
+
+	bool bodyCatchingUp;
 
 	protected override void OnDamaged( IDamageable.DamageEvent damage )
 	{
