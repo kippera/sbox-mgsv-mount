@@ -18,7 +18,7 @@ namespace FoxEngine.Formats
 		/// <summary>StrCode32 of <see cref="ConnectPoint"/>.</summary>
 		public uint ConnectPointHash;
 
-		/// <summary>What asks for it: "parts &lt;.parts path&gt; (&lt;partName&gt;)" or "variation &lt;.fv2 path&gt;".</summary>
+		/// <summary>What asks for it: "parts &lt;.parts path&gt; (&lt;partName&gt;)", "code &lt;.parts path&gt; (&lt;partName&gt;)" or "variation &lt;.fv2 path&gt;".</summary>
 		public string Source;
 
 		/// <summary>The .fcnp the point was found in; null when none had it.</summary>
@@ -67,7 +67,8 @@ namespace FoxEngine.Formats
 	/// <item>a .parts file's ConnectModelDescriptions: a model, the part it depends on ("Body") and its
 	/// "connectPointNames" ({ CNP_EYE: "" }, the key is the point on that part);</item>
 	/// <item>a form variation's connection-point attachments (StrCode32 of the point, PathCode64 of the model), for the
-	/// variations the builder applied (fixed changes plus the chosen option of each choice).</item>
+	/// variations the builder applied (fixed changes plus the chosen option of each choice);</item>
+	/// <item>whole .parts the game joins in code (<see cref="CodeConnected"/>: the Gecko's gatling and missile pod).</item>
 	/// </list>
 	/// Each point is read from the .fcnp of the part it belongs to (<see cref="ConnectPointFile"/>): a parent bone and an
 	/// offset and turn from it. Fox models carry no bind rotations, so a bone's frame is the model's frame moved to the
@@ -87,6 +88,23 @@ namespace FoxEngine.Formats
 		Dictionary<string, string> pointFilesByModel;
 		readonly Dictionary<string, ConnectPointFile> pointFiles = new Dictionary<string, ConnectPointFile>( StringComparer.OrdinalIgnoreCase );
 		readonly Dictionary<string, PartsFile> partsFiles = new Dictionary<string, PartsFile>( StringComparer.OrdinalIgnoreCase );
+
+		/// <summary>
+		/// Whole .parts the game hangs on a body in code, by the body's .parts: each one's main model at a point of the body.
+		/// No data file joins them; the game's C++ does (the Gecko's object, SsdSPEnemy, names only its own .parts). The
+		/// Gecko wears its gatling on the right arm and its 4-tube missile pod on the left; the same package also has a
+		/// poison-gas launcher for each arm (gec0_rgas0, gec0_lgas0), which aren't hung: the mount has no gas attack. The
+		/// weapons' models are drawn in the frame of the point, as their own .fcnp muzzle points are measured
+		/// (<see cref="MuzzlePoint"/>).
+		/// </summary>
+		static readonly Dictionary<string, (string Parts, string Point)[]> CodeConnected = new Dictionary<string, (string, string)[]>( StringComparer.OrdinalIgnoreCase )
+		{
+			["/Assets/ssd/parts/mecha/gec/gec0_main0_def_v00.parts"] = new[]
+			{
+				( "/Assets/ssd/parts/mecha/gec/gec0_rgun0_def_v00.parts", "CNP_WP_R" ),
+				( "/Assets/ssd/parts/mecha/gec/gec0_ltwo0_def_v00.parts", "CNP_WP_L" ),
+			},
+		};
 
 		/// <param name="packages">Where models, .parts and .fcnp files are read from.</param>
 		/// <param name="variations">The game's form variations (for the attached models' own default textures, and the
@@ -160,6 +178,25 @@ namespace FoxEngine.Formats
 						Source = $"parts {parts.Path} ({model.PartName ?? model.Entity?.Name})",
 					};
 					Place( geometry, attachment, onModel, parts, model.InvisibleMeshNames );
+					found.Add( attachment );
+				}
+
+			// Whole .parts the game hangs on this body in code
+			if ( parts != null && CodeConnected.TryGetValue( parts.Path, out var connected ) )
+				foreach ( var (weaponPath, point) in connected )
+				{
+					var weapon = ReadParts( weaponPath );
+					var body = weapon?.MainModel;
+					var attachment = new CharacterAttachment
+					{
+						Model = body?.ModelFile,
+						ConnectPoint = point,
+						ConnectPointHash = ConnectPointFile.StrCode32( point ),
+						Source = $"code {weaponPath} ({body?.PartName ?? "?"})",
+					};
+					if ( body?.ModelFile == null ) attachment.Problem = $"{weaponPath} names no model";
+					else if ( !seen.Add( body.ModelFile + "@" + point ) ) continue;
+					else Place( geometry, attachment, parts.MainModel?.ModelFile, parts, body.InvisibleMeshNames.Count > 0 ? body.InvisibleMeshNames : null );
 					found.Add( attachment );
 				}
 

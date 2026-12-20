@@ -265,7 +265,9 @@ CATALOG_BUILD=all`). Titles are "name (the .parts or variation they come from)".
 - **Wanderers** (49): Wanderer (two models), Bomber, Dasher, Shell wanderer, Armored wanderer, Armored gunner, Pack
   wanderer, WCS wanderer, XOF wanderer, Seth, infected (and Mk II); plus "Wanderer, outfit 1" to "outfit 37", the other
   clothes the game puts on the common Wanderer.
-- **Creatures** (4): Mimic, Spider, Siren camera, Gecko. **Bosses** (3): Gluttony, Aerial, Lord of Dust (the kaiju:
+- **Creatures** (4): Mimic, Spider, Siren camera, Gecko (with its gatling on the right arm and 4-tube missile pod on
+  the left: whole .parts the game hangs at `CNP_WP_R` and `CNP_WP_L` in code, which `CharacterAttachments` joins by a
+  rule of its own; the poison-gas launchers the same package has for each arm aren't hung). **Bosses** (3): Gluttony, Aerial, Lord of Dust (the kaiju:
   four 35 m segments joined head to tail, about 200 m long, as the game links them). **Machines** (3): Metal Gear REX, Metal Gear RAY, Shagohod.
 - The Phantom Pain's characters Survive ships again (23 animals, Snake, Miller, the male avatar body, two staff bodies, a
   Soviet soldier) are listed only when The Phantom Pain isn't installed; otherwise its own mount lists them.
@@ -312,7 +314,7 @@ game pairs with each of them:
 
 Known gaps: the Wanderer models draw a black low-poly body over their clothes (one mesh group whose material the
 mount colours wrong; it needs a look in s&box before anything hides it); the female player's face has no colour map
-(grey); the Gecko's guns (separate .parts at its connection points) aren't attached; huge characters aren't moved
+(grey); huge characters aren't moved
 clear of the spawn point (the Lord of Dust is 58 m across and 200 m long); the Lord of Dust's segments stand in a
 straight row and each falls on its own when hit (the game links them in code, which the mount doesn't follow). Animation: RAY's idle is a still pose; the Bomber's sac
 and the Shell's armour carry extra bones whose extension archives have no rig, so they stay at rest; Shagohod (6.7 m)
@@ -517,9 +519,8 @@ cuts straight to the emerge clips; no Gecko poison gas, no summoned wanderers;
 Aerial's breath still comes from the front of its model's bounds (well ahead of its mouth, and its icicles fly as the
 same plain balls as missiles), its hanging tentacles pass through low ground and roofs as it swoops, and indoors under
 a low ceiling it hovers with them through the floor; the flyers set their position (they don't push the player) and
-their box doesn't turn with the pitch of a pierce; the Gecko's gatling
-and pod aren't drawn (their muzzles fire from empty air beside its shoulders), and it fires standing in its idle (no
-firing clip is known); REX's vulcans fire with no clip and its missiles fly as the same plain balls; RAY's idle is a still pose; the tracers and
+their box doesn't turn with the pitch of a pierce; the Gecko fires its gatling and pod standing in its idle (no
+firing clip is known), and the gatling's barrel doesn't spin; REX's vulcans fire with no clip and its missiles fly as the same plain balls; RAY's idle is a still pose; the tracers and
 missiles, REX's laser, the Siren's sight line and the statues' warnings are debug lines drawn on the host only, with no sounds or effects yet;
 Shagohod's jets are debug lines too (drawn wherever the overlay shows), it drives level (no pitch or roll on slopes),
 passes through anything lower than 1.8 m, moves by setting its position (it doesn't push the player; the ram's
