@@ -9,8 +9,10 @@ using FoxEngine.Formats;
 /// Metal Gear Survive ships its own copy, which changes the night set and the fog rate: there the differences are
 /// listed as notes, not failures, and the probe goes on to the wanderers (<see cref="WandererProfiles"/>): Survive's
 /// boss table (BossParameterTables.lua), the sight set each profile sees by, day and night (scaled by the soldier
-/// table's night set over its base set, as the mount does), and each profile's motion set and clips (a missing set, sight
-/// set or walk clip is a failure). Returns the number of failures.
+/// table's night set over its base set, as the mount does), each profile's motion set and clips (a missing set, sight
+/// set or walk clip is a failure), and the stage 3c attacks of the profiles and the statue bosses (<see cref="BossProfiles"/>):
+/// an attack whose clip role the set lacks, or a hit frame past its clip's end, is a failure (MOTIONCAT=1 checks the
+/// frame counts against the archives). Returns the number of failures.
 /// </summary>
 public static class SensesProbe
 {
@@ -109,7 +111,7 @@ public static class SensesProbe
 			for ( var s = set; s != null; s = MotionCatalog.Find( s.Base ) )
 				foreach ( var clip in s.Clips ) roles.Add( clip.Role );
 			Console.WriteLine( $"{game}: senses:   clips {string.Join( ", ", MotionRoles.Order.Where( roles.Contains ) )}" );
-			if ( !roles.Contains( MotionRoles.Idle ) || !roles.Contains( MotionRoles.Walk ) )
+			if ( !roles.Contains( MotionRoles.Idle ) || ( profile.Kind != WandererKind.Sentinel && !roles.Contains( MotionRoles.Walk ) ) )
 			{
 				Console.WriteLine( $"{game}: senses: ! {profile.Set}: no idle or walk clip" );
 				failures++;
@@ -119,8 +121,39 @@ public static class SensesProbe
 				Console.WriteLine( $"{game}: senses: ! {profile.Set}: a run speed but no run clip" );
 				failures++;
 			}
+			failures += Attacks( game, profile.Set, profile.Attacks, roles );
+		}
+
+		foreach ( var pair in BossProfiles.All )
+		{
+			Console.WriteLine( $"{game}: senses: boss {pair.Key}: {pair.Value.Count} attacks" );
+			var roles = new HashSet<string>();
+			for ( var s = MotionCatalog.Find( pair.Key ); s != null; s = MotionCatalog.Find( s.Base ) )
+				foreach ( var clip in s.Clips ) roles.Add( clip.Role );
+			if ( roles.Count == 0 ) { Console.WriteLine( $"{game}: senses: ! {pair.Key}: no such Survive motion set" ); failures++; }
+			failures += Attacks( game, pair.Key, pair.Value, roles );
 		}
 		Console.WriteLine( $"{game}: senses: {WandererProfiles.All.Count} wanderer profiles, {failures} failures" );
+		return failures;
+	}
+
+	/// <summary>Lists a set's attacks; counts those whose clip role the set lacks or whose hit frames fall outside the clip.</summary>
+	static int Attacks( string game, string set, IEnumerable<SurviveAttack> attacks, HashSet<string> roles )
+	{
+		int failures = 0;
+		foreach ( var attack in attacks )
+		{
+			Console.WriteLine( $"{game}: senses:   attack {attack}  [{attack.Source}]" );
+			string problem = null;
+			if ( attack.Role != null && !roles.Contains( attack.Role ) ) problem = $"no {attack.Role} clip in the set";
+			else if ( attack.Role != null && ( attack.Frames <= 0 || attack.HitFrames.Length == 0 || attack.HitFrames.Any( f => f < 0 || f >= attack.Frames ) ) ) problem = "hit frames outside the clip";
+			else if ( attack.Role == null && attack.Kind is AttackKind.Strike or AttackKind.Lunge or AttackKind.Grab or AttackKind.Slam or AttackKind.Line ) problem = "a blow with no clip";
+			else if ( attack.Travel > 0 && ( attack.TravelTo <= attack.TravelFrom || attack.TravelTo > attack.Frames ) ) problem = "travel frames outside the clip";
+			else if ( attack.MaxRange < attack.MinRange || attack.Cooldown <= 0 || attack.Damage <= 0 ) problem = "bad range, cooldown or damage";
+			if ( problem == null ) continue;
+			Console.WriteLine( $"{game}: senses: ! {set} {attack.Name}: {problem}" );
+			failures++;
+		}
 		return failures;
 	}
 

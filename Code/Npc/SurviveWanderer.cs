@@ -13,9 +13,10 @@ public enum WandererMood { Calm, Curious, Hunting }
 /// sees by the game's own wanderer cones (Survive's "zombie" sight set: 7, 14 and 31.5 m, no far cone) with a notice
 /// meter, and hears footsteps and gunshots by the game's hearing ranges. Something half-seen or heard turns it and
 /// sends it shambling over to stand and sway at the spot, until it loses interest and wanders again. Someone seen
-/// properly it goes for at its run (the Dasher sprints) and stands facing a step away; losing them, it goes to where
-/// they were. It doesn't attack yet (stage 3c), and the first hit drops it as a ragdoll (3d brings reactions).
-/// How fast it walks, runs and turns, and what kind it is, come from its <see cref="WandererProfile"/>.
+/// properly it goes for at its run (the Dasher sprints) and attacks, each kind in its own way (stage 3c, see the Combat
+/// part); losing them, it goes to where they were. A sentinel (the Siren camera) never moves: it watches whoever it has
+/// seen and raises the alarm. The first hit drops it as a ragdoll (3d brings reactions); a Bomber blows up as it drops.
+/// How fast it walks, runs and turns, what kind it is and how it attacks come from its <see cref="WandererProfile"/>.
 /// </summary>
 [Title( "Survive Wanderer" ), Category( "Metal Gear Survive" ), Icon( "visibility" )]
 public sealed partial class SurviveWanderer : BaseNpc
@@ -35,7 +36,7 @@ public sealed partial class SurviveWanderer : BaseNpc
 	/// <summary>How far from where it was put it wanders, inches; 0 stays put.</summary>
 	[Property, Group( "Movement" )] public float WanderRadius { get; set; } = 236f;
 
-	/// <summary>How close it comes to whoever it goes for (no attack yet: it stands facing them).</summary>
+	/// <summary>How close it comes to whoever it goes for with attacks off (mgsv_ai_attack 0): it stands facing them.</summary>
 	[Property, Group( "Movement" )] public float StopDistance { get; set; } = 59f;
 
 	/// <summary>The jointed version of its model, dropped in its place when it is hit.</summary>
@@ -83,6 +84,12 @@ public sealed partial class SurviveWanderer : BaseNpc
 	{
 		if ( Mood == WandererMood.Hunting && Quarry.IsValid() )
 		{
+			if ( Profile.Kind == WandererKind.Sentinel )
+			{
+				var watch = GetSchedule<WandererWatchSchedule>();
+				watch.Target = Quarry;
+				return watch;
+			}
 			var pursue = GetSchedule<WandererPursueSchedule>();
 			pursue.Target = Quarry;
 			return pursue;
@@ -169,6 +176,9 @@ public sealed partial class SurviveWanderer : BaseNpc
 	protected override void OnDamaged( IDamageable.DamageEvent damage )
 	{
 		base.OnDamaged( damage );
+		CancelAttack();
+		// A Bomber goes off when it is hurt (shooting one sets it off, as in the game)
+		if ( !IsProxy && WandererSettings.Attack && Profile.BlastRadius > 0 ) Explode();
 		// Stage 3b: the first hit drops it, as in 3a; reactions come in 3d
 		if ( Ragdoll.IsValid() )
 		{
@@ -184,8 +194,12 @@ public sealed partial class SurviveWanderer : BaseNpc
 		if ( SoldierSettings.Debug ) DrawDebug();
 	}
 
-	// Animation: the baked clips by name (the game has no notice clip for wanderers: they just turn)
+	// Animation: the baked clips by name (the game has no notice clip for wanderers: they just turn). An attack's
+	// one-shot plays over the rest until it ends; a grab's hold loops while it holds on
 	float smoothedSpeed;
+	int playedSerial;
+	string oneShot;
+	bool oneShotStarted;
 
 	void Animate()
 	{
@@ -193,21 +207,42 @@ public sealed partial class SurviveWanderer : BaseNpc
 		float speed = Animation.IsValid() ? Animation.MoveVelocity.WithZ( 0 ).Length : 0f;
 		smoothedSpeed = smoothedSpeed.LerpTo( speed, MathF.Min( 1f, Time.Delta * 8f ) );
 
+		if ( ActionSerial != playedSerial )
+		{
+			playedSerial = ActionSerial;
+			oneShot = Action;
+			oneShotStarted = false;
+		}
+		if ( Holding && HasSequence( MotionRoles.GrabHold ) )
+		{
+			oneShot = null;
+			Play( MotionRoles.GrabHold, looping: true, restart: false );
+			return;
+		}
+		if ( oneShot is not null )
+		{
+			if ( !oneShotStarted ) { oneShotStarted = true; Play( oneShot, looping: false, restart: true ); }
+			if ( Renderer.Sequence.Name == oneShot && !Renderer.Sequence.IsFinished ) return;
+			oneShot = null;
+		}
+
 		string motion;
 		if ( RunSpeed > WalkSpeed * 1.2f && smoothedSpeed > ( WalkSpeed + RunSpeed ) * 0.5f ) motion = MotionRoles.Run;
-		else if ( smoothedSpeed > MathF.Min( 5f, WalkSpeed * 0.3f ) ) motion = MotionRoles.Walk;
+		else if ( smoothedSpeed > MathF.Min( 5f, WalkSpeed * 0.3f ) && WalkSpeed > 0 ) motion = MotionRoles.Walk;
+		else if ( Watching && HasSequence( MotionRoles.Fly ) ) motion = MotionRoles.Fly;
 		else if ( Checking ) motion = MotionRoles.Check;
 		else motion = MotionRoles.Idle;
-		Play( motion );
+		Play( motion, looping: true, restart: false );
 	}
 
-	void Play( string motion )
+	void Play( string motion, bool looping, bool restart )
 	{
 		if ( Renderer.UseAnimGraph ) Renderer.UseAnimGraph = false;
 		if ( !HasSequence( motion ) ) motion = MotionRoles.Idle;
-		if ( Renderer.Sequence.Name == motion ) return;
+		if ( !restart && Renderer.Sequence.Name == motion ) return;
 		Renderer.Sequence.Name = motion;
-		Renderer.Sequence.Looping = true;
+		Renderer.Sequence.Looping = looping;
+		if ( restart ) Renderer.Sequence.Time = 0;
 	}
 
 	HashSet<string> sequences;
@@ -225,7 +260,9 @@ public sealed partial class SurviveWanderer : BaseNpc
 
 	void DrawDebug()
 	{
-		var text = $"{Mood}{( Checking ? " (looking)" : "" )}\nnotice {NoticeMeter:0.00}  {LastBand}";
+		string fight = attack is not null ? $"\n{attack.Name}{( Holding ? " (holding)" : "" )} {(float)sinceAttack:0.0}s"
+			: lastAttack is not null && WandererSettings.Attack ? $"\nlast {lastAttack}" : "";
+		var text = $"{Mood}{( Checking ? " (looking)" : "" )}{( Watching ? " (watching)" : "" )}\nnotice {NoticeMeter:0.00}  {LastBand}{fight}";
 		DebugOverlay.Text( WorldPosition + Vector3.Up * 84f, text, 14f, TextFlag.Center, Color.White, 0f, false );
 		if ( InterestPoint is { } point ) DebugOverlay.Sphere( new Sphere( point, 12f ), InterestUrgent ? Color.Red : Color.Yellow, 0f, default, false );
 	}

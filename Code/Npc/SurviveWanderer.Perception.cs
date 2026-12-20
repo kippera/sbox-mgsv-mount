@@ -127,6 +127,16 @@ public sealed partial class SurviveWanderer
 			Investigate( best.WorldPosition, urgent: false );
 	}
 
+	/// <summary>A Siren camera's alarm: it goes for <paramref name="target"/> as if it had seen them (and keeps on while the alarm sounds).</summary>
+	internal void HearAlarm( GameObject target )
+	{
+		if ( !target.IsValid() || !IsLiveTarget( target ) || Profile.Kind == WandererKind.Sentinel ) return;
+		sinceQuarrySensed = 0;
+		lastKnownPosition = target.WorldPosition;
+		NoticeMeter = 1;
+		Hunt( target );
+	}
+
 	/// <summary>Footsteps and gunshots, each heard as far as the game's range for its class in this weather.</summary>
 	void Listen()
 	{

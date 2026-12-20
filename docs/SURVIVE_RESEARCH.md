@@ -76,6 +76,9 @@ Survive also contains TPP leftovers, such as /Assets/tpp props and Snake/Kaz; ei
   creatures. 144 of 145 characters have a set, 134 animate (the 10 rats and birds stay unanimated as in TPP); RAY has
   no looping clip. Open: the Bomber / Shell extension archives (no .frig), clip roles of unnamed clips, s&box check.
 - **S3b Wanderer behaviour (built 2026-12-19, offline):** see "Wanderer behaviour" below.
+- **S3c Attacks (built 2026-12-20, offline):** every wanderer kind, the Spider, Mimic and Gecko attack with the game's
+  own attack clips, the Siren camera raises the alarm, Gluttony, Aerial and the Lord of Dust attack from where they
+  stand; see "Attacks" below.
 - **S4 Maps:** Dite/afgh, Africa (mafr/spfc/ssav) and the base camp, using the TPP map stage's approach when it exists.
 - **S5 Weapons / S6 Vehicles+mecha:** melee/bow/spear, walker gear, turrets, Destroyers. These follow TPP stages 5 and 6.
 - Optional: a Survive name supplement for the ~23k unnamed hashes (mostly textures). It is cosmetic.
@@ -115,3 +118,41 @@ Open for the owner: Dust as x0.5 (boss fog) rather than the table's sandstorm x0
 (`enetzmb_d_idl_b`, `enetzmb_d_idl_b2s_idl`, would need a one-shot "rise" role); the Siren camera as a sentinel that
 alerts others, Gluttony and Aerial turning in place; whether wanderers should alert each other; the unnamed
 Zombie_layers #299 (0.71 m/s) as a faster shamble.
+
+## Attacks (S3c, 2026-12-20)
+What the game data says (read offline; raw dumps stay out of the project):
+- **No attack choice or numbers in data.** The `SsdZombie*AnimationTrackPool.lua` files list walk, run, dash, turn and
+  damage pieces only; `BossParameterTables.lua` has sight and life values (`maxLife` 2600, `maxLimbLife` 300,
+  `maxLifeForBoss1` 45000) but no damage; the `npc_gameobject_*.fox2` files carry no attack parameters. Attacks are
+  picked in C++, so damage, ranges and cooldowns are ours.
+- **Hit windows are in the clips.** `MtarEntry.EventsOffset` points at a motion-event block (magic 0x0BFE2CF6, tracks
+  of StrCode32-named events with frame intervals, then params). On the "Normal" track three unnamed events mark every
+  attack clip: `68fa755c` the active window, `425b406c` the windup (turning to the target), `da9a996f` the recovery.
+  Track names cracked: "Normal", "cc", "fx", "sd" (sounds; a "hit" sound sits on the grab's contact frame). The mount
+  doesn't read the block yet: the hit frames are written into the profiles from it and from posed renders.
+- **Clips used.** Zombie_layers: #462 (0xfc53bd834f02782e, the quick swipe), `enetzmb_s_atk_blw_b` and `_blw_a` (the
+  charging blows, 2.6 m and 5.1 m of root travel, a forward lunge with the arm coming down at f50-51), `enetzmb_s_atk_st_f`
+  (grab lunge, "hit" at f55) then `enetzmb_s_atk_lp` (the hold loop), #341 (Bomber's head-and-sac slam, f152-173).
+  ZombieShell_layers: #444 (the same swipe), #356 (crystal sweep, f135-150), #440 (jump and crystal slam, lands about
+  f130). Spider_layers #39 (leg slam), #41 (pounce); Mimic_layers #16 (tendril lash), #2 (6 m leap); Gecko_layers #0
+  and #68 (kicks), #79 (7.3 m charge); SirenCamera_layers #0 (unfold), #12 (hover loop); Gluttony_layers #37 (lunging
+  bite), #6 (tail sweep); Aerial_layers #30 (tentacle pierce). Lord of Dust's clips (#5, #12 body swings, #8 head
+  dive) would pull its chain apart, so it attacks without one.
+- **Effects in the .parts** confirm the kinds: the Gecko's gatling (`rgun0` MuzzleFlash), missile pod (`ltwo0`),
+  kicks and poison gas; the Siren camera's red ViewLine and neck MuzzleFlash; Gluttony's BiteAttack and AttackTail;
+  Aerial's Pierce, Icicle and Breath; Lord of Dust's Breath and FootStamp.
+- **Public guides** (no numbers): Bombers go off when shot or killed (not when stabbed from behind); the Siren camera
+  ("Watcher") alerts nearby enemies; the Mimic ("Grabber") lashes out and holds you; REX and Shagohod are co-op
+  support summons on the player's side.
+
+What the mount does with it (`Code/Formats/SurviveAttacks.cs`, `WandererProfiles.cs`, `Code/Npc/SurviveWanderer.Combat.cs`,
+`SurviveBoss.cs`, `SurviveDamage.cs`, `WandererSchedules.cs`): see the README's "Attacks" table. New clip roles
+(`attack`, `attack2`, `lunge`, `slam`, `grab`, `alarm`, `grab_hold`) exist only in Survive's sets; a new `ssd_bomber`
+set (zmb2) adds the Bomber's slam over the wanderer set; the Siren camera gets a sentinel profile. `SENSES=1` lists
+every attack and checks its roles and frames; `MOTIONCAT=1` checks each attack clip's length against its archive.
+
+Open for the owner: reading the motion events at load time instead of the written-in hit frames; the grab holding the
+player in place (needs the sandbox game's controller); the Mimic's slowing lash; Gecko missiles and gas, Aerial
+icicles, Lord of Dust summoning wanderers; fence and barricade pounding (Zombie_layers #54, #210 and other in-place
+strikes); the Dasher's leap (#45 into #145) and dive tackles as more Dasher patterns; crawler attacks once lying
+wanderers exist (3d).

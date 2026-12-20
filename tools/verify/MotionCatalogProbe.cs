@@ -96,6 +96,27 @@ public static class MotionCatalogProbe
 			}
 		}
 
+		// 1b. Survive's attacks (stage 3c): each attack's clip has the length its profile times the blow by
+		if ( fox == FoxGame.Survive )
+		{
+			var attackSets = WandererProfiles.All.Select( p => (p.Set, (IEnumerable<SurviveAttack>)p.Attacks) )
+				.Concat( BossProfiles.All.Select( p => (p.Key, (IEnumerable<SurviveAttack>)p.Value) ) );
+			int checkedAttacks = 0;
+			foreach ( var (setName, setAttacks) in attackSets )
+				foreach ( var attack in setAttacks )
+				{
+					if ( attack.Role == null ) continue;
+					MotionClipRef clip = null;
+					for ( var s = MotionCatalog.Find( setName ); s != null && clip == null; s = MotionCatalog.Find( s.Base ) )
+						clip = s.Clips.FirstOrDefault( c => c.Role == attack.Role );
+					var info = clip != null ? Archive( clip.Mtar )?.Find( clip.Clip ) : null;
+					checkedAttacks++;
+					if ( info == null ) { failures++; Console.WriteLine( $"{game}: motions: ! attack {setName} {attack.Name}: no {attack.Role} clip found" ); continue; }
+					if ( info.FrameCount != attack.Frames ) { failures++; Console.WriteLine( $"{game}: motions: ! attack {setName} {attack.Name}: {attack.Role} has {info.FrameCount} frames, the profile says {attack.Frames}" ); }
+				}
+			Console.WriteLine( $"{game}: motions: {checkedAttacks} attack clips checked against their archives" );
+		}
+
 		// 2. The character catalogue as the mount builds it, and the set each recipe gets
 		var catalog = BuildCatalog( game, index, packages, out var partsNames );
 		var perSet = new Dictionary<string, int>();

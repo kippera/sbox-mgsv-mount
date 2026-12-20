@@ -18,6 +18,13 @@ public sealed class WandererIdleSchedule : BaseSchedule
 	protected override void OnStart()
 	{
 		if ( Npc is not SurviveWanderer wanderer ) return;
+		if ( wanderer.Profile.Kind == Formats.WandererKind.Sentinel )
+		{
+			// A sentinel never moves: it turns back the way it was put and waits
+			AddTask( new WandererFaceTask { Point = wanderer.WorldPosition + wanderer.HomeRotation.Forward * 100f } );
+			AddTask( new WaitTask( 5f ) );
+			return;
+		}
 		if ( wanderer.WanderRadius > 0 )
 		{
 			AddTask( new WaitTask( Game.Random.Float( 4f, 12f ) ) );
@@ -62,7 +69,8 @@ public sealed class WandererInvestigateSchedule : BaseSchedule
 		Npc.Movement?.Stop();
 		AddTask( new WandererFaceTask { Point = Point } );
 		bool reachable = unreachable is not { } bad || bad.Distance( Point ) > 1f;
-		if ( reachable && wanderer.WorldPosition.WithZ( 0 ).Distance( Point.WithZ( 0 ) ) > 60f )
+		bool moves = wanderer.Profile.Kind != Formats.WandererKind.Sentinel;
+		if ( moves && reachable && wanderer.WorldPosition.WithZ( 0 ).Distance( Point.WithZ( 0 ) ) > 60f )
 			AddTask( new MoveToTask( Point, 50f ) { Speed = Urgent ? wanderer.RunSpeed : wanderer.WalkSpeed } );
 		AddTask( new WandererLingerTask { Duration = Game.Random.Float( 6f, 10f ) } );
 		AddTask( new WandererLoseInterestTask() );
@@ -79,7 +87,10 @@ public sealed class WandererInvestigateSchedule : BaseSchedule
 	}
 }
 
-/// <summary>It has seen someone: goes for them at its run and stands facing them a step away (stage 3c attacks).</summary>
+/// <summary>
+/// It has seen someone: goes for them at its run and attacks (<see cref="WandererFightTask"/>); with attacks off
+/// (mgsv_ai_attack 0) or none in its profile it stands facing them a step away, as in stage 3b.
+/// </summary>
 public sealed class WandererPursueSchedule : BaseSchedule
 {
 	public GameObject Target { get; set; }
@@ -106,11 +117,20 @@ public sealed class WandererPursueSchedule : BaseSchedule
 		backOff = false;
 		Held = false;
 		started = 0;
+		if ( WandererSettings.Attack && wanderer.Profile.Attacks.Count > 0 )
+		{
+			AddTask( new WandererFightTask { Target = Target } );
+			return;
+		}
 		AddTask( new MoveToTask( Target, wanderer.StopDistance ) { Speed = wanderer.RunSpeed } );
 		AddTask( new WandererHoldTask { Target = Target } );
 	}
 
-	protected override void OnEnd() => backOff = !Held && started < 1f;
+	protected override void OnEnd()
+	{
+		backOff = !Held && started < 1f;
+		if ( Npc is SurviveWanderer wanderer ) wanderer.CancelAttack();
+	}
 
 	protected override bool ShouldCancel() => !Target.IsValid();
 }
@@ -196,5 +216,141 @@ public sealed class WandererHoldTask : BaseTask
 		wanderer.TurnToward( Target.WorldPosition, 5f );
 		bool away = wanderer.WorldPosition.WithZ( 0 ).Distance( Target.WorldPosition.WithZ( 0 ) ) > wanderer.StopDistance + 40f;
 		return away ? TaskResult.Success : TaskResult.Running;
+	}
+}
+
+/// <summary>
+/// Goes for its target and attacks (stage 3c): runs at them (re-routing twice a second), starts whichever of its
+/// attacks is ready and in range on the way (a Dasher's blow from its sprint, a Mimic's leap, a Gecko's gatling), and
+/// stands facing them at its <see cref="SurviveWanderer.AttackDistance"/> between blows. An attack runs to its end
+/// before anything else. Fails when there is no way to them; succeeds when attacks are turned off (the schedule is
+/// picked again and goes the stage 3b way).
+/// </summary>
+public sealed class WandererFightTask : BaseTask
+{
+	public GameObject Target { get; set; }
+
+	bool chasing;
+	TimeUntil nextRoute;
+	TimeSince sinceRoute;
+
+	protected override void OnStart()
+	{
+		chasing = false;
+		nextRoute = 0;
+	}
+
+	protected override TaskResult OnUpdate()
+	{
+		if ( Npc is not SurviveWanderer wanderer || !Target.IsValid() ) return TaskResult.Failed;
+		if ( wanderer.Attacking )
+		{
+			wanderer.UpdateAttack();
+			return TaskResult.Running;
+		}
+		if ( !WandererSettings.Attack ) return TaskResult.Success;
+
+		if ( wanderer.TryAttack( Target ) )
+		{
+			chasing = false;
+			MarkHeld();
+			return TaskResult.Running;
+		}
+
+		float distance = wanderer.WorldPosition.WithZ( 0 ).Distance( Target.WorldPosition.WithZ( 0 ) );
+		if ( distance > wanderer.AttackDistance + ( chasing ? 0f : 24f ) )
+		{
+			if ( chasing && sinceRoute > 0.3f && wanderer.Movement?.Status == Sandbox.Npcs.Layers.MovementLayer.MovementStatus.Failed )
+				return TaskResult.Failed;
+			if ( nextRoute <= 0 || !chasing )
+			{
+				nextRoute = 0.5f;
+				sinceRoute = 0;
+				wanderer.Movement?.MoveTo( Target.WorldPosition, wanderer.AttackDistance * 0.8f, wanderer.RunSpeed );
+			}
+			chasing = true;
+			return TaskResult.Running;
+		}
+
+		if ( chasing ) { chasing = false; wanderer.Movement?.Stop(); }
+		MarkHeld();
+		wanderer.TurnToward( Target.WorldPosition, 5f );
+		return TaskResult.Running;
+	}
+
+	void MarkHeld()
+	{
+		if ( Npc.ActiveSchedule is WandererPursueSchedule pursue ) pursue.Held = true;
+	}
+
+	protected override void OnEnd()
+	{
+		Npc.Movement?.Stop();
+		if ( Npc is SurviveWanderer wanderer ) wanderer.CancelAttack();
+	}
+}
+
+/// <summary>
+/// A sentinel (the Siren camera) has seen someone: it unfolds (its alarm clip) and hovers, keeps them in its red sight
+/// line, raises the alarm (every wanderer and creature within mgsv_ai_alarm_range goes for them) after a moment and
+/// again every few seconds, and fires its weak shots. It never moves.
+/// </summary>
+public sealed class WandererWatchSchedule : BaseSchedule
+{
+	public GameObject Target { get; set; }
+
+	public override int Priority => SchedulePriorities.Combat;
+	public override bool Interruptible => false;
+
+	protected override void OnStart()
+	{
+		Npc.Movement?.Stop();
+		AddTask( new WandererWatchTask { Target = Target } );
+	}
+
+	protected override void OnEnd()
+	{
+		if ( Npc is not SurviveWanderer wanderer ) return;
+		wanderer.Watching = false;
+		wanderer.CancelAttack();
+	}
+
+	protected override bool ShouldCancel() => !Target.IsValid();
+}
+
+/// <summary>The sentinel's watch (see <see cref="WandererWatchSchedule"/>).</summary>
+public sealed class WandererWatchTask : BaseTask
+{
+	public GameObject Target { get; set; }
+
+	/// <summary>Seconds of sight line before the first alarm, and between alarms.</summary>
+	const float FirstAlarm = 1.5f, AlarmEvery = 5f;
+
+	TimeSince watching;
+	TimeUntil nextAlarm;
+
+	protected override void OnStart()
+	{
+		watching = 0;
+		nextAlarm = FirstAlarm;
+		if ( Npc is not SurviveWanderer wanderer ) return;
+		wanderer.Watching = true;
+		if ( WandererSettings.Attack ) wanderer.PlayAlarm();
+	}
+
+	protected override TaskResult OnUpdate()
+	{
+		if ( Npc is not SurviveWanderer wanderer || !Target.IsValid() ) return TaskResult.Failed;
+		wanderer.TurnToward( Target.WorldPosition, 3f );
+		if ( !WandererSettings.Attack ) return TaskResult.Running;
+
+		wanderer.DrawSightLine( Target );
+		if ( nextAlarm <= 0 && wanderer.Profile.AlarmRange > 0 )
+		{
+			nextAlarm = AlarmEvery;
+			wanderer.RaiseAlarm( Target );
+		}
+		if ( watching > FirstAlarm && !wanderer.UpdateAttack() ) wanderer.TryAttack( Target );
+		return TaskResult.Running;
 	}
 }

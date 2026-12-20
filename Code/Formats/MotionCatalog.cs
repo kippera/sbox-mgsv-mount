@@ -251,18 +251,30 @@ namespace FoxEngine.Formats
 			(CautionWalkB, -1, 0), (CautionWalkBR, -0.7071f, -0.7071f), (CautionWalkR, 0, -1), (CautionWalkFR, 0.7071f, -0.7071f),
 		};
 
+		/// <summary>
+		/// Survive's attacks (stage 3c), one-shots: a close blow, a second one, one that closes the distance (its travel is
+		/// the clip's root motion, which the baker leaves out: the mover covers it), a heavy blow that lands in a circle,
+		/// the start of a grab, and the Siren camera's waking up when it spots someone. Only Survive's own sets use them.
+		/// </summary>
+		public const string Attack = "attack", Attack2 = "attack2", Lunge = "lunge", Slam = "slam", Grab = "grab", Alarm = "alarm";
+
+		/// <summary>Survive: holding on to whoever a grab caught (a loop).</summary>
+		public const string GrabHold = "grab_hold";
+
 		/// <summary>The order clips are listed in: the idle first (the loop a spawned character plays), then the others.</summary>
 		public static readonly string[] Order =
 		{
 			Idle, Walk, Run, CrouchIdle, AimIdle, Fly, Notice, CautionWalk, Check, CheckAlt,
 			CoverIdle, Reload, Radio, GrenadeHigh, GrenadeLow, SignalGoF, SignalGoL, SignalGoR, SignalComeF, SignalStop, SignalStopEnd, SignalWithMe,
 			AimSheet, CautionWalkB, CautionWalkL, CautionWalkR, CautionWalkFL, CautionWalkFR, CautionWalkBL, CautionWalkBR,
+			Attack, Attack2, Lunge, Slam, Grab, GrabHold, Alarm,
 		};
 
 		/// <summary>Every role played once rather than looped.</summary>
 		public static readonly string[] OneShots =
 		{
 			Notice, Reload, Radio, GrenadeHigh, GrenadeLow, SignalGoF, SignalGoL, SignalGoR, SignalComeF, SignalStop, SignalStopEnd, SignalWithMe,
+			Attack, Attack2, Lunge, Slam, Grab, Alarm,
 		};
 
 		/// <summary>Roles played once rather than looped.</summary>
@@ -592,7 +604,16 @@ namespace FoxEngine.Formats
 				( MotionRoles.Idle, "enet/enetzmb/enetzmb_s_idl_non_a", null ),
 				( MotionRoles.Walk, "enet/enetzmb/enetzmb_s_wlk_non_a", null ),
 				( MotionRoles.Run, "enet/enetzmb/enetzmb_s_run_non_a", null ),
-				( MotionRoles.Check, "enet/enetzmb/enetzmb_s_idl_non_b", null ) );
+				( MotionRoles.Check, "enet/enetzmb/enetzmb_s_idl_non_b", null ),
+				// Stage 3c attacks, each from the idle's hunched stance (frames at 60 fps, hit frames from the clips' own
+				// motion events and posed renders): the quick overhead swipe (#462, 56 f), the charging blow (atk_blw_b,
+				// 2.6 m), the long charging blow (atk_blw_a, 5.1 m: the Dasher's), the grabbing lunge (atk_st_f) and the
+				// grab hold loop (atk_lp)
+				( MotionRoles.Attack, "0xfc53bd834f02782e", null ),
+				( MotionRoles.Attack2, "enet/enetzmb/enetzmb_s_atk_blw_b", null ),
+				( MotionRoles.Lunge, "enet/enetzmb/enetzmb_s_atk_blw_a", null ),
+				( MotionRoles.Grab, SsdBodies + "enet/enetzmb/enetzmb_s_atk_st_f", null ),
+				( MotionRoles.GrabHold, "enet/enetzmb/enetzmb_s_atk_lp", null ) );
 			Add( "ssd_dasher", ssd, HumanRig, "ssd_wanderer", SsdMtar + "zombie/Zombie_layers.mtar",
 				"Dasher: the wanderer's idle, walk and look-around, the Skulls' sprint (wmu0, 8.5 m/s) as its run",
 				( MotionRoles.Run, "wmu0/wmu0/wmu0_s_dsh_spr_a", null ) );
@@ -600,7 +621,15 @@ namespace FoxEngine.Formats
 				"Shell wanderers and the infected Seth (ZombieShell_layers): wanderer idle and run, Volgin's heavy walk (vol0non); the armour's extension bones stay at rest",
 				( MotionRoles.Idle, "enet/enetzmb/enetzmb_s_idl_non_a", null ),
 				( MotionRoles.Walk, "vol0/vol0non/vol0non_s_wlk_f_a", null ),
-				( MotionRoles.Run, "enet/enetzmb/enetzmb_s_run_non_a", null ) );
+				( MotionRoles.Run, "enet/enetzmb/enetzmb_s_run_non_a", null ),
+				// Stage 3c: the wanderer's swipe (#444 here), and the Shell's own: the low sideways crystal sweep (#356) and
+				// the jump into a two-armed crystal slam (#440)
+				( MotionRoles.Attack, "0xfc53bd834f02782e", null ),
+				( MotionRoles.Attack2, "0xfc5331d5e6da5c35", null ),
+				( MotionRoles.Slam, "0xfc53b8f64144b1e8", null ) );
+			Add( "ssd_bomber", ssd, HumanRig, "ssd_wanderer", SsdMtar + "zombie/Zombie_layers.mtar",
+				"Bomber: the wanderer's clips, and its head-and-sac slam (#341, 420 f) as its own; the sac's extension bones (ZombieBomExtended) stay at rest",
+				( MotionRoles.Slam, "0xfc53072c7f41c01b", null ) );
 
 			// Bosses, creatures and machines, each on its own rig
 			Add( "ssd_kaiju", ssd, SsdRigFolder + "ssd_kaiju.frig", null, SsdMtar + "kaiju/Kaiju_layers.mtar",
@@ -613,28 +642,45 @@ namespace FoxEngine.Formats
 				"Gluttony (npc_parts_gluttony_normal.fpk); unnamed: idle #12, walk #16 (2.3 m/s), run #29 (2.8 m/s)",
 				( MotionRoles.Idle, "0xfc50ce6a7f5f49f4", null ),
 				( MotionRoles.Walk, "0xfc51250888f80b2b", null ),
-				( MotionRoles.Run, "0xfc51c26a63e0b99c", null ) );
+				( MotionRoles.Run, "0xfc51c26a63e0b99c", null ),
+				// Stage 3c: the lunging bite (#37) and the tail sweep (#6)
+				( MotionRoles.Attack, "0xfc5281ddf31965d2", null ),
+				( MotionRoles.Attack2, "0xfc50488c3fd12798", null ) );
 			Add( "ssd_aerial", ssd, SsdRigFolder + "ssd_aerial.frig", null, SsdMtar + "aerial/Aerial_layers.mtar",
 				"Aerial (npc_parts_aerial_normal.fpk); unnamed: calm hover #20 as idle, busier hover #5 as fly (no loop travels)",
 				( MotionRoles.Idle, "0xfc519e14a4fed693", null ),
-				( MotionRoles.Fly, "0xfc50929cd70078c6", null ) );
+				( MotionRoles.Fly, "0xfc50929cd70078c6", null ),
+				( MotionRoles.Attack, "0xfc5240e27c91c87a", null ) ); // stage 3c: the tentacle pierce (#30)
 			Add( "ssd_mimic", ssd, SsdRigFolder + "ssd_mimic.frig", null, SsdMtar + "mimic/Mimic_layers.mtar",
 				"Mimic (npc_parts_mimic_normal.fpk); unnamed: standing loop #30 as idle (its long loops are buried lures), walk #29 (0.75 m/s)",
 				( MotionRoles.Idle, "0xfc5398954c8e758a", null ),
-				( MotionRoles.Walk, "0xfc536ff55f16647d", null ) );
+				( MotionRoles.Walk, "0xfc536ff55f16647d", null ),
+				// Stage 3c: the tendril lash (#16) and the 6 m leap (#2)
+				( MotionRoles.Attack, "0xfc51cb3cb851cf7f", null ),
+				( MotionRoles.Lunge, "0xfc50190b8ddf3e1b", null ) );
 			Add( "ssd_spider", ssd, SsdRigFolder + "ssd_spider.frig", null, SsdMtar + "spider/Spider_layers.mtar",
 				"Spider (SsdNpcParameter); unnamed: idle #24, walk #23 and run #42 (3 m/s)",
 				( MotionRoles.Idle, "0xfc51ff9a54311ca5", null ),
 				( MotionRoles.Walk, "0xfc51ff8e9d7d82f4", null ),
-				( MotionRoles.Run, "0xfc53e6088e28ccf4", null ) );
+				( MotionRoles.Run, "0xfc53e6088e28ccf4", null ),
+				// Stage 3c: rearing up and slamming both front legs down (#39), the scuttling pounce (#41)
+				( MotionRoles.Attack, "0xfc5399b091e41359", null ),
+				( MotionRoles.Lunge, "0xfc53bc6d6431808b", null ) );
 			Add( "ssd_gekkou", ssd, SsdRigFolder + "ssd_gekkou.frig", null, SsdMtar + "zombie/Gecko_layers.mtar",
 				"Gecko (npc_parts_gecko_normal.fpk); unnamed: idle #57, walk #15 (1.9 m/s), run #18 (4.3 m/s)",
 				( MotionRoles.Idle, "0xfc524fe38542105d", null ),
 				( MotionRoles.Walk, "0xfc50ac6a2c0a482b", null ),
-				( MotionRoles.Run, "0xfc50cb30b480b871", null ) );
+				( MotionRoles.Run, "0xfc50cb30b480b871", null ),
+				// Stage 3c: the kick (#0) and its mirror (#68), the crouched charge (#79, 7.3 m)
+				( MotionRoles.Attack, "0xfc500ce39a21759e", null ),
+				( MotionRoles.Attack2, "0xfc52f2d3d3b72ac1", null ),
+				( MotionRoles.Lunge, "0xfc5325e1a2196cb1", null ) );
 			Add( "ssd_sirencamera", ssd, SsdRigFolder + "ssd_sirencamera.frig", null, SsdMtar + "sirencamera/SirenCamera_layers.mtar",
 				"Siren camera (SsdNpcParameter); unnamed: idle #1, lifted onto the floor from its mount point",
-				( MotionRoles.Idle, "0xfc50c997dc5192c6", null ) );
+				( MotionRoles.Idle, "0xfc50c997dc5192c6", null ),
+				// Stage 3c: unfolding when it spots someone (#0), then the wing-beat hover (#12) while it watches them
+				( MotionRoles.Alarm, "0xfc506b5f172a36aa", null ),
+				( MotionRoles.Fly, "0xfc539f0577564656", null ) );
 			Add( "ssd_rex", ssd, SsdRigFolder + "ssd_rex.frig", null, SsdMtar + "destroyer/Rex_layers.mtar",
 				"Metal Gear REX (npc_parts_rex_normal.fpk); unnamed #5, its only loop (a held stance)",
 				( MotionRoles.Idle, "0xfc53ba811cb1e73a", null ) );
@@ -674,8 +720,8 @@ namespace FoxEngine.Formats
 		/// </summary>
 		static readonly Dictionary<string, string> SurviveByModel = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase )
 		{
-			// Wanderers by type: Shell (zmb1 and the infected Seth's mbs2 / mbs3) and Dasher; every other zmb is a plain wanderer
-			["zmb1"] = "shell", ["mbs2"] = "shell", ["mbs3"] = "shell", ["zmb5"] = "dasher", ["zmb"] = "wanderer",
+			// Wanderers by type: Shell (zmb1 and the infected Seth's mbs2 / mbs3), Dasher and Bomber; every other zmb is a plain wanderer
+			["zmb1"] = "shell", ["mbs2"] = "shell", ["mbs3"] = "shell", ["zmb5"] = "dasher", ["zmb2"] = "bomber", ["zmb"] = "wanderer",
 			// Base-camp crew and the story characters who live there (story Seth is mbs0)
 			["npc"] = "crew", ["boy"] = "crew", ["eng"] = "crew", ["mbs"] = "crew", ["mlt"] = "crew", ["nrs"] = "crew", ["plc"] = "crew",
 			// The Soviet soldier and the Diamond Dogs staff hold a rifle pose

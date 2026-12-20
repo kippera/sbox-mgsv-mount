@@ -6,10 +6,22 @@ namespace FoxEngine.Npc;
 /// What Metal Gear Survive's wanderers and creatures see and hear by: Survive's own tables, kept apart from the MGSV
 /// soldiers' (<see cref="SoldierSettings"/> holds The Phantom Pain's, and Survive changed its night and fog values).
 /// Night, weather and the debug overlay follow the soldiers' console variables (mgsv_ai_night, mgsv_ai_weather,
-/// mgsv_ai_debug).
+/// mgsv_ai_debug); attacks (stage 3c) have their own.
 /// </summary>
 public static class WandererSettings
 {
+	/// <summary>Stage 3c: wanderers, creatures and bosses attack. Off, they go for you and stand facing you, as in stage 3b.</summary>
+	[ConVar( "mgsv_ai_attack", Help = "Metal Gear Survive wanderers, creatures and bosses attack (0: they only go for you and face you)" )]
+	public static bool Attack { get; set; } = true;
+
+	/// <summary>A multiplier on the damage every Survive attack does.</summary>
+	[ConVar( "mgsv_ai_attack_damage", Help = "Multiplier on the damage Metal Gear Survive wanderers, creatures and bosses do (1 = ours)" )]
+	public static float DamageScale { get; set; } = 1f;
+
+	/// <summary>How far a Siren camera's alarm reaches, metres.</summary>
+	[ConVar( "mgsv_ai_alarm_range", Help = "Metres within which a Metal Gear Survive Siren camera's alarm sends wanderers and creatures after you" )]
+	public static float AlarmRange { get; set; } = 40f;
+
 	static SoldierSenses soldierTable, bossTable;
 	static bool read;
 

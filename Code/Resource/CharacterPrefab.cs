@@ -15,12 +15,14 @@ namespace FoxEngine.Resource;
 /// (<see cref="CharacterRagdollSwitch"/>), which falls from the pose it was in. There is no behaviour yet: it doesn't walk,
 /// turn or react.</item>
 /// <item>Exceptions with a behaviour: an armed MGSV soldier (a "_soldier" set) becomes an <see cref="MgsvSoldier"/>, and
-/// Survive's wanderers and the creatures that walk (a set with a <see cref="WandererProfile"/>) a <see cref="SurviveWanderer"/>.</item>
+/// Survive's wanderers, the creatures that walk and the Siren camera (a set with a <see cref="WandererProfile"/>) a
+/// <see cref="SurviveWanderer"/>.</item>
 /// <item>A character without one (no motion set: rats, birds, the whale; or its clips didn't decode) spawns its
 /// "ragdoll.vmdl" with <see cref="ModelPhysics"/>, standing in its bind pose, and falls, as before.</item>
 /// <item>Except a huge one (taller than <see cref="HugeHeight"/>: the whale, Survive's kaiju, bosses and Metal Gears),
 /// which would fold up under its own weight as a ragdoll and outgrow the standing box: it stands still on a box that
-/// doesn't move, playing its idle when it has one (else in its bind pose), until the first hit turns it into its ragdoll.</item>
+/// doesn't move, playing its idle when it has one (else in its bind pose), until the first hit turns it into its ragdoll.
+/// Survive's Gluttony, Aerial and Lord of Dust attack from where they stand (<see cref="SurviveBoss"/>).</item>
 /// </list>
 /// The standing model (the prefab's PreviewModel) sizes the spawn preview and stands the character on the floor.
 /// </summary>
@@ -50,8 +52,8 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 			bool idle = standing is { IsError: false } && HasAnimation( standing, Idle );
 			if ( soldier && idle ) Soldier( go, title, standing, ragdoll );
 			// Huge ones first, animated or not: a standing box on a moving body is capped at a person's size
-			else if ( standing is { IsError: false } && ragdoll is { IsError: false } && standing.Bounds.Size.z > HugeHeight ) Statue( go, standing, ragdoll, idle, CharacterChains.Find( recipe.Id ) );
-			else if ( wanderer is not null && idle && HasAnimation( standing, MotionRoles.Walk ) ) Wanderer( go, title, standing, ragdoll, wanderer );
+			else if ( standing is { IsError: false } && ragdoll is { IsError: false } && standing.Bounds.Size.z > HugeHeight ) Statue( go, standing, ragdoll, idle, CharacterChains.Find( recipe.Id ), set?.Name );
+			else if ( wanderer is not null && idle && ( wanderer.Kind == WandererKind.Sentinel || HasAnimation( standing, MotionRoles.Walk ) ) ) Wanderer( go, title, standing, ragdoll, wanderer );
 			else if ( idle ) Standing( go, standing, ragdoll );
 			else if ( ragdoll is { IsError: false } ) Ragdoll( go, ragdoll );
 			else Log.Warning( $"{Host.LogName}: character {recipe.Id}: its ragdoll model didn't load; the NPC entry spawns nothing" );
@@ -100,25 +102,30 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 	/// A huge character on a box that stays put, playing its idle when it has one (else in its bind pose); turns into the
 	/// ragdoll when hurt. One made of several copies of its model (<see cref="CharacterChains"/>, the Lord of Dust) stands
 	/// them in a row behind the first, each on a child of its own with its own box, so a hit drops only that segment.
+	/// One whose set has attacks (<see cref="BossProfiles"/>: Gluttony, Aerial, Lord of Dust) gets a <see cref="SurviveBoss"/>
+	/// on the root that attacks from where it stands.
 	/// </summary>
-	static void Statue( GameObject go, Model model, Model ragdoll, bool idle, CharacterChains.Chain? chain )
+	static void Statue( GameObject go, Model model, Model ragdoll, bool idle, CharacterChains.Chain? chain, string set )
 	{
-		if ( chain is not { Count: > 1 } chained )
-		{
-			StatuePart( go, model, ragdoll, idle );
-			return;
-		}
+		var parts = new List<SkinnedModelRenderer>();
+		if ( chain is not { Count: > 1 } chained ) parts.Add( StatuePart( go, model, ragdoll, idle ) );
+		else
+			for ( int i = 0; i < chained.Count; i++ )
+			{
+				var segment = new GameObject( go, true, $"Segment {i + 1}" );
+				segment.LocalPosition = new Vector3( -i * chained.Spacing, 0f, 0f );
+				parts.Add( StatuePart( segment, model, ragdoll, idle ) );
+			}
 
-		for ( int i = 0; i < chained.Count; i++ )
-		{
-			var segment = new GameObject( go, true, $"Segment {i + 1}" );
-			segment.LocalPosition = new Vector3( -i * chained.Spacing, 0f, 0f );
-			StatuePart( segment, model, ragdoll, idle );
-		}
+		if ( BossProfiles.Find( set ) is null ) return;
+		// A plain component, no collider or body: the parts' own switches still drop them one by one
+		var boss = go.AddComponent<SurviveBoss>();
+		boss.ProfileSet = set;
+		boss.Parts = parts;
 	}
 
 	/// <summary>One standing model of a <see cref="Statue"/>: its renderer, its box and its ragdoll switch.</summary>
-	static void StatuePart( GameObject go, Model model, Model ragdoll, bool idle )
+	static SkinnedModelRenderer StatuePart( GameObject go, Model model, Model ragdoll, bool idle )
 	{
 		var bounds = model.Bounds;
 		var renderer = go.AddComponent<SkinnedModelRenderer>();
@@ -146,6 +153,7 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 		var swap = go.AddComponent<CharacterRagdollSwitch>();
 		swap.Renderer = renderer;
 		swap.RagdollModel = ragdoll;
+		return renderer;
 	}
 
 	static bool sensesOffered;
@@ -266,7 +274,8 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 		var agent = go.AddComponent<NavMeshAgent>();
 		agent.Height = Math.Clamp( height, 16f, 96f );
 		agent.Radius = radius;
-		agent.MaxSpeed = MathF.Max( run, walk ) + 10f;
+		// A lunge's travel (stage 3c) can be faster than its run
+		agent.MaxSpeed = MathF.Max( MathF.Max( run, walk ), profile.FastestTravel * metre ) + 10f;
 		agent.UpdateRotation = false;
 
 		var navigation = go.AddComponent<NavigationLayer>();
@@ -304,6 +313,7 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 		wanderer.TurnRate = profile.TurnRate;
 		wanderer.WanderRadius = profile.WanderRadius * metre;
 		wanderer.StopDistance = 1.5f * metre + ( profile.Human ? 0f : radius );
+		wanderer.AttackDistance = profile.Approach * metre;
 		wanderer.EyeHeight = profile.Human ? MathF.Max( height - 6f, 40f ) : MathF.Max( height * 0.85f, 8f );
 		wanderer.Health = wanderer.MaxHealth = 1000;
 

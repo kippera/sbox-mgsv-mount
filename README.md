@@ -15,7 +15,7 @@ Only what has been checked in s&box counts as supported; offline checks alone ar
 | [Metal Gear Solid V: Ground Zeroes](https://store.steampowered.com/app/311340) | `mgsvgz` | ❌ | ⚠️ | ❌ | ❌ | ✅ | ✅ | ❌ | ⚠️ |
 | [Metal Gear Survive](https://store.steampowered.com/app/543900) | `mgsurvive` | ❌ | ❔ | ❌ | ❌ | ❔ | ❔ | ❌ | ❔ |
 
-Metal Gear Survive (stages S0 to S3b, 2026-12-19, not yet seen in s&box; see "How it works" and
+Metal Gear Survive (stages S0 to S3c, 2026-12-20, not yet seen in s&box; see "How it works" and
 `docs/SURVIVE_RESEARCH.md`): the third mount reads Survive's own archives (SQAR version 2), names 72.4% of its files with
 the existing dictionaries (the rest are mostly textures, which models find by hash anyway) and registers its models
 and textures the way the other two do (S0, S1). S2 assembles its people and creatures: 145 characters (116 of Survive's
@@ -25,7 +25,10 @@ characters, Wanderers and their outfits, creatures, bosses and Metal Gears, each
 Survive's own motion sets (or The Phantom Pain's animal sets it ships): they spawn standing and playing their idle, and
 turn into their ragdoll on the first hit; Metal Gear RAY has no looping clip and stays still. S3b makes the 49 Wanderers
 and the Spider, Mimic and Gecko into NPCs that wander, notice you by Survive's own sight and hearing tables, come to
-look and go for you (no attacks yet).
+look and go for you. S3c makes them attack, each kind in its own way with the game's own attack clips (swipes, grabs,
+charging blows, the Shell's crystal slam, the Bomber's blast, the Spider's pounce, the Mimic's lash and leap, the
+Gecko's kicks, charge and gatling), adds the Siren camera as a sentinel that raises the alarm, and lets Gluttony,
+Aerial and the Lord of Dust attack from where they stand.
 
 Models and Materials are static props (stage 1), checked in s&box on 2026-12-17 for both games. Materials are partial:
 "layer" materials on the second UV set (579 TPP and 107 GZ surfaces: rocks, cliffs, buildings, D-Dog's coat) are drawn
@@ -276,7 +279,8 @@ game pairs with each of them:
 - **Soviet soldier and Diamond Dogs staff**: the rifle set from Survive's copy of The Phantom Pain's soldier archive
   (patrol idle and walk, run, crouched and standing ready idles). They stay plain NPCs, not MGSV soldiers.
 - **Creatures, bosses and Metal Gears**, each on its own rig: the Lord of Dust (Kaiju_layers' standing idle on each of its four segments, and walk), Gluttony, Spider and
-  Gecko (idle, walk, run), Mimic (idle, walk), Aerial (two hovering loops), Siren camera, REX and Shagohod (idle).
+  Gecko (idle, walk, run), Mimic (idle, walk), Aerial (two hovering loops), Siren camera, REX and Shagohod (idle);
+  S3c adds their attack clips (see "Attacks" below).
   RAY has no set: none of its clips is flagged to loop and each ends far from where it starts.
 - **Animals**: The Phantom Pain's dog, bear, goat and zebra sets, whose archives Survive ships at the same paths; its
   rats and birds get sets too but stay unanimated, as in The Phantom Pain (their archives aren't mapped to bones).
@@ -328,11 +332,78 @@ hearing ranges and weather rates are the game's and the rest is ours (`WandererP
   mood, meter and cone, and the spot it is going to look at; `mgsv_ai_weather` applies to it too. The first hit still
   drops it as a ragdoll.
 
-Known gaps (S3b): no attacks or damage (3c), no reactions or limb loss (3d); the Siren camera, Gluttony, Aerial, the
-Lord of Dust and the Metal Gears stay as they were (standing or statues); no lying wanderers that rise; the wanderers
-don't alert each other; each one carries a navigation agent and the engine's senses layer (for gunshots), so a
-crowd of 40 or more has to be timed in s&box; meter rates, timers, the wander radius and which sight the insects use
-are our tuning.
+Known gaps (S3b): no reactions or limb loss (3d); the Metal Gears stay as they were; no lying wanderers that rise;
+the wanderers don't alert each other (only the Siren camera does, S3c); each one carries a navigation agent and the
+engine's senses layer (for gunshots), so a crowd of 40 or more has to be timed in s&box; meter rates, timers, the
+wander radius and which sight the insects use are our tuning.
+
+Attacks (stage S3c, built 2026-12-20, offline only; Survive's counterpart of the soldiers' stage 3c). The game picks
+its wanderers' attacks in C++ (`SsdZombie*AnimationTrackPool.lua` lists only walk, run, turn and damage pieces), so
+the clips and their timing are the game's and the numbers are ours (`WandererProfiles`, `BossProfiles`,
+`SurviveAttack`). Each attack clip carries motion events whose "Normal" track marks a windup, an active window and a
+recovery; the hit frames below come from those windows and from posing the clips offline. Damage is for the sandbox
+player's 100 health (an MGSV soldier's round does 5):
+
+| Who | Attack | Clip (archive #, frames) | Range | Hit | Damage | Cooldown |
+|---|---|---|---|---|---|---|
+| Wanderer (all common types) | swipe: arm up, flung across | Zombie_layers #462, 56 | 0-1.7 m | f44 | 10 | 1.4 s |
+| | charging blow: runs 2.5 m in, arm comes down | `enetzmb_s_atk_blw_b`, 168 | 2-3.5 m | f51 | 14 | 3 s |
+| | grab: lunges arms wide, holds on and bites | `enetzmb_s_atk_st_f`, 90, then `atk_lp` (loop) | 0.8-2.2 m | f56, then every 0.75 s for up to 3 s | 4 a bite | 5 s |
+| Dasher | dash blow from its sprint (5 m) | `enetzmb_s_atk_blw_a`, 172 | 2.5-5.5 m | f50 | 18 | 3 s |
+| | swipe | as the wanderer | | | 10 | |
+| Shell, infected Seth | swipe | ZombieShell_layers #444 | 0-1.7 m | f44 | 12 | 1.4 s |
+| | crystal sweep, low and wide (140 degrees) | ZombieShell_layers #356, 290 | 0-2.2 m | f140 | 25 | 4 s |
+| | jump into a two-armed crystal slam, 2.2 m circle, throws you back | ZombieShell_layers #440, 300 | 1.5-3.5 m | f132 | 35 | 5 s |
+| Bomber | swipe | as the wanderer | | | 10 | |
+| | rears back, walks in, slams head and sac down (1.8 m circle, throws you back) | Zombie_layers #341, 420 | 0-3 m | f160 | 20 | 4 s |
+| | blows up when hurt: 5 m, falling off to nothing at the edge, walls shield | none | | | 60 | |
+| Spider | rears both front legs and slams them down | Spider_layers #39, 104 | 0-1.6 m | f50 | 8 | 1.5 s |
+| | pounce: scuttles 2.3 m, hops up | Spider_layers #41, 46 | 2.5-4.5 m | f44 | 10 | 4 s |
+| Mimic | tendril lash, straight out 2.8 m (40 degrees) | Mimic_layers #16, 25 | 0-2.6 m | f22 | 6 | 2.5 s |
+| | leap, 6 m | Mimic_layers #2, 90 | 4-7 m | f72 | 12 | 8 s |
+| Gecko | kick, either leg, 3.8 m, throws you back | Gecko_layers #0 / #68, 160 | 0-3.5 m | f30 | 30 | 3 s |
+| | crouched charge, 7.3 m, throws you back | Gecko_layers #79, 132 | 6-12 m | f30, 50, 70 | 35 | 10 s |
+| | gatling: 0.8 s spin-up, 15 rounds at 10 a second | none (its idle) | 8-35 m | | 3 a round | 3 s |
+| Siren camera | unfolds (#0) and hovers (#12) with a red sight line on you; after 1.5 s, and every 5 s, every wanderer and creature within 40 m goes for you; 3-round bursts | SirenCamera_layers #0, #12 | 0-30 m | | 2 a round | 2 s |
+| Gluttony | lunging bite, 60 degrees in front (its 6.5 m of lunge travel is left out) | Gluttony_layers #37, 219 | 0-10 m | f78 | 45 | 6 s |
+| | tail sweep, beside and behind, throws you back | Gluttony_layers #6, 220 | 0-8 m | f100, 140 | 30 | 8 s |
+| Aerial | tentacle pierce along a line 14 m ahead | Aerial_layers #30, 60 | 0-13 m | f24 | 35 | 4 s |
+| | frost breath: 1.5 s windup, 2.5 s in a 30-degree cone | none | 8-25 m | | 10 a second | 10 s |
+| Lord of Dust | dust breath from the head: 2 s windup, 3 s in a 35-degree cone | none | 0-35 m | | 12 a second | 15 s |
+| | stamp: 1 s warning, everyone within 10 m of any segment, throws you back | none | 0-10 m | | 25 | 8 s |
+
+- **How an attack runs** (`SurviveWanderer.Combat`, `WandererFightTask`): it runs at you and starts whichever attack
+  is ready and in range on the way (each has its own cooldown, plus 0.3 s between any two), picked by weight; it turns
+  to you through the windup and is committed after it, so stepping aside makes it miss. The blow lands at the hit
+  frame on everyone hostile in its reach and arc with nothing solid in between, each once. A clip's root travel is left
+  out by the baker, so the mover covers it over the clip's travel frames, stopping short of you. Between attacks it
+  stands facing you about a step away (1.2 m; Shell and Bomber 1.4, Mimic 1.8, Gecko 2.8).
+- **Damage** goes to the target's `IDamageable` as the soldier's rounds do (`SurviveDamage`), tagged "melee"; a blow
+  that throws you back is also tagged "explosion", which the sandbox player is pushed away by. Only the player's side
+  is hurt (players, Diamond Dogs staff and other NPCs a wanderer is hostile to), never another wanderer or creature,
+  and the Bomber's blast neither. Gunfire rounds and the blast are heard by other NPCs like a gunshot.
+- **The Siren camera** is now an NPC that never moves (`WandererKind.Sentinel`): it sees by the wanderers' cones, turns
+  to what it notices, and watches whoever it has seen (`WandererWatchSchedule`).
+- **The statues** (`SurviveBoss`, a component on the root with no collider or body, so each part still drops as its
+  own ragdoll) look by distance, facing and a line-of-sight trace, not the wanderers' cones. A one-part statue plays
+  its attack clip and turns slowly (25 degrees a second) toward whoever is nearest; the Lord of Dust plays none, since
+  its four segments must keep playing one idle to stay joined. It stops when its first part (the head) is down.
+  Windups, breath cones and the stamp's reach are drawn as debug lines. REX and Shagohod have no attacks: in Survive
+  they are support summons on the player's side.
+- **Console variables**: `mgsv_ai_attack 0` turns every Survive attack off (they go for you and stand facing you, as
+  in S3b), `mgsv_ai_attack_damage` scales the damage (1), `mgsv_ai_alarm_range` sets the Siren camera's reach (40 m).
+  `mgsv_ai_debug 1` adds the attack under way (or the last one) to the overlay and draws each blow's reach.
+- **New clips** baked for it: the roles `attack`, `attack2`, `lunge`, `slam`, `grab` and `alarm` (played once) and
+  `grab_hold` (a loop), only in Survive's sets; the Bomber has its own set (`ssd_bomber`, the wanderer's clips plus its
+  slam). The Phantom Pain's and Ground Zeroes' output is unchanged.
+
+Known gaps (S3c): no hit reactions (3d), so any shot still drops a wanderer mid-swing; a grab doesn't hold the player
+in place (holding needs the sandbox game's own controller), it only bites while you stay close; the Mimic's lash
+doesn't slow you as the game's does; no Gecko missiles or poison gas, no Aerial icicles, no summoned wanderers; the
+Gecko fires standing in its idle (no firing clip is known), and its tracers, the Siren's sight line and the statues'
+warnings are debug lines drawn on the host only, with no sounds or effects yet; the Bomber leaves its body behind
+rather than bursting, and isn't spared by a stab in the back; no fence or barricade attacks (the in-place pounding
+clips exist); every number above is our tuning (no data file carries them).
 
 ## Scripts
 
@@ -393,7 +464,7 @@ backup exists, so mods don't leak into the mount. See `docs/STAGE0_RESEARCH.md`.
 
 Metal Gear Survive follows the same stages (see `docs/SURVIVE_RESEARCH.md`): S0 readers and the mount, S1 props, S2
 characters (avatar parts, NPCs, Wanderers and other creatures; asset roots `/Assets/tpp` + `/Assets/ssd`), S3 animation
-(Survive's own motion sets), S3b wanderer behaviour (all built, awaiting s&box test), S4 maps (Dite, Africa, base camp),
+(Survive's own motion sets), S3b wanderer behaviour, S3c attacks (all built, awaiting s&box test), S4 maps (Dite, Africa, base camp),
 S5 weapons, S6 vehicles and mecha.
 
 ## References
