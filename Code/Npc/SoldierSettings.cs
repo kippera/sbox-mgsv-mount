@@ -155,4 +155,12 @@ public static class SoldierSettings
 		"rain" or "rainy" => "rain",
 		_ => "normal",
 	};
+
+	/// <summary>Metres around a speaking soldier at full volume; beyond it the voice halves per doubling of distance.</summary>
+	[ConVar( "mgsv_ai_voice_reach", Help = "Metres a soldier's callout stays at full volume (default 8)" )]
+	public static float VoiceReach { get; set; } = 8f;
+
+	/// <summary>Volume scale for soldier callouts.</summary>
+	[ConVar( "mgsv_ai_voice_volume", Help = "Volume scale for soldier callouts (default 1.5)" )]
+	public static float VoiceVolume { get; set; } = 1.5f;
 }

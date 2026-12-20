@@ -22,7 +22,7 @@ public static partial class SoldierVoice
 	[ConVar( "mgsv_ai_voice", Help = "MGSV soldiers speak their callouts in their own language (1) or stay silent (0)" )]
 	public static bool Enabled { get; set; } = true;
 
-	const float SoldierGap = 1.5f, RepeatGap = 6f, SquadRadius = 30f, Hearing = 2200f, RadioVolume = 0.7f;
+	const float SoldierGap = 1.5f, RepeatGap = 6f, SquadRadius = 30f, Hearing = 4000f, RadioVolume = 0.9f;
 
 	sealed class Talker
 	{
@@ -77,6 +77,10 @@ public static partial class SoldierVoice
 		handle.Parent = go;
 		handle.FollowParent = true;
 		handle.Distance = Hearing;
+		// Shouted: full volume within mgsv_ai_voice_reach metres, then halving with each doubling, so a callout carries
+		// across a base (~100 m before it is cut) rather than fading out at a few metres
+		handle.MinDistance = SoldierSettings.VoiceReach * SoldierSettings.Metre;
+		handle.Volume *= SoldierSettings.VoiceVolume;
 	}
 
 	/// <summary>The line a seed picks for this soldier: his language's bank, else English (the child soldiers' bank has no squad lines).</summary>
