@@ -22,7 +22,7 @@ for name in names:
 	packed = base64.b64encode(packer.compress(raw) + packer.flush()).decode("ascii")
 	lines.append(f'\t\t["dictionary/{name}"] = "{packed}",')
 # Optional lists the user keeps locally (git-ignored, never committed): embedded only when present, for debug names
-for name in ["local/survive_wwnames.txt"]:
+for name in ["local/survive_wwnames.txt", "local/tpp_wwnames.txt"]:
 	path = project / "Assets" / "dictionary" / name
 	if not path.is_file():
 		continue

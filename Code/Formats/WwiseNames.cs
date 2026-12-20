@@ -6,12 +6,15 @@ namespace FoxEngine.Formats
 	/// <summary>
 	/// Optional names for Wwise ids (events, banks, switch groups and values), for debug output only: nothing plays
 	/// differently with or without them. Read from a wwnames-style list (one name per line, "#" comments), such as
-	/// bnnm/wwiser-utils' Metal Gear Survive list, when the user keeps one locally; ids are <see cref="WwiseBank.Fnv1Lower"/>.
+	/// bnnm/wwiser-utils' Metal Gear Survive or Phantom Pain list, when the user keeps one locally; ids are <see cref="WwiseBank.Fnv1Lower"/>.
 	/// </summary>
 	public sealed class WwiseNames
 	{
 		/// <summary>Where the mount and the verify tool look for the list, under Assets (git-ignored; never shipped).</summary>
 		public const string LocalPath = "dictionary/local/survive_wwnames.txt";
+
+		/// <summary>The Phantom Pain's list (bnnm/wwiser-utils' "Metal Gear Solid V - The Phantom Pain (PC) (single player)"), same rules; the user approved it on 2026-12-20.</summary>
+		public const string TppLocalPath = "dictionary/local/tpp_wwnames.txt";
 
 		readonly Dictionary<uint, string> names = new Dictionary<uint, string>();
 
