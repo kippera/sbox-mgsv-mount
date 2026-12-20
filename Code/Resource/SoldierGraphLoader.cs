@@ -177,6 +177,16 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 		var speed = builder.FloatParameter( "speed", 0, 400 );
 		var moveX = builder.FloatParameter( "move_x", -400, 400 );
 		var moveY = builder.FloatParameter( "move_y", -400, 400 );
+		// Every parameter is declared before the first node: the engine refuses the graph otherwise
+		var aimYaw = builder.FloatParameter( "aim_yaw", -90, 90 );
+		var aimPitch = builder.FloatParameter( "aim_pitch", -90, 90 );
+		var aim = builder.FloatParameter( "aim", 0, 1 );
+		var lookPitch = builder.FloatParameter( "look_pitch", -90, 90 );
+		var lookYaw = builder.FloatParameter( "look_yaw", -180, 180 );
+		var look = builder.FloatParameter( "look", 0, 1 );
+		var roles = MotionRoles.OneShots.Where( clips.ContainsKey ).ToArray();
+		var action = builder.IdParameter( "action", new[] { "none" }.Concat( roles ).ToArray() );
+		var acting = builder.BoolParameter( "acting" );
 		var stance = builder.IdParameter( "stance", "relaxed", "alert", "check", "check_alt", "crouch", "cover" );
 		
 		GraphBuilder.Node Loop( string role, string fallback = null ) =>
@@ -217,9 +227,6 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 		// Aim: the sheet's held frames on a 2D blend over where the target is, played from the spine up in model space
 		if ( aimPoses is not null )
 		{
-			var aimYaw = builder.FloatParameter( "aim_yaw", -90, 90 );
-			var aimPitch = builder.FloatParameter( "aim_pitch", -90, 90 );
-			var aim = builder.FloatParameter( "aim", 0, 1 );
 			var sheet = builder.BlendSpace2D( aimYaw, aimPitch );
 			foreach ( var (angles, pose) in aimPoses )
 				sheet.Add( angles, builder.Clip( pose, new() { Looping = true, SampleRootMotion = false } ) );
@@ -235,18 +242,15 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 		{
 			var chain = new List<GraphBuilder.LookAtBone> { new( geometry.Bones[head].Name, 1f ) };
 			if ( BoneIndex( geometry, NeckBone ) > 0 ) chain.Add( new( NeckBone, 0.5f ) );
-			output = builder.LookAt( output, builder.FloatParameter( "look_pitch", -90, 90 ), builder.FloatParameter( "look_yaw", -180, 180 ), new()
+			output = builder.LookAt( output, lookPitch, lookYaw, new()
 			{
-				ReferenceBone = geometry.Bones[0].Name, Bones = chain, Weight = builder.FloatParameter( "look", 0, 1 ), YawLimit = 75, PitchLimit = 45,
+				ReferenceBone = geometry.Bones[0].Name, Bones = chain, Weight = look, YawLimit = 75, PitchLimit = 45,
 			} );
 		}
 		// One-shots (the start at a noise, reload, radio, grenade throws, hand signals): one state per role the model
 		// has, entered while "acting" with "action" set to its role, left when it completes or the soldier drops "acting"
-		var roles = MotionRoles.OneShots.Where( clips.ContainsKey ).ToArray();
 		if ( roles.Length > 0 )
 		{
-			var action = builder.IdParameter( "action", new[] { "none" }.Concat( roles ).ToArray() );
-			var acting = builder.BoolParameter( "acting" );
 			var oneShots = builder.StateMachine();
 			var off = oneShots.AddOffState();
 			var blend = new GraphBuilder.TransitionSettings { Duration = 0.25f };
