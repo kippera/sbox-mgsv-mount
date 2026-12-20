@@ -384,6 +384,16 @@ namespace FoxEngine.Formats
 		/// </summary>
 		public bool FaceForward;
 
+		/// <summary>
+		/// Made for the very character that plays it, whatever its size, so played as stored (<see cref="MotionLibrary.SizeScale"/>
+		/// scales every other human clip from the common human's legs to the character's). Measured as the farthest
+		/// the feet get from the hips over the clip (POSE_LEGS_REACH=1): the people's own sets reach their own leg
+		/// length (Volgin's idle and walk 0.97 and 0.98 m of his 0.98, Eli's walk 0.74 of 0.74, Mantis 0.66 of 0.67),
+		/// every shared clip 0.80 to 0.87 m whoever plays it (the Shell's walk, though it is Volgin's, included), and the
+		/// Shell's own crystal slam 1.22 m of its 1.23.
+		/// </summary>
+		public bool OwnSize;
+
 		/// <summary>The clip's own name, e.g. "enetasr_s_pat_idl_a".</summary>
 		public string Name => Clip.Substring( Clip.LastIndexOf( '/' ) + 1 );
 
@@ -413,6 +423,12 @@ namespace FoxEngine.Formats
 
 		/// <summary>What it is and where the choice comes from, for messages.</summary>
 		public string Description;
+
+		/// <summary>
+		/// A person's own set (Volgin, Eli, Mantis...): its clips were made for that person (<see cref="MotionClipRef.OwnSize"/>);
+		/// those its <see cref="Base"/> fills in were not.
+		/// </summary>
+		public bool OwnSize;
 
 		public readonly List<MotionClipRef> Clips = new List<MotionClipRef>();
 
@@ -692,6 +708,8 @@ namespace FoxEngine.Formats
 				( MotionRoles.Attack, "0xfc53bd834f02782e", null ),
 				( MotionRoles.Attack2, "0xfc5331d5e6da5c35", null ),
 				( MotionRoles.Slam, "0xfc53b8f64144b1e8", null ) );
+			// The slam alone was made at the Shell's own size (its feet reach 1.22 m from the hips; the rest 0.80 to 0.84)
+			byName["ssd_shell"].Clips.Find( c => c.Role == MotionRoles.Slam ).OwnSize = true;
 			Add( "ssd_bomber", ssd, HumanRig, "ssd_wanderer", SsdMtar + "zombie/Zombie_layers.mtar",
 				"Bomber: the wanderer's clips, and its head-and-sac slam (#341, 420 f) as its own; the sac's extension bones (ZombieBomExtended) stay at rest",
 				( MotionRoles.Slam, "0xfc53072c7f41c01b", null ) );
@@ -932,6 +950,15 @@ namespace FoxEngine.Formats
 			"tpp_dog", "tpp_bear", "tpp_goat", "tpp_zebra", "tpp_rat", "tpp_raven", "tpp_eagle", "tpp_stork",
 		};
 
+		/// <summary>
+		/// People's own sets, made for the one person who plays them (<see cref="MotionSet.OwnSize"/>). Not the Skulls'
+		/// tpp_parasite: its clips are the normal Skull's (wmu0), which the armoured one (wmu3, 20 % bigger) plays too.
+		/// </summary>
+		static readonly HashSet<string> OwnSizeSets = new HashSet<string>( StringComparer.OrdinalIgnoreCase )
+		{
+			"tpp_ocelot", "tpp_quiet", "tpp_skullface", "tpp_volgin", "tpp_liquid", "tpp_mantis", "tpp_skullsniper",
+		};
+
 		static bool IsHumanRig( string rig ) => rig != null && ( rig.Equals( HumanRig, StringComparison.OrdinalIgnoreCase ) || rig.Equals( SsdHumanRig, StringComparison.OrdinalIgnoreCase ) );
 
 		/// <summary>A set for people (on a human rig itself or through its base).</summary>
@@ -994,10 +1021,11 @@ namespace FoxEngine.Formats
 			params (string Role, string Clip, string Mtar)[] clips )
 		{
 			var set = new MotionSet { Name = name, Game = game, Rig = rig, Base = baseSet, Description = description };
+			set.OwnSize = OwnSizeSets.Contains( name );
 			foreach ( var (role, clip, otherMtar) in clips )
 				set.Clips.Add( new MotionClipRef { Role = role, Mtar = Under( Mtar, otherMtar ?? mtar ), Clip = Under( Bodies, clip ),
 					Looping = !MotionRoles.IsOneShot( role ) && role != MotionRoles.AimSheet,
-					AsAuthored = MotionRoles.IsUnderground( role ) || FlyerProfiles.Find( name ) != null } );
+					AsAuthored = MotionRoles.IsUnderground( role ) || FlyerProfiles.Find( name ) != null, OwnSize = set.OwnSize } );
 			sets.Add( set );
 			byName[name] = set;
 		}

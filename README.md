@@ -164,7 +164,12 @@ Props page, or pick it on the menu's maps page. The log (`logs/sbox.log`) then s
   player archives.
 - **Decoding** (`Mtar`, `Gani`, `GaniCurves`, `FoxRig`, `MotionDecoder`): each clip's curves are evaluated through the
   rig's units for the character's own skeleton (IK needs its bone lengths), giving parent-relative rotations and
-  positions in the game's space. Archives and clip curves are read once per mount and shared by every character on the
+  positions in the game's space. Shared human clips are made for a common human (legs 0.87 m from hip to ankle), so
+  for a character whose legs are more than 3 % longer or shorter the clip's waist position, root motion and hand and
+  foot targets are scaled by its leg length over that (`MotionLibrary.SizeScale`): Survive's Shell 1.41, the armoured
+  Skull 1.20, child soldiers 0.77. Played unscaled, the Shell stood with its hips at an ordinary man's height and its
+  knees bent 105 degrees, and children walked with their feet in the air. Clips made for the one person who plays them
+  (Volgin's, Eli's, Mantis', Skull Face's own sets and the Shell's crystal slam) are played as stored. Archives and clip curves are read once per mount and shared by every character on the
   rig (`MotionLibrary`); offline that is about 0.2 s once, then 2 to 20 ms a character.
 - **Baking** (`AnimationBaker`, `CharacterPose`, `AnimationSpace`): the same axis change as the meshes, the root raised
   by the character's ground offset, and every bone a clip doesn't move kept at its rest. Loops are played in place.
@@ -339,7 +344,7 @@ hearing ranges and weather rates are the game's and the rest is ours (`WandererP
   at from where it stands; someone it finds no path to it faces for a second before trying again.
 - **Hunting** (meter full): goes for you at its run (2.5 m/s; the Dasher, which shambles like the others until then,
   sprints at 8.5 m/s) and stands facing you 1.5 m away. It hurries at the same pace to a gunshot or to where it lost you. Seeing or hearing you keeps it on you; 4 s without (2 s at night) sends it to where it last knew you
-  were. Speeds are each set's clips' own root travel (walk 0.53 m/s, Shell 0.97, Spider 3, Mimic 0.75, Gecko 1.9 / 4.3).
+  were. Speeds are each set's clips' own root travel (walk 0.53 m/s, Shell 1.37, its 0.97 scaled with its longer legs, Spider 3, Mimic 0.75, Gecko 1.9 / 4.3).
 - Each looks four times a second at its own moment, so a crowd doesn't scan on one frame, and its engine senses
   layer scans players only (not the other NPCs). The engine turns an NPC into its path only above 20 in/s, so a
   wanderer shambling at 21 turns itself below that. `mgsv_ai_debug 1` shows its

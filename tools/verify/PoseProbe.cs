@@ -40,6 +40,10 @@ using FoxEngine.Formats;
 ///                         size in metres, for every catalogue character over 8 m tall ("huge") or those whose id contains
 ///                         text; fails when a box isn't finite, is under 10 cm any way or its centre is outside the draw bounds.
 ///                         POSE_STANCE_OUT=dir also writes each one's idle skin points and both boxes as CSV (never into the project)
+///   POSE_LEGS=all|text    human-rig characters whose bind hip height is off the median by more than POSE_LEGS_TOL
+///                         (default 0.05; 0 lists all): leg length, and the idle's (POSE_LEGS_CLIP=role) hip height and
+///                         knee bend at its first and middle frames; POSE_LEGS_REACH=1 adds each clip's farthest foot
+///                         reach from the hip (about the leg length of whoever the clip was made for)
 ///   POSE_SWEEP=n|all|text also check the bind clip on the first n catalogue recipes, all of them, or those whose id
 ///                         contains text: bone, rotation and vertex error, roots, bones
 /// Synthetic clips (Fox axes: +X the model's left, +Y up, +Z forward; positive angles turn by the right-hand rule):
@@ -168,6 +172,7 @@ public static class PoseProbe
 		if ( Env( "POSE_SWEEP" ) is { } sweep ) failures += Sweep( game, catalog.Recipes, builder, sweep );
 		if ( Env( "POSE_BAKE" ) is { } bake ) failures += BakeSweep( game, index, packages, names, catalog.Recipes, builder, bake );
 		if ( Env( "POSE_STANCE" ) is { } stance ) failures += Stance( game, index, packages, catalog.Recipes, builder, stance );
+		if ( Env( "POSE_LEGS" ) is { } legs ) Legs( game, index, packages, catalog.Recipes, builder, legs );
 
 		Console.WriteLine( $"{game}: pose: {( failures == 0 ? "OK" : failures + " FAILURES" )}" );
 		return failures;
@@ -792,6 +797,88 @@ public static class PoseProbe
 				return null;
 		}
 		return clip;
+	}
+
+	/// <summary>
+	/// POSE_LEGS=all|text: characters on the human rig, their bind hip height (thigh joint above the floor) and leg length,
+	/// and in their idle (POSE_LEGS_CLIP=role, default idle; frames 0 and middle) the posed hip height and knee bend (degrees
+	/// from straight, the larger leg). Lists those whose bind hip height is more than POSE_LEGS_TOL (default 0.05) off the
+	/// median, or every one with POSE_LEGS_TOL=0.
+	/// </summary>
+	static void Legs( string game, FileIndex index, PackageIndex packages, List<CharacterRecipe> recipes, CharacterBuilder builder, string which )
+	{
+		var library = new MotionLibrary( path => packages.TryGet( path, out var packaged ) ? packages.Read( packaged ) : index.TryGet( path, out var location ) ? location.Read() : null, FoxContent.FromName( game ).Game );
+		float tolerance = float.TryParse( Env( "POSE_LEGS_TOL" ), NumberStyles.Float, CultureInfo.InvariantCulture, out var t ) ? t : 0.05f;
+		string role = Env( "POSE_LEGS_CLIP" ) ?? "idle";
+		const float M = FmdlCoordinates.Scale;
+		var rows = new List<(string Id, string Set, float Hip, float Leg, string Posed)>();
+		var seen = new HashSet<string>();
+		foreach ( var recipe in recipes )
+		{
+			if ( which != "all" && recipe.Id.IndexOf( which, StringComparison.OrdinalIgnoreCase ) < 0 ) continue;
+			var set = MotionCatalog.SetFor( recipe, FoxContent.FromName( game ).Game );
+			var rig = set?.Rig ?? MotionCatalog.Find( set?.Base ?? "" )?.Rig;
+			if ( rig == null || !rig.EndsWith( "human_finger.frig", StringComparison.OrdinalIgnoreCase ) ) continue;
+			CharacterGeometry geometry;
+			try { geometry = builder.Build( recipe ); } catch ( Exception ) { continue; }
+			if ( geometry.IsEmpty ) continue;
+			int[] l = { geometry.FindBone( "SKL_030_LTHIGH" ), geometry.FindBone( "SKL_031_LLEG" ), geometry.FindBone( "SKL_032_LFOOT" ) };
+			int[] r = { geometry.FindBone( "SKL_040_RTHIGH" ), geometry.FindBone( "SKL_041_RLEG" ), geometry.FindBone( "SKL_042_RFOOT" ) };
+			if ( l.Any( b => b < 0 ) || r.Any( b => b < 0 ) ) continue;
+			var bones = geometry.Bones;
+			float hip = bones[l[0]].Position.Z / M;
+			float leg = ( Vector3.Distance( bones[l[0]].Position, bones[l[1]].Position ) + Vector3.Distance( bones[l[1]].Position, bones[l[2]].Position ) ) / M;
+			string key = $"{set.Name}|{hip:0.000}|{leg:0.000}";
+			if ( !seen.Add( key ) && Env( "POSE_LEGS_ALL" ) != "1" ) continue;
+			string posed = "-";
+			var clip = library.ClipsFor( recipe, geometry, new List<string>() ).FirstOrDefault( c => c.Name == role );
+			if ( clip != null )
+			{
+				var pose = new CharacterPose( geometry, clip );
+				var parts = new List<string>();
+				foreach ( int f in new[] { 0, pose.FrameCount / 2 } )
+				{
+					var model = pose.Model( f );
+					float Bend( int[] chain )
+					{
+						var a = model[chain[1]].Position - model[chain[0]].Position;
+						var b = model[chain[2]].Position - model[chain[1]].Position;
+						return MathF.Acos( Math.Clamp( Vector3.Dot( Vector3.Normalize( a ), Vector3.Normalize( b ) ), -1, 1 ) ) * 180 / MathF.PI;
+					}
+					float posedHip = ( model[l[0]].Position.Z + model[r[0]].Position.Z ) / 2 / M;
+					parts.Add( string.Format( CultureInfo.InvariantCulture, "f{0} hip {1:0.00} m knee {2:0} deg", f, posedHip, Math.Max( Bend( l ), Bend( r ) ) ) );
+				}
+				posed = string.Join( ", ", parts );
+			}
+			if ( Env( "POSE_LEGS_REACH" ) == "1" )
+			{
+				// The farthest each clip's feet get from the hips: about the leg length of whoever it was made for
+				var parts = new List<string>();
+				foreach ( var c in library.ClipsFor( recipe, geometry, new List<string>() ) )
+				{
+					var pose = new CharacterPose( geometry, c );
+					float reach = 0;
+					for ( int f = 0; f < pose.FrameCount; f++ )
+					{
+						var model = pose.Model( f );
+						reach = Math.Max( reach, Math.Max( Vector3.Distance( model[l[0]].Position, model[l[2]].Position ), Vector3.Distance( model[r[0]].Position, model[r[2]].Position ) ) );
+					}
+					parts.Add( string.Format( CultureInfo.InvariantCulture, "{0} {1:0.000}", c.Name, reach / M ) );
+				}
+				posed += "; reach " + string.Join( ", ", parts );
+			}
+			rows.Add( (recipe.Id, set.Name, hip, leg, posed) );
+		}
+		if ( rows.Count == 0 ) { Console.WriteLine( $"{game}: pose: legs: no human-rig characters match" ); return; }
+		var sorted = rows.Select( x => x.Hip ).OrderBy( x => x ).ToList();
+		float median = sorted[sorted.Count / 2];
+		Console.WriteLine( string.Format( CultureInfo.InvariantCulture, "{0}: pose: legs: {1} distinct human-rig builds, median bind hip height {2:0.000} m; listed: off by more than {3:P0}", game, rows.Count, median, tolerance ) );
+		foreach ( var row in rows.OrderBy( x => x.Hip ) )
+		{
+			float off = row.Hip / median - 1;
+			if ( Math.Abs( off ) <= tolerance && tolerance > 0 ) continue;
+			Console.WriteLine( string.Format( CultureInfo.InvariantCulture, "{0}: pose: legs: {1} ({2}): bind hip {3:0.00} m ({4:+0%;-0%}), leg {5:0.000} m; {6} {7}", game, row.Id, row.Set, row.Hip, off, row.Leg, role, row.Posed ) );
+		}
 	}
 
 	/// <summary>A bone the character lacks: NaN fails every comparison.</summary>

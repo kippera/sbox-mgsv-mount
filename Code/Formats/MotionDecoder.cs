@@ -50,6 +50,16 @@ namespace FoxEngine.Formats
 		/// Patient_ld dead poses: waist at 1.8 km), so the result holds frames 0 to FrameCount - 1.
 		/// </summary>
 		public bool IncludeEndFrame;
+
+		/// <summary>
+		/// Scales everything the clip places in root space (the root motion, the waist's position, the hands' and feet's IK
+		/// targets) about the floor under the root, as the game must for a character bigger or smaller than the one the
+		/// clip was made for: the Skulls' armoured wmu3 plays the normal Skull's wmu0 clips, child soldiers the adult
+		/// soldiers', Survive's Shell the normal wanderer's. Played at 1, such a clip puts the waist at the authored
+		/// person's height and the IK legs bend (taller) or stretch and lift the feet off the floor (shorter).
+		/// Rotations are untouched; 1 (the default) changes nothing. See <see cref="MotionLibrary.SizeScale"/>.
+		/// </summary>
+		public float Scale = 1;
 	}
 
 	/// <summary>What <see cref="MotionDecoder.Decode"/> did, for probes and logs.</summary>
@@ -148,6 +158,7 @@ namespace FoxEngine.Formats
 				ApplyRootRotation = chosen.ApplyRootRotation,
 				RecentreRoot = chosen.RecentreRoot,
 				IncludeEndFrame = chosen.IncludeEndFrame,
+				Scale = chosen.Scale,
 				GroundHeight = character.GroundOffset / FmdlCoordinates.Scale,
 			};
 			return Decode( clip, rig, character.Bones, source, withGround, report );
@@ -313,6 +324,7 @@ namespace FoxEngine.Formats
 				}
 			}
 
+			float scale = options.Scale > 0 && float.IsFinite( options.Scale ) ? options.Scale : 1;
 			var worldRotation = new Quaternion[boneCount];
 			var worldPosition = new Vector3[boneCount];
 			var solved = new bool[boneCount];
@@ -324,7 +336,7 @@ namespace FoxEngine.Formats
 				var root = new RootFrame
 				{
 					Rotation = rootRotation != null ? Rotation( rootRotation, frame ) : Quaternion.Identity,
-					Position = rootPosition != null ? rootPosition.SampleVector( frame ) : Vector3.Zero,
+					Position = rootPosition != null ? rootPosition.SampleVector( frame ) * scale : Vector3.Zero,
 				};
 				root.Inverse = Quaternion.Inverse( root.Rotation );
 				for ( int i = 0; i < boneCount; i++ )
@@ -370,12 +382,12 @@ namespace FoxEngine.Formats
 								// A local position track is an offset from the bone's bind place (TPP's dog muzzles and eyelids
 								// store values within a few millimetres of zero), a root-space one is the bone's whole position
 								var value = position.SampleVector( frame );
-								worldPosition[i] = local ? parentPosition + Vector3.Transform( bindOffset[i] + value, parentRotation ) : value;
+								worldPosition[i] = local ? parentPosition + Vector3.Transform( bindOffset[i] + value, parentRotation ) : value * scale;
 							}
 							break;
 						}
 						case Drive.IkUpper:
-							SolveTwoBone( skeleton, tracks, i, frame, root, worldRotation, worldPosition, bindOffset, solved, report );
+							SolveTwoBone( skeleton, tracks, i, frame, root, scale, worldRotation, worldPosition, bindOffset, solved, report );
 							break;
 					}
 				}
@@ -442,7 +454,7 @@ namespace FoxEngine.Formats
 		/// (target minus the last bone's turned tip offset); the pole turns +Y into the knee or hock direction.</item>
 		/// </list>
 		/// </summary>
-		static void SolveTwoBone( IReadOnlyList<CharacterBone> skeleton, UnitTracks tracks, int upper, int frame, RootFrame root,
+		static void SolveTwoBone( IReadOnlyList<CharacterBone> skeleton, UnitTracks tracks, int upper, int frame, RootFrame root, float scale,
 			Quaternion[] worldRotation, Vector3[] worldPosition, Vector3[] bindOffset, bool[] solved, MotionDecodeReport report )
 		{
 			var unit = tracks.Unit;
@@ -466,7 +478,7 @@ namespace FoxEngine.Formats
 			if ( target == null ) return;
 
 			var a = worldPosition[upper];
-			var goal = root.ToRootSpace( target.SampleVector( frame ) );
+			var goal = root.ToRootSpace( target.SampleVector( frame ) * scale );
 			if ( animal )
 			{
 				// The target is the last bone's tip: step back to its joint along the last bone's own rotation

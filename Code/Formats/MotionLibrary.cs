@@ -86,7 +86,7 @@ namespace FoxEngine.Formats
 			}
 
 			// Animals' clips place the waist behind the model origin; recentring keeps them over their bounds and ragdoll
-			var options = new MotionDecodeOptions { RecentreRoot = animal };
+			var options = new MotionDecodeOptions { RecentreRoot = animal, Scale = animal || reference.OwnSize ? 1 : SizeScale( geometry ) };
 			var clip = MotionDecoder.Decode( gani, rig, geometry, reference.Source, options );
 			if ( clip == null ) return null;
 			clip.Name = reference.Role;
@@ -99,6 +99,40 @@ namespace FoxEngine.Formats
 			// The game's clips that are marked to loop all are; the catalogue only lists loops
 			clip.Looping = clip.Looping || reference.Looping;
 			return clip;
+		}
+
+		/// <summary>
+		/// Leg length (hip joint to ankle, metres) of the common human the shared human clips were made for: every soldier,
+		/// survivor and wanderer model, men and women, measures 0.869 m (POSE_LEGS=all).
+		/// </summary>
+		public const float HumanLegLength = 0.869f;
+
+		/// <summary>
+		/// How much bigger than the common human a character on the human rig is: its leg length (thigh to knee to ankle,
+		/// the mean of both legs, from its own skeleton) over <see cref="HumanLegLength"/>; 1 within 3 % (every ordinary
+		/// man and woman, the Skulls' wmu0 and wmu1, Skull Face, Quiet: played exactly as before) or when the legs are
+		/// missing. The decoder scales the clip's root-space positions by it (<see cref="MotionDecodeOptions.Scale"/>), so
+		/// a big character stands at its own hip height with its knees as straight as the clip's, and a small one keeps its
+		/// feet on the floor: Survive's Shell 1.41, the armoured Skull wmu3 1.20, child soldiers 0.77. Leg length rather
+		/// than hip height above the floor: some models (the player avatars) don't stand their bind pose on their origin.
+		/// </summary>
+		public static float SizeScale( CharacterGeometry geometry )
+		{
+			if ( geometry == null ) return 1;
+			float left = Leg( geometry, "SKL_030_LTHIGH", "SKL_031_LLEG", "SKL_032_LFOOT" );
+			float right = Leg( geometry, "SKL_040_RTHIGH", "SKL_041_RLEG", "SKL_042_RFOOT" );
+			if ( !( left > 0 ) || !( right > 0 ) ) return 1;
+			float scale = ( left + right ) / 2 / HumanLegLength;
+			return Math.Abs( scale - 1 ) <= 0.03f ? 1 : scale;
+		}
+
+		/// <summary>Bind length of a thigh-shin chain in metres (Fox positions), or 0 when a bone is missing.</summary>
+		static float Leg( CharacterGeometry geometry, string thigh, string knee, string ankle )
+		{
+			int a = geometry.FindBone( thigh ), b = geometry.FindBone( knee ), c = geometry.FindBone( ankle );
+			if ( a < 0 || b < 0 || c < 0 ) return 0;
+			var bones = geometry.Bones;
+			return Vector3.Distance( bones[a].FoxPosition, bones[b].FoxPosition ) + Vector3.Distance( bones[b].FoxPosition, bones[c].FoxPosition );
 		}
 
 		/// <summary>

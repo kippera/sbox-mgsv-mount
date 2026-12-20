@@ -163,14 +163,14 @@ namespace FoxEngine.Formats
 					Damage = 18, MinRange = 2f, MaxRange = 5.5f, Reach = 1.3f, Arc = 90, Cooldown = 3, Weight = 3,
 					Travel = 5f, TravelFrom = 0, TravelTo = 47, Source = "Zombie_layers #260 enetzmb_s_atk_blw_a" },
 				Swipe( 10 ) );
-			// Shell: Volgin's heavy walk (vol0non_s_wlk_f_a, 0.97 m/s), the wanderer run; turns slower in its armour. Its
+			// Shell: Volgin's heavy walk (vol0non_s_wlk_f_a, 0.97 m/s) and the wanderer run, both scaled 1.41x with its longer legs (MotionLibrary.SizeScale); turns slower in its armour. Its
 			// own attacks are the crystal arm's: a low sideways sweep and a jump into a two-armed slam that throws you back
-			Add( "ssd_shell", WandererKind.Shambler, WandererTable.Soldier, "zombie", 0.97f, 2.51f, 90f, 6f, true,
+			Add( "ssd_shell", WandererKind.Shambler, WandererTable.Soldier, "zombie", 1.37f, 3.54f, 90f, 6f, true,
 				"Shell wanderers and the infected Seth" ).With(
 				Swipe( 12 ),
 				new SurviveAttack { Name = "crystal sweep", Kind = AttackKind.Strike, Role = MotionRoles.Attack2, Frames = 290, HitFrames = new[] { 140 },
 					Damage = 25, MinRange = 0, MaxRange = 1.2f, Reach = 1.4f, Arc = 140, Cooldown = 4, Weight = 1.5f,
-					Travel = 1.5f, TravelFrom = 72, TravelTo = 135, Source = "ZombieShell_layers #356" },
+					Travel = 2.1f, TravelFrom = 72, TravelTo = 135, Source = "ZombieShell_layers #356" },
 				new SurviveAttack { Name = "crystal slam", Kind = AttackKind.Slam, Role = MotionRoles.Slam, Frames = 300, HitFrames = new[] { 132 },
 					Damage = 35, MinRange = 1.2f, MaxRange = 2.7f, Reach = 1f, Radius = 2.2f, Cooldown = 5, Weight = 1.5f, Knockback = true,
 					Travel = 2f, TravelFrom = 60, TravelTo = 128, Source = "ZombieShell_layers #440" } ).Approach = 0.9f;
