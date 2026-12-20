@@ -50,7 +50,7 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 			bool idle = standing is { IsError: false } && HasAnimation( standing, Idle );
 			if ( soldier && idle ) Soldier( go, title, standing, ragdoll );
 			// Huge ones first, animated or not: a standing box on a moving body is capped at a person's size
-			else if ( standing is { IsError: false } && ragdoll is { IsError: false } && standing.Bounds.Size.z > HugeHeight ) Statue( go, standing, ragdoll, idle );
+			else if ( standing is { IsError: false } && ragdoll is { IsError: false } && standing.Bounds.Size.z > HugeHeight ) Statue( go, standing, ragdoll, idle, CharacterChains.Find( recipe.Id ) );
 			else if ( wanderer is not null && idle && HasAnimation( standing, MotionRoles.Walk ) ) Wanderer( go, title, standing, ragdoll, wanderer );
 			else if ( idle ) Standing( go, standing, ragdoll );
 			else if ( ragdoll is { IsError: false } ) Ragdoll( go, ragdoll );
@@ -96,8 +96,29 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 	/// <summary>Inches (8 m): a character taller than this spawns on a box that doesn't move (<see cref="Statue"/>), animated or not.</summary>
 	const float HugeHeight = 315f;
 
-	/// <summary>A huge character on a box that stays put, playing its idle when it has one (else in its bind pose); turns into the ragdoll when hurt.</summary>
-	static void Statue( GameObject go, Model model, Model ragdoll, bool idle )
+	/// <summary>
+	/// A huge character on a box that stays put, playing its idle when it has one (else in its bind pose); turns into the
+	/// ragdoll when hurt. One made of several copies of its model (<see cref="CharacterChains"/>, the Lord of Dust) stands
+	/// them in a row behind the first, each on a child of its own with its own box, so a hit drops only that segment.
+	/// </summary>
+	static void Statue( GameObject go, Model model, Model ragdoll, bool idle, CharacterChains.Chain? chain )
+	{
+		if ( chain is not { Count: > 1 } chained )
+		{
+			StatuePart( go, model, ragdoll, idle );
+			return;
+		}
+
+		for ( int i = 0; i < chained.Count; i++ )
+		{
+			var segment = new GameObject( go, true, $"Segment {i + 1}" );
+			segment.LocalPosition = new Vector3( -i * chained.Spacing, 0f, 0f );
+			StatuePart( segment, model, ragdoll, idle );
+		}
+	}
+
+	/// <summary>One standing model of a <see cref="Statue"/>: its renderer, its box and its ragdoll switch.</summary>
+	static void StatuePart( GameObject go, Model model, Model ragdoll, bool idle )
 	{
 		var bounds = model.Bounds;
 		var renderer = go.AddComponent<SkinnedModelRenderer>();
@@ -117,6 +138,7 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 		box.Scale = new Vector3( Math.Max( bounds.Size.x * 0.8f, 4f ), Math.Max( bounds.Size.y * 0.8f, 4f ), Math.Max( bounds.Size.z, 4f ) );
 		box.Surface = Surface.FindByName( "flesh" );
 
+		// A body per segment, so a hit lands on that segment's object and its own switch
 		var body = go.AddComponent<Rigidbody>();
 		body.EnableImpactDamage = false;
 		body.MotionEnabled = false;

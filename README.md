@@ -243,8 +243,8 @@ CATALOG_BUILD=all`). Titles are "name (the .parts or variation they come from)".
 - **Wanderers** (49): Wanderer (two models), Bomber, Dasher, Shell wanderer, Armored wanderer, Armored gunner, Pack
   wanderer, WCS wanderer, XOF wanderer, Seth, infected (and Mk II); plus "Wanderer, outfit 1" to "outfit 37", the other
   clothes the game puts on the common Wanderer.
-- **Creatures** (4): Mimic, Spider, Siren camera, Gecko. **Bosses** (3): Gluttony, Aerial, Lord of Dust (the kaiju,
-  35 m tall). **Machines** (3): Metal Gear REX, Metal Gear RAY, Shagohod.
+- **Creatures** (4): Mimic, Spider, Siren camera, Gecko. **Bosses** (3): Gluttony, Aerial, Lord of Dust (the kaiju:
+  four 35 m segments joined head to tail, about 200 m long, as the game links them). **Machines** (3): Metal Gear REX, Metal Gear RAY, Shagohod.
 - The Phantom Pain's characters Survive ships again (23 animals, Snake, Miller, the male avatar body, two staff bodies, a
   Soviet soldier) are listed only when The Phantom Pain isn't installed; otherwise its own mount lists them.
 - Ragdolls (all games): anything whose size says it weighs more than 2 t now weighs up to 50 t (kaiju, bosses, Metal
@@ -266,7 +266,7 @@ game pairs with each of them:
   with Volgin's heavy walk.
 - **Soviet soldier and Diamond Dogs staff**: the rifle set from Survive's copy of The Phantom Pain's soldier archive
   (patrol idle and walk, run, crouched and standing ready idles). They stay plain NPCs, not MGSV soldiers.
-- **Creatures, bosses and Metal Gears**, each on its own rig: the Lord of Dust (idle and walk), Gluttony, Spider and
+- **Creatures, bosses and Metal Gears**, each on its own rig: the Lord of Dust (Kaiju_layers' standing idle on each of its four segments, and walk), Gluttony, Spider and
   Gecko (idle, walk, run), Mimic (idle, walk), Aerial (two hovering loops), Siren camera, REX and Shagohod (idle).
   RAY has no set: none of its clips is flagged to loop and each ends far from where it starts.
 - **Animals**: The Phantom Pain's dog, bear, goat and zebra sets, whose archives Survive ships at the same paths; its
@@ -282,7 +282,8 @@ game pairs with each of them:
 Known gaps: the Wanderer models draw a black low-poly body over their clothes (one mesh group whose material the
 mount colours wrong; it needs a look in s&box before anything hides it); the female player's face has no colour map
 (grey); the Gecko's guns (separate .parts at its connection points) aren't attached; huge characters aren't moved
-clear of the spawn point (the Lord of Dust is 58 m across). Animation: RAY stands in its bind pose; the Bomber's sac
+clear of the spawn point (the Lord of Dust is 58 m across and 200 m long); the Lord of Dust's segments stand in a
+straight row and each falls on its own when hit (the game links them in code, which the mount doesn't follow). Animation: RAY stands in its bind pose; the Bomber's sac
 and the Shell's armour carry extra bones whose extension archives have no rig, so they stay at rest; Shagohod (6.7 m)
 is under the 8 m line, so its standing box is capped at 5 m (the Gecko, 4.2 m, now walks with a hull of the same cap); the creature clips' roles
 (idle against walk) are our reading of unnamed clips.

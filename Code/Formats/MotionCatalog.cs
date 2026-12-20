@@ -570,8 +570,10 @@ namespace FoxEngine.Formats
 
 			// Bosses, creatures and machines, each on its own rig
 			Add( "ssd_kaiju", ssd, SsdRigFolder + "ssd_kaiju.frig", null, SsdMtar + "kaiju/Kaiju_layers.mtar",
-				"Lord of Dust (SsdKaijuParameter: Kaiju_layers plus Kaiju_10035): idle kij0eve_s_idle1_lp, walk #3 (unnamed, 1.9 m/s)",
-				( MotionRoles.Idle, SsdBodies + "kij0/kij0eve/kij0eve_s_idle1_lp", SsdMtar + "kaiju/Kaiju_10035.mtar" ),
+				"Lord of Dust (SsdKaijuParameter: Kaiju_layers plus Kaiju_10035): idle #2, walk #3 (unnamed, 1.9 m/s)",
+				// Kaiju_layers' own standing loop, not the s10035 event idle (kij0eve_s_idle1_lp): that one rears the
+				// front up 7 m and swings the back 11 m aside, so the segments of the chain (CharacterChains) can't meet
+				( MotionRoles.Idle, "0xfc50b971593ce2f8", null ),
 				( MotionRoles.Walk, "0xfc513d77d1ea8fad", null ) );
 			Add( "ssd_gluttony", ssd, SsdRigFolder + "ssd_gluttony.frig", null, SsdMtar + "gluttony/Gluttony_layers.mtar",
 				"Gluttony (npc_parts_gluttony_normal.fpk); unnamed: idle #12, walk #16 (2.3 m/s), run #29 (2.8 m/s)",
