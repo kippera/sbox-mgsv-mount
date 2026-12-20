@@ -33,6 +33,23 @@ All in `/Assets/tpp/pack/mission2/online/o50050/o50050_area.fpk` / `.fpkd` (FOB 
   partsFile). TppUavLocatorParameter has only `identifier`. Routes are named in the layout Lua (patrol `rt_ptl_*` /
   `rts_around_*`, combat `rt_cbt_*`); their heights are in .frt route files, which the mount can't read.
 - No UAV-named sounds (.sbp/.wem); they're probably hashed events in common banks.
+- Sounds, checked 2026-12-20: neither file names any. The .parts (20 entities: DataSet, ModelDescription, 3
+  FoxTargetDescription, 9 EffectDescription, 6 FileResourceDescription) has no sound description, no .sbp/.bnk and no
+  Wwise event. The clip `uav0_s_idl` has no motion events: its FoxData holds only the skeleton list and the UNIT
+  tracks, and the "sd" category hash appears nowhere in the .mtar (`UAV=1 UAV_EVENTS=1`). The local TPP wwnames
+  list has no UAV, drone or rotor names. So the rotor loop, gunfire and explosion sounds are posted from C++ (TppUav)
+  by event ids we don't have names for.
+- Effects in the .parts, full paths (each EffectDescription: attach point, offset, file):
+  - MuzzleFlash: CNP_LMG_MUZZLE_FRASH, `/Assets/tpp/effect/vfx_data/muzzle/fx_tpp_mzfasr10m_s0FG.vfx`
+  - MuzzleFlashUnderBarrel: CNP_GRENADE_MUZZLE_FRASH, `/Assets/tpp/effect/vfx_data/muzzle/fx_tpp_mzfgrl01_s0LG.vfx`
+  - Lamp: CNP_EYE offset (-0.0485, 0.04, 0.085), `/Assets/tpp/effect/vfx_data/mecha/fx_tpp_mchctvflrchf01_s0.vfx`
+  - BrokenSmoke: SKL_000_ROOT, `fx_tpp_smkmchbrk01_m1LG` (by name, through the vfx file loader, no path)
+  - BreakExplosion: SKL_000_ROOT, variation "Mch", `/Assets/tpp/effect/vfx_data/explosion/fx_tpp_expgrnd01_s2LG.vfx`
+  - Light: CNP_LIGHT, `/Assets/tpp/effect/vfx_data/flare/fx_tpp_gunlgt02_s5MG.vfx`
+  - DropWater: SKL_000_ROOT, `/Assets/tpp/effect/vfx_data/splash/fx_tpp_splwtr09_s1.vfx`
+  - BreakExplosionS: SKL_000_ROOT, `/Assets/tpp/effect/vfx_data/explosion/fx_tpp_expuav01_s2.vfx`
+  - Ricochet: no attach point, `/Assets/tpp/effect/vfx_data/ricochet/fx_tpp_rctirn01L_s0LG.vfx`
+  None starts by itself (createStartEffect false); C++ switches them on by part name.
 
 ## Mesh groups (none hidden by default)
 
