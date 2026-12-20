@@ -64,6 +64,9 @@ namespace FoxEngine.Formats
 	/// </summary>
 	public sealed class WwiseBank
 	{
+		/// <summary>Wwise's feedback (controller rumble) node, a v88 container child with no sound of its own.</summary>
+		public const byte FeedbackNodeType = 17;
+
 		public const byte ActionType = 3, EventType = 4, SoundType = 2, RandomSequenceType = 5, SwitchType = 6, ActorMixerType = 7, LayerType = 9, DialogueEventType = 15;
 
 		/// <summary>The play action's type (u16): "play" (0x03) on the object it targets (0x04).</summary>
@@ -313,7 +316,9 @@ namespace FoxEngine.Formats
 
 		/// <summary>
 		/// The MGSV banks' (v88) child list, found as the mount always has: the first count of 1-600 ids that are all audio
-		/// nodes of this bank (their containers keep their children in the one bank, and the voice banks rely on this).
+		/// nodes of this bank (their containers keep their children in the one bank, and the voice banks rely on this). A
+		/// feedback node (<see cref="FeedbackNodeType"/>: the controller rumble TPP's footstep switches hold beside their
+		/// sounds) counts as a child too; nothing plays it.
 		/// </summary>
 		List<uint> LegacyChildren( WwiseObject obj, out int at )
 		{
@@ -326,7 +331,7 @@ namespace FoxEngine.Formats
 				if ( n < 1 || n > 600 || p + 4 + 4 * (long)n > end ) continue;
 				bool all = true;
 				for ( int i = 0; i < n && all; i++ )
-					all = Objects.TryGetValue( BitConverter.ToUInt32( data, p + 4 + 4 * i ), out var c ) && IsNode( c.Type );
+					all = Objects.TryGetValue( BitConverter.ToUInt32( data, p + 4 + 4 * i ), out var c ) && ( IsNode( c.Type ) || c.Type == FeedbackNodeType );
 				if ( !all ) continue;
 				for ( int i = 0; i < n; i++ ) children.Add( BitConverter.ToUInt32( data, p + 4 + 4 * i ) );
 				at = p;
