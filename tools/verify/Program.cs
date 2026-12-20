@@ -55,6 +55,8 @@ using FoxEngine.Formats;
 ///                     VOICE_LANG=russian,...)
 ///   SOUNDS=1          SoundsProbe (GAME=survive): the creature sounds: every sound bank indexed, every sound event of every
 ///                     Survive creature clip resolved and decoded (SOUNDS_OUT=dir, SOUNDS_TREE=a,b, SOUNDS_ALL=1, SOUNDS_CLIPS=1)
+///   TPP_SOUNDS=1      TppSoundsProbe (GAME=tpp): the sounds TPP effects post: the effect banks indexed (v88), every .vfx's events
+///                     resolved, the wired effects' decoded (TPP_SOUNDS_OUT=dir, TPP_SOUNDS_EVENTS=a,b)
 ///   UAV=1             UavProbe (GAME=tpp): the enemy UAV built as the mount builds it: bones, weapon choices, colours,
 ///                     hit volumes, its idle decoded on its own rig with the side legs folded (UAV_DUMP=1, UAV_EVENTS=1,
 ///                     UAV_FX=text for the .parts effect census)
@@ -259,6 +261,7 @@ static class Program
 		failures += SensesProbe.Run( game, index, names );
 		failures += VoiceProbe.Run( game, index, names );
 		failures += SoundsProbe.Run( game, index, names );
+		failures += TppSoundsProbe.Run( game, index, names );
 		failures += CensusProbe.Run( game, index, names );
 		failures += UavProbe.Run( game, index, names );
 		failures += VfxProbe.Run( game, index, names );

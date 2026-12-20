@@ -71,7 +71,7 @@ internal static class VoiceLoader
 		return bank.Resolved > 0 ? bank : null;
 	}
 
-	static WwiseCodebooks Codebooks( FoxMount mount )
+	internal static WwiseCodebooks Codebooks( FoxMount mount )
 	{
 		lock ( codebooks )
 		{

@@ -107,3 +107,18 @@ Smoke = deploys smoke; Sleep grenade = knocks out intruders; Battery-draining = 
   `/Assets/tpp/parts/weapon/bul/bu01_whed0_def.parts`.
 - TppDefine.lua:31 MAX_UAV_COUNT 16.
 - Not in data (C++): HP, sight cone and range, speed, patrol height, fire rate.
+
+## Effect sounds (TPP)
+
+`SKIP_BUILD=1 GAME=tpp TPP_SOUNDS=1 tools/verify.sh`: The Phantom Pain's effect banks are the .sbp packages directly in
+`/Assets/tpp/sound/asset/` less the voice (`vox_*`) and music (`bgm*`) ones: 84 packages, all bank version 88, indexed
+in about 55 ms (28,808 objects, 3,268 events, 2,892 wems, 4.4 MB of hierarchy). The shared `SoundLibrary` and
+`WwiseEventPlayer` read them unchanged (v88 keeps the original child-list rule): switch containers 429/441 laid out,
+random/sequence 9,847/9,856, layers 58/58. 254 TPP effects post 173 distinct events: 169 play sounds, 4 only source
+plugins, none missing from the banks.
+
+Of the effects the soldiers and the UAV play, four name sounds: the hand grenade blast and the ground explosion
+(`Play_sfx_w_p_grenade_exp`, common_bank_01, a layer of 3 PCM sounds, 7.6 s), the smoke grenade
+(`Play_sfx_m_smoke_candle_on`, common_bank_01, 2 sounds) and the UAV's broken smoke (`Play_sfx_c_damage_smoke`,
+vehicle_000_resident, 1 sound). The muzzle flashes, the ricochet, the camera lamp and light and expuav01 name none:
+gunshots live in the weapon banks (`w_ar00`, `w_gl00`, `w_hg00` ... `w_sr01`) and are posted by the game's code.

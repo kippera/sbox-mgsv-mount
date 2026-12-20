@@ -1,4 +1,6 @@
+using FoxEngine.Formats;
 using FoxEngine.Mounts;
+using FoxEngine.Resource;
 
 namespace FoxEngine.Effects;
 
@@ -17,12 +19,16 @@ namespace FoxEngine.Effects;
 /// explosions (BreakExplosion's "Mch" variation isn't supported by the runtime: the base effect plays), and the
 /// Ricochet off iron, which the soldiers' and the UAV's own rounds show on metal.</item>
 /// </list>
-/// The sounds these effects name post only for Survive's banks so far: TPP's play silently.
+/// The Wwise events an effect names (the grenade's blast, the smoke pop, the UAV's smoke and explosion) are posted here
+/// where it plays, from TPP's own banks (<see cref="TppSoundLoader"/>); the flashes, lamp, light and ricochet name none.
 /// </summary>
 public static class MgsvEffects
 {
 	[ConVar( "mgsv_effects", Help = "MGSV soldiers and the UAV show the game's own particle effects (1) or none (0)" )]
 	public static bool Enabled { get; set; } = true;
+
+	[ConVar( "mgsv_effects_volume", Help = "Volume of the sounds the MGSV soldiers' and the UAV's effects play (0-1)" )]
+	public static float Volume { get; set; } = 1f;
 
 	public const string RifleFlash = "fx_tpp_mzf00_s0";
 	public const string GrenadeBlast = "fx_tpp_wepgreexp01_s2LG";
@@ -59,11 +65,80 @@ public static class MgsvEffects
 	{
 		if ( !On || Mount is not { } mount ) return;
 		FoxEffectLibrary.Preload( mount, names );
+		lock ( warming )
+			foreach ( var name in names ) if ( !warmed.Contains( name ) ) warming.Add( name );
+		Warm( mount );
 	}
 
 	/// <summary>Plays an effect here only (a state every machine has; or the broadcast arriving). Null when it isn't played.</summary>
-	public static FoxEffect Play( string name, Vector3 position, Rotation rotation, bool looping = false, GameObject parent = null ) =>
-		On ? FoxEffect.Play( Game.ActiveScene, Mount, name, new global::Transform( position, rotation ), looping, parent ) : null;
+	public static FoxEffect Play( string name, Vector3 position, Rotation rotation, bool looping = false, GameObject parent = null )
+	{
+		if ( !On || Mount is not { } mount ) return null;
+		var effect = FoxEffect.Play( Game.ActiveScene, mount, name, new global::Transform( position, rotation ), looping, parent );
+		if ( effect.IsValid() ) PostSounds( mount, name, position );
+		return effect;
+	}
+
+	// Effect sounds: the events an effect names, posted once where it starts (the runtime posts Survive's itself)
+
+	/// <summary>Most effect sounds playing at once; past it a new one is skipped.</summary>
+	const int MaxSounds = 16;
+
+	static readonly List<SoundHandle> playing = new();
+	static readonly HashSet<string> warming = new( StringComparer.Ordinal ), warmed = new( StringComparer.Ordinal );
+
+	/// <summary>
+	/// Starts decoding the sounds of the preloaded effects whose .vfx and banks are ready (checked on each preload and
+	/// play, so a grenade's blast is decoded long before the first grenade; a sound not decoded yet is missed once).
+	/// </summary>
+	static void Warm( FoxMount mount )
+	{
+		if ( warming.Count == 0 || TppSoundLoader.BankFor( mount ) is not { } bank ) return;
+		lock ( warming )
+		{
+			foreach ( var name in warming.ToArray() )
+			{
+				var prepared = FoxEffectLibrary.Get( mount, name, out var problem );
+				if ( prepared is null && problem is null ) continue;
+				warming.Remove( name );
+				warmed.Add( name );
+				if ( prepared is null ) continue;
+				var events = prepared.Effect.Sounds.Where( s => s.Event is not null ).Select( s => WwiseBank.Fnv1Lower( s.Event ) ).ToList();
+				if ( events.Count > 0 ) CreatureSoundLoader.Prepare( mount, bank, events );
+			}
+		}
+	}
+
+	/// <summary>Posts the effect's Wwise events at a point (one-shots; nothing for an effect that names none).</summary>
+	static void PostSounds( FoxMount mount, string name, Vector3 position )
+	{
+		Warm( mount );
+		if ( Volume <= 0f || TppSoundLoader.BankFor( mount ) is not { } bank ) return;
+		var prepared = FoxEffectLibrary.Get( mount, name, out _ );
+		if ( prepared is null || prepared.Effect.Sounds.Count == 0 ) return;
+		playing.RemoveAll( h => h is null || !h.IsValid() || !h.IsPlaying );
+		var random = new Random( Game.Random.Int( 0, int.MaxValue ) );
+		foreach ( var sound in prepared.Effect.Sounds )
+		{
+			if ( sound.Event is null ) continue;
+			List<WwisePlay> plays;
+			try { plays = bank.Player.Resolve( WwiseBank.Fnv1Lower( sound.Event ), null, random ); }
+			catch ( Exception ) { continue; }
+			foreach ( var play in plays )
+			{
+				if ( playing.Count >= MaxSounds ) return;
+				var file = CreatureSoundLoader.Sound( mount.Ident, CreatureSoundLoader.Clip( mount, bank, play.Wem ) );
+				if ( file is null ) continue;
+				var handle = Sound.PlayFile( file, Math.Clamp( Volume, 0f, 1f ), 1f );
+				if ( handle is null || !handle.IsValid() ) continue;
+				handle.Position = position;
+				handle.Distance = 150f * Npc.SoldierSettings.Metre;
+				handle.MinDistance = 6f * Npc.SoldierSettings.Metre;
+				playing.Add( handle );
+				if ( FoxEffectSettings.Debug ) Log.Info( $"mgsv effect {name}: {sound.Event} plays wem {play.Wem}" );
+			}
+		}
+	}
 
 	/// <summary>
 	/// Host: plays an effect on every machine (one unreliable message; a lost one is a missed flash).
