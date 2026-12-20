@@ -22,7 +22,7 @@ namespace FoxEngine.Npc;
 /// </summary>
 public sealed partial class MgsvSoldier : Component.IDamageable
 {
-	public const float MaxStamina = 3000f, HelmetLife = 500f;
+	public const float MaxStamina = 3000f;
 
 	/// <summary>Damage (the game's units, after scaling) that knocks him off his feet: more than half his life in one go.</summary>
 	const float KnockdownDamage = 1400f;
@@ -36,7 +36,6 @@ public sealed partial class MgsvSoldier : Component.IDamageable
 	/// <summary>On the ground: knocked down or out, until he is back on his feet. Synced for the hull.</summary>
 	[Sync( SyncFlags.FromHost )] public bool Lying { get; set; }
 
-	float helmetLife = HelmetLife;
 	int deflected;
 	float pendingStamina;
 	Vector3 lastHitPosition, lastHitImpulse;
@@ -56,7 +55,9 @@ public sealed partial class MgsvSoldier : Component.IDamageable
 
 	/// <summary>
 	/// Each round of a sandbox gun, before the volley is added up (host): one that glances off a helmet or armour plate
-	/// does nothing (the plate's metal hitbox gave the sparks), and wears the helmet down.
+	/// does nothing (the plate's metal hitbox gave the sparks). Any round on a helmet knocks it flying, as in the game
+	/// (the helmet takes the first hit); <see cref="SoldierSettings.ArmourPierce"/> decides whether it went through too,
+	/// and so killed him.
 	/// </summary>
 	bool IDamageable.OnTraceAttack( in DamageInfo hit )
 	{
@@ -64,17 +65,9 @@ public sealed partial class MgsvSoldier : Component.IDamageable
 		if ( tags is null || tags.Has( "melee" ) || tags.Has( "explosion" ) ) return false;
 		bool helmet = tags.Has( "helmet" ), armour = tags.Has( "armour" );
 		if ( !helmet && !armour ) return false;
-		if ( hit.Damage >= SoldierSettings.ArmourPierce )
-		{
-			// Heavy enough to go through: the helmet comes off with it
-			if ( helmet ) LoseHelmet();
-			return false;
-		}
-		if ( helmet )
-		{
-			helmetLife -= hit.Damage * SoldierSettings.DamageTaken;
-			if ( helmetLife <= 0 ) LoseHelmet();
-		}
+		if ( helmet ) LoseHelmet( hit.Position, ( hit.Position - hit.Origin ).Normal );
+		// Heavy enough to go through: a hit to the head (it kills), or plate (softened in OnDamaging)
+		if ( hit.Damage >= SoldierSettings.ArmourPierce ) return false;
 		deflected++;
 		hit.Damage = 0;
 		return false;
@@ -265,12 +258,34 @@ public sealed partial class MgsvSoldier : Component.IDamageable
 	/// <summary>His helmet has been knocked off (synced, so every machine takes it off him).</summary>
 	[Sync( SyncFlags.FromHost )] public bool HelmetLost { get; set; }
 
-	/// <summary>Knocks his helmet off (host).</summary>
-	void LoseHelmet()
+	/// <summary>Knocks his helmet off (host): it flies from his head, pushed the way the round went.</summary>
+	void LoseHelmet( Vector3 at, Vector3 direction )
 	{
-		helmetLife = 0;
+		if ( HelmetLost ) return;
 		HelmetLost = true;
 		nextHitboxCheck = 0;
+		ThrowHelmet( at, direction );
+	}
+
+	/// <summary>The helmet as a loose prop ("helmet.vmdl" below his model, <see cref="SoldierHelmetLoader"/>) where he wore it, flying.</summary>
+	void ThrowHelmet( Vector3 at, Vector3 direction )
+	{
+		var gear = SoldierHitboxes.For( Renderer?.Model?.ResourcePath );
+		if ( gear?.HeadBone is null || !Renderer.TryGetBoneTransform( gear.HeadBone, out var head ) ) return;
+		var model = Model.Load( $"{Renderer.Model.ResourcePath}/{SoldierHelmetLoader.ChildName}" );
+		if ( model is null || model.IsError || model.Physics is null ) return;
+
+		var go = new GameObject( true, "mgsv_helmet" );
+		go.WorldTransform = head.WithScale( 1f );
+		go.Tags.Add( "debris" );
+		go.AddComponent<ModelRenderer>().Model = model;
+		go.AddComponent<ModelCollider>().Model = model;
+		var body = go.AddComponent<Rigidbody>();
+		go.NetworkSpawn();
+		// Off the back of his head and up, spinning
+		var push = direction.WithZ( 0 ).Normal * Game.Random.Float( 120f, 200f ) + Vector3.Up * Game.Random.Float( 120f, 180f );
+		body.Velocity = push;
+		body.AngularVelocity = Vector3.Random * 12f;
 	}
 
 	/// <summary>
@@ -288,11 +303,7 @@ public sealed partial class MgsvSoldier : Component.IDamageable
 		if ( helmetTakenOff )
 		{
 			// Put back on in the inspector: a fresh helmet
-			if ( !IsProxy && SoldierHitboxes.SetFor( Renderer ).StartsWith( "helmet" ) )
-			{
-				HelmetLost = false;
-				helmetLife = HelmetLife;
-			}
+			if ( !IsProxy && SoldierHitboxes.SetFor( Renderer ).StartsWith( "helmet" ) ) HelmetLost = false;
 			return;
 		}
 		var gear = SoldierHitboxes.For( Renderer.Model?.ResourcePath );

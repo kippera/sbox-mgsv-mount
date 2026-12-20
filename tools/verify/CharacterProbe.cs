@@ -313,10 +313,14 @@ public static class CharacterProbe
 		}
 		var materialGroup = geometry.MaterialGroups.Find( g => string.Equals( g.Name, Environment.GetEnvironmentVariable( "RENDER_MATERIAL" ), StringComparison.OrdinalIgnoreCase ) );
 		obj.AppendLine( $"# body groups: {string.Join( "; ", geometry.BodyGroups )}; material group {materialGroup?.Name ?? "default"}" );
+		// RENDER_HELMET=1: the helmet alone, as "helmet.vmdl" below a soldier is made (SoldierGear.HelmetBatches)
+		var helmetOnly = Environment.GetEnvironmentVariable( "RENDER_HELMET" ) == "1" ? SoldierGear.HelmetBatches( geometry ) : null;
+		if ( helmetOnly != null ) Console.WriteLine( $"characters: {recipe.Id}: helmet batches [{string.Join( ", ", helmetOnly )}]" );
 		for ( int b = 0; b < geometry.Batches.Count; b++ )
 		{
 			var built = geometry.Batches[b];
-			if ( built.BodyGroup >= 0 )
+			if ( helmetOnly != null && !helmetOnly.Contains( b ) ) continue;
+			if ( built.BodyGroup >= 0 && helmetOnly == null )
 			{
 				var group = geometry.BodyGroups[built.BodyGroup];
 				if ( !built.Choices.Contains( picked.TryGetValue( group.Name, out int want ) ? want : 0 ) ) continue;

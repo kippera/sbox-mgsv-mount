@@ -43,6 +43,12 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 		lock ( remembered ) remembered[id] = (geometry, clips);
 	}
 
+	/// <summary>The character the model loader built for <paramref name="id"/>, or null (then build it again).</summary>
+	internal static CharacterGeometry RememberedGeometry( string id )
+	{
+		lock ( remembered ) return remembered.TryGetValue( id, out var known ) ? known.Geometry : null;
+	}
+
 	protected override object Load()
 	{
 		CharacterGeometry geometry;

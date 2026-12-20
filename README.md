@@ -248,8 +248,9 @@ Crouching and idling (built 2026-12-20, not yet seen in s&box): TPP soldiers cro
 into cover within 5 m and back down from a peek; further, or in GZ (which has no crouched walk), they stand to move.
 At his post a relaxed soldier now and then plays one of the game's idle routines (`pat_idl_act_*`: smoking, shading
 his eyes, stretching, rubbing his neck, wiping his brow, a yawn, checking his rifle or his watch, getting his breath
-back); any alarm breaks it off. TPP only (GZ's soldiers have none). The names are read off the poses; there is no
-cigarette prop. Console: `mgsv_ai_crouch_move` (metres), `mgsv_ai_routines 0|1`, `mgsv_ai_routine_gap` (seconds).
+back); any alarm breaks it off. TPP only (GZ's soldiers have none). The names are read off the poses. The game has
+no soldier cigarette, so the smoker holds Snake's Phantom Cigar (`/Assets/tpp/item/cig`) between his left fingers
+once he has lit it, until he drops it; nothing is in his mouth while he lights up. Console: `mgsv_ai_crouch_move` (metres), `mgsv_ai_routines 0|1`, `mgsv_ai_routine_gap` (seconds).
 
 Being hit (stage 3d, built 2026-12-20, not yet seen in s&box; `MgsvSoldier.Damage.cs`, `SoldierHitboxes.cs`): the
 game's soldier numbers from `Soldier2ParameterTables.lua` (life 2600, stamina 3000, helmet 500, out cold 50 s), with
@@ -258,8 +259,10 @@ five body hits). Each soldier model carries hitboxes on its ragdoll's capsules, 
 head kills (`mgsv_ai_headshot`), arms and legs take about half. Helmets are a metal hitbox over the crown, body armour
 makes the chest metal, and the armoured soldiers (sva0, pfa0) are metal all over, one hitbox set per helmet and armour
 combination so taking them off in the inspector makes those parts flesh again. Rounds lighter than
-`mgsv_ai_armour_pierce` (default 60: of the sandbox's guns only the sniper) spark off metal and do nothing; a helmet
-comes off once it has soaked up 500, or at once to a heavier round; plate softens what gets through. Explosions hurt
+`mgsv_ai_armour_pierce` (default 60: of the sandbox's guns only the sniper) spark off metal and do nothing; plate
+softens what gets through. As in the game the helmet takes the first round to the head and flies off (its own meshes
+as a physics prop, `<soldier>.vmdl/helmet.vmdl`); a round under the same threshold leaves him alive, a heavier one
+kills. Explosions hurt
 as usual. Melee takes stamina instead (`mgsv_ai_melee_stamina`): with none he is knocked out for `mgsv_ai_faint_time`
 seconds, then gets up groggy and wary. A hit turns him on whoever fired, with a grunt (the game's damage voices), and
 plays the game's flinch for where he was hit, crouched or standing, front or back; a hit for over half his life, or

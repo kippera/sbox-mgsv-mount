@@ -42,7 +42,8 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 
 	/// <summary>
 	/// "ragdoll.vmdl" below a character is the same character with a jointed ragdoll; "soldier.ag" below an armed
-	/// soldier is his animation graph (<see cref="SoldierGraphLoader"/>).
+	/// soldier is his animation graph (<see cref="SoldierGraphLoader"/>), and "helmet.vmdl" his helmet alone, to knock
+	/// off (<see cref="SoldierHelmetLoader"/>).
 	/// </summary>
 	protected override ResourceLoader ResolveChild( string name, out ResourceType type )
 	{
@@ -55,6 +56,8 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 			type = ResourceType.AnimationGraph;
 			return new SoldierGraphLoader( recipe ) { Flags = ResourceFlags.DeveloperOnly };
 		}
+		if ( animate && name.Equals( SoldierHelmetLoader.ChildName, StringComparison.OrdinalIgnoreCase ) )
+			return new SoldierHelmetLoader( recipe ) { Flags = ResourceFlags.DeveloperOnly };
 		return null;
 	}
 

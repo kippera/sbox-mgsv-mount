@@ -18,11 +18,11 @@ namespace FoxEngine.Resource;
 /// </summary>
 internal static class SoldierHitboxes
 {
-	public const int HelmetKind = 201, ArmourKind = 211;
+	public const int HelmetKind = SoldierGear.HelmetKind, ArmourKind = SoldierGear.ArmourKind;
 	public const string Flesh = "flesh", Metal = "metal";
 
 	/// <summary>What a soldier's model can wear: the body group switching the helmet and which of its choices show it, the same for body armour, and whether he is in armour plate.</summary>
-	public sealed record Gear( string HelmetGroup, bool[] HelmetOn, string ArmourGroup, bool[] ArmourOn, bool Plate );
+	public sealed record Gear( string HelmetGroup, bool[] HelmetOn, string ArmourGroup, bool[] ArmourOn, bool Plate, string HeadBone );
 
 	static readonly Dictionary<string, Gear> byModel = new( StringComparer.OrdinalIgnoreCase );
 
@@ -77,25 +77,12 @@ internal static class SoldierHitboxes
 				foreach ( bool armour in armourGroup is null ? new[] { builtArmour } : new[] { false, true } )
 					AddSet( builder.AddHitboxSet( SetName( helmet, armour ) ), geometry, layout, helmet, armour, false, toEngine );
 
-		lock ( byModel ) byModel[path] = new Gear( helmetGroup, helmetOn, armourGroup, armourOn, plate );
+		var head = layout.Bodies.Find( b => b.Role == "head" );
+		string headBone = head is null ? null : geometry.Bones[head.Bone].Name;
+		lock ( byModel ) byModel[path] = new Gear( helmetGroup, helmetOn, armourGroup, armourOn, plate, headBone );
 	}
 
-	/// <summary>The body group switching <paramref name="kind"/> and, per choice, whether it shows that gear.</summary>
-	static (string Group, bool[] On) WornBy( CharacterGeometry geometry, int kind )
-	{
-		var group = geometry.BodyGroups.Find( g => g.Kinds.Contains( kind ) );
-		if ( group is null ) return (null, null);
-		string name = FovaOutfit.Equipment.TryGetValue( kind, out var known ) ? known.Name : null;
-		// Choice 0 is the outfit as built: its label lists what is worn ("helmet", "cap + goggles")
-		bool built = name is not null && group.Choices.Count > 0 && group.Choices[0].Label.Contains( name, StringComparison.OrdinalIgnoreCase );
-		var on = new bool[group.Choices.Count];
-		for ( int c = 0; c < on.Length; c++ )
-		{
-			var (_, choiceKind, option) = group.Choices[c];
-			on[c] = c == 0 ? built : choiceKind == kind ? option != FovaOutfit.None : built;
-		}
-		return (group.Name, on);
-	}
+	internal static (string Group, bool[] On) WornBy( CharacterGeometry geometry, int kind ) => SoldierGear.WornBy( geometry, kind );
 
 	static void AddSet( HitboxSetBuilder set, CharacterGeometry geometry, CharacterRagdoll layout, bool helmet, bool armour, bool plate, Func<System.Numerics.Vector3, Vector3> toEngine )
 	{
