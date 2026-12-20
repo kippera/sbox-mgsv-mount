@@ -148,8 +148,159 @@ public static class TppSoundsProbe
 				+ $"{decoded} decoded ({string.Join( "/", codecs )}, {seconds:0.0} s)" );
 		}
 
+		if ( Env( "TPP_SOUNDS_CLIPS" ) is { } setName ) failures += Clips( game, index, packages, library, player, wwnames, setName, books );
+
 		Console.WriteLine( $"{game}: tpp sounds: {( failures == 0 ? "OK" : failures + " FAILURES" )}" );
 		return failures;
+	}
+
+	static byte[] Read( FileIndex index, PackageIndex packages, string path )
+	{
+		if ( packages.TryGet( path, out var packaged ) ) return packages.Read( packaged );
+		return index.TryGet( path, out var location ) ? location.Read() : null;
+	}
+
+	/// <summary>
+	/// TPP_SOUNDS_CLIPS=set (tpp_soldier ...): every clip of the set's sound units as stored (ints, strings named where a
+	/// candidate name hashes to them), the anim events TPP's own Lua registers, and whether each event resolves.
+	/// </summary>
+	static int Clips( string game, FileIndex index, PackageIndex packages, SoundLibrary library, WwiseEventPlayer player, WwiseNames wwnames, string setName, WwiseCodebooks books )
+	{
+		int failures = 0;
+		// TPP's sound scripts
+		foreach ( var f in packages.WithExtension( "lua" ).Where( f => f.Path.IndexOf( "/sound/", StringComparison.OrdinalIgnoreCase ) >= 0 ).Take( 40 ) )
+			Console.WriteLine( $"{game}: tpp sounds: lua {f.Path}" );
+		string Text( string path ) => Read( index, packages, path ) is { } b ? System.Text.Encoding.UTF8.GetString( b ) : null;
+		string setupPath = "/Assets/tpp/sound/scripts/motion/setup.lua", soldierPath = "/Assets/tpp/sound/scripts/chara/SoundTppSoldier.lua";
+		var setupText = Text( setupPath );
+		var soldierText = Text( soldierPath );
+		var setup = AnimEventMap.Parse( setupText );
+		var soldier = AnimEventMap.ParseSoldier( soldierText );
+		Console.WriteLine( $"{game}: tpp sounds: {setupPath}: {( setupText == null ? "missing" : setup.Count + " anim events" )}; {soldierPath}: {( soldierText == null ? "missing" : soldier.Count + " references" )}" );
+		if ( Env( "TPP_SOUNDS_LUA" ) == "1" ) { Console.WriteLine( setupText ); Console.WriteLine( soldierText ); }
+		var candidates = new Dictionary<ulong, string>();
+		foreach ( var text in new[] { setupText, soldierText } )
+			if ( text != null )
+				foreach ( System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches( text, "\"([A-Za-z0-9_]+)\"" ) )
+					candidates[MotionEvents.StrCode64( m.Groups[1].Value )] = m.Groups[1].Value;
+		foreach ( var n in new[] { "CNP_MOUTH", "CNP_CHEST", "CNP_HEAD", "CNP_LHAND", "CNP_RHAND", "SKL_000_WAIST", "SKL_001_SPINE", "SKL_002_CHEST", "SKL_004_HEAD", "SKL_013_LHAND", "SKL_023_RHAND", "SKL_031_LFOOT", "SKL_041_RFOOT" } )
+			candidates[MotionEvents.StrCode64( n )] = n;
+		string Show( ulong h ) => candidates.TryGetValue( h & 0xFFFFFFFFFFFF, out var n ) ? n : h.ToString( "x12" );
+
+		var set = MotionCatalog.SetsFor( FoxGame.Tpp ).FirstOrDefault( s => s.Name == setName );
+		if ( set == null ) { Console.WriteLine( $"{game}: tpp sounds: ! no motion set {setName}" ); return 1; }
+		var archives = new Dictionary<string, MtarFile>( StringComparer.OrdinalIgnoreCase );
+		var direct = new HashSet<uint>();
+		var anim = new Dictionary<string, int>();
+		var shapes = new Dictionary<string, int>();
+		foreach ( var reference in MotionCatalog.Resolve( set ) )
+		{
+			if ( !archives.TryGetValue( reference.Mtar, out var mtar ) )
+			{
+				var bytes = Read( index, packages, reference.Mtar );
+				mtar = bytes == null ? null : MtarFile.Read( bytes );
+				archives[reference.Mtar] = mtar;
+			}
+			if ( mtar == null ) { Console.WriteLine( $"{game}: tpp sounds: ! no {reference.Mtar}" ); continue; }
+			int at = mtar.IndexOf( reference.ClipKey( false ), false );
+			if ( at < 0 || !mtar.IsCompact ) { Console.WriteLine( $"{game}: tpp sounds:   {reference.Role}: clip not found / not compact" ); continue; }
+			var units = MotionEvents.Read( mtar.Data, mtar.Entries[at].EventsOffset );
+			var sd = units.Where( u => u.Category == MotionEvents.Sound ).ToList();
+			var categories = string.Join( " ", units.GroupBy( u => u.Category == MotionEvents.Sound ? "sd" : u.Category == MotionEvents.Effect ? "fx" : u.Category == MotionEvents.Voice ? "vo" : u.Category.ToString( "x8" ) ).Select( g => $"{g.Key}x{g.Count()}" ) );
+			Console.WriteLine( $"{game}: tpp sounds:   {reference.Role} ({reference.Clip}{( reference.IsRange ? $" {reference.RangeStart}-{reference.RangeEnd}" : "" )}): {categories}" );
+			foreach ( var u in sd )
+			{
+				string ints = string.Join( ",", u.Ints ), strings = string.Join( ",", u.Strings.Select( Show ) );
+				string frames = string.Join( ",", u.Sections.Select( x => x.Start ) );
+				shapes[$"ints[{u.Ints.Length}]{( u.Ints.Length > 0 ? u.Ints[0].ToString() : "" )} strings[{u.Strings.Length}]"] = shapes.TryGetValue( $"ints[{u.Ints.Length}]{( u.Ints.Length > 0 ? u.Ints[0].ToString() : "" )} strings[{u.Strings.Length}]", out int c ) ? c + 1 : 1;
+				string what = "";
+				if ( u.Ints.Length >= 2 && u.Ints[1] != 0 )
+				{
+					direct.Add( u.Ints[1] );
+					what = $"event {wwnames.Show( u.Ints[1] )} {( library.HasEvent( u.Ints[1] ) ? $"plays {player.All( u.Ints[1] ).Count}" : "NOT IN BANKS" )}";
+				}
+				else if ( u.Strings.Length >= 2 ) { var n = Show( u.Strings[1] ); anim[n] = anim.TryGetValue( n, out int k ) ? k + 1 : 1; what = $"anim {n} -> {soldier.Target( n ) ?? setup.Target( n ) ?? "?"}"; }
+				if ( Env( "TPP_SOUNDS_UNITS" ) == "1" ) Console.WriteLine( $"{game}: tpp sounds:     f{frames} ints {ints} strings {strings}: {what}" );
+			}
+		}
+		Console.WriteLine( $"{game}: tpp sounds: unit shapes: {string.Join( ", ", shapes.Select( p => $"{p.Key} x{p.Value}" ) )}" );
+		Console.WriteLine( $"{game}: tpp sounds: anim events: {string.Join( ", ", anim.Select( p => $"{p.Key} x{p.Value} -> {soldier.Target( p.Key ) ?? setup.Target( p.Key ) ?? "?"}" ) )}" );
+		int inBanks = direct.Count( library.HasEvent );
+		Console.WriteLine( $"{game}: tpp sounds: direct events: {direct.Count}, {inBanks} in the effect banks" );
+		foreach ( var id in direct ) Console.WriteLine( $"{game}: tpp sounds:   {wwnames.Show( id )}: {( library.HasEvent( id ) ? $"{library.PackageOf( id )}, plays {player.All( id ).Count}" : "not in banks" )}" );
+		// Anim event targets
+		foreach ( var n in anim.Keys )
+		{
+			var target = soldier.Target( n ) ?? setup.Target( n );
+			if ( target == null ) continue;
+			uint id = WwiseBank.Fnv1Lower( target );
+			Console.WriteLine( $"{game}: tpp sounds:   anim {n} -> {target}: {( library.HasEvent( id ) ? $"{library.PackageOf( id )}, plays {player.All( id ).Count}" : "not in banks" )}" );
+		}
+		// The switches the footstep, rattle and body-fall events go through, cases named from SoundTppSoldier.lua's values
+		var values = new Dictionary<uint, string>();
+		void Name( string n ) { values[WwiseBank.Fnv1Lower( n )] = n; }
+		foreach ( var g in new[] { "soldier_type_switch", "soldier_foot_switch", "soldier_suit_switch", "soldier_chest_switch", "foot_step_switch", "rattle_suit_switch" } ) Name( g );
+		var symbols = new[] { "SOILA", "ROCKAW", "ROCKA", "CLOTA", "GRASA", "GRAVA", "WOODA", "IRONA", "TIN_A", "FENCA" };
+		var actions = new[] { "Wk", "WkC", "Rn", "RnC", "Dh", "cr", "cp", "hitfenc", "hitwall" };
+		foreach ( var t in new[] { "nom", "hvy", "ish", "wmu", "qui", "vol", "hyu", "wsp", "liq", "mgm", "mgs", "boy", "bon", "wms", "wmh", "prs", "zom", "res5" } ) Name( t );
+		foreach ( var a in actions ) Name( a );
+		foreach ( var sym in symbols ) foreach ( var a in actions ) foreach ( var w in new[] { "", "W", "_W" } ) { Name( sym + w + "_" + a ); Name( sym + "_" + a + w ); }
+		foreach ( var e in new[] { "sfx_E_Fs_Grd_L", "sfx_E_Rtl_Suit", "Play_sfx_m_bodyfall_body" } )
+		{
+			uint id = WwiseBank.Fnv1Lower( e );
+			if ( !library.TryGetObject( id, out var bank, out var ev ) ) continue;
+			Console.WriteLine( $"{game}: tpp sounds: switches of {e}:" );
+			foreach ( var actionId in bank.EventActions( ev ) )
+				if ( library.TryGetObject( actionId, out var ab, out var action ) && ab.TryGetAction( action, out _, out uint target ) ) SwitchTree( game, library, values, target, 1 );
+		}
+		return failures;
+	}
+
+	static void SwitchTree( string game, SoundLibrary library, Dictionary<uint, string> values, uint id, int depth )
+	{
+		if ( depth > 4 ) return;
+		string N( uint v ) => values.TryGetValue( v, out var n ) ? n : v.ToString();
+		foreach ( var (bank, obj) in library.Definitions( id ).Take( 1 ) )
+		{
+			string pad = new string( ' ', depth * 2 );
+			if ( obj.Type == WwiseBank.SwitchType && Env( "TPP_SOUNDS_RAW" ) == "1" ) Raw( game, library, values, bank, obj );
+			if ( obj.Type == WwiseBank.SwitchType && bank.TryGetSwitch( obj, out bool state, out uint group, out uint def, out var cases ) )
+			{
+				Console.WriteLine( $"{game}: tpp sounds: {pad}switch {N( group )} default {N( def )}: {cases.Count} cases: {string.Join( " ", cases.Keys.Take( 60 ).Select( N ) )}" );
+				foreach ( var c in cases.Take( 2 ) ) foreach ( var n in c.Value.Take( 1 ) ) SwitchTree( game, library, values, n, depth + 1 );
+			}
+			else if ( obj.Type == WwiseBank.RandomSequenceType || obj.Type == WwiseBank.LayerType )
+			{
+				var kids = bank.Children( obj );
+				Console.WriteLine( $"{game}: tpp sounds: {pad}{( obj.Type == WwiseBank.LayerType ? "layer" : "random" )} {kids.Count}" );
+				foreach ( var k in kids.Take( 2 ) ) SwitchTree( game, library, values, k, depth + 1 );
+			}
+			else Console.WriteLine( $"{game}: tpp sounds: {pad}type {obj.Type}" );
+		}
+	}
+
+	/// <summary>Every place in a switch's body that reads as (group type, group, default, flag, child count, children all nodes, case count, cases).</summary>
+	static void Raw( string game, SoundLibrary library, Dictionary<uint, string> values, WwiseBank bank, WwiseObject obj )
+	{
+		var d = bank.Data;
+		int end = obj.Body + obj.Size;
+		var legacy = bank.Children( obj, out int legacyAt );
+		string kinds = string.Join( ",", legacy.Select( c => library.TryGetObject( c, out _, out var o ) ? o.Type.ToString() : "?" ) );
+		Console.WriteLine( $"{game}: tpp sounds: raw switch: {obj.Size} bytes; legacy children {legacy.Count} at +{legacyAt - obj.Body} ({string.Join( ",", legacy )} types {kinds})" );
+		Console.WriteLine( $"{game}: tpp sounds:   head {BitConverter.ToString( d, obj.Body, Math.Min( 140, obj.Size ) )}" );
+		for ( int p = obj.Body + 10; p + 4 <= end; p++ )
+		{
+			uint n = BitConverter.ToUInt32( d, p );
+			if ( n == 0 || n > 5000 || p + 4 + 4L * n > end || d[p - 10] > 1 ) continue;
+			int known = 0;
+			for ( int i = 0; i < n; i++ ) if ( library.TryGetObject( BitConverter.ToUInt32( d, p + 4 + 4 * i ), out _, out _ ) ) known++;
+			if ( known < n ) continue;
+			int q = p + 4 + 4 * (int)n;
+			uint cases = q + 4 <= end ? BitConverter.ToUInt32( d, q ) : 0;
+			uint group = BitConverter.ToUInt32( d, p - 9 ), def = BitConverter.ToUInt32( d, p - 5 );
+			string types = string.Join( ",", Enumerable.Range( 0, (int)n ).Select( i => library.TryGetObject( BitConverter.ToUInt32( d, p + 4 + 4 * i ), out _, out var o ) ? o.Type.ToString() : "?" ) );
+			Console.WriteLine( $"{game}: tpp sounds:   at +{p - obj.Body}: {n} children (types {types}), then {cases} cases; group {( values.TryGetValue( group, out var g ) ? g : group.ToString() )} default {( values.TryGetValue( def, out var v ) ? v : def.ToString() )}; ends {end - q} bytes later" );
+		}
 	}
 
 	static byte[] Wav( VoiceClip clip )

@@ -82,7 +82,7 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 		var aimPoses = sheet is not null && aimIdle is not null && skeleton.MaskCount > 0 ? AimPoses( skeleton, geometry, sheet, aimIdle, model ) : null;
 		int headIndex = HeadBones.Select( b => BoneIndex( geometry, b ) ).FirstOrDefault( i => i > 0, -1 );
 		Log.Info( $"FoxEngine: soldier graph for {model}: aim sheet {( sheet is null ? "missing" : "found" )}, aim idle {( aimIdle is null ? "missing" : "found" )}, "
-			+ $"masks {skeleton.MaskCount}, aim poses {aimPoses?.Count ?? 0}, head bone {( headIndex > 0 ? geometry.Bones[headIndex].Name : "none" )}" );
+			+ $"masks {skeleton.MaskCount}, aim poses {aimPoses?.Count ?? 0}, head bone {( headIndex > 0 ? geometry.Bones[headIndex].Name : "none" )}, {CheckCues( byRole )}" );
 		return BuildGraph( skeleton, geometry, byRole, aimPoses );
 	}
 
@@ -173,7 +173,45 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 			for ( int b = 0; b < locals.Length; b++ ) frame[b] = AnimationBaker.ToEngine( locals[b] );
 			builder.AddFrame( frame );
 		}
+		// The clip's sound events ride in it, so the graph fires them as it plays it (Npc.SoldierSoundCue)
+		// (if the engine refuses them, the clip is built without them: the graph must not fail over its sounds)
+		if ( clip.Sounds is { Count: > 0 } && cueProblem is null )
+		{
+			try
+			{
+				foreach ( var sound in clip.Sounds )
+					builder.AddEvent( Math.Clamp( sound.Frame / (float)( frames - 1 ), 0f, 1f ),
+						new Npc.SoldierSoundCue { Wwise = sound.WwiseEvent, Anim = sound.AnimEvent, Bone = sound.Bone, Role = clip.Name, Frame = sound.Frame }, 0f );
+			}
+			catch ( Exception e )
+			{
+				cueProblem = e.Message;
+				return BuildClip( skeleton, geometry, clip, path );
+			}
+		}
 		return builder.Create( path );
+	}
+
+	/// <summary>Why the engine refused the sound events, once it has (then no clip carries them).</summary>
+	static string cueProblem;
+
+	/// <summary>
+	/// Whether a built clip gives back the sound events baked into it (logged once per graph: if the engine refuses the
+	/// event type, soldiers stay silent under the graph and the log says why).
+	/// </summary>
+	static string CheckCues( Dictionary<string, Clip> clips )
+	{
+		if ( cueProblem is not null ) return $"sound events refused ({cueProblem})";
+		int baked = 0;
+		try
+		{
+			foreach ( var clip in clips.Values ) baked += clip.GetEvents<Npc.SoldierSoundCue>().Count();
+			return $"{baked} sound events baked";
+		}
+		catch ( Exception e )
+		{
+			return $"sound events refused ({e.Message})";
+		}
 	}
 
 	/// <summary>

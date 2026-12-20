@@ -122,3 +122,22 @@ Of the effects the soldiers and the UAV play, four name sounds: the hand grenade
 (`Play_sfx_m_smoke_candle_on`, common_bank_01, 2 sounds) and the UAV's broken smoke (`Play_sfx_c_damage_smoke`,
 vehicle_000_resident, 1 sound). The muzzle flashes, the ricochet, the camera lamp and light and expuav01 name none:
 gunshots live in the weapon banks (`w_ar00`, `w_gl00`, `w_hg00` ... `w_sr01`) and are posted by the game's code.
+
+## Soldier animation sounds (TPP)
+
+`SKIP_BUILD=1 GAME=tpp TPP_SOUNDS=1 TPP_SOUNDS_CLIPS=tpp_soldier tools/verify.sh` (TPP_SOUNDS_UNITS=1 lists every unit,
+TPP_SOUNDS_LUA=1 prints the Lua). The tpp_soldier clips carry 360 sound units: 284 SoundDaemon anim events
+(FOOT_GROUND_L/R, FOOT_LEAVE_L/R, RATTLE_SUIT, each with a locator) and 76 direct Wwise events (18 distinct, all in
+common_bank_01, e.g. `Play_sfx_m_bodyfall_body` on the knockdowns). TPP's `/Assets/tpp/sound/scripts/motion/setup.lua`
+registers the same 11 anim events as Survive's; `/Assets/tpp/sound/scripts/chara/SoundTppSoldier.lua` maps the
+footsteps to `sfx_E_Fs_Grd_L` ... and the rattle to `sfx_E_Rtl_Suit`, through `soldier_type_switch` (nom for a plain
+soldier; hvy, ish, wmu, qui, vol ... for the others), then `soldier_foot_switch` (the surface symbol and the step:
+`SOILA_Wk`, `ROCKA_Rn`, `SOILAW_WkC` ..., 100 cases; steps Wk, WkC, Rn, RnC, Dh; a W after the symbol for wet ground)
+or `soldier_suit_switch` (Wk, WkC, Rn, RnC, Dh, cr, cp).
+
+The footstep switches hold a feedback node (HIRC type 17, the controller rumble) beside their sounds; the v88
+child-list rule now counts it as a child (random/sequence containers all laid out, 9,856; switches 432 of 441).
+
+s&box: `ClipBuilder.AddEvent` puts a game-defined `AnimationEvent` subclass into a runtime graph clip at a normalised
+time; the renderer fires it to `Component.IAnimationEvent` handlers on its GameObject as the graph samples the clip.
+The soldier graph's log line says how many sound events were baked, or why the engine refused them.

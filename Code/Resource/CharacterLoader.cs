@@ -103,8 +103,9 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 		var clips = animate && !ragdoll ? Clips( geometry, problems ) : null;
 		// A soldier's graph (soldier.ag) is made from the same bones and clips: kept for it so it needn't build them again
 		if ( clips is { Count: > 0 } && clips.Any( c => c.Name == MotionRoles.Notice ) ) SoldierGraphLoader.Remember( recipe.Id, geometry, clips );
-		// Survive's creatures post the sound events in their clips (CreatureSounds): kept by model, per clip
-		if ( clips is { Count: > 0 } && Host.Game == FoxGame.Survive ) CreatureSoundLoader.Remember( Path, clips );
+		// The sound events in its clips, kept by model, per clip: Survive's creatures post them (CreatureSounds), and so do
+		// MGSV soldiers playing clips by name rather than through their graph (MgsvSoldier.Sounds)
+		if ( clips is { Count: > 0 } ) CreatureSoundLoader.Remember( Path, clips );
 		// Moving limbs reach outside the bind pose's box: draw bounds cover every baked frame, so nothing is culled early
 		if ( clips is { Count: > 0 } ) bounds = AnimationBaker.Bounds( geometry, clips, bounds );
 		// Where the body stands (its idle's skin), for colliders and the NPCs' eyes: the draw bounds are far wider than that

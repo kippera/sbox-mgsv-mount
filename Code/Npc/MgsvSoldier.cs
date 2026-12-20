@@ -277,6 +277,7 @@ public sealed partial class MgsvSoldier : BaseNpc
 			if ( !Reacting ) UpdateFacing();
 		}
 		Animate();
+		FollowSequence();
 		UpdateCigar();
 		if ( SoldierSettings.Debug ) DrawDebug();
 		if ( SoldierSettings.DebugSquad ) DrawSquadDebug();

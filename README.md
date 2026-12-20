@@ -308,6 +308,16 @@ own banks where the effect starts (the grenade and ground explosion's blast, the
 smoke); the muzzle flashes, the ricochet and the camera lamp name none, so they stay silent (the game's gunshots come
 from its weapon code, not the effects). Console: `mgsv_effects 0|1`, `mgsv_effects_volume 0-1`.
 
+Animation sounds (built 2026-12-20, not yet heard in s&box; `Code/Npc/MgsvSoldier.Sounds.cs`): soldiers play the sound
+events stored in the game's own clips, from TPP's banks: footsteps (heel and toe) and the suit's rattle on every walk,
+run, turn and crouched walk, and the one-shots' foley (reloads, radio, hand signals, routines, hit reactions, a
+knockdown's body fall). The events ride inside the clips of his animation graph, so the graph fires them as it plays
+them (`SoldierSoundCue`); playing clips by name instead, the renderer's playhead is followed. Footsteps take his gait
+(walk, crouched walk, run) and the ground under him (the s&box surface mapped to the game's soil, rock, grass, gravel,
+wood, iron, tin, cloth). Each machine plays what its own renderer samples; within 40 m of the listener, 24 sounds at
+most. The UAV's clip carries no sound events. Console: `mgsv_soldier_sounds 0|1`, `mgsv_soldier_sounds_volume 0-1`,
+`mgsv_soldier_sounds_debug 1`.
+
 Known: the rates at which each cone fills the meter, and which movement makes which noise, are our tuning (the game
 keeps them in C++).
 

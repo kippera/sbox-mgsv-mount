@@ -4,8 +4,9 @@ using FoxEngine.Mounts;
 namespace FoxEngine.Resource;
 
 /// <summary>
-/// The Phantom Pain's effect sound banks (<see cref="TppSounds"/>: 84 packages, bank version 88), indexed on a worker the
-/// first time a TPP effect is wanted (about 60 ms: only the banks' tables and hierarchies, about 4.5 MB, are read), with
+/// The Phantom Pain's sound banks (<see cref="TppSounds"/>: 84 packages, bank version 88) for its effects and its soldiers'
+/// animations (with TPP's anim event registrations, setup.lua and SoundTppSoldier.lua), indexed on a worker the
+/// first time one is wanted (about 60 ms: only the banks' tables and hierarchies, about 4.5 MB, are read), with
 /// the Vorbis codebooks from mgsvtpp.exe (<see cref="VoiceLoader.Codebooks"/>). Its sounds decode and load through
 /// <see cref="CreatureSoundLoader"/>'s queue and cache (the same <see cref="CreatureSoundLoader.Bank"/> shape, built
 /// here; that loader itself only builds Survive's). Built again after a remount; a failed build leaves TPP effects silent.
@@ -42,7 +43,7 @@ internal static class TppSoundLoader
 			if ( bank is null && !warned )
 			{
 				warned = true;
-				Log.Warning( $"{mount.LogName}: effect sounds stay silent: {task.Exception?.InnerException?.Message ?? "no sound banks"}" );
+				Log.Warning( $"{mount.LogName}: TPP effect and soldier sounds stay silent: {task.Exception?.InnerException?.Message ?? "no sound banks"}" );
 			}
 			// A failed build is remembered for these archives (an empty bank), so it isn't tried every frame
 			ready = bank ?? new CreatureSoundLoader.Bank { Files = files };
@@ -54,7 +55,7 @@ internal static class TppSoundLoader
 	{
 		var timer = System.Diagnostics.Stopwatch.StartNew();
 		var library = SoundLibrary.Build( TppSounds.Sources( files ) );
-		foreach ( var problem in library.Problems.Take( 5 ) ) Log.Warning( $"{mount.LogName}: effect sound banks: {problem}" );
+		foreach ( var problem in library.Problems.Take( 5 ) ) Log.Warning( $"{mount.LogName}: TPP sound banks: {problem}" );
 		if ( library.EventCount == 0 ) return null;
 		var bank = new CreatureSoundLoader.Bank
 		{
@@ -62,10 +63,25 @@ internal static class TppSoundLoader
 			Library = library,
 			Player = new WwiseEventPlayer( library ),
 			Books = VoiceLoader.Codebooks( mount ),
+			Setup = AnimEventMap.Parse( Text( mount, TppSounds.SetupPath ) ),
+			Soldier = AnimEventMap.ParseSoldier( Text( mount, TppSounds.SoldierPath ) ),
 			Names = Dictionaries.Optional( WwiseNames.TppLocalPath ) is { } list ? WwiseNames.Parse( list ) : WwiseNames.Empty,
 		};
-		Log.Info( $"{mount.LogName}: effect sounds ready in {timer.ElapsedMilliseconds} ms: {library.PackageCount} sound banks, {library.EventCount} events, "
+		Log.Info( $"{mount.LogName}: TPP sound banks ready in {timer.ElapsedMilliseconds} ms: {library.PackageCount} sound banks, {library.EventCount} events, "
 			+ $"{library.WemCount} sounds indexed ({library.HierarchyBytes / 1024} KB of tables kept)" );
 		return bank;
+	}
+
+	static string Text( FoxMount mount, string path )
+	{
+		try
+		{
+			if ( mount.Packages is { } packages && packages.TryGet( path, out var packaged ) ) return System.Text.Encoding.UTF8.GetString( packages.Read( packaged ) );
+			return mount.Files.TryGet( path, out var location ) ? System.Text.Encoding.UTF8.GetString( location.Read() ) : null;
+		}
+		catch ( Exception e ) when ( e is System.IO.InvalidDataException || e is System.IO.IOException )
+		{
+			return null;
+		}
 	}
 }
