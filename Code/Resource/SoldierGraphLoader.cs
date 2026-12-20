@@ -232,7 +232,7 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 				sheet.Add( angles, builder.Clip( pose, new() { Looping = true, SampleRootMotion = false } ) );
 			output = builder.Layers( output ).AddLayer( sheet, new()
 			{
-				Weight = aim, BoneMask = builder.BoneMask( UpperBody ), BlendMode = GraphBuilder.LayerBlendMode.ModelSpaceRotationOnly, IgnoreEvents = true,
+				Weight = aim, BoneMask = builder.BoneMask( UpperBody ), BlendMode = GraphBuilder.LayerBlendMode.Overlay, IgnoreEvents = true,
 			} );
 		}
 

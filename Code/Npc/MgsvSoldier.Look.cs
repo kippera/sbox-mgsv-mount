@@ -103,7 +103,7 @@ public sealed partial class MgsvSoldier
 			parameters.Set( "look", lookWeight ); parameters.Set( "look_yaw", lookYaw ); parameters.Set( "look_pitch", lookPitch );
 		}
 		parameters.Set( "aim", aimWeight );
-		parameters.Set( "aim_yaw", -aimYaw ); // the sheet's yaw runs the other way to ours (tested in s&box)
+		parameters.Set( "aim_yaw", aimYaw );
 		parameters.Set( "aim_pitch", aimPitch );
 
 		// The head: s&box's angles (pitch positive down), clamped to what a neck does
