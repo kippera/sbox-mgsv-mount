@@ -16,7 +16,8 @@ using FoxEngine.Formats;
 /// centimetres of the bind pose (rotor excepted): the legs no longer swing out, and the bind pose is the stance;</item>
 /// <item>the connection points read from the .fcnp agree with the ones written down.</item>
 /// </list>
-/// UAV_DUMP=1 also lists the bones, batches and clip tracks. Returns the number of failures.
+/// UAV_DUMP=1 also lists the bones, batches and clip tracks; UAV_EVENTS=1 the FoxData nodes of its .mtar clip and any
+/// motion events in them (it has none: no rotor sound in the clip). Returns the number of failures.
 /// </summary>
 public static class UavProbe
 {
@@ -33,6 +34,7 @@ public static class UavProbe
 			return index.TryGet( path, out var location ) ? location.Read() : null;
 		}
 
+		if ( Environment.GetEnvironmentVariable( "UAV_EVENTS" ) == "1" ) DumpEvents( game, Read( UavModel.MotionPath ) );
 		var watch = System.Diagnostics.Stopwatch.StartNew();
 		var build = UavModel.Build( packages, variations, FmdlNames.CreateDefault(), Read );
 		var geometry = build.Geometry;
@@ -155,4 +157,42 @@ public static class UavProbe
 	}
 
 	static bool Hex( char c ) => c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F';
+
+	/// <summary>UAV_EVENTS=1: the FoxData nodes of each GANI1 clip in the UAV's .mtar, and any motion events in them.</summary>
+	static void DumpEvents( string game, byte[] data )
+	{
+		if ( data == null ) { Console.WriteLine( $"{game}: uav: events: no {UavModel.MotionPath}" ); return; }
+		var mtar = MtarFile.Read( data );
+		Console.WriteLine( $"{game}: uav: events: {mtar.Entries.Count} clips, compact {mtar.IsCompact}, {data.Length} bytes" );
+		uint sd = MotionEvents.Sound;
+		for ( int i = 0; i + 4 <= data.Length; i += 4 )
+			if ( BitConverter.ToUInt32( data, i ) == sd ) Console.WriteLine( $"{game}: uav: events: \"sd\" StrCode32 at {i}" );
+		foreach ( var entry in mtar.Entries )
+		{
+			int nodes = entry.Offset + BitConverter.ToInt32( data, entry.Offset + 4 );
+			Console.WriteLine( $"{game}: uav: events: clip {entry.PathHash:x16} at {entry.Offset}, nodes at {nodes}" );
+			Walk( data, nodes, 0 );
+		}
+
+		void Walk( byte[] d, int node, int depth )
+		{
+			for ( int guard = 0; guard < 256 && node > 0 && node + 40 <= d.Length && depth < 8; guard++ )
+			{
+				uint name = BitConverter.ToUInt32( d, node );
+				int nameOffset = BitConverter.ToInt32( d, node + 4 );
+				int dataOffset = BitConverter.ToInt32( d, node + 12 ), size = BitConverter.ToInt32( d, node + 16 );
+				int child = BitConverter.ToInt32( d, node + 24 ), next = BitConverter.ToInt32( d, node + 32 );
+				string text = "";
+				int at = node + nameOffset;
+				if ( nameOffset > 0 && at < d.Length ) { int end = at; while ( end < d.Length && end - at < 32 && d[end] != 0 ) end++; text = System.Text.Encoding.ASCII.GetString( d, at, end - at ); }
+				Console.WriteLine( $"{game}: uav: events: {new string( ' ', depth * 2 )}node {name} \"{text}\" data {dataOffset} size {size}" );
+				if ( dataOffset != 0 && text.StartsWith( "EV", StringComparison.OrdinalIgnoreCase ) )
+					foreach ( var unit in MotionEvents.Read( d, node + dataOffset ) )
+						Console.WriteLine( $"{game}: uav: events: {new string( ' ', depth * 2 )}  unit category {unit.Category:x8} (sd {unit.Category == sd}) sections {string.Join( " ", unit.Sections )} ints {string.Join( ",", unit.Ints )} strings {string.Join( ",", unit.Strings.Select( x => x.ToString( "x12" ) ) )}" );
+				if ( child != 0 ) Walk( d, node + child, depth + 1 );
+				if ( next == 0 ) break;
+				node += next;
+			}
+		}
+	}
 }
