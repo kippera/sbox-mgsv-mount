@@ -46,7 +46,7 @@ public static class VoiceProbe
 			long readMs = watch.ElapsedMilliseconds;
 			var bank = VoiceBank.Build( language, bytes, books );
 			Console.WriteLine( $"{game}: voice: {language}: {path} {bytes.Length / 1048576.0:F1} MB read in {readMs} ms, built in {watch.ElapsedMilliseconds - readMs} ms; "
-				+ $"labels resolved {bank.Resolved}, not in the tree {bank.Missing}, no playable line {bank.Failed}; clips {bank.Bytes / 1024} KB" );
+				+ $"labels resolved {bank.Resolved}, not in the tree {bank.Missing}, no playable line {bank.Failed}, takes not in the bank (skipped) {bank.SkippedTakes}; clips {bank.Bytes / 1024} KB" );
 			foreach ( var problem in bank.Problems.Take( 20 ) ) Console.WriteLine( $"{game}: voice: {language}: ! {problem}" );
 			failures += bank.Problems.Count;
 			int pcm = 0, vorbis = 0;

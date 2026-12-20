@@ -126,6 +126,12 @@ namespace FoxEngine.Formats
 		public readonly List<string> Problems = new List<string>();
 		public int Resolved, Missing, Failed;
 
+		/// <summary>
+		/// Takes of a line whose wem the bank doesn't hold while the line's other takes play (the damage grunts, EVD*, have
+		/// a few): skipped, not problems. A line with no playable take at all still reports each one.
+		/// </summary>
+		public int SkippedTakes;
+
 		public VoiceBank( VoiceLanguage language ) { Language = language; }
 
 		/// <summary>Decodes every callout label for the four speakers from a bank package's bytes.</summary>
@@ -143,6 +149,7 @@ namespace FoxEngine.Formats
 					foreach ( var label in pair.Value )
 					{
 						var clips = new List<VoiceClip>();
+						int problemsBefore = bank.Problems.Count;
 						uint node = wwise.ResolveDialogue( WwiseBank.Fnv1Lower( label.Event ),
 							new[] { WwiseBank.Fnv1Lower( speaker ), WwiseBank.Fnv1Lower( label.Label ) }, anyFirst: true );
 						if ( node == 0 ) { bank.Missing++; perLabel.Add( clips ); continue; }
@@ -161,7 +168,18 @@ namespace FoxEngine.Formats
 								if ( clip != null ) clips.Add( clip );
 							}
 						}
-						if ( clips.Count > 0 ) bank.Resolved++; else bank.Failed++;
+						if ( clips.Count > 0 )
+						{
+							bank.Resolved++;
+							// Other takes of this line play: a take the bank lacks is skipped, not a problem
+							for ( int i = bank.Problems.Count - 1; i >= problemsBefore; i-- )
+								if ( bank.Problems[i].EndsWith( "not in the bank", StringComparison.Ordinal ) )
+								{
+									bank.Problems.RemoveAt( i );
+									bank.SkippedTakes++;
+								}
+						}
+						else bank.Failed++;
 						perLabel.Add( clips );
 					}
 					bank.lines[(voice, pair.Key)] = perLabel;
