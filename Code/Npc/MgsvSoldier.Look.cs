@@ -103,7 +103,7 @@ public sealed partial class MgsvSoldier
 			parameters.Set( "look", lookWeight ); parameters.Set( "look_yaw", lookYaw ); parameters.Set( "look_pitch", lookPitch );
 		}
 		parameters.Set( "aim", aimWeight );
-		parameters.Set( "aim_yaw", aimYaw );
+		parameters.Set( "aim_yaw", -aimYaw ); // the sheet's yaw runs the other way to ours (tested in s&box)
 		parameters.Set( "aim_pitch", aimPitch );
 
 		// The head: s&box's angles (pitch positive down), clamped to what a neck does
@@ -113,7 +113,7 @@ public sealed partial class MgsvSoldier
 		if ( looking )
 		{
 			lookYaw = lookYaw.LerpTo( Math.Clamp( headYaw, -70f, 70f ), turn );
-			lookPitch = lookPitch.LerpTo( Math.Clamp( -headPitch, -35f, 40f ), turn );
+			lookPitch = lookPitch.LerpTo( Math.Clamp( headPitch, -40f, 35f ), turn ); // the look-at node takes pitch up positive (tested in s&box)
 		}
 		if ( SoldierSettings.AimTest ) return;
 		parameters.Set( "look", lookWeight );
