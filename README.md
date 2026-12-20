@@ -210,8 +210,17 @@ soldiers only point forward and hold. Console: `mgsv_ai_squads 0|1`, `mgsv_ai_de
 fire turn, magazine, cover, last callout, signal), `mgsv_ai_fire_tokens`, `mgsv_ai_grenades 0|1`, `mgsv_ai_gestures
 0|1`, and the cover, flank and grenade tunables (`mgsv_ai_cover_*`, `mgsv_ai_flank_*`, `mgsv_ai_grenade_*`).
 
+Aiming and moving (stage 3c, built 2026-12-20, not yet seen in s&box): in a fight the soldier points his rifle at you
+with the game's standing aim sheet (`enetasr_s_rdy_idl_w_aim_all`; GZ `enemasr_...`), eight held poses blended on a
+2D space over where you are, each placed at the angle its hands point (measured against the ready idle), played from
+the spine up in model space so the rifle holds its line whatever the legs do. Walking in a fight he keeps facing you
+and his legs blend the eight ready walks (`rdywlk_f000`, `l045`, `l090_b`, `l135`, `b180`, `r135_f`, `r090_f`,
+`r045`) on his own velocity, so he strafes and back-pedals; running, he turns his way. His head turns toward what he
+watches (you, the spot he checks, the noise that startled him) through the graph's look-at chain on head and neck,
+clamped and smoothed. Console: `mgsv_ai_aim 0|1`, `mgsv_ai_strafe 0|1`, `mgsv_ai_headlook 0|1`.
+
 Known: the rates at which each cone fills the meter, and which movement makes which noise, are our tuning (the game
-keeps them in C++); upper-body aiming while walking needs the animation graph (3c, `docs/ANIMGRAPH_RESEARCH.md`).
+keeps them in C++).
 
 ### Metal Gear Survive
 

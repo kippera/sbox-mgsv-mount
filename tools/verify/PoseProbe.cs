@@ -25,6 +25,7 @@ using FoxEngine.Formats;
 ///                         "&lt;set&gt;#&lt;role&gt;" a named set's (e.g. tpp_soldier#walk), decoded by MotionLibrary as the mount does
 ///   POSE_FRAMES=0,7       frames to report and render (default: first, middle and last of each clip; "quarters": 0, 1/4,
 ///                         1/2 and 3/4 of the clip)
+///   POSE_TRACK=a,b        print those bones' model-space positions each frame (where a pose sheet points the hands)
 ///   POSE_OUT=dir          write each posed frame as OBJ + MTL + PNG for render.py ("&lt;recipe&gt;_&lt;clip&gt;_f&lt;frame&gt;"),
 ///                         CharacterProbe's layout. Never into the project: game data stays private
 ///   POSE_BAKE=n|all|text  decode every catalogue clip for the first n recipes, all, or those whose id contains text, as
@@ -404,6 +405,11 @@ public static class PoseProbe
 				.Select( b => (Bone: geometry.Bones[b].Name, Distance: Vector3.Distance( locals[b].Position, AnimationSpace.BindLocal( geometry, b ).Position )) )
 				.OrderByDescending( x => x.Distance ).Take( 3 ).Where( x => x.Distance > 0.01f ).ToList();
 			if ( moved.Count > 0 ) Console.WriteLine( $"{game}: pose:     child bones moved furthest from their bind offset: {string.Join( ", ", moved.Select( x => $"{x.Bone} {x.Distance:0.##} in" ) )}" );
+			// POSE_TRACK=bone,bone: those bones' model-space positions (s&box axes, inches), to read where a pose sheet points
+			if ( Env( "POSE_TRACK" ) is { } track )
+				foreach ( var name in track.Split( ',' ) )
+					if ( geometry.Bones.FindIndex( b => string.Equals( b.Name, name, StringComparison.OrdinalIgnoreCase ) ) is var tb and >= 0 )
+						Console.WriteLine( $"{game}: pose:     track {name} at {F( model[tb].Position )}" );
 			failures += Expect( game, geometry, clip.Name, frame, model );
 			if ( outDir != null ) Export( geometry, ragdoll, library, $"{clip.Name}_f{frame}", positions, normals, outDir );
 		}

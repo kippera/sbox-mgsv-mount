@@ -12,8 +12,17 @@ namespace FoxEngine.Resource;
 /// has them) and one clip per role from the same per-frame bone transforms <see cref="AnimationBaker"/> uses.
 /// <para>
 /// Parameters, set each frame by <see cref="Npc.MgsvSoldier"/>: <c>speed</c> (inches per second over the ground),
-/// <c>stance</c> (relaxed, alert, check, check_alt, crouch, cover), <c>action</c> (the one-shot role) and <c>acting</c> (true while
-/// it plays; dropped for a frame to replay the same role).
+/// <c>move_x</c> and <c>move_y</c> (the same velocity in his own frame: forward, left), <c>stance</c> (relaxed, alert,
+/// check, check_alt, crouch, cover), <c>aim</c> (0 to 1: the upper-body aim layer's weight), <c>aim_yaw</c> and
+/// <c>aim_pitch</c> (degrees from his facing to the target, left and up positive), <c>look</c>, <c>look_yaw</c> and
+/// <c>look_pitch</c> (the head turn: weight, and degrees in s&amp;box's angle convention, pitch positive down),
+/// <c>action</c> (the one-shot role) and <c>acting</c> (true while it plays; dropped for a frame to replay the same role).
+/// </para>
+/// <para>
+/// Layers, bottom to top: locomotion by stance (on the ready stances a 2D blend of the eight directional ready walks, so
+/// he strafes and back-pedals facing his target); the game's aim sheet on the bones from the spine up (a 2D blend of its
+/// eight held frames, each placed at the angle its hands point, measured against the ready idle), blended in model space
+/// so the rifle points where the sheet says whatever the hips do; the head turned by a look-at chain; one-shots on top.
 /// </para>
 /// </summary>
 internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoader<FoxMount>
@@ -50,12 +59,74 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 		string model = Path.Substring( 0, Path.Length - ChildName.Length - 1 );
 		var skeleton = BuildSkeleton( geometry, $"{model}/soldier.skel" );
 		var byRole = new Dictionary<string, Clip>( StringComparer.OrdinalIgnoreCase );
+		AnimationClip sheet = null, aimIdle = null;
 		foreach ( var clip in clips )
-			if ( clip is { FrameCount: > 0 } && !byRole.ContainsKey( clip.Name ) )
+		{
+			if ( clip is not { FrameCount: > 0 } ) continue;
+			if ( clip.Name == MotionRoles.AimSheet ) { sheet ??= clip; continue; }
+			if ( clip.Name == MotionRoles.AimIdle ) aimIdle ??= clip;
+			if ( !byRole.ContainsKey( clip.Name ) )
 				byRole[clip.Name] = BuildClip( skeleton, geometry, clip, $"{model}/{clip.Name}.anim" );
+		}
 
 		if ( !byRole.ContainsKey( MotionRoles.Idle ) ) return null;
-		return BuildGraph( skeleton, byRole );
+		var aimPoses = sheet is not null && aimIdle is not null && skeleton.MaskCount > 0 ? AimPoses( skeleton, geometry, sheet, aimIdle, model ) : null;
+		return BuildGraph( skeleton, geometry, byRole, aimPoses );
+	}
+
+	/// <summary>The mask the aim layer plays on: the spine and everything above it.</summary>
+	const string UpperBody = "upper_body";
+
+	/// <summary>Bones the measurements and the head turn need, by the human rig's names.</summary>
+	const string SpineBone = "SKL_001_SPINE", NeckBone = "SKL_003_NECK", RightShoulder = "SKL_020_RSHLD", LeftHand = "SKL_013_LHAND";
+	static readonly string[] HeadBones = { "SKL_004_HEAD", "SKL_005_HEAD" };
+
+	static int BoneIndex( CharacterGeometry geometry, string name )
+		=> geometry.Bones.FindIndex( b => string.Equals( b.Name, name, StringComparison.OrdinalIgnoreCase ) );
+
+	/// <summary>
+	/// The aim sheet's frames as held poses, each with the way it points the rifle relative to the ready idle (yaw left
+	/// positive, pitch up positive, degrees). The rifle's line is taken from the right shoulder (the stock) to the left
+	/// hand (the fore-grip). TPP's sheet measures as up / level / down across left, centre and right, its level centre
+	/// frame matching the ready idle to a tenth of a degree.
+	/// </summary>
+	static List<(Vector2 Angles, Clip Pose)> AimPoses( Skeleton skeleton, CharacterGeometry geometry, AnimationClip sheet, AnimationClip aimIdle, string model )
+	{
+		int shoulder = BoneIndex( geometry, RightShoulder ), hand = BoneIndex( geometry, LeftHand );
+		if ( shoulder < 0 || hand < 0 ) return null;
+
+		static Vector2 Direction( BoneTransform[] bones, int from, int to )
+		{
+			var d = bones[to].Position - bones[from].Position;
+			float yaw = MathF.Atan2( d.Y, d.X ) * 180f / MathF.PI;
+			float pitch = MathF.Atan2( d.Z, MathF.Sqrt( d.X * d.X + d.Y * d.Y ) ) * 180f / MathF.PI;
+			return new Vector2( yaw, pitch );
+		}
+
+		var centre = Direction( new CharacterPose( geometry, aimIdle, CharacterPose.RootMotion.InPlace ).Model( 0 ), shoulder, hand );
+		var pose = new CharacterPose( geometry, sheet, CharacterPose.RootMotion.InPlace );
+		var result = new List<(Vector2, Clip)>();
+		for ( int f = 0; f < pose.FrameCount; f++ )
+		{
+			var angles = Direction( pose.Model( f ), shoulder, hand ) - centre;
+			// Two frames pointing the same way would make a flat triangle in the blend space
+			if ( result.Any( r => ( r.Item1 - angles ).Length < 5f ) ) continue;
+			result.Add( (angles, BuildHeld( skeleton, geometry, pose, f, $"{model}/{MotionRoles.AimSheet}_{f}.anim" )) );
+		}
+		return result.Count >= 3 ? result : null;
+	}
+
+	/// <summary>One frame of a clip, held (given twice so it has a length).</summary>
+	static Clip BuildHeld( Skeleton skeleton, CharacterGeometry geometry, CharacterPose pose, int frame, string path )
+	{
+		var builder = new ClipBuilder { Skeleton = skeleton, FrameRate = 30 };
+		var locals = new BoneTransform[geometry.Bones.Count];
+		var transforms = new Transform[geometry.Bones.Count];
+		pose.Local( frame, locals );
+		for ( int b = 0; b < locals.Length; b++ ) transforms[b] = AnimationBaker.ToEngine( locals[b] );
+		builder.AddFrame( transforms );
+		builder.AddFrame( transforms );
+		return builder.Create( path );
 	}
 
 	/// <summary>The bones as the model has them: each at its bind position relative to its parent, unrotated.</summary>
@@ -69,6 +140,9 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 			var local = new Transform( parent is null ? bone.Position : bone.Position - parent.Position );
 			builder.AddBone( bone.Name, local, parent?.Name );
 		}
+		// The aim layer's mask: the spine up (its children inherit), nothing from the waist down
+		if ( geometry.Bones.Count > 0 && BoneIndex( geometry, SpineBone ) > 0 )
+			builder.AddBoneMask( UpperBody, new Dictionary<string, float> { [geometry.Bones[0].Name] = 0f, [SpineBone] = 1f } );
 		return builder.Create( path );
 	}
 
@@ -94,10 +168,12 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 	/// Locomotion by stance (a speed blend per stance, cross-faded when the stance changes), with one-shots on a
 	/// full-body layer above it that blends in when they start and out when they end.
 	/// </summary>
-	Graph BuildGraph( Skeleton skeleton, Dictionary<string, Clip> clips )
+	Graph BuildGraph( Skeleton skeleton, CharacterGeometry geometry, Dictionary<string, Clip> clips, List<(Vector2 Angles, Clip Pose)> aimPoses )
 	{
 		var builder = new GraphBuilder().WithSkeleton( skeleton );
 		var speed = builder.FloatParameter( "speed", 0, 400 );
+		var moveX = builder.FloatParameter( "move_x", -400, 400 );
+		var moveY = builder.FloatParameter( "move_y", -400, 400 );
 		var stance = builder.IdParameter( "stance", "relaxed", "alert", "check", "check_alt", "crouch", "cover" );
 		
 		GraphBuilder.Node Loop( string role, string fallback = null ) =>
@@ -107,21 +183,60 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 		GraphBuilder.Node Gait( GraphBuilder.Node standing, string walk, float walkSpeed ) => builder.BlendSpace( speed )
 			.Add( 0, standing ).Add( walkSpeed, Loop( walk, MotionRoles.Walk ) ).Add( RunSpeed, Loop( MotionRoles.Run, walk ) );
 
+		// The ready stances walk in eight directions facing forward (on local velocity), running forward beyond them;
+		// a set without every direction keeps the speed blend
+		bool directional = MotionRoles.CautionDirections.All( d => clips.ContainsKey( d.Role ) );
+		GraphBuilder.Node Ready( GraphBuilder.Node standing )
+		{
+			if ( !directional ) return Gait( standing, MotionRoles.CautionWalk, CautionSpeed );
+			var space = builder.BlendSpace2D( moveX, moveY ).Add( Vector2.Zero, standing );
+			foreach ( var (role, forward, left) in MotionRoles.CautionDirections )
+				space.Add( new Vector2( forward, left ) * CautionSpeed, Loop( role ) );
+			return space.Add( new Vector2( RunSpeed, 0 ), Loop( MotionRoles.Run, MotionRoles.CautionWalk ) );
+		}
+
 		var stances = builder.StateMachine();
 		var relaxed = stances.AddState( Gait( Loop( MotionRoles.Idle ), MotionRoles.Walk, WalkSpeed ) );
-		var alert = stances.AddState( Gait( Loop( MotionRoles.AimIdle ), MotionRoles.CautionWalk, CautionSpeed ) );
-		var check = stances.AddState( Gait( Loop( MotionRoles.Check, MotionRoles.AimIdle ), MotionRoles.CautionWalk, CautionSpeed ) );
-		var checkAlt = stances.AddState( Gait( Loop( MotionRoles.CheckAlt, MotionRoles.Check ), MotionRoles.CautionWalk, CautionSpeed ) );
+		var alert = stances.AddState( Ready( Loop( MotionRoles.AimIdle ) ) );
+		var check = stances.AddState( Ready( Loop( MotionRoles.Check, MotionRoles.AimIdle ) ) );
+		var checkAlt = stances.AddState( Ready( Loop( MotionRoles.CheckAlt, MotionRoles.Check ) ) );
 		var fade = new GraphBuilder.TransitionSettings { Duration = 0.4f };
 		// Squads: crouched (in the open, or behind cover); he stands to move
-		var crouch = stances.AddState( Gait( Loop( MotionRoles.CrouchIdle, MotionRoles.AimIdle ), MotionRoles.CautionWalk, CautionSpeed ) );
-		var cover = stances.AddState( Gait( Loop( MotionRoles.CoverIdle, MotionRoles.CrouchIdle ), MotionRoles.CautionWalk, CautionSpeed ) );
+		var crouch = stances.AddState( Ready( Loop( MotionRoles.CrouchIdle, MotionRoles.AimIdle ) ) );
+		var cover = stances.AddState( Ready( Loop( MotionRoles.CoverIdle, MotionRoles.CrouchIdle ) ) );
 		var named = new[] { (relaxed, "relaxed"), (alert, "alert"), (check, "check"), (checkAlt, "check_alt"), (crouch, "crouch"), (cover, "cover") };
 		foreach ( var (from, _) in named )
 			foreach ( var (to, id) in named )
 				if ( from != to ) stances.AddTransition( from, to, builder.IdCompare( stance, id ), fade );
 
-			GraphBuilder.Node output = stances;
+		GraphBuilder.Node output = stances;
+
+		// Aim: the sheet's held frames on a 2D blend over where the target is, played from the spine up in model space
+		if ( aimPoses is not null )
+		{
+			var aimYaw = builder.FloatParameter( "aim_yaw", -90, 90 );
+			var aimPitch = builder.FloatParameter( "aim_pitch", -90, 90 );
+			var aim = builder.FloatParameter( "aim", 0, 1 );
+			var sheet = builder.BlendSpace2D( aimYaw, aimPitch );
+			foreach ( var (angles, pose) in aimPoses )
+				sheet.Add( angles, builder.Clip( pose, new() { Looping = true, SampleRootMotion = false } ) );
+			output = builder.Layers( output ).AddLayer( sheet, new()
+			{
+				Weight = aim, BoneMask = builder.BoneMask( UpperBody ), BlendMode = GraphBuilder.LayerBlendMode.ModelSpaceRotationOnly, IgnoreEvents = true,
+			} );
+		}
+
+		// Head: turned toward what he watches by a look-at chain (head, then neck), measured from the waist
+		int head = HeadBones.Select( b => BoneIndex( geometry, b ) ).FirstOrDefault( i => i > 0, -1 );
+		if ( head > 0 )
+		{
+			var chain = new List<GraphBuilder.LookAtBone> { new( geometry.Bones[head].Name, 1f ) };
+			if ( BoneIndex( geometry, NeckBone ) > 0 ) chain.Add( new( NeckBone, 0.5f ) );
+			output = builder.LookAt( output, builder.FloatParameter( "look_pitch", -90, 90 ), builder.FloatParameter( "look_yaw", -180, 180 ), new()
+			{
+				ReferenceBone = geometry.Bones[0].Name, Bones = chain, Weight = builder.FloatParameter( "look", 0, 1 ), YawLimit = 75, PitchLimit = 45,
+			} );
+		}
 		// One-shots (the start at a noise, reload, radio, grenade throws, hand signals): one state per role the model
 		// has, entered while "acting" with "action" set to its role, left when it completes or the soldier drops "acting"
 		var roles = MotionRoles.OneShots.Where( clips.ContainsKey ).ToArray();
@@ -139,7 +254,7 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 				oneShots.AddTransition( off, playing, builder.And( acting, chosen ), blend );
 				oneShots.AddTransition( playing, off, builder.Or( builder.Not( acting ), builder.Not( chosen ), oneShots.Completed( playing, 0.25f ) ), blend );
 			}
-			output = builder.Layers( stances ).AddLayer( oneShots, new() { Weight = builder.Constant( 1f ), IgnoreEvents = true } );
+			output = builder.Layers( output ).AddLayer( oneShots, new() { Weight = builder.Constant( 1f ), IgnoreEvents = true } );
 		}
 
 		return builder.Create( output, Path );

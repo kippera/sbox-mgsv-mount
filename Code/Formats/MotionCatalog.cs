@@ -234,11 +234,29 @@ namespace FoxEngine.Formats
 		public const string SignalGoF = "signal_go_f", SignalGoL = "signal_go_l", SignalGoR = "signal_go_r", SignalComeF = "signal_come_f",
 			SignalStop = "signal_stop", SignalStopEnd = "signal_stop_end", SignalWithMe = "signal_with_me";
 
+		/// <summary>
+		/// Soldier animation polish (stage 3c): the standing aim sheet (eight held frames, the rifle pointed up, level and
+		/// down across left, centre and right; the graph places each by where its hands point), and the rifle-up walk in
+		/// the seven other directions while facing forward (strafe left and right, back-pedal, the four diagonals).
+		/// </summary>
+		public const string AimSheet = "aim_sheet", CautionWalkB = "caution_walk_b", CautionWalkL = "caution_walk_l", CautionWalkR = "caution_walk_r",
+			CautionWalkFL = "caution_walk_fl", CautionWalkFR = "caution_walk_fr", CautionWalkBL = "caution_walk_bl", CautionWalkBR = "caution_walk_br";
+
+		// The aim sheet is a pose sheet (one held pose per frame), not a loop: the catalogue marks it not looping
+
+		/// <summary>The directional walks with the way each goes, facing forward: (forward, left), unit length.</summary>
+		public static readonly (string Role, float Forward, float Left)[] CautionDirections =
+		{
+			(CautionWalk, 1, 0), (CautionWalkFL, 0.7071f, 0.7071f), (CautionWalkL, 0, 1), (CautionWalkBL, -0.7071f, 0.7071f),
+			(CautionWalkB, -1, 0), (CautionWalkBR, -0.7071f, -0.7071f), (CautionWalkR, 0, -1), (CautionWalkFR, 0.7071f, -0.7071f),
+		};
+
 		/// <summary>The order clips are listed in: the idle first (the loop a spawned character plays), then the others.</summary>
 		public static readonly string[] Order =
 		{
 			Idle, Walk, Run, CrouchIdle, AimIdle, Fly, Notice, CautionWalk, Check, CheckAlt,
 			CoverIdle, Reload, Radio, GrenadeHigh, GrenadeLow, SignalGoF, SignalGoL, SignalGoR, SignalComeF, SignalStop, SignalStopEnd, SignalWithMe,
+			AimSheet, CautionWalkB, CautionWalkL, CautionWalkR, CautionWalkFL, CautionWalkFR, CautionWalkBL, CautionWalkBR,
 		};
 
 		/// <summary>Every role played once rather than looped.</summary>
@@ -370,7 +388,7 @@ namespace FoxEngine.Formats
 			// People. Soldiers carry rifles in the game, so their set holds one (the hands grip an absent rifle);
 			// everyone else gets the player's unarmed set.
 			Add( "tpp_soldier", false, HumanRig, null, "soldier2/Soldier_common.mtar",
-				"TPP soldier with an assault rifle (enetasr): patrol idle and walk, run, crouched and standing ready idles; notice, ready walk and look-around for stage 3b; cover idle, reload, radio, grenade throws and hand signals for squads",
+				"TPP soldier with an assault rifle (enetasr): patrol idle and walk, run, crouched and standing ready idles; notice, ready walk and look-around for stage 3b; cover idle, reload, radio, grenade throws and hand signals for squads; the aim sheet and directional ready walks for aiming and strafing",
 				( MotionRoles.Idle, "enet/enetasr/enetasr_s_pat_idl_a", null ),
 				( MotionRoles.Walk, "enet/enetasr/enetasr_s_patwlk_f", null ),
 				( MotionRoles.Run, "enet/enetasr/enetasr_s_run_f_a", null ),
@@ -392,7 +410,15 @@ namespace FoxEngine.Formats
 				( MotionRoles.SignalComeF, "enet/enetasr/enetasr_s_hnd_sgn_rdy_com_f", null ),
 				( MotionRoles.SignalStop, "enet/enetasr/enetasr_s_hnd_sgn_rdy_stp_st", null ),
 				( MotionRoles.SignalStopEnd, "enet/enetasr/enetasr_s_hnd_sgn_rdy_stp_ed", null ),
-				( MotionRoles.SignalWithMe, "enet/enetasr/enetasr_s_ntc_go_wth_me_ctn_f", null ) );
+				( MotionRoles.SignalWithMe, "enet/enetasr/enetasr_s_ntc_go_wth_me_ctn_f", null ),
+				( MotionRoles.AimSheet, "enet/enetasr/enetasr_s_rdy_idl_w_aim_all", null ),
+				( MotionRoles.CautionWalkB, "enet/enetasr/enetasr_s_rdywlk_b180", null ),
+				( MotionRoles.CautionWalkL, "enet/enetasr/enetasr_s_rdywlk_l090_b", null ),
+				( MotionRoles.CautionWalkR, "enet/enetasr/enetasr_s_rdywlk_r090_f", null ),
+				( MotionRoles.CautionWalkFL, "enet/enetasr/enetasr_s_rdywlk_l045", null ),
+				( MotionRoles.CautionWalkFR, "enet/enetasr/enetasr_s_rdywlk_r045", null ),
+				( MotionRoles.CautionWalkBL, "enet/enetasr/enetasr_s_rdywlk_l135", null ),
+				( MotionRoles.CautionWalkBR, "enet/enetasr/enetasr_s_rdywlk_r135_f", null ) );
 			Add( "tpp_unarmed", false, HumanRig, null, "player2/player2_resident.mtar",
 				"TPP player, no weapon (snapnon): stand and crouch idles, walk, run",
 				( MotionRoles.Idle, "snap/snapnon/snapnon_s_idl_l", null ),
@@ -400,7 +426,7 @@ namespace FoxEngine.Formats
 				( MotionRoles.Run, "snap/snapnon/snapnon_s_rn_lp_vr1_l", null ),
 				( MotionRoles.CrouchIdle, "snap/snapnon/snapnon_q_idl_l", null ) );
 			Add( "gz_soldier", true, HumanRig, null, "soldier/SoldierGz_layers.mtar",
-				"GZ soldier with an assault rifle (enemasr): patrol idle and walk, run, crouch idle, ready idle; notice, ready walk and look-around for stage 3b; cover idle, reload, radio, grenade throws, point and hold signals for squads",
+				"GZ soldier with an assault rifle (enemasr): patrol idle and walk, run, crouch idle, ready idle; notice, ready walk and look-around for stage 3b; cover idle, reload, radio, grenade throws, point and hold signals for squads; the aim sheet and directional ready walks for aiming and strafing",
 				( MotionRoles.Idle, "enem/enemasr/enemasr_s_pat_idl_a", null ),
 				( MotionRoles.Walk, "enem/enemasr/enemasr_s_patwlk_f_a", null ),
 				( MotionRoles.Run, "enem/enemasr/enemasr_s_run_f_a", null ),
@@ -417,7 +443,15 @@ namespace FoxEngine.Formats
 				( MotionRoles.GrenadeLow, "enem/enemasr/enemasr_s_thr_gnd_low_b", null ),
 				( MotionRoles.SignalGoF, "enem/enemasr/enemasr_s_sgn_go_f", null ),
 				( MotionRoles.SignalStop, "enem/enemasr/enemasr_s_sgn_stp_f_st", null ),
-				( MotionRoles.SignalStopEnd, "enem/enemasr/enemasr_s_sgn_stp_f_ed", null ) );
+				( MotionRoles.SignalStopEnd, "enem/enemasr/enemasr_s_sgn_stp_f_ed", null ),
+				( MotionRoles.AimSheet, "enem/enemasr/enemasr_s_rdy_idl_w_aim_all", null ),
+				( MotionRoles.CautionWalkB, "enem/enemasr/enemasr_s_rdywlk_b180", null ),
+				( MotionRoles.CautionWalkL, "enem/enemasr/enemasr_s_rdywlk_l090_b", null ),
+				( MotionRoles.CautionWalkR, "enem/enemasr/enemasr_s_rdywlk_r090_f", null ),
+				( MotionRoles.CautionWalkFL, "enem/enemasr/enemasr_s_rdywlk_l045", null ),
+				( MotionRoles.CautionWalkFR, "enem/enemasr/enemasr_s_rdywlk_r045", null ),
+				( MotionRoles.CautionWalkBL, "enem/enemasr/enemasr_s_rdywlk_l135", null ),
+				( MotionRoles.CautionWalkBR, "enem/enemasr/enemasr_s_rdywlk_r135_f", null ) );
 			Add( "gz_unarmed", true, HumanRig, null, "player/TppGzPlayer_layers.mtar",
 				"GZ player, no weapon (snapnon): stand and crouch idles, walk, run",
 				( MotionRoles.Idle, "snap/snapnon/snapnon_s_idl_l", null ),
@@ -813,7 +847,7 @@ namespace FoxEngine.Formats
 		{
 			var set = new MotionSet { Name = name, Game = game, Rig = rig, Base = baseSet, Description = description };
 			foreach ( var (role, clip, otherMtar) in clips )
-				set.Clips.Add( new MotionClipRef { Role = role, Mtar = Under( Mtar, otherMtar ?? mtar ), Clip = Under( Bodies, clip ), Looping = !MotionRoles.IsOneShot( role ) } );
+				set.Clips.Add( new MotionClipRef { Role = role, Mtar = Under( Mtar, otherMtar ?? mtar ), Clip = Under( Bodies, clip ), Looping = !MotionRoles.IsOneShot( role ) && role != MotionRoles.AimSheet } );
 			sets.Add( set );
 			byName[name] = set;
 		}

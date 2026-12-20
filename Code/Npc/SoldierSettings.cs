@@ -29,6 +29,15 @@ public static class SoldierSettings
 	public static bool AnimGraph { get; set; } = true;
 
 	/// <summary>Soldiers fire (placeholder hitscan) at whoever they have spotted while alert.</summary>
+	[ConVar( "mgsv_ai_aim", Help = "MGSV soldiers point the rifle at their target with the game's aim poses (upper-body layer)" )]
+	public static bool Aim { get; set; } = true;
+
+	[ConVar( "mgsv_ai_strafe", Help = "MGSV soldiers face their target while walking in a fight, strafing and back-pedalling with the game's directional walks" )]
+	public static bool Strafe { get; set; } = true;
+
+	[ConVar( "mgsv_ai_headlook", Help = "MGSV soldiers turn their head toward what they are watching" )]
+	public static bool HeadLook { get; set; } = true;
+
 	[ConVar( "mgsv_ai_shoot", Help = "MGSV soldiers open fire when alert (placeholder hitscan until Stage 5)" )]
 	public static bool Shoot { get; set; } = true;
 

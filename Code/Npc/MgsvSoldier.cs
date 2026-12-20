@@ -207,6 +207,11 @@ public sealed partial class MgsvSoldier : BaseNpc
 	{
 		base.OnUpdate();
 		UpdateCrouch();
+		if ( !IsProxy )
+		{
+			UpdateGaze();
+			UpdateFacing();
+		}
 		Animate();
 		if ( SoldierSettings.Debug ) DrawDebug();
 		if ( SoldierSettings.DebugSquad ) DrawSquadDebug();
@@ -288,6 +293,7 @@ public sealed partial class MgsvSoldier : BaseNpc
 		{
 			var parameters = Renderer.Animation.Parameters;
 			parameters.Set( "speed", smoothedSpeed );
+			AnimateGaze( parameters, Crouched && still, oneShot is not null );
 			parameters.Set( "stance", Crouched && still ? ( InCover ? "cover" : "crouch" )
 				: Checking ? ( CheckingRight ? "check_alt" : "check" ) : OnCaution ? "check"
 				: Awareness == SoldierAwareness.Relaxed && Phase == SoldierPhase.Sneak ? "relaxed" : "alert" );
