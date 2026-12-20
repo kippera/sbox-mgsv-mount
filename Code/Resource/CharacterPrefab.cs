@@ -22,7 +22,7 @@ namespace FoxEngine.Resource;
 /// <item>Except a huge one (taller than <see cref="HugeHeight"/>: the whale, Survive's kaiju, bosses and Metal Gears),
 /// which would fold up under its own weight as a ragdoll and outgrow the standing box: it stands still on a box that
 /// doesn't move, playing its idle when it has one (else in its bind pose), until the first hit turns it into its ragdoll.
-/// Survive's Gluttony, Aerial, Lord of Dust, REX and RAY attack from where they stand (<see cref="SurviveBoss"/>).</item>
+/// Survive's Gluttony, Aerial, Lord of Dust and REX attack from where they stand (<see cref="SurviveBoss"/>).</item>
 /// <item>A machine that drives (<see cref="MachineProfiles"/>: Survive's Shagohod, too big for the navigation mesh) is such
 /// a statue that moves: a <see cref="SurviveMover"/> drives it over open ground and its <see cref="SurviveBoss"/> attacks on
 /// the move; where it can't drive it stays a statue.</item>
@@ -70,7 +70,7 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 	/// <summary>Standing and playing its idle; a box on an upright rigid body; turns into the ragdoll when hurt.</summary>
 	static void Standing( GameObject go, Model model, Model ragdoll )
 	{
-		var bounds = model.Bounds;
+		var bounds = CharacterStances.Of( model );
 		var renderer = go.AddComponent<SkinnedModelRenderer>();
 		renderer.Model = model;
 		// The model's default outfit: a renderer out of a prefab otherwise keeps "every choice on", and picking one
@@ -80,12 +80,12 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 		renderer.Sequence.Name = Idle;
 		renderer.Sequence.Looping = true;
 
-		// The box stands on the floor at the feet, a little inside the outline so it doesn't catch on doorways. The model's
-		// bounds cover every baked frame (a run reaches far ahead), so only a share of their width is used
+		// The box stands on the floor at the feet, round the body in its idle (CharacterStances), a little inside the
+		// outline so it doesn't catch on doorways
 		float height = Math.Clamp( bounds.Maxs.z, 4f, 200f );
 		var box = go.AddComponent<BoxCollider>();
 		box.Center = new Vector3( bounds.Center.x, bounds.Center.y, height * 0.5f );
-		box.Scale = new Vector3( Math.Max( bounds.Size.x * 0.6f, 4f ), Math.Max( bounds.Size.y * 0.6f, 4f ), height );
+		box.Scale = new Vector3( Math.Max( bounds.Size.x * 0.8f, 4f ), Math.Max( bounds.Size.y * 0.8f, 4f ), height );
 		box.Surface = Surface.FindByName( "flesh" );
 
 		var body = go.AddComponent<Rigidbody>();
@@ -107,7 +107,7 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 	/// A huge character on a box that stays put, playing its idle when it has one (else in its bind pose); turns into the
 	/// ragdoll when hurt. One made of several copies of its model (<see cref="CharacterChains"/>, the Lord of Dust) stands
 	/// them in a row behind the first, each on a child of its own with its own box, so a hit drops only that segment.
-	/// One whose set has attacks (<see cref="BossProfiles"/>: Gluttony, Aerial, Lord of Dust, REX, RAY) gets a <see cref="SurviveBoss"/>
+	/// One whose set has attacks (<see cref="BossProfiles"/>: Gluttony, Aerial, Lord of Dust, REX) gets a <see cref="SurviveBoss"/>
 	/// on the root that attacks from where it stands.
 	/// </summary>
 	static void Statue( GameObject go, Model model, Model ragdoll, bool idle, CharacterChains.Chain? chain, string set )
@@ -149,7 +149,8 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 	/// <summary>One standing model of a <see cref="Statue"/>: its renderer, its box and its ragdoll switch.</summary>
 	static SkinnedModelRenderer StatuePart( GameObject go, Model model, Model ragdoll, bool idle )
 	{
-		var bounds = model.Bounds;
+		// Round the body in its idle (CharacterStances): the model's bounds hold every clip's reach and sit off centre
+		var bounds = CharacterStances.Of( model );
 		var renderer = go.AddComponent<SkinnedModelRenderer>();
 		renderer.Model = model;
 		// The model's default outfit: a renderer out of a prefab otherwise keeps "every choice on", and picking one
@@ -164,7 +165,7 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 
 		var box = go.AddComponent<BoxCollider>();
 		box.Center = bounds.Center;
-		box.Scale = new Vector3( Math.Max( bounds.Size.x * 0.8f, 4f ), Math.Max( bounds.Size.y * 0.8f, 4f ), Math.Max( bounds.Size.z, 4f ) );
+		box.Scale = new Vector3( Math.Max( bounds.Size.x, 4f ), Math.Max( bounds.Size.y, 4f ), Math.Max( bounds.Size.z, 4f ) );
 		box.Surface = Surface.FindByName( "flesh" );
 
 		// A body per segment, so a hit lands on that segment's object and its own switch
@@ -195,8 +196,8 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 			SoldierSettings.Offer( senses );
 		}
 
-		var bounds = model.Bounds;
-		// The bounds cover every baked frame, so the height is capped to a person's and the width kept narrow
+		var bounds = CharacterStances.Of( model );
+		// A person's height (his idle's, capped) and a narrow box
 		float height = Math.Clamp( bounds.Maxs.z, 40f, 80f );
 		var hull = go.AddComponent<BoxCollider>();
 		hull.Center = Vector3.Up * ( height * 0.5f );
@@ -264,14 +265,14 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 	{
 		WandererSettings.Read( Host.Files, Host.Content, problem => Log.Warning( $"{Host.LogName}: {problem}" ) );
 
-		var bounds = model.Bounds;
+		var bounds = CharacterStances.Of( model );
 		float metre = SoldierSettings.Metre;
 		float walk = profile.Walk * metre, run = profile.PursuitSpeed * metre;
 		float height, radius;
 		var hull = go.AddComponent<BoxCollider>();
 		if ( profile.Human )
 		{
-			// As the soldier: the bounds cover every baked frame, so a person's height and a narrow box
+			// As the soldier: a person's height and a narrow box
 			height = Math.Clamp( bounds.Maxs.z, 40f, 80f );
 			radius = 12f;
 			hull.Center = Vector3.Up * ( height * 0.5f );
@@ -279,12 +280,12 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 		}
 		else
 		{
-			// A creature: a share of its bounds, as a standing character's box
+			// A creature: most of its idle's box, as a standing character's
 			height = Math.Clamp( bounds.Maxs.z, 8f, 200f );
-			float across = MathF.Max( MathF.Min( bounds.Size.x, bounds.Size.y ) * 0.6f, 8f );
+			float across = MathF.Max( MathF.Min( bounds.Size.x, bounds.Size.y ) * 0.8f, 8f );
 			radius = Math.Clamp( across * 0.5f, 8f, 40f );
 			hull.Center = new Vector3( bounds.Center.x, bounds.Center.y, height * 0.5f );
-			hull.Scale = new Vector3( Math.Max( bounds.Size.x * 0.6f, 8f ), Math.Max( bounds.Size.y * 0.6f, 8f ), height );
+			hull.Scale = new Vector3( Math.Max( bounds.Size.x * 0.8f, 8f ), Math.Max( bounds.Size.y * 0.8f, 8f ), height );
 		}
 		hull.Surface = Surface.FindByName( "flesh" );
 

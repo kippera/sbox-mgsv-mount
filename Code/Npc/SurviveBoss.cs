@@ -4,14 +4,14 @@ using Sandbox.Npcs;
 namespace FoxEngine.Npc;
 
 /// <summary>
-/// One of Survive's huge characters that stand as statues (Gluttony, Aerial, Lord of Dust, REX, RAY), attacking from where it
+/// One of Survive's huge characters that stand as statues (Gluttony, Aerial, Lord of Dust, REX), attacking from where it
 /// stands (stage 3c). Its attacks are its set's <see cref="BossProfiles"/>: when someone on the player's side is where
 /// an attack reaches (in front for a bite or a breath, behind for a tail sweep, close to any segment for a stamp) and it
 /// is ready, it plays its clip (one-part statues) or warns and blows (Lord of Dust's chain, whose segments must keep
 /// playing one idle to stay joined). Guns and launchers (<see cref="AttackKind.Burst"/>, <see cref="AttackKind.Missile"/>)
 /// fire from their muzzle points on the head part's bones (<see cref="SurviveGuns"/>), taking turns, after a windup in
-/// which a faint line marks whom they aim at; with no muzzle points, from the front of the head. A beam (REX's laser,
-/// RAY's water cutter) burns along its muzzle's way as the clip sweeps it (<see cref="UpdateBeam"/>). A one-part statue turns slowly toward whoever is nearest between attacks. It looks
+/// which a faint line marks whom they aim at; with no muzzle points, from the front of the head. A beam (REX's laser)
+/// burns along its muzzle's way as the clip sweeps it (<see cref="UpdateBeam"/>). A one-part statue turns slowly toward whoever is nearest between attacks. It looks
 /// with a facing range and a line-of-sight trace, not the wanderers' cones (those need an NPC, and a statue isn't one).
 /// It sits on the prefab root with no collider or body, so the parts' own ragdoll switches still drop them one by one;
 /// it stops when its first part (the head of a chain) is gone. mgsv_ai_attack 0 turns it off.
@@ -227,7 +227,7 @@ public sealed class SurviveBoss : Component
 	/// A beam (<see cref="AttackKind.Beam"/>): before each pair of hit frames a faint line shows where it will fall; from
 	/// the first of the pair to the second it burns along its muzzle's way as the clip swings it, dipped to reach the
 	/// ground (or the target's middle) at the target's distance, and everyone within its width takes its damage per
-	/// second, a tick at a time. REX's laser has one pair, RAY's water cutter three (one for each turn of its head).
+	/// second, a tick at a time. REX's laser has one pair.
 	/// </summary>
 	void UpdateBeam( SkinnedModelRenderer head, SurviveAttack a, float t )
 	{
@@ -390,7 +390,7 @@ public sealed class SurviveBoss : Component
 	/// <summary>Where it looks and breathes from: the front of its head part, at about its middle height.</summary>
 	static Vector3 Eye( SkinnedModelRenderer head )
 	{
-		var bounds = head.Model?.Bounds ?? default;
+		var bounds = Resource.CharacterStances.Of( head.Model );
 		return head.WorldTransform.PointToWorld( new Vector3( bounds.Maxs.x * 0.8f, 0f, MathF.Max( bounds.Center.z, 20f ) ) );
 	}
 

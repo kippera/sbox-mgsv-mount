@@ -102,6 +102,8 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 		if ( clips is { Count: > 0 } && clips.Any( c => c.Name == MotionRoles.Notice ) ) SoldierGraphLoader.Remember( recipe.Id, geometry, clips );
 		// Moving limbs reach outside the bind pose's box: draw bounds cover every baked frame, so nothing is culled early
 		if ( clips is { Count: > 0 } ) bounds = AnimationBaker.Bounds( geometry, clips, bounds );
+		// Where the body stands (its idle's skin), for colliders and the NPCs' eyes: the draw bounds are far wider than that
+		if ( !ragdoll && CharacterStances.Measure( geometry, clips, out var stance ) ) CharacterStances.Remember( Path, stance );
 		animationMs = timer.ElapsedMilliseconds - animationMs;
 		// Body groups: every choice is registered in order first, so choice 0 (the outfit as built) is each group's default
 		// (s&box makes a group's first registered choice its default) and choices that draw nothing ("none") still exist

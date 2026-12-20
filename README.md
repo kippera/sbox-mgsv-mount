@@ -171,6 +171,9 @@ Props page, or pick it on the menu's maps page. The log (`logs/sbox.log`) then s
   Draw bounds grow to cover every frame.
 - **Spawning** (`CharacterPrefab`, `CharacterRagdollSwitch`): the standing model with its idle looping (no animation
   graph), a box collider on an upright rigid body, and on the first hit a ragdoll object that takes the renderer's pose.
+  Colliders, hulls, eyes and fronts are sized from the body as it stands (`CharacterStance`, `CharacterStances`: the
+  solid skin of the idle over its frames, worked out as the model loads), not the draw bounds, which hold every clip's
+  reach and sit off the body (Aerial's were 18 x 35 m round a 10 x 11 m body).
 
 Known limits: turning clips have a bad first frame (none is baked); helper bones (`.frdv`) aren't driven, so shoulders
 and elbows pinch a little; soldiers' hands grip a rifle that isn't there; prisoners and hostages get the standing
@@ -264,7 +267,7 @@ CATALOG_BUILD=all`). Titles are "name (the .parts or variation they come from)".
 - Ragdolls (all games): anything whose size says it weighs more than 2 t now weighs up to 50 t (kaiju, bosses, Metal
   Gears; in The Phantom Pain only the whale, 2 t before), with light parts raised to a thirtieth of the heaviest so the
   joints hold (then scaled back to 50 t if that took it over). Characters taller than 8 m (the whale too) spawn on a box
-  that doesn't move, playing their idle when they have one (else in their bind pose), and turn into their ragdoll on
+  round their body as their idle stands it, that doesn't move, playing their idle when they have one (else in their bind pose), and turn into their ragdoll on
   the first hit, instead of folding up as they spawn. The Bomber weighs 75 kg (its sac
   made it 2 t), the Mimic's bodies follow its shape (its scythe arms get bodies).
 

@@ -35,6 +35,11 @@ using FoxEngine.Formats;
 ///                         the mount bakes them (MotionLibrary, then every frame's locals and every fourth frame's bones):
 ///                         clips per set, time per character (decode, bake work), non-finite values, recipes whose set
 ///                         gave fewer clips than it lists
+///   POSE_STANCE=huge|text the standing box (CharacterStance: the idle's skin over its frames) against the model's draw
+///                         bounds (the bind box grown by every bone of every clip, as AnimationBaker.Bounds), centre and
+///                         size in metres, for every catalogue character over 8 m tall ("huge") or those whose id contains
+///                         text; fails when a box isn't finite, is under 10 cm any way or its centre is outside the draw bounds.
+///                         POSE_STANCE_OUT=dir also writes each one's idle skin points and both boxes as CSV (never into the project)
 ///   POSE_SWEEP=n|all|text also check the bind clip on the first n catalogue recipes, all of them, or those whose id
 ///                         contains text: bone, rotation and vertex error, roots, bones
 /// Synthetic clips (Fox axes: +X the model's left, +Y up, +Z forward; positive angles turn by the right-hand rule):
@@ -162,6 +167,7 @@ public static class PoseProbe
 
 		if ( Env( "POSE_SWEEP" ) is { } sweep ) failures += Sweep( game, catalog.Recipes, builder, sweep );
 		if ( Env( "POSE_BAKE" ) is { } bake ) failures += BakeSweep( game, index, packages, names, catalog.Recipes, builder, bake );
+		if ( Env( "POSE_STANCE" ) is { } stance ) failures += Stance( game, index, packages, catalog.Recipes, builder, stance );
 
 		Console.WriteLine( $"{game}: pose: {( failures == 0 ? "OK" : failures + " FAILURES" )}" );
 		return failures;
@@ -628,6 +634,68 @@ public static class PoseProbe
 		Console.WriteLine( $"{game}: pose: bake: {count} characters, {animated} animated ({clipsTotal} clips), {without} without; per set: {string.Join( ", ", perSet.Select( p => $"{p.Key} {p.Value}" ) )}" );
 		Console.WriteLine( $"{game}: pose: bake: decode {decodeMs} ms in all ({library.SharedMs} ms of it reading archives and curves, shared), bake work {bakeMs} ms; "
 			+ $"average {( count > 0 ? ( decodeMs + bakeMs ) / (double)count : 0 ):0.0} ms a character, worst {worstMs} ms ({worstId}); archives still held {library.OpenArchives}; {failures} failures" );
+		return failures;
+	}
+
+	/// <summary>POSE_STANCE: the idle's standing box against the old draw bounds (see the summary).</summary>
+	static int Stance( string game, FileIndex index, PackageIndex packages, List<CharacterRecipe> recipes, CharacterBuilder builder, string which )
+	{
+		var library = new MotionLibrary( path => packages.TryGet( path, out var packaged ) ? packages.Read( packaged ) : index.TryGet( path, out var location ) ? location.Read() : null, FoxContent.FromName( game ).Game );
+		var outDir = Env( "POSE_STANCE_OUT" );
+		if ( outDir != null ) System.IO.Directory.CreateDirectory( outDir );
+		const float Huge = 315f, Margin = 8f, M = FmdlCoordinates.Scale;
+		int failures = 0, shown = 0;
+		var seenModels = new HashSet<string>();
+		foreach ( var recipe in recipes )
+		{
+			if ( which != "huge" && recipe.Id.IndexOf( which, StringComparison.OrdinalIgnoreCase ) < 0 ) continue;
+			CharacterGeometry geometry;
+			try { geometry = builder.Build( recipe ); } catch ( Exception ) { continue; }
+			if ( geometry.IsEmpty ) continue;
+			var clips = library.ClipsFor( recipe, geometry, new List<string>() );
+			// The old box: AnimationBaker.Bounds (bind box, every bone of every clip at every fourth frame, a margin)
+			Vector3 oldMin = geometry.Min, oldMax = geometry.Max;
+			foreach ( var clip in clips )
+			{
+				var pose = new CharacterPose( geometry, clip );
+				for ( int f = 0; f < pose.FrameCount; f += 4 )
+					foreach ( var bone in pose.Model( f ) )
+					{
+						oldMin = Vector3.Min( oldMin, bone.Position - new Vector3( Margin ) );
+						oldMax = Vector3.Max( oldMax, bone.Position + new Vector3( Margin ) );
+					}
+			}
+			if ( clips.Count > 0 ) oldMin.Z = Math.Max( oldMin.Z, Math.Min( geometry.Min.Z, 0f ) );
+			if ( which == "huge" && oldMax.Z - oldMin.Z <= Huge ) continue;
+			var idle = clips.FirstOrDefault( c => c.Name == MotionRoles.Idle );
+			if ( !CharacterStance.TryBox( geometry, idle, out var min, out var max ) ) { Console.WriteLine( $"{game}: pose: stance: ! {recipe.Id}: no skin to measure" ); failures++; continue; }
+			shown++;
+			bool finite = float.IsFinite( min.X + min.Y + min.Z + max.X + max.Y + max.Z );
+			// A real box (over 10 cm each way) whose centre is inside the draw bounds. Not wholly inside them: those are bones
+			// plus a hand's margin, and a hull's plates reach further from its bones (the Shagohod's top)
+			var centre = ( min + max ) * 0.5f;
+			bool inside = Vector3.Min( max - min, new Vector3( 4f ) ) == new Vector3( 4f )
+				&& centre.X >= oldMin.X && centre.Y >= oldMin.Y && centre.Z >= oldMin.Z && centre.X <= oldMax.X && centre.Y <= oldMax.Y && centre.Z <= oldMax.Z;
+			string Box( Vector3 a, Vector3 b ) => $"centre ({( a.X + b.X ) * 0.5f / M:0.0}, {( a.Y + b.Y ) * 0.5f / M:0.0}, {( a.Z + b.Z ) * 0.5f / M:0.0}) size {( b.X - a.X ) / M:0.0} x {( b.Y - a.Y ) / M:0.0} x {( b.Z - a.Z ) / M:0.0}";
+			Console.WriteLine( $"{game}: pose: stance: {( finite && inside ? "" : "! " )}{recipe.Id} ({MotionCatalog.SetFor( recipe, FoxContent.FromName( game ).Game )?.Name ?? "no set"}, idle {( idle != null ? idle.Source : "none: bind pose" )}): old {Box( oldMin, oldMax )}; stance {Box( min, max )} m" );
+			if ( !finite || !inside ) failures++;
+			if ( outDir == null || !seenModels.Add( recipe.Id ) ) continue;
+			var csv = new System.Text.StringBuilder();
+			csv.AppendLine( FormattableString.Invariant( $"box,old,{oldMin.X},{oldMin.Y},{oldMin.Z},{oldMax.X},{oldMax.Y},{oldMax.Z}" ) );
+			csv.AppendLine( FormattableString.Invariant( $"box,stance,{min.X},{min.Y},{min.Z},{max.X},{max.Y},{max.Z}" ) );
+			var model = idle != null ? new CharacterPose( geometry, idle, CharacterPose.RootMotion.InPlace ).Model( 0 ) : CharacterPose.ToModel( geometry, CharacterPose.BindLocals( geometry ) );
+			foreach ( var batch in geometry.Batches )
+			{
+				if ( !batch.DrawnByDefault ) continue;
+				for ( int v = 0; v < batch.Mesh.Positions.Count; v += 16 )
+				{
+					var p = CharacterStance.Skinned( geometry, batch, model, batch.Mesh.Positions[v], v );
+					csv.AppendLine( FormattableString.Invariant( $"p,{( batch.Mesh.Surface?.Solid == true ? 1 : 0 )},{p.X:0.#},{p.Y:0.#},{p.Z:0.#}" ) );
+				}
+			}
+			System.IO.File.WriteAllText( System.IO.Path.Combine( outDir, recipe.Id.Substring( recipe.Id.LastIndexOf( '/' ) + 1 ) + ".csv" ), csv.ToString() );
+		}
+		Console.WriteLine( $"{game}: pose: stance: {shown} characters measured, {failures} failures" );
 		return failures;
 	}
 

@@ -265,7 +265,7 @@ public sealed class SurviveMover : Component
 	/// </summary>
 	bool Blocked( float heading, float length, GameObject ignore )
 	{
-		var bounds = Renderer.Model?.Bounds ?? default;
+		var bounds = Stance;
 		float half = MathF.Max( bounds.Size.y * 0.45f, 2f * Metre );
 		float top = Math.Clamp( bounds.Maxs.z * 0.7f, profile.Step * Metre + 2f * Metre, 6f * Metre );
 		var box = new BBox( new Vector3( -Metre, -half, profile.Step * Metre + 0.3f * Metre ), new Vector3( Metre, half, top ) );
@@ -374,7 +374,7 @@ public sealed class SurviveMover : Component
 	/// <summary>Everyone of the player's side in front of the hull (its width, the attack's reach ahead) is hurt once and thrown aside.</summary>
 	void HitAhead( SurviveAttack attack )
 	{
-		var bounds = Renderer.Model?.Bounds ?? default;
+		var bounds = Stance;
 		float half = bounds.Size.y * 0.5f + 0.5f * Metre;
 		float reach = Front + attack.Reach * Metre;
 		SurviveDamage.Targets( Scene, null, targets );
@@ -411,16 +411,19 @@ public sealed class SurviveMover : Component
 	void DrawDebug()
 	{
 		var text = $"{state}{( Parked ? " (statue)" : "" )} {speed / Metre:0.0} m/s";
-		DebugOverlay.Text( WorldPosition + Vector3.Up * ( ( Renderer.Model?.Bounds.Maxs.z ?? 200f ) + 20f ), text, 14f, TextFlag.Center, Color.White, 0f, false );
+		DebugOverlay.Text( WorldPosition + Vector3.Up * ( ( Renderer.IsValid() && Renderer.Model is not null ? Stance.Maxs.z : 200f ) + 20f ), text, 14f, TextFlag.Center, Color.White, 0f, false );
 		if ( leg is { } goal ) DebugOverlay.Line( WorldPosition, goal, new Color( 0.4f, 0.8f, 1f, 0.5f ), 0f, default, false );
 		if ( charging ) DebugOverlay.Sphere( new Sphere( ramAim, Metre ), Color.Red, 0f, default, false );
 	}
 
+	/// <summary>Its hull as it stands (its idle's box, <see cref="Resource.CharacterStances"/>), inches, its own space.</summary>
+	BBox Stance => Resource.CharacterStances.Of( Renderer.IsValid() ? Renderer.Model : null );
+
 	/// <summary>Inches from its origin to the front of its hull.</summary>
-	float Front => MathF.Max( Renderer.Model?.Bounds.Maxs.x ?? 0f, Metre );
+	float Front => MathF.Max( Stance.Maxs.x, Metre );
 
 	/// <summary>Where it looks from: the front of its hull, two thirds of its height up.</summary>
-	Vector3 Eye => WorldTransform.PointToWorld( new Vector3( Front * 0.8f, 0f, MathF.Max( ( Renderer.Model?.Bounds.Maxs.z ?? 120f ) * 0.66f, 40f ) ) );
+	Vector3 Eye => WorldTransform.PointToWorld( new Vector3( Front * 0.8f, 0f, MathF.Max( ( Renderer.IsValid() && Renderer.Model is not null ? Stance.Maxs.z : 120f ) * 0.66f, 40f ) ) );
 
 	float Flat( Vector3 point ) => WorldPosition.WithZ( 0 ).Distance( point.WithZ( 0 ) );
 
