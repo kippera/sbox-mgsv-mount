@@ -44,6 +44,7 @@ using FoxEngine.Formats;
 ///                         (default 0.05; 0 lists all): leg length, and the idle's (POSE_LEGS_CLIP=role) hip height and
 ///                         knee bend at its first and middle frames; POSE_LEGS_REACH=1 adds each clip's farthest foot
 ///                         reach from the hip (about the leg length of whoever the clip was made for)
+///   POSE_SHAPES=huge|text the boxes huge characters collide with (CharacterShapes), see ShapesProbe; POSE_SHAPES_OUT=dir
 ///   POSE_SWEEP=n|all|text also check the bind clip on the first n catalogue recipes, all of them, or those whose id
 ///                         contains text: bone, rotation and vertex error, roots, bones
 /// Synthetic clips (Fox axes: +X the model's left, +Y up, +Z forward; positive angles turn by the right-hand rule):
@@ -173,6 +174,7 @@ public static class PoseProbe
 		if ( Env( "POSE_BAKE" ) is { } bake ) failures += BakeSweep( game, index, packages, names, catalog.Recipes, builder, bake );
 		if ( Env( "POSE_STANCE" ) is { } stance ) failures += Stance( game, index, packages, catalog.Recipes, builder, stance );
 		if ( Env( "POSE_LEGS" ) is { } legs ) Legs( game, index, packages, catalog.Recipes, builder, legs );
+		if ( Env( "POSE_SHAPES" ) is { } shapes ) failures += ShapesProbe.Run( game, index, packages, catalog.Recipes, builder, shapes );
 
 		Console.WriteLine( $"{game}: pose: {( failures == 0 ? "OK" : failures + " FAILURES" )}" );
 		return failures;

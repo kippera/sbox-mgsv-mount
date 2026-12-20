@@ -179,6 +179,18 @@ Props page, or pick it on the menu's maps page. The log (`logs/sbox.log`) then s
   Colliders, hulls, eyes and fronts are sized from the body as it stands (`CharacterStance`, `CharacterStances`: the
   solid skin of the idle over its frames, worked out as the model loads), not the draw bounds, which hold every clip's
   reach and sit off the body (Aerial's were 18 x 35 m round a 10 x 11 m body).
+- **Huge characters' collision** (`CharacterShapes`, `CharacterBoneColliders`, since 2026-12-20, not yet seen in s&box):
+  anything taller than 8 m collides with up to 28 boxes on its bones instead of one box round it all, so you can walk
+  between legs and through the gaps of a jointed body, and shots hit only the body. Each body vertex (the default
+  outfit's solid skin) goes to its strongest bone; bones whose skin is small hand it to their parent until at most 20
+  parts are left, and a part whose box is mostly empty is cut in two while boxes are left. Each part is boxed in its
+  bone's space along the axes its points spread most (1st to 99th percentile, so stray vertices don't swell it), fitted
+  in the idle's first frame. In game each box is a child object put on its bone every frame, with an animated body of
+  its own; a hit on one reaches the character's ragdoll switch through its parents, and the character's own movers and
+  attacks ignore its boxes. Offline (idle, first frame): Lord of Dust 27 boxes per segment filling 17% of the old box,
+  Gluttony 24 (20%), Aerial 28 (6%), REX 28 (16%), RAY 28 (13%), Shagohod 28 (48%: its sled is one solid hull), the
+  whale 28 (18%); 98-100% of each idle's skin is inside a box. Other clips bend the skin away from the boxes: their
+  middle frames keep 89-99% inside, Aerial's (soft tentacles) 59-72%.
 
 Known limits: turning clips have a bad first frame (none is baked); helper bones (`.frdv`) aren't driven, so shoulders
 and elbows pinch a little; soldiers' hands grip a rifle that isn't there; prisoners and hostages get the standing
@@ -273,8 +285,8 @@ CATALOG_BUILD=all`). Titles are "name (the .parts or variation they come from)".
   Soviet soldier) are listed only when The Phantom Pain isn't installed; otherwise its own mount lists them.
 - Ragdolls (all games): anything whose size says it weighs more than 2 t now weighs up to 50 t (kaiju, bosses, Metal
   Gears; in The Phantom Pain only the whale, 2 t before), with light parts raised to a thirtieth of the heaviest so the
-  joints hold (then scaled back to 50 t if that took it over). Characters taller than 8 m (the whale too) spawn on a box
-  round their body as their idle stands it, that doesn't move, playing their idle when they have one (else in their bind pose), and turn into their ragdoll on
+  joints hold (then scaled back to 50 t if that took it over). Characters taller than 8 m (the whale too) spawn standing
+  still, colliding with boxes on their bones that move with them, playing their idle when they have one (else in their bind pose), and turn into their ragdoll on
   the first hit, instead of folding up as they spawn. The Bomber weighs 75 kg (its sac
   made it 2 t), the Mimic's bodies follow its shape (its scythe arms get bodies).
 
@@ -318,7 +330,7 @@ mount colours wrong; it needs a look in s&box before anything hides it); the fem
 clear of the spawn point (the Lord of Dust is 58 m across and 200 m long); the Lord of Dust's segments stand in a
 straight row and each falls on its own when hit (the game links them in code, which the mount doesn't follow). Animation: RAY's idle is a still pose; the Bomber's sac
 and the Shell's armour carry extra bones whose extension archives have no rig, so they stay at rest; Shagohod (6.7 m)
-is under the 8 m line, but as a machine that drives (S3c) it stands on a box of its own size (the Gecko, 4.2 m, walks
+is under the 8 m line, but as a machine that drives (S3c) it collides with boxes on its bones (the Gecko, 4.2 m, walks
 with a hull capped at 5 m); the creature clips' roles
 (idle against walk) are our reading of unnamed clips.
 

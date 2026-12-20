@@ -104,6 +104,10 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 		if ( clips is { Count: > 0 } ) bounds = AnimationBaker.Bounds( geometry, clips, bounds );
 		// Where the body stands (its idle's skin), for colliders and the NPCs' eyes: the draw bounds are far wider than that
 		if ( !ragdoll && CharacterStances.Measure( geometry, clips, out var stance ) ) CharacterStances.Remember( Path, stance );
+		// A huge one (a statue, a boss, a machine) collides with boxes on its bones instead of one box round it all
+		// (CharacterPrefab: taller than 8 m, or a machine that drives, which is a statue whatever its size)
+		if ( !ragdoll && ( bounds.Size.z > CharacterPrefab.HugeHeight || MachineProfiles.Find( MotionCatalog.SetFor( recipe, Host.Game )?.Name ) is not null ) )
+			CharacterStances.RememberShapes( Path, geometry, clips );
 		animationMs = timer.ElapsedMilliseconds - animationMs;
 		// Body groups: every choice is registered in order first, so choice 0 (the outfit as built) is each group's default
 		// (s&box makes a group's first registered choice its default) and choices that draw nothing ("none") still exist

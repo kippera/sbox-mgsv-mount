@@ -20,11 +20,14 @@ namespace FoxEngine.Resource;
 /// <item>A character without one (no motion set: rats, birds, the whale; or its clips didn't decode) spawns its
 /// "ragdoll.vmdl" with <see cref="ModelPhysics"/>, standing in its bind pose, and falls, as before.</item>
 /// <item>Except a huge one (taller than <see cref="HugeHeight"/>: the whale, Survive's kaiju, bosses and Metal Gears),
-/// which would fold up under its own weight as a ragdoll and outgrow the standing box: it stands still on a box that
-/// doesn't move, playing its idle when it has one (else in its bind pose), until the first hit turns it into its ragdoll.
+/// which would fold up under its own weight as a ragdoll and outgrow the standing box: it stands still, playing its idle
+/// when it has one (else in its bind pose), until the first hit turns it into its ragdoll. It collides with boxes on its
+/// bones that move with it (<see cref="CharacterBoneColliders"/>), so you can walk between its legs and shots hit only its
+/// body.
 /// Survive's Gluttony, Aerial, Lord of Dust and REX attack from where they stand (<see cref="SurviveBoss"/>).</item>
 /// <item>A creature that flies (<see cref="FlyerProfiles"/>: the Siren camera, Aerial) is baked as stored and gets a
-/// <see cref="SurviveFlyer"/> that holds it in the air and flies it, with no navigation; its box sits about its body.</item>
+/// <see cref="SurviveFlyer"/> that holds it in the air and flies it, with no navigation; its box sits about its body (Aerial,
+/// huge, has the boxes on its bones instead).</item>
 /// <item>A machine that drives (<see cref="MachineProfiles"/>: Survive's Shagohod, too big for the navigation mesh) is such
 /// a statue that moves: a <see cref="SurviveMover"/> drives it over open ground and its <see cref="SurviveBoss"/> attacks on
 /// the move; where it can't drive it stays a statue.</item>
@@ -102,8 +105,8 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 		}
 	}
 
-	/// <summary>Inches (8 m): a character taller than this spawns on a box that doesn't move (<see cref="Statue"/>), animated or not.</summary>
-	const float HugeHeight = 315f;
+	/// <summary>Inches (8 m): a character taller than this spawns standing still (<see cref="Statue"/>), animated or not, colliding with boxes on its bones.</summary>
+	internal const float HugeHeight = 315f;
 
 	/// <summary>
 	/// A huge character on a box that stays put, playing its idle when it has one (else in its bind pose); turns into the
@@ -152,7 +155,7 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 	}
 
 	/// <summary>
-	/// A machine that drives (<see cref="MachineProfiles"/>): one statue part (its box, a body that doesn't fall, the
+	/// A machine that drives (<see cref="MachineProfiles"/>): one statue part (its collision, the
 	/// ragdoll switch) on the root, which a <see cref="SurviveMover"/> drives and turns, and a <see cref="SurviveBoss"/> for
 	/// its attacks. Where it can't drive (no open ground) the mover parks it, and the boss turns it as a statue.
 	/// </summary>
@@ -168,7 +171,11 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 		mover.Renderer = part;
 	}
 
-	/// <summary>One standing model of a <see cref="Statue"/>: its renderer, its box and its ragdoll switch.</summary>
+	/// <summary>
+	/// One standing model of a <see cref="Statue"/>: its renderer, its collision and its ragdoll switch. Its collision is the
+	/// boxes on its bones (<see cref="CharacterBoneColliders"/>) when its model has them (every huge one measured), else one
+	/// box round its idle on a body that doesn't move.
+	/// </summary>
 	static SkinnedModelRenderer StatuePart( GameObject go, Model model, Model ragdoll, bool idle )
 	{
 		// Round the body in its idle (CharacterStances): the model's bounds hold every clip's reach and sit off centre
@@ -185,15 +192,25 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 			renderer.Sequence.Looping = true;
 		}
 
-		var box = go.AddComponent<BoxCollider>();
-		box.Center = bounds.Center;
-		box.Scale = new Vector3( Math.Max( bounds.Size.x, 4f ), Math.Max( bounds.Size.y, 4f ), Math.Max( bounds.Size.z, 4f ) );
-		box.Surface = Surface.FindByName( "flesh" );
+		if ( CharacterStances.ShapesOf( model ) is { Count: > 0 } )
+		{
+			// Boxes on its bones that move with it (CharacterBoneColliders), each with an animated body of its own: no rigid
+			// body here, which would gather them into one. A hit on one reaches this segment's switch through its parents
+			var colliders = go.AddComponent<CharacterBoneColliders>();
+			colliders.Renderer = renderer;
+		}
+		else
+		{
+			var box = go.AddComponent<BoxCollider>();
+			box.Center = bounds.Center;
+			box.Scale = new Vector3( Math.Max( bounds.Size.x, 4f ), Math.Max( bounds.Size.y, 4f ), Math.Max( bounds.Size.z, 4f ) );
+			box.Surface = Surface.FindByName( "flesh" );
 
-		// A body per segment, so a hit lands on that segment's object and its own switch
-		var body = go.AddComponent<Rigidbody>();
-		body.EnableImpactDamage = false;
-		body.MotionEnabled = false;
+			// A body per segment, so a hit lands on that segment's object and its own switch
+			var body = go.AddComponent<Rigidbody>();
+			body.EnableImpactDamage = false;
+			body.MotionEnabled = false;
+		}
 
 		var swap = go.AddComponent<CharacterRagdollSwitch>();
 		swap.Renderer = renderer;
