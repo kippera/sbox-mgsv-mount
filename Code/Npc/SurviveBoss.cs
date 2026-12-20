@@ -18,6 +18,7 @@ namespace FoxEngine.Npc;
 /// A machine that drives (Shagohod) has a <see cref="SurviveMover"/> beside it: the mover turns it and picks its loop
 /// (idle or drive), it keeps driving through a burst and stands for a taunt (<see cref="AttackKind.Taunt"/>), and it runs
 /// the ram (<see cref="AttackKind.Ram"/>) itself; parked (no open ground), it is a statue like the others, without the ram.
+/// One that flies (Aerial) has a <see cref="SurviveFlyer"/>: it flies and turns it, and swoops it in for its pierce.
 /// </summary>
 [Title( "Survive Boss" ), Category( "Metal Gear Survive" ), Icon( "warning" )]
 public sealed class SurviveBoss : Component
@@ -57,15 +58,17 @@ public sealed class SurviveBoss : Component
 	public float AttackTime => sinceAttack;
 
 	SurviveMover mover;
+	SurviveFlyer flyer;
 
-	/// <summary>A machine's mover drives and turns it (else, a statue, it turns itself).</summary>
-	bool Steered => mover.IsValid() && mover.Steers;
+	/// <summary>A machine's mover drives and turns it, a flyer's flyer flies it (else, a statue, it turns itself).</summary>
+	bool Steered => mover.IsValid() && mover.Steers || flyer.IsValid() && flyer.Steers;
 
 	protected override void OnStart()
 	{
 		// The parts as the prefab built them; if the references didn't come through, its renderers here and below,
 		// head first (a chain's segments stand one behind the other, the head at the front)
 		mover = GetComponent<SurviveMover>();
+		flyer = GetComponent<SurviveFlyer>();
 		if ( Parts is { Count: > 0 } && Parts.TrueForAll( part => part.IsValid() ) ) return;
 		var found = new List<SkinnedModelRenderer>( GetComponentsInChildren<SkinnedModelRenderer>( true, true ) );
 		found.Sort( ( a, b ) => Front( b ).CompareTo( Front( a ) ) );
@@ -434,7 +437,7 @@ public sealed class SurviveBoss : Component
 			}
 			return;
 		}
-		if ( mover.IsValid() ) { AnimateMachine(); return; }
+		if ( mover.IsValid() || flyer.IsValid() ) { AnimateMachine(); return; }
 		if ( oneShot is null ) return;
 		foreach ( var part in Parts )
 		{
@@ -444,11 +447,14 @@ public sealed class SurviveBoss : Component
 		}
 	}
 
-	/// <summary>A machine's loop between one-shots: its drive while the mover drives or pivots (at the mover's rate), else its idle.</summary>
+	/// <summary>
+	/// A machine's loop between one-shots: its drive while the mover drives or pivots (at the mover's rate), else its
+	/// idle; a flyer's busier hover (<see cref="MotionRoles.Fly"/>) while it is after someone, else its calm one.
+	/// </summary>
 	void AnimateMachine()
 	{
-		bool drive = mover.Driving;
-		var loop = drive ? MotionRoles.Run : MotionRoles.Idle;
+		bool drive = mover.IsValid() ? mover.Driving : flyer.IsValid() && flyer.Busy;
+		var loop = drive ? mover.IsValid() ? MotionRoles.Run : MotionRoles.Fly : MotionRoles.Idle;
 		foreach ( var part in Parts )
 		{
 			if ( !part.IsValid() ) continue;
@@ -458,7 +464,7 @@ public sealed class SurviveBoss : Component
 				part.Sequence.Name = loop;
 				part.Sequence.Looping = true;
 			}
-			part.Sequence.PlaybackRate = drive ? mover.DriveRate : 1f;
+			part.Sequence.PlaybackRate = drive && mover.IsValid() ? mover.DriveRate : 1f;
 		}
 	}
 

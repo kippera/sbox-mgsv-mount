@@ -14,8 +14,8 @@ public enum WandererMood { Calm, Curious, Hunting }
 /// meter, and hears footsteps and gunshots by the game's hearing ranges. Something half-seen or heard turns it and
 /// sends it shambling over to stand and sway at the spot, until it loses interest and wanders again. Someone seen
 /// properly it goes for at its run (the Dasher sprints) and attacks, each kind in its own way (stage 3c, see the Combat
-/// part); losing them, it goes to where they were. A sentinel (the Siren camera) never moves: it watches whoever it has
-/// seen and raises the alarm. The Mimic waits buried as a lure, grabs from under the floor whoever steps close, and
+/// part); losing them, it goes to where they were. A sentinel (the Siren camera) flies (<see cref="SurviveFlyer"/>): it
+/// patrols about where it was put, follows whoever it has seen at a distance, watching them, and raises the alarm. The Mimic waits buried as a lure, grabs from under the floor whoever steps close, and
 /// comes out (the Burrow part).
 /// The first hit drops it as a ragdoll (3d brings reactions; a buried Mimic comes out instead); a Bomber blows up as it drops.
 /// How fast it walks, runs and turns, what kind it is and how it attacks come from its <see cref="WandererProfile"/>.
@@ -40,6 +40,11 @@ public sealed partial class SurviveWanderer : BaseNpc
 
 	/// <summary>How close it comes to whoever it goes for with attacks off (mgsv_ai_attack 0): it stands facing them.</summary>
 	[Property, Group( "Movement" )] public float StopDistance { get; set; } = 59f;
+
+	SurviveFlyer flyer;
+
+	/// <summary>True for one that flies (the Siren camera, <see cref="SurviveFlyer"/>): it moves and turns by its flyer, never on the navigation mesh.</summary>
+	internal bool Flies => ( flyer ??= GetComponent<SurviveFlyer>() ).IsValid() && flyer.Steers;
 
 	/// <summary>The jointed version of its model, dropped in its place when it is hit.</summary>
 	[Property] public CharacterRagdollSwitch Ragdoll { get; set; }
@@ -172,6 +177,8 @@ public sealed partial class SurviveWanderer : BaseNpc
 	/// <summary>Turns the body toward <paramref name="point"/> at <see cref="TurnRate"/>; true once facing it.</summary>
 	internal bool TurnToward( Vector3 point, float within = 8f )
 	{
+		// A flyer (the Siren camera) turns as it flies: it is asked to face the point
+		if ( Flies ) return flyer.Face( point, within );
 		var flat = ( point - WorldPosition ).WithZ( 0 );
 		if ( flat.LengthSquared < 1f ) return true;
 		var want = Rotation.LookAt( flat.Normal, Vector3.Up );
@@ -241,7 +248,7 @@ public sealed partial class SurviveWanderer : BaseNpc
 		string motion;
 		if ( RunSpeed > WalkSpeed * 1.2f && smoothedSpeed > ( WalkSpeed + RunSpeed ) * 0.5f ) motion = MotionRoles.Run;
 		else if ( smoothedSpeed > MathF.Min( 5f, WalkSpeed * 0.3f ) && WalkSpeed > 0 ) motion = MotionRoles.Walk;
-		else if ( Watching && HasSequence( MotionRoles.Fly ) ) motion = MotionRoles.Fly;
+		else if ( ( Watching || Flies ) && HasSequence( MotionRoles.Fly ) ) motion = MotionRoles.Fly;
 		else if ( Checking ) motion = MotionRoles.Check;
 		else motion = MotionRoles.Idle;
 		Play( motion, looping: true, restart: false );

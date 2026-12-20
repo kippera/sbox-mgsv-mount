@@ -23,6 +23,8 @@ namespace FoxEngine.Resource;
 /// which would fold up under its own weight as a ragdoll and outgrow the standing box: it stands still on a box that
 /// doesn't move, playing its idle when it has one (else in its bind pose), until the first hit turns it into its ragdoll.
 /// Survive's Gluttony, Aerial, Lord of Dust and REX attack from where they stand (<see cref="SurviveBoss"/>).</item>
+/// <item>A creature that flies (<see cref="FlyerProfiles"/>: the Siren camera, Aerial) is baked as stored and gets a
+/// <see cref="SurviveFlyer"/> that holds it in the air and flies it, with no navigation; its box sits about its body.</item>
 /// <item>A machine that drives (<see cref="MachineProfiles"/>: Survive's Shagohod, too big for the navigation mesh) is such
 /// a statue that moves: a <see cref="SurviveMover"/> drives it over open ground and its <see cref="SurviveBoss"/> attacks on
 /// the move; where it can't drive it stays a statue.</item>
@@ -122,11 +124,31 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 				parts.Add( StatuePart( segment, model, ragdoll, idle ) );
 			}
 
+		// A flyer (Aerial) is baked as stored, its body about the origin, which its flyer holds in the air
+		var flyer = parts.Count == 1 ? FlyerProfiles.Find( set ) : null;
+		if ( flyer is not null ) FlyerHull( parts[0].GetComponent<BoxCollider>(), CharacterStances.Of( model ), flyer );
+
 		if ( BossProfiles.Find( set ) is null ) return;
 		// A plain component, no collider or body: the parts' own switches still drop them one by one
 		var boss = go.AddComponent<SurviveBoss>();
 		boss.ProfileSet = set;
 		boss.Parts = parts;
+		if ( flyer is null ) return;
+		var flying = go.AddComponent<SurviveFlyer>();
+		flying.ProfileSet = set;
+		flying.Renderer = parts[0];
+	}
+
+	/// <summary>
+	/// A flyer's box: about its body, from its profile's reach below and above the origin (the model's bounds also hold
+	/// its bind pose, standing on the origin, so they reach far higher than the body ever does).
+	/// </summary>
+	static void FlyerHull( BoxCollider hull, BBox bounds, FlyerProfile flyer )
+	{
+		if ( !hull.IsValid() ) return;
+		float metre = SoldierSettings.Metre, below = flyer.Below * metre, above = flyer.Above * metre;
+		hull.Center = new Vector3( bounds.Center.x, bounds.Center.y, ( above - below ) * 0.5f );
+		hull.Scale = new Vector3( Math.Max( bounds.Size.x * 0.8f, 8f ), Math.Max( bounds.Size.y * 0.8f, 8f ), Math.Max( ( above + below ) * 0.8f, 8f ) );
 	}
 
 	/// <summary>
@@ -287,6 +309,9 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 			hull.Center = new Vector3( bounds.Center.x, bounds.Center.y, height * 0.5f );
 			hull.Scale = new Vector3( Math.Max( bounds.Size.x * 0.8f, 8f ), Math.Max( bounds.Size.y * 0.8f, 8f ), height );
 		}
+		// A flyer (the Siren camera) is baked as stored, its body about the origin, which its flyer holds in the air
+		var flyer = FlyerProfiles.Find( profile.Set );
+		if ( flyer is not null ) FlyerHull( hull, bounds, flyer );
 		hull.Surface = Surface.FindByName( "flesh" );
 
 		var body = go.AddComponent<Rigidbody>();
@@ -294,16 +319,20 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 		body.EnableImpactDamage = false;
 		body.MotionEnabled = false;
 
-		var agent = go.AddComponent<NavMeshAgent>();
-		agent.Height = Math.Clamp( height, 16f, 96f );
-		agent.Radius = radius;
-		// A lunge's travel (stage 3c) can be faster than its run
-		agent.MaxSpeed = MathF.Max( MathF.Max( run, walk ), profile.FastestTravel * metre ) + 10f;
-		agent.UpdateRotation = false;
+		// No navigation for a flyer: it flies by its SurviveFlyer
+		if ( flyer is null )
+		{
+			var agent = go.AddComponent<NavMeshAgent>();
+			agent.Height = Math.Clamp( height, 16f, 96f );
+			agent.Radius = radius;
+			// A lunge's travel (stage 3c) can be faster than its run
+			agent.MaxSpeed = MathF.Max( MathF.Max( run, walk ), profile.FastestTravel * metre ) + 10f;
+			agent.UpdateRotation = false;
 
-		var navigation = go.AddComponent<NavigationLayer>();
-		navigation.WalkSpeed = walk;
-		navigation.RunSpeed = run;
+			var navigation = go.AddComponent<NavigationLayer>();
+			navigation.WalkSpeed = walk;
+			navigation.RunSpeed = run;
+		}
 		go.AddComponent<AnimationLayer>();
 
 		// As the soldier's, the engine's senses only bring in disturbances (gunshots): the wanderer looks and listens itself
@@ -340,6 +369,14 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 		wanderer.AttackDistance = profile.Approach * metre;
 		wanderer.EyeHeight = profile.Human ? MathF.Max( height - 6f, 40f ) : MathF.Max( height * 0.85f, 8f );
 		wanderer.Health = wanderer.MaxHealth = 1000;
+		if ( flyer is not null )
+		{
+			// It sees and fires from its body, about its origin
+			wanderer.EyeHeight = 6f;
+			var flying = go.AddComponent<SurviveFlyer>();
+			flying.ProfileSet = profile.Set;
+			flying.Renderer = renderer;
+		}
 
 		if ( ragdoll is { IsError: false } )
 		{

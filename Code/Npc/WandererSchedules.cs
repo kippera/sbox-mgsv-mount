@@ -19,6 +19,12 @@ public sealed class WandererIdleSchedule : BaseSchedule
 	protected override void OnStart()
 	{
 		if ( Npc is not SurviveWanderer wanderer ) return;
+		if ( wanderer.Flies )
+		{
+			// A flyer patrols by itself (SurviveFlyer)
+			AddTask( new WaitTask( 5f ) );
+			return;
+		}
 		if ( wanderer.Profile.Kind == Formats.WandererKind.Sentinel )
 		{
 			// A sentinel never moves: it turns back the way it was put and waits
@@ -336,7 +342,8 @@ public sealed class WandererFightTask : BaseTask
 /// <summary>
 /// A sentinel (the Siren camera) has seen someone: it unfolds (its alarm clip) and hovers, keeps them in its red sight
 /// line, raises the alarm (every wanderer and creature within mgsv_ai_alarm_range goes for them) after a moment and
-/// again every few seconds, and fires its weak shots. It never moves.
+/// again every few seconds, and fires its weak shots. It doesn't walk: a flyer (<see cref="SurviveFlyer"/>) follows them
+/// at a distance meanwhile.
 /// </summary>
 public sealed class WandererWatchSchedule : BaseSchedule
 {

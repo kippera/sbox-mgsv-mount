@@ -350,7 +350,9 @@ namespace FoxEngine.Formats
 
 		/// <summary>
 		/// Baked where the clip puts the body, even under the floor: a creature's clip is otherwise lifted so its first frame
-		/// stands on it (<see cref="CharacterPose.LiftAboveFloor"/>). Set for <see cref="MotionRoles.Underground"/> roles.
+		/// stands on it (<see cref="CharacterPose.LiftAboveFloor"/>). Set for <see cref="MotionRoles.Underground"/> roles, and
+		/// for every clip of a set that flies (<see cref="FlyerProfiles"/>): each clip lifted by its own first frame put the
+		/// body at a different height in each (Aerial's pierce 5.5 m above its hover), and the flyer sets the height itself.
 		/// </summary>
 		public bool AsAuthored;
 
@@ -710,7 +712,7 @@ namespace FoxEngine.Formats
 				( MotionRoles.Attack, "0xfc5281ddf31965d2", null ),
 				( MotionRoles.Attack2, "0xfc50488c3fd12798", null ) );
 			Add( "ssd_aerial", ssd, SsdRigFolder + "ssd_aerial.frig", null, SsdMtar + "aerial/Aerial_layers.mtar",
-				"Aerial (npc_parts_aerial_normal.fpk); unnamed: calm hover #20 as idle, busier hover #5 as fly (no loop travels)",
+				"Aerial (npc_parts_aerial_normal.fpk); unnamed: calm hover #20 as idle, busier hover #5 as fly (no loop travels); baked as stored (it flies)",
 				( MotionRoles.Idle, "0xfc519e14a4fed693", null ),
 				( MotionRoles.Fly, "0xfc50929cd70078c6", null ),
 				( MotionRoles.Attack, "0xfc5240e27c91c87a", null ) ); // stage 3c: the tentacle pierce (#30)
@@ -754,7 +756,7 @@ namespace FoxEngine.Formats
 				( MotionRoles.Attack2, "0xfc52f2d3d3b72ac1", null ),
 				( MotionRoles.Lunge, "0xfc5325e1a2196cb1", null ) );
 			Add( "ssd_sirencamera", ssd, SsdRigFolder + "ssd_sirencamera.frig", null, SsdMtar + "sirencamera/SirenCamera_layers.mtar",
-				"Siren camera (SsdNpcParameter); unnamed: idle #1, lifted onto the floor from its mount point",
+				"Siren camera (SsdNpcParameter); unnamed: idle #1, unfold #0, wing-beat hover #12; baked as stored (it flies: the flyer holds it up)",
 				( MotionRoles.Idle, "0xfc50c997dc5192c6", null ),
 				// Stage 3c: unfolding when it spots someone (#0), then the wing-beat hover (#12) while it watches them
 				( MotionRoles.Alarm, "0xfc506b5f172a36aa", null ),
@@ -994,7 +996,8 @@ namespace FoxEngine.Formats
 			var set = new MotionSet { Name = name, Game = game, Rig = rig, Base = baseSet, Description = description };
 			foreach ( var (role, clip, otherMtar) in clips )
 				set.Clips.Add( new MotionClipRef { Role = role, Mtar = Under( Mtar, otherMtar ?? mtar ), Clip = Under( Bodies, clip ),
-					Looping = !MotionRoles.IsOneShot( role ) && role != MotionRoles.AimSheet, AsAuthored = MotionRoles.IsUnderground( role ) } );
+					Looping = !MotionRoles.IsOneShot( role ) && role != MotionRoles.AimSheet,
+					AsAuthored = MotionRoles.IsUnderground( role ) || FlyerProfiles.Find( name ) != null } );
 			sets.Add( set );
 			byName[name] = set;
 		}

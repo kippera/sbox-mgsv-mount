@@ -153,7 +153,24 @@ public static class SensesProbe
 			Console.WriteLine( $"{game}: senses: ! machine {machine.Set}: {problem}" );
 			failures++;
 		}
-		Console.WriteLine( $"{game}: senses: {WandererProfiles.All.Count} wanderer profiles, {machines} machines, {failures} failures" );
+		// The flyers (Siren camera, Aerial): a set with an idle and a fly loop, every clip baked as stored (the flyer holds it up)
+		int flyers = 0;
+		foreach ( var flyer in FlyerProfiles.All )
+		{
+			flyers++;
+			Console.WriteLine( $"{game}: senses: flyer {flyer}  [{flyer.Source}]" );
+			var set = MotionCatalog.Find( flyer.Set );
+			string problem = set == null ? "no such motion set"
+				: !set.Clips.Exists( c => c.Role == MotionRoles.Idle ) || !set.Clips.Exists( c => c.Role == MotionRoles.Fly ) ? "its set has no idle and fly loops"
+				: set.Clips.Exists( c => !c.AsAuthored ) ? "a clip of its set is lifted onto the floor"
+				: WandererProfiles.Find( flyer.Set ) == null && BossProfiles.Find( flyer.Set ) == null ? "neither a wanderer nor a boss"
+				: flyer.HoverLow <= flyer.Below || flyer.HoverHigh < flyer.HoverLow || flyer.Cruise <= 0 || flyer.Fast < flyer.Cruise || flyer.TurnRate <= 0 || flyer.Acceleration <= 0 ? "bad heights or speeds"
+				: flyer.Circles && ( flyer.SwoopHeight <= flyer.Below * 0.75f || flyer.SightRange <= 0 || flyer.SwoopEvery <= 0 ) ? "bad swoop" : null;
+			if ( problem == null ) continue;
+			Console.WriteLine( $"{game}: senses: ! flyer {flyer.Set}: {problem}" );
+			failures++;
+		}
+		Console.WriteLine( $"{game}: senses: {WandererProfiles.All.Count} wanderer profiles, {machines} machines, {flyers} flyers, {failures} failures" );
 		return failures;
 	}
 

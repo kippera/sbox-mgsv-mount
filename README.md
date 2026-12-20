@@ -29,8 +29,8 @@ and the Spider, Mimic and Gecko into NPCs that wander, notice you by Survive's o
 look and go for you. S3c makes them attack, each kind in its own way with the game's own attack clips (swipes, grabs,
 charging blows, the Shell's crystal slam, the Bomber's blast, the Spider's pounce, the Mimic's tail stab and leap, the
 Gecko's kicks, charge and gatling), buries the Mimic as a plant-like lure that grabs from under the floor and bursts out, adds the Siren camera as
-a sentinel that raises the alarm, and lets Gluttony, Aerial, the Lord of Dust and Metal Gear REX attack from
-where they stand (Metal Gear RAY only stands: its archive has too little to fight with).
+a flying sentinel that follows you and raises the alarm, flies Aerial in high circles with swoops, and lets Gluttony,
+Aerial, the Lord of Dust and Metal Gear REX attack (Metal Gear RAY only stands: its archive has too little to fight with).
 
 Models and Materials are static props (stage 1), checked in s&box on 2026-12-17 for both games. Materials are partial:
 "layer" materials on the second UV set (579 TPP and 107 GZ surfaces: rocks, cliffs, buildings, D-Dog's coat) are drawn
@@ -284,7 +284,7 @@ game pairs with each of them:
 - **Soviet soldier and Diamond Dogs staff**: the rifle set from Survive's copy of The Phantom Pain's soldier archive
   (patrol idle and walk, run, crouched and standing ready idles). They stay plain NPCs, not MGSV soldiers.
 - **Creatures, bosses and Metal Gears**, each on its own rig: the Lord of Dust (Kaiju_layers' standing idle on each of its four segments, and walk), Gluttony, Spider and
-  Gecko (idle, walk, run), Mimic (idle, walk; S3c adds its buried lure), Aerial (two hovering loops), Siren camera, REX and Shagohod (idle; S3c adds REX's attack clips, and Shagohod's drive and launcher raise);
+  Gecko (idle, walk, run), Mimic (idle, walk; S3c adds its buried lure), Aerial (two hovering loops; S3c bakes it and the Siren camera as stored, for flying), Siren camera, REX and Shagohod (idle; S3c adds REX's attack clips, and Shagohod's drive and launcher raise);
   S3c adds their attack clips (see "Attacks" below).
   RAY's archive (Ray_layers, 18 clips: three summon moves, six copies of each) has no loop, and each move ends far
   from where it starts, so its idle is one still pose: the last frame of its arrival (#0), crouched and settled, baked
@@ -294,10 +294,14 @@ game pairs with each of them:
 - The community clip dictionary names the player, wanderer, soldier and some kaiju clips; the creature, machine and crew
   clips are unnamed, so the catalogue names them by their stored hash ("0x…") and they were picked by loop flag, root
   travel and how much they move, then checked by posing them offline.
-- Hovering and hanging creatures (Aerial, Siren camera) are lifted so their first frame stands on the floor
-  (`CharacterPose.LiftAboveFloor`, creature rigs only; no Phantom Pain clip is moved by it). The Mimic's buried clips
-  (S3c) are the exception: they are baked as stored, the body under the floor (`MotionRoles.Underground`), its ground
-  grab (#16) included: lifted out of the ground, that clip stands the body upright on its tail.
+- Creatures whose clips aren't placed on the ground are lifted so their first frame stands on the floor
+  (`CharacterPose.LiftAboveFloor`, creature rigs only; no Phantom Pain clip is moved by it). The exceptions are baked
+  as stored (`MotionClipRef.AsAuthored`): the Mimic's buried clips (S3c), the body under the floor
+  (`MotionRoles.Underground`), its ground grab (#16) included (lifted out of the ground, that clip stands the body
+  upright on its tail); and every clip of the flyers (S3c, `FlyerProfiles`: Aerial and the Siren camera), the body
+  about the model's origin, which their flyer holds in the air. Lifted one clip at a time, each by its own first frame,
+  they had put the body at a different height in each (Aerial's pierce 5.5 m above its hover, the Siren's wing-beat
+  0.3 m below its idle).
 - Avatar faces (all games): the second bone-weight set of the avatar face models is used only where the first leaves
   weight over; mixed in, it put half of every face vertex on the waist, so the face tore as soon as a clip played.
 
@@ -378,11 +382,12 @@ Ranges are from its centre to yours. The human-sized wanderers close in to about
 | | crouched charge, 7.3 m, throws you back | Gecko_layers #79, 132 | 6-12 m | f30, 50, 70 | 35 | 10 s |
 | | gatling: 0.8 s spin-up, 15 rounds at 10 a second, from the barrel on its right arm | none (its idle) | 8-35 m | | 3 a round | 3 s |
 | | missile pod: 1 s windup, 4 missiles 0.3 s apart from the left arm's tubes A-D, 22 m/s, homing 70 degrees a second, 3 m blast | none (its idle) | 12-45 m | | 30 at the centre | 14 s |
-| Siren camera | unfolds (#0) and hovers (#12) with a red sight line on you; after 1.5 s, and every 5 s, every wanderer and creature within 40 m goes for you; 3-round bursts | SirenCamera_layers #0, #12 | 0-30 m | | 2 a round | 2 s |
+| Siren camera | unfolds (#0) and follows you 8 m off in its wing-beat hover (#12) with a red sight line on you; after 1.5 s, and every 5 s, every wanderer and creature within 40 m goes for you; 3-round bursts | SirenCamera_layers #0, #12 | 0-30 m | | 2 a round | 2 s |
 | Gluttony | lunging bite, 60 degrees in front (its 6.5 m of lunge travel is left out) | Gluttony_layers #37, 219 | 0-10 m | f78 | 45 | 6 s |
 | | tail sweep, beside and behind, throws you back | Gluttony_layers #6, 220 | 0-8 m | f100, 140 | 30 | 8 s |
-| Aerial | tentacle pierce along a line 14 m ahead | Aerial_layers #30, 60 | 0-13 m | f24 | 35 | 4 s |
+| Aerial | swoops down to 8 m and in to 9 m, then a tentacle pierce along a line 14 m ahead, its body pitched down to aim it | Aerial_layers #30, 60 | 0-13 m | f24 | 35 | 4 s |
 | | frost breath: 1.5 s windup, 2.5 s in a 30-degree cone | none | 8-25 m | | 10 a second | 10 s |
+| | icicles: 1 s windup, 3 from its mouth (`CNP_MOUTH`) 0.3 s apart, thrown 35 degrees down, 16 m/s, homing 60 degrees a second, 2 m burst | none (its hover) | 4-35 m | | 18 at the centre | 7 s |
 | Lord of Dust | dust breath from the head: 2 s windup, 3 s in a 35-degree cone | none | 0-35 m | | 12 a second | 15 s |
 | | stamp: 1 s warning, everyone within 10 m of any segment, throws you back | none | 0-10 m | | 25 | 8 s |
 | Metal Gear REX | laser sweep from under the cockpit (`CNP_LAS`), swung 17 degrees right and 12 left by the clip, 0.5 m either side of the beam, up to 45 m | Rex_layers #1, 240 | 8-40 m | f50-190 | 40 a second | 12 s |
@@ -434,8 +439,26 @@ Ranges are from its centre to yours. The human-sized wanderers close in to about
   nothing shows (#27, 150 f), the lure pushes up (#10, 52 f) and it waits again. `mgsv_ai_debug 1` shows "(buried)",
   "(grabbing)", "(emerging)" or "(burying)" after its mood. The ranges and the
   clips' roles are ours (the game's rules are C++; the clips are unnamed and were read from posed renders).
-- **The Siren camera** is now an NPC that never moves (`WandererKind.Sentinel`): it sees by the wanderers' cones, turns
-  to what it notices, and watches whoever it has seen (`WandererWatchSchedule`).
+- **The Siren camera** is an NPC that doesn't walk (`WandererKind.Sentinel`): it sees by the wanderers' cones, turns
+  to what it notices, and watches whoever it has seen (`WandererWatchSchedule`). It flies (`SurviveFlyer`, no
+  navigation agent): 2.5-3.5 m above the ground (a new height for each leg), it patrols points within 8 m of where it was
+  put at 1.5 m/s, pausing at each, in its wing-beat loop (#12; its idle #1, wings folded, only shows before it moves);
+  curious, it drifts over to what it noticed; watching someone, it faces them and keeps 5.5-10.5 m from them (4.5 m/s),
+  sounding its alarm and firing. Its box sits about its body. Shot, it drops as a ragdoll from where it flies.
+- **The flyers** (`SurviveFlyer`, `FlyerProfiles`) hold the model's origin (the body) a hover height above whatever a
+  ray down meets, and keep the body's reach above it under any ceiling a ray up meets (even if that brings the body
+  low). They fly straight, never on the navigation mesh, sweeping a box as wide as the body (from half its reach below
+  to most of its reach above) ahead for walls and NPCs, trying headings up to 135 degrees to either side, and giving up
+  a leg stuck 3 s. They speed up and slow down smoothly (3 m/s2, curving into a new way), turn toward where they look
+  (or fly), lean a little into their speed and bob (the Siren 0.12 m every 1.6 s, Aerial 0.6 m every 5 s). Where there
+  is no room to fly about (floor to ceiling less than the body needs, or walls all round within half its patrol), a
+  flyer hovers in place, turning only. `mgsv_ai_debug 1` shows its state, speed and hover height, and its patrol leg.
+- **Aerial flies** (`SurviveFlyer` beside its `SurviveBoss`): 13 m tall as stored, its tentacles hanging 9 m below the
+  body, it hovers 13.5-15 m up and circles 18 m out from where it was put at 5 m/s in its calm hover (#20). Seeing
+  someone within 60 m, it circles them facing them in its busier hover (#5), where its frost breath and icicles reach;
+  3 s after first seeing them, and about every 9 s after, it swoops at 9 m/s down to 8 m (the busier hover's tentacles
+  just clear the ground) and in to 9 m from them, holding there until its pierce has played (or 6 s), pitching its body
+  down (up to 40 degrees) so the tentacle, which shoots out 2 m below the body, points at them; then it climbs back.
 - **The statues** (`SurviveBoss`, a component on the root with no collider or body, so each part still drops as its
   own ragdoll) look by distance, facing and a line-of-sight trace, not the wanderers' cones. A one-part statue plays
   its attack clip and turns slowly (25 degrees a second) toward whoever is nearest; the Lord of Dust plays none, since
@@ -485,7 +508,11 @@ in place (holding needs the sandbox game's own controller), it only bites while 
 doesn't slow or root you as the game's does, its tendril holds still while it holds on (no hold loop is known), and
 the emerge clip starts from the lure pose, so the tendril snaps back as it comes out; the Mimic
 only goes back under at the spot it was put (where it can find a path to it), and something waking it while it burrows
-cuts straight to the emerge clips; no Gecko poison gas, no Aerial icicles, no summoned wanderers; the Gecko's gatling
+cuts straight to the emerge clips; no Gecko poison gas, no summoned wanderers;
+Aerial's breath still comes from the front of its model's bounds (well ahead of its mouth, and its icicles fly as the
+same plain balls as missiles), its hanging tentacles pass through low ground and roofs as it swoops, and indoors under
+a low ceiling it hovers with them through the floor; the flyers set their position (they don't push the player) and
+their box doesn't turn with the pitch of a pierce; the Gecko's gatling
 and pod aren't drawn (their muzzles fire from empty air beside its shoulders), and it fires standing in its idle (no
 firing clip is known); REX's vulcans fire with no clip and its missiles fly as the same plain balls; RAY's idle is a still pose; the tracers and
 missiles, REX's laser, the Siren's sight line and the statues' warnings are debug lines drawn on the host only, with no sounds or effects yet;

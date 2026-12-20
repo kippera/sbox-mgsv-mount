@@ -119,9 +119,9 @@ namespace FoxEngine.Formats
 		/// <summary>
 		/// Raises <paramref name="clip"/> by one constant (its root position tracks, Fox +Y) when its first frame puts the
 		/// skin more than <paramref name="tolerance"/> of the character's height below the floor (s&amp;box Z = 0). Never
-		/// lowers. For creatures whose clips are not placed on the ground: Survive's Aerial hovers with its tentacles metres
-		/// below its root, the Siren camera hangs from its mount point. Played as stored, half the body would sit under
-		/// the floor it was spawned on. The Mimic's buried clips (its lure, ground grab and the clips in and out) are
+		/// lowers. For creatures whose clips are not placed on the ground: played as stored, half the body would sit under
+		/// the floor it was spawned on. The Mimic's buried clips (its lure, ground grab and the clips in and out) and the
+		/// flyers' clips (Aerial, whose tentacles hang 9 m below its root, and the Siren camera: the flyer holds them up) are
 		/// not lifted (<see cref="MotionClipRef.AsAuthored"/>). Returns the lift in s&amp;box units (0 when none).
 		/// </summary>
 		public static float LiftAboveFloor( CharacterGeometry geometry, AnimationClip clip, float tolerance = 0.05f )

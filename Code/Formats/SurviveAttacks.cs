@@ -252,8 +252,10 @@ namespace FoxEngine.Formats
 					Damage = 30, MinRange = 0, MaxRange = 8, Reach = 8.5f, Arc = 220, Behind = true, Cooldown = 8, Knockback = true,
 					Source = "Gluttony_layers #6 0xfc50488c3fd12798" },
 			};
-			// Aerial ("Frostbite"): a tentacle shot straight ahead (#30: out to about 14 m at f21-30), and a clip-less
-			// frost breath further out (the game's Breath effects at its mouth)
+			// Aerial ("Frostbite"), which flies (FlyerProfiles): a tentacle shot straight ahead (#30: out to about 14 m at
+			// f21-30) when it swoops in, a clip-less frost breath further out (the game's Breath effects at its mouth), and
+			// icicles dropped from its mouth at whoever is below and around it (its Icicle and IcicleBeforeAttack effects at
+			// CNP_MOUTH): three, thrown down and steered at them, each shattering in a small burst
 			bySet["ssd_aerial"] = new List<SurviveAttack>
 			{
 				new SurviveAttack { Name = "tentacle pierce", Kind = AttackKind.Line, Role = MotionRoles.Attack, Frames = 60, HitFrames = new[] { 24 },
@@ -262,6 +264,9 @@ namespace FoxEngine.Formats
 				new SurviveAttack { Name = "frost breath", Kind = AttackKind.Breath, Windup = 1.5f, Duration = 2.5f,
 					Damage = 10, MinRange = 8, MaxRange = 25, Reach = 25, Arc = 30, Cooldown = 10,
 					Source = "no clip (Breath effect parts at CNP_MOUTH)" },
+				new SurviveAttack { Name = "icicles", Kind = AttackKind.Missile, Windup = 1f, Rounds = 3, Interval = 0.3f,
+					Damage = 18, Radius = 2f, Speed = 16f, Homing = 60f, Loft = -35f, MinRange = 4, MaxRange = 35, Arc = 120, Cooldown = 7, Weight = 1.5f,
+					Muzzles = new[] { AerialMouth }, Source = "no clip (Icicle and IcicleBeforeAttack effect parts at CNP_MOUTH)" },
 			};
 			// Lord of Dust: a dust breath from the head of the chain and a stamp felt around every segment, no clips
 			bySet["ssd_kaiju"] = new List<SurviveAttack>
@@ -343,6 +348,13 @@ namespace FoxEngine.Formats
 		{
 			Name = name, Bone = bone, Offset = new System.Numerics.Vector3( x, y, z ), Chain = new[] { "rex0_main0_def#" + point },
 			Forward = new System.Numerics.Vector3( 0f, upward, forward ),
+		};
+
+		/// <summary>Aerial's mouth (CNP_MOUTH), under its body, where its icicles and its breath come from.</summary>
+		static readonly MuzzlePoint AerialMouth = new MuzzlePoint
+		{
+			Name = "mouth", Bone = "SKL_016_HIP", Offset = new System.Numerics.Vector3( 0f, 0f, 0f ), Forward = -System.Numerics.Vector3.UnitY,
+			Chain = new[] { "bss1_main0_def#CNP_MOUTH" },
 		};
 
 		static readonly MuzzlePoint RexLaser = Rex( "laser", "CNP_LAS", "SKL_081_MACHIINEGUN", 0f, -0.718f, 1.909f );

@@ -12,7 +12,10 @@ namespace FoxEngine.Formats
 		/// <summary>Stays where it is until something comes near (the middle sight band) or makes a noise; then as a shambler.</summary>
 		Ambusher,
 
-		/// <summary>Never moves: turns to what it notices, and watches (and raises the alarm about) whoever it has seen (the Siren camera).</summary>
+		/// <summary>
+		/// Doesn't walk: turns to what it notices, and watches (and raises the alarm about) whoever it has seen (the Siren
+		/// camera, which flies about by its <see cref="FlyerProfile"/>: patrolling, drifting over, following at a distance).
+		/// </summary>
 		Sentinel,
 	}
 
@@ -144,8 +147,8 @@ namespace FoxEngine.Formats
 				swipe,
 				// The charging blow: it runs at you 2.6 m with an arm coming down (68fa755c, the attack window, opens at f51)
 				new SurviveAttack { Name = "charging blow", Kind = AttackKind.Lunge, Role = MotionRoles.Attack2, Frames = 168, HitFrames = new[] { 51 },
-					Damage = 14, MinRange = 1.6f, MaxRange = 3f, Reach = 1f, Arc = 90, Cooldown = 3, Weight = 1.5f,
-					Travel = 2.5f, TravelFrom = 0, TravelTo = 60, Source = "Zombie_layers #192 enetzmb_s_atk_blw_b" },
+					Damage = 14, MinRange = 1.6f, MaxRange = 3f, Reach = 1.3f, Arc = 90, Cooldown = 3, Weight = 1.5f,
+					Travel = 2.5f, TravelFrom = 0, TravelTo = 48, Source = "Zombie_layers #192 enetzmb_s_atk_blw_b" },
 				// The grab: it lunges with its arms wide (f40-56; the clip's own "hit" sound at f55), and holds on and bites
 				// (the atk_lp loop, whose motion events change state about every 0.75 s) while you stay close
 				new SurviveAttack { Name = "grab", Kind = AttackKind.Grab, Role = MotionRoles.Grab, Frames = 90, HitFrames = new[] { 56 },
@@ -157,8 +160,8 @@ namespace FoxEngine.Formats
 			Add( "ssd_dasher", WandererKind.Shambler, WandererTable.Soldier, "zombie", 0.53f, 8.47f, 120f, 6f, true,
 				"Dasher" ).With(
 				new SurviveAttack { Name = "dash blow", Kind = AttackKind.Lunge, Role = MotionRoles.Lunge, Frames = 172, HitFrames = new[] { 50 },
-					Damage = 18, MinRange = 2f, MaxRange = 5.5f, Reach = 1f, Arc = 90, Cooldown = 3, Weight = 3,
-					Travel = 5f, TravelFrom = 0, TravelTo = 90, Source = "Zombie_layers #260 enetzmb_s_atk_blw_a" },
+					Damage = 18, MinRange = 2f, MaxRange = 5.5f, Reach = 1.3f, Arc = 90, Cooldown = 3, Weight = 3,
+					Travel = 5f, TravelFrom = 0, TravelTo = 47, Source = "Zombie_layers #260 enetzmb_s_atk_blw_a" },
 				Swipe( 10 ) );
 			// Shell: Volgin's heavy walk (vol0non_s_wlk_f_a, 0.97 m/s), the wanderer run; turns slower in its armour. Its
 			// own attacks are the crystal arm's: a low sideways sweep and a jump into a two-armed slam that throws you back
@@ -235,7 +238,7 @@ namespace FoxEngine.Formats
 				new SurviveAttack { Name = "missile pod", Kind = AttackKind.Missile, Windup = 1f, Rounds = 4, Interval = 0.3f,
 					Damage = 30, Radius = 3f, Speed = 22f, Homing = 70f, Loft = 12f, MinRange = 12f, MaxRange = 45f, Cooldown = 14, Weight = 1,
 					Muzzles = GeckoPod, Source = "no clip (ltwo0 MuzzleFlashA-D and BackFireA-D parts)" } ).Approach = 2.8f;
-			// Siren camera: never moves; when it sees you it unfolds (#0), hovers (#12) with its red sight line on you, sends
+			// Siren camera: flies (FlyerProfiles); when it sees you it unfolds (#0), hovers (#12) with its red sight line on you, sends
 			// every wanderer and creature near it after you, and fires weak shots (its neck MuzzleFlash part)
 			var siren = Add( "ssd_sirencamera", WandererKind.Sentinel, WandererTable.Soldier, "zombie", 0f, 0f, 120f, 0f, false,
 				"Siren camera: watches, raises the alarm, fires weak shots" ).With(
