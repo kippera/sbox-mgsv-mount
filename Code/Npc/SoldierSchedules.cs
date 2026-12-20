@@ -20,6 +20,72 @@ public sealed class SoldierPostSchedule : BaseSchedule
 			AddTask( new MoveToTask( soldier.Post, 16f ) { Speed = soldier.WalkSpeed } );
 		AddTask( new SoldierFaceTask { Direction = soldier.PostRotation.Forward } );
 		AddTask( new WaitTask( 5f ) );
+		if ( soldier.RoutineDue() ) AddTask( new SoldierRoutineTask() );
+	}
+}
+
+/// <summary>
+/// One of the game's idle routines at his post: a one-shot (a stretch, wiping his brow...), or a start, a loop he keeps
+/// up for a while and an end (smoking, shading his eyes to look out). Anything that ends the schedule (a noise, a
+/// glimpse) cuts it short: he drops it and reacts.
+/// </summary>
+public sealed class SoldierRoutineTask : BaseTask
+{
+	/// <summary>The routines: their parts in order, and how long a loop part lasts (seconds, min and max; 0 for a one-shot).</summary>
+	static readonly (string Role, float Min, float Max)[][] routines =
+	{
+		new[] { (MotionRoles.RoutineSmokeStart, 0f, 0f), (MotionRoles.RoutineSmoke, 12f, 25f), (MotionRoles.RoutineSmokeEnd, 0f, 0f) },
+		new[] { (MotionRoles.RoutineShadeStart, 0f, 0f), (MotionRoles.RoutineShade, 4f, 8f), (MotionRoles.RoutineShadeEnd, 0f, 0f) },
+		new[] { (MotionRoles.RoutineWinded, 0f, 0f), (MotionRoles.RoutineWindedEnd, 0f, 0f) },
+		new[] { (MotionRoles.RoutineStretch, 0f, 0f) },
+		new[] { (MotionRoles.RoutineNeck, 0f, 0f) },
+		new[] { (MotionRoles.RoutineBrow, 0f, 0f) },
+		new[] { (MotionRoles.RoutineYawn, 0f, 0f) },
+		new[] { (MotionRoles.RoutineWeapon, 0f, 0f) },
+		new[] { (MotionRoles.RoutineWatch, 0f, 0f) },
+	};
+
+	(string Role, float Min, float Max)[] parts;
+	int part;
+	float partLength;
+	TimeSince inPart;
+
+	protected override void OnStart()
+	{
+		parts = null;
+		if ( Npc is not MgsvSoldier soldier ) return;
+		var usable = routines.Where( r => r.All( p => soldier.HasSequenceSafe( p.Role ) ) ).ToList();
+		if ( usable.Count == 0 ) return;
+		Npc.Movement?.Stop();
+		parts = Game.Random.FromList( usable );
+		part = -1;
+		Next( soldier );
+	}
+
+	void Next( MgsvSoldier soldier )
+	{
+		part++;
+		if ( part >= parts.Length ) return;
+		var (role, min, max) = parts[part];
+		float seconds = max > 0 ? Game.Random.Float( min, max ) : 0f;
+		soldier.PlayAction( role, seconds );
+		partLength = seconds > 0 ? seconds : soldier.ActionLength( role );
+		inPart = 0;
+	}
+
+	protected override TaskResult OnUpdate()
+	{
+		if ( Npc is not MgsvSoldier soldier || parts is null ) return TaskResult.Success;
+		// Next part a moment before this one ends, so the graph moves straight from one to the other
+		if ( inPart < partLength - 0.1f ) return TaskResult.Running;
+		Next( soldier );
+		return part >= parts.Length ? TaskResult.Success : TaskResult.Running;
+	}
+
+	protected override void OnEnd()
+	{
+		// Pulled out of it (a noise, a glimpse): drop it at once
+		if ( Npc is MgsvSoldier soldier && parts is not null && part < parts.Length && soldier.RoutinePlaying ) soldier.StopAction();
 	}
 }
 

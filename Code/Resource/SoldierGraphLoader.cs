@@ -32,6 +32,9 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 	/// <summary>Speeds the blend spaces place their clips at, inches per second (as the soldier walks and runs).</summary>
 	public const float WalkSpeed = 55f, CautionSpeed = 48f, RunSpeed = 180f;
 
+	/// <summary>The speed the crouched walk is placed at (as the soldier moves crouched), inches per second.</summary>
+	public const float CrouchSpeed = 40f;
+
 	static readonly Dictionary<string, (CharacterGeometry Geometry, List<AnimationClip> Clips)> remembered = new();
 
 	/// <summary>The model loader hands over what it built, so the graph doesn't build the character a second time.</summary>
@@ -184,7 +187,7 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 		var lookPitch = builder.FloatParameter( "look_pitch", -90, 90 );
 		var lookYaw = builder.FloatParameter( "look_yaw", -180, 180 );
 		var look = builder.FloatParameter( "look", 0, 1 );
-		var roles = MotionRoles.OneShots.Where( clips.ContainsKey ).ToArray();
+		var roles = MotionRoles.OneShots.Concat( MotionRoles.ActionLoops ).Where( clips.ContainsKey ).ToArray();
 		var action = builder.IdParameter( "action", new[] { "none" }.Concat( roles ).ToArray() );
 		var acting = builder.BoolParameter( "acting" );
 		var stance = builder.IdParameter( "stance", "relaxed", "alert", "check", "check_alt", "crouch", "cover" );
@@ -214,9 +217,13 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 		var check = stances.AddState( Ready( Loop( MotionRoles.Check, MotionRoles.AimIdle ) ) );
 		var checkAlt = stances.AddState( Ready( Loop( MotionRoles.CheckAlt, MotionRoles.Check ) ) );
 		var fade = new GraphBuilder.TransitionSettings { Duration = 0.4f };
-		// Squads: crouched (in the open, or behind cover); he stands to move
-		var crouch = stances.AddState( Ready( Loop( MotionRoles.CrouchIdle, MotionRoles.AimIdle ) ) );
-		var cover = stances.AddState( Ready( Loop( MotionRoles.CoverIdle, MotionRoles.CrouchIdle ) ) );
+		// Squads: crouched (in the open, or behind cover). With the crouched walk he moves crouched (forward: the game
+		// has no crouched strafe, so he faces his way); without it he stands to move
+		GraphBuilder.Node Crouched( GraphBuilder.Node still ) => clips.ContainsKey( MotionRoles.CrouchWalk )
+			? builder.BlendSpace( speed ).Add( 0, still ).Add( CrouchSpeed, Loop( MotionRoles.CrouchWalk ) )
+			: Ready( still );
+		var crouch = stances.AddState( Crouched( Loop( MotionRoles.CrouchIdle, MotionRoles.AimIdle ) ) );
+		var cover = stances.AddState( Crouched( Loop( MotionRoles.CoverIdle, MotionRoles.CrouchIdle ) ) );
 		var named = new[] { (relaxed, "relaxed"), (alert, "alert"), (check, "check"), (checkAlt, "check_alt"), (crouch, "crouch"), (cover, "cover") };
 		foreach ( var (from, _) in named )
 			foreach ( var (to, id) in named )
@@ -254,12 +261,26 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 			var oneShots = builder.StateMachine();
 			var off = oneShots.AddOffState();
 			var blend = new GraphBuilder.TransitionSettings { Duration = 0.25f };
+			var states = new Dictionary<string, GraphBuilder.StateMachineBuilder.State>();
 			foreach ( var role in roles )
 			{
-				var playing = oneShots.AddState( builder.Clip( clips[role], new() { Looping = false, SampleRootMotion = false } ) );
+				bool loop = MotionRoles.IsActionLoop( role );
+				states[role] = oneShots.AddState( builder.Clip( clips[role], new() { Looping = loop, SampleRootMotion = false } ) );
+			}
+			foreach ( var role in roles )
+			{
+				var playing = states[role];
 				var chosen = builder.IdCompare( action, role );
 				oneShots.AddTransition( off, playing, builder.And( acting, chosen ), blend );
-				oneShots.AddTransition( playing, off, builder.Or( builder.Not( acting ), builder.Not( chosen ), oneShots.Completed( playing, 0.25f ) ), blend );
+				// An idle routine's parts follow each other directly (start, loop, end), not through the base layer
+				if ( Array.IndexOf( MotionRoles.Routines, role ) >= 0 )
+					foreach ( var next in roles )
+						if ( next != role && Array.IndexOf( MotionRoles.Routines, next ) >= 0 )
+							oneShots.AddTransition( playing, states[next], builder.And( acting, builder.IdCompare( action, next ) ), blend );
+				// A loop plays until the soldier changes or drops the action; a one-shot also ends when it completes
+				var leave = MotionRoles.IsActionLoop( role ) ? builder.Or( builder.Not( acting ), builder.Not( chosen ) )
+					: builder.Or( builder.Not( acting ), builder.Not( chosen ), oneShots.Completed( playing, 0.25f ) );
+				oneShots.AddTransition( playing, off, leave, blend );
 			}
 			output = builder.Layers( output ).AddLayer( oneShots, new() { Weight = builder.Constant( 1f ), IgnoreEvents = true } );
 		}

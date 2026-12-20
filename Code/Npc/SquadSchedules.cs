@@ -187,9 +187,20 @@ public sealed class SquadTakeCoverTask : BaseTask
 				SquadSystem.Claim( soldier, found.Position );
 				destination = found.Position;
 			}
-			SquadSchedules.Rise( soldier );
-			if ( soldier.WorldPosition.Distance( destination.Value ) > 24f )
-				soldier.Movement?.MoveTo( destination.Value, 16f, soldier.RunSpeed );
+			// Cover a few steps away he moves to crouched (where his set has the crouched walk); further, he runs
+			if ( soldier.CanCrouchWalk && soldier.WorldPosition.Distance( destination.Value ) < SoldierSettings.CrouchMove * metre )
+			{
+				soldier.Crouched = true;
+				soldier.InCover = false;
+				if ( soldier.WorldPosition.Distance( destination.Value ) > 24f )
+					soldier.Movement?.MoveTo( destination.Value, 16f, soldier.CrouchSpeed );
+			}
+			else
+			{
+				SquadSchedules.Rise( soldier );
+				if ( soldier.WorldPosition.Distance( destination.Value ) > 24f )
+					soldier.Movement?.MoveTo( destination.Value, 16f, soldier.RunSpeed );
+			}
 		}
 
 		if ( soldier.WorldPosition.WithZ( 0 ).Distance( destination.Value.WithZ( 0 ) ) > 28f && started < 8f ) return TaskResult.Running;
@@ -334,7 +345,9 @@ public sealed class SquadCoverFireTask : BaseTask
 		SquadFire.Release( soldier );
 		if ( soldier.Cover is { Peek: not null } cover )
 		{
-			soldier.Movement?.MoveTo( cover.Position, 8f, soldier.CautionSpeed );
+			// Back behind cover crouched, where his set has the crouched walk
+			soldier.Crouched = soldier.CanCrouchWalk;
+			soldier.Movement?.MoveTo( cover.Position, 8f, soldier.CanCrouchWalk ? soldier.CrouchSpeed : soldier.CautionSpeed );
 			stage = Stage.Returning;
 			inStage = 0;
 		}

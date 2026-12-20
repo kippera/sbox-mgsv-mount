@@ -28,6 +28,9 @@ public sealed partial class MgsvSoldier : BaseNpc
 	/// <summary>Running, to a gunshot or to where he last saw you.</summary>
 	[Property, Group( "Movement" )] public float RunSpeed { get; set; } = 180f;
 
+	/// <summary>The crouched walk (short moves between cover, back from a peek).</summary>
+	[Property, Group( "Movement" )] public float CrouchSpeed { get; set; } = 40f;
+
 	/// <summary>How fast he turns on the spot, degrees per second.</summary>
 	[Property, Group( "Movement" )] public float TurnRate { get; set; } = 220f;
 
@@ -46,6 +49,9 @@ public sealed partial class MgsvSoldier : BaseNpc
 	/// <summary>The one-shot he is playing (a start at a noise), and a count that changes each time one starts.</summary>
 	[Sync( SyncFlags.FromHost )] public string Action { get; set; }
 	[Sync( SyncFlags.FromHost )] public int ActionSerial { get; set; }
+
+	/// <summary>How long the current action plays, seconds, when the soldier chose it (a routine's loop); 0 for its clip's length.</summary>
+	[Sync( SyncFlags.FromHost )] public float ActionDuration { get; set; }
 
 	/// <summary>Where he was put, and which way he faced: he goes back there when he's done checking.</summary>
 	public Vector3 Post { get; private set; }
@@ -171,10 +177,23 @@ public sealed partial class MgsvSoldier : BaseNpc
 	/// <summary>A cached schedule, for the squad code.</summary>
 	internal T Schedule<T>() where T : BaseSchedule, new() => GetSchedule<T>();
 
-	/// <summary>Starts a one-shot on every client (host only).</summary>
-	internal void PlayAction( string role )
+	/// <summary>
+	/// Starts a one-shot on every client (host only); <paramref name="seconds"/> plays it that long instead of its clip's
+	/// length (a routine's loop).
+	/// </summary>
+	internal void PlayAction( string role, float seconds = 0f )
 	{
 		Action = role;
+		ActionDuration = seconds;
+		ActionSerial++;
+	}
+
+	/// <summary>Cuts the current one-shot short (host only): an idle routine he is pulled out of.</summary>
+	internal void StopAction()
+	{
+		if ( Action is null ) return;
+		Action = null;
+		ActionDuration = 0;
 		ActionSerial++;
 	}
 
@@ -203,6 +222,26 @@ public sealed partial class MgsvSoldier : BaseNpc
 	}
 
 	bool bodyCatchingUp;
+
+	TimeUntil nextRoutine;
+	bool routineTimed;
+
+	/// <summary>
+	/// True when it is time for an idle routine at his post (host): relaxed on sneak, not in a squad, routines on, and
+	/// a random wait since the last (<see cref="SoldierSettings.RoutineGap"/> on average) is over.
+	/// </summary>
+	internal bool RoutineDue()
+	{
+		float gap = MathF.Max( SoldierSettings.RoutineGap, 5f );
+		if ( !routineTimed )
+		{
+			routineTimed = true;
+			nextRoutine = Game.Random.Float( 0.25f, 1f ) * gap; // the first one, staggered between soldiers
+		}
+		if ( !SoldierSettings.Routines || nextRoutine > 0 || Awareness != SoldierAwareness.Relaxed || Phase != SoldierPhase.Sneak || Squad is not null ) return false;
+		nextRoutine = Game.Random.Float( 0.5f, 1.5f ) * gap;
+		return true;
+	}
 
 	protected override void OnDamaged( IDamageable.DamageEvent damage )
 	{
@@ -242,6 +281,7 @@ public sealed partial class MgsvSoldier : BaseNpc
 	// load) the baked clips are played by name, as in stage 3a. A one-shot plays for ActionSeconds either way.
 	int playedSerial;
 	string oneShot;
+	float oneShotLength;
 	bool oneShotStarted;
 	TimeSince sinceAction;
 	float smoothedSpeed;
@@ -263,6 +303,19 @@ public sealed partial class MgsvSoldier : BaseNpc
 		[MotionRoles.SignalStop] = (89, 30),
 		[MotionRoles.SignalStopEnd] = (55, 30),
 		[MotionRoles.SignalWithMe] = (130, 130),
+		// Idle routines (TPP only)
+		[MotionRoles.RoutineSmokeStart] = (635, 0),
+		[MotionRoles.RoutineSmokeEnd] = (520, 0),
+		[MotionRoles.RoutineShadeStart] = (36, 0),
+		[MotionRoles.RoutineShadeEnd] = (70, 0),
+		[MotionRoles.RoutineStretch] = (453, 0),
+		[MotionRoles.RoutineNeck] = (344, 0),
+		[MotionRoles.RoutineBrow] = (156, 0),
+		[MotionRoles.RoutineYawn] = (545, 0),
+		[MotionRoles.RoutineWeapon] = (270, 0),
+		[MotionRoles.RoutineWatch] = (220, 0),
+		[MotionRoles.RoutineWinded] = (195, 0),
+		[MotionRoles.RoutineWindedEnd] = (180, 0),
 	};
 
 	/// <summary>True when his model carries The Phantom Pain's clip set (GZ's has no left/right signals).</summary>
@@ -275,11 +328,17 @@ public sealed partial class MgsvSoldier : BaseNpc
 		return ( TppClips ? frames.Tpp : frames.Gz ) / 60f;
 	}
 
+	/// <summary>True when his model has the crouched walk (TPP's soldiers; Ground Zeroes' stand to move).</summary>
+	internal bool CanCrouchWalk => HasSequenceSafe( MotionRoles.CrouchWalk );
+
 	/// <summary>Whether his model has <paramref name="role"/> (false before the model is loaded).</summary>
 	internal bool HasSequenceSafe( string role ) => Renderer.IsValid() && Renderer.Model is not null && HasSequence( role );
 
 	/// <summary>True while a one-shot plays (host and clients).</summary>
-	internal bool ActionPlaying => oneShot is not null && sinceAction < ActionLength( oneShot );
+	internal bool ActionPlaying => oneShot is not null && sinceAction < oneShotLength;
+
+	/// <summary>True while an idle routine plays (host and clients): he is busy with something other than watching.</summary>
+	internal bool RoutinePlaying => ActionPlaying && Array.IndexOf( MotionRoles.Routines, oneShot ) >= 0;
 
 	/// <summary>Standing on caution or evasion with nobody in sight: the game's caution idle, rifle at low ready.</summary>
 	bool OnCaution => Awareness != SoldierAwareness.Spotted && Phase is SoldierPhase.Caution or SoldierPhase.Evasion;
@@ -291,14 +350,18 @@ public sealed partial class MgsvSoldier : BaseNpc
 		bool rearm = false;
 		if ( ActionSerial != playedSerial )
 		{
-			rearm = oneShot is not null; // the same layer replays: drop "acting" for a frame
+			// The same role again replays: drop "acting" for a frame (another role is moved to directly)
+			rearm = oneShot is not null && oneShot == Action;
 			playedSerial = ActionSerial;
 			oneShot = Action;
+			oneShotLength = ActionDuration > 0 ? ActionDuration : ActionLength( Action );
 			sinceAction = 0;
 			oneShotStarted = false;
 		}
-		if ( oneShot is not null && sinceAction >= ActionLength( oneShot ) ) oneShot = null;
+		if ( oneShot is not null && sinceAction >= oneShotLength ) oneShot = null;
 		bool still = smoothedSpeed < 12f;
+		// Crouched and moving: the crouched walk where his set has it, else he stands to move
+		bool crouchedPose = Crouched && ( still || HasSequenceSafe( MotionRoles.CrouchWalk ) );
 
 		float speed = Animation.IsValid() ? Animation.MoveVelocity.WithZ( 0 ).Length : 0f;
 		smoothedSpeed = smoothedSpeed.LerpTo( speed, MathF.Min( 1f, Time.Delta * 8f ) );
@@ -307,8 +370,8 @@ public sealed partial class MgsvSoldier : BaseNpc
 		{
 			var parameters = Renderer.Animation.Parameters;
 			parameters.Set( "speed", smoothedSpeed );
-			AnimateGaze( parameters, Crouched && still, oneShot is not null );
-			parameters.Set( "stance", Crouched && still ? ( InCover ? "cover" : "crouch" )
+			AnimateGaze( parameters, crouchedPose, oneShot is not null );
+			parameters.Set( "stance", crouchedPose ? ( InCover ? "cover" : "crouch" )
 				: Checking ? ( CheckingRight ? "check_alt" : "check" ) : OnCaution ? "check"
 				: Awareness == SoldierAwareness.Relaxed && Phase == SoldierPhase.Sneak ? "relaxed" : "alert" );
 			parameters.Set( "action", oneShot ?? "none" );
@@ -318,13 +381,15 @@ public sealed partial class MgsvSoldier : BaseNpc
 
 		if ( oneShot is not null )
 		{
-			if ( !oneShotStarted ) { oneShotStarted = true; Play( oneShot, looping: false, restart: true ); }
-			if ( Renderer.Sequence.Name == oneShot && !Renderer.Sequence.IsFinished ) return;
+			bool loop = MotionRoles.IsActionLoop( oneShot );
+			if ( !oneShotStarted ) { oneShotStarted = true; Play( oneShot, looping: loop, restart: true ); }
+			if ( Renderer.Sequence.Name == oneShot && ( loop || !Renderer.Sequence.IsFinished ) ) return;
 			oneShot = null;
 		}
 
 		string motion;
 		if ( speed > ( WalkSpeed + RunSpeed ) * 0.5f ) motion = MotionRoles.Run;
+		else if ( speed > 5f && crouchedPose ) motion = MotionRoles.CrouchWalk;
 		else if ( speed > 5f ) motion = Awareness == SoldierAwareness.Relaxed && Phase == SoldierPhase.Sneak ? MotionRoles.Walk : MotionRoles.CautionWalk;
 		else if ( Crouched ) motion = InCover && HasSequence( MotionRoles.CoverIdle ) ? MotionRoles.CoverIdle : MotionRoles.CrouchIdle;
 		else if ( Checking ) motion = CheckingRight && HasSequence( MotionRoles.CheckAlt ) ? MotionRoles.CheckAlt : MotionRoles.Check;

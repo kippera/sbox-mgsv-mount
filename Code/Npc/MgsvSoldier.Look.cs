@@ -51,7 +51,8 @@ public sealed partial class MgsvSoldier
 	{
 		if ( Movement is not { } mover ) return;
 		float speed = Animation.IsValid() ? Animation.MoveVelocity.WithZ( 0 ).Length : 0f;
-		bool strafe = SoldierSettings.Strafe && Gaze == SoldierGaze.Aim && speed > 5f && speed <= StrafeSpeed
+		// Crouched he walks forward only (the game has no crouched strafe), so he faces his way
+		bool strafe = SoldierSettings.Strafe && Gaze == SoldierGaze.Aim && !Crouched && speed > 5f && speed <= StrafeSpeed
 			&& ( GazePoint - WorldPosition ).WithZ( 0 ).Length > 2f * SoldierSettings.Metre;
 		if ( strafe )
 		{

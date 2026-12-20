@@ -244,6 +244,33 @@ namespace FoxEngine.Formats
 
 		// The aim sheet is a pose sheet (one held pose per frame), not a loop: the catalogue marks it not looping
 
+		/// <summary>The crouched walk with the rifle ready (TPP's only crouched walk loop: forward, no strafes).</summary>
+		public const string CrouchWalk = "crouch_walk";
+
+		/// <summary>
+		/// Idle routines a relaxed soldier plays now and then at his post (TPP's enetasr_s_pat_idl_act_*; Ground Zeroes
+		/// has none): smoking and shading his eyes to look into the distance (each a start, a loop and an end), and
+		/// one-shots: a big stretch, rubbing his neck, wiping his brow, a yawn, checking his rifle, a glance at his watch,
+		/// and getting his breath back bent over (then wiping his brow). Named from posing them (POSE=1).
+		/// </summary>
+		public const string RoutineSmokeStart = "routine_smoke_start", RoutineSmoke = "routine_smoke", RoutineSmokeEnd = "routine_smoke_end",
+			RoutineShadeStart = "routine_shade_start", RoutineShade = "routine_shade", RoutineShadeEnd = "routine_shade_end",
+			RoutineStretch = "routine_stretch", RoutineNeck = "routine_neck", RoutineBrow = "routine_brow", RoutineYawn = "routine_yawn",
+			RoutineWeapon = "routine_weapon", RoutineWatch = "routine_watch", RoutineWinded = "routine_winded", RoutineWindedEnd = "routine_winded_end";
+
+		/// <summary>Loops played on the one-shot layer for as long as the soldier says (the middle of a routine).</summary>
+		public static readonly string[] ActionLoops = { RoutineSmoke, RoutineShade };
+
+		/// <summary>True for a role played on the one-shot layer but looped (<see cref="ActionLoops"/>).</summary>
+		public static bool IsActionLoop( string role ) => Array.IndexOf( ActionLoops, role ) >= 0;
+
+		/// <summary>Every role of an idle routine (they chain into each other directly on the graph).</summary>
+		public static readonly string[] Routines =
+		{
+			RoutineSmokeStart, RoutineSmoke, RoutineSmokeEnd, RoutineShadeStart, RoutineShade, RoutineShadeEnd,
+			RoutineStretch, RoutineNeck, RoutineBrow, RoutineYawn, RoutineWeapon, RoutineWatch, RoutineWinded, RoutineWindedEnd,
+		};
+
 		/// <summary>The directional walks with the way each goes, facing forward: (forward, left), unit length.</summary>
 		public static readonly (string Role, float Forward, float Left)[] CautionDirections =
 		{
@@ -293,6 +320,8 @@ namespace FoxEngine.Formats
 			Idle, Walk, Run, CrouchIdle, AimIdle, Fly, Notice, CautionWalk, Check, CheckAlt,
 			CoverIdle, Reload, Radio, GrenadeHigh, GrenadeLow, SignalGoF, SignalGoL, SignalGoR, SignalComeF, SignalStop, SignalStopEnd, SignalWithMe,
 			AimSheet, CautionWalkB, CautionWalkL, CautionWalkR, CautionWalkFL, CautionWalkFR, CautionWalkBL, CautionWalkBR,
+			CrouchWalk, RoutineSmokeStart, RoutineSmoke, RoutineSmokeEnd, RoutineShadeStart, RoutineShade, RoutineShadeEnd,
+			RoutineStretch, RoutineNeck, RoutineBrow, RoutineYawn, RoutineWeapon, RoutineWatch, RoutineWinded, RoutineWindedEnd,
 			Attack, Attack2, Lunge, Slam, Grab, GrabHold, Alarm, Lure, Emerge, EmergeEnd, Bury, LureUp, Attack3, GroundGrab,
 		};
 
@@ -300,6 +329,8 @@ namespace FoxEngine.Formats
 		public static readonly string[] OneShots =
 		{
 			Notice, Reload, Radio, GrenadeHigh, GrenadeLow, SignalGoF, SignalGoL, SignalGoR, SignalComeF, SignalStop, SignalStopEnd, SignalWithMe,
+			RoutineSmokeStart, RoutineSmokeEnd, RoutineShadeStart, RoutineShadeEnd, RoutineStretch, RoutineNeck, RoutineBrow, RoutineYawn,
+			RoutineWeapon, RoutineWatch, RoutineWinded, RoutineWindedEnd,
 			Attack, Attack2, Lunge, Slam, Grab, Alarm, Emerge, EmergeEnd, Bury, LureUp, Attack3, GroundGrab,
 		};
 
@@ -478,7 +509,7 @@ namespace FoxEngine.Formats
 			// People. Soldiers carry rifles in the game, so their set holds one (the hands grip an absent rifle);
 			// everyone else gets the player's unarmed set.
 			Add( "tpp_soldier", false, HumanRig, null, "soldier2/Soldier_common.mtar",
-				"TPP soldier with an assault rifle (enetasr): patrol idle and walk, run, crouched and standing ready idles; notice, ready walk and look-around for stage 3b; cover idle, reload, radio, grenade throws and hand signals for squads; the aim sheet and directional ready walks for aiming and strafing",
+				"TPP soldier with an assault rifle (enetasr): patrol idle and walk, run, crouched and standing ready idles; notice, ready walk and look-around for stage 3b; cover idle, reload, radio, grenade throws and hand signals for squads; the aim sheet and directional ready walks for aiming and strafing; the crouched walk and the idle routines at a post",
 				( MotionRoles.Idle, "enet/enetasr/enetasr_s_pat_idl_a", null ),
 				( MotionRoles.Walk, "enet/enetasr/enetasr_s_patwlk_f", null ),
 				( MotionRoles.Run, "enet/enetasr/enetasr_s_run_f_a", null ),
@@ -508,7 +539,23 @@ namespace FoxEngine.Formats
 				( MotionRoles.CautionWalkFL, "enet/enetasr/enetasr_s_rdywlk_l045", null ),
 				( MotionRoles.CautionWalkFR, "enet/enetasr/enetasr_s_rdywlk_r045", null ),
 				( MotionRoles.CautionWalkBL, "enet/enetasr/enetasr_s_rdywlk_l135", null ),
-				( MotionRoles.CautionWalkBR, "enet/enetasr/enetasr_s_rdywlk_r135_f", null ) );
+				( MotionRoles.CautionWalkBR, "enet/enetasr/enetasr_s_rdywlk_r135_f", null ),
+				( MotionRoles.CrouchWalk, "enet/enetasr/enetasr_q_rdy_wlk_lp", null ),
+				// Idle routines, from the relaxed patrol idle and back to it
+				( MotionRoles.RoutineSmokeStart, "enet/enetasr/enetasr_s_pat_idl_act_c_st", null ),
+				( MotionRoles.RoutineSmoke, "enet/enetasr/enetasr_s_pat_idl_act_c_lp", null ),
+				( MotionRoles.RoutineSmokeEnd, "enet/enetasr/enetasr_s_pat_idl_act_c_ed", null ),
+				( MotionRoles.RoutineShadeStart, "enet/enetasr/enetasr_s_pat_idl_act_t_st", null ),
+				( MotionRoles.RoutineShade, "enet/enetasr/enetasr_s_pat_idl_act_t_lp", null ),
+				( MotionRoles.RoutineShadeEnd, "enet/enetasr/enetasr_s_pat_idl_act_t_ed", null ),
+				( MotionRoles.RoutineStretch, "enet/enetasr/enetasr_s_pat_idl_act_q", null ),
+				( MotionRoles.RoutineNeck, "enet/enetasr/enetasr_s_pat_idl_act_a", null ),
+				( MotionRoles.RoutineBrow, "enet/enetasr/enetasr_s_pat_idl_act_s", null ),
+				( MotionRoles.RoutineYawn, "enet/enetasr/enetasr_s_pat_idl_act_f", null ),
+				( MotionRoles.RoutineWeapon, "enet/enetasr/enetasr_s_pat_idl_act_g", null ),
+				( MotionRoles.RoutineWatch, "enet/enetasr/enetasr_s_pat_idl_act_o", null ),
+				( MotionRoles.RoutineWinded, "enet/enetasr/enetasr_s_pat_idl_act_sds_st", null ),
+				( MotionRoles.RoutineWindedEnd, "enet/enetasr/enetasr_s_pat_idl_act_sds_ed", null ) );
 			Add( "tpp_unarmed", false, HumanRig, null, "player2/player2_resident.mtar",
 				"TPP player, no weapon (snapnon): stand and crouch idles, walk, run",
 				( MotionRoles.Idle, "snap/snapnon/snapnon_s_idl_l", null ),

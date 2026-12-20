@@ -174,6 +174,18 @@ public static class SoldierSettings
 	public static float VoiceVolume { get; set; } = 1.5f;
 
 	/// <summary>Diagnostic: sweeps the aim and head-look layers through their range on every soldier.</summary>
+	/// <summary>Cover closer than this a soldier moves to crouched (the crouched walk), metres; further he runs.</summary>
+	[ConVar( "mgsv_ai_crouch_move", Help = "Metres within which an MGSV soldier moves to cover crouched instead of running (0 = never)" )]
+	public static float CrouchMove { get; set; } = 5f;
+
+	/// <summary>Idle routines at his post (smoking, stretching, wiping his brow...) while relaxed.</summary>
+	[ConVar( "mgsv_ai_routines", Help = "Relaxed MGSV soldiers play the game's idle routines at their post now and then (smoking, stretching...)" )]
+	public static bool Routines { get; set; } = true;
+
+	/// <summary>Average seconds between a relaxed soldier's idle routines.</summary>
+	[ConVar( "mgsv_ai_routine_gap", Help = "Average seconds between a relaxed MGSV soldier's idle routines (default 40)" )]
+	public static float RoutineGap { get; set; } = 40f;
+
 	[ConVar( "mgsv_ai_aim_test", Help = "Sweep every soldier's aim and head look through their range (diagnostic)" )]
 	public static bool AimTest { get; set; } = false;
 
