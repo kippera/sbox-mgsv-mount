@@ -295,6 +295,17 @@ health, sight, speed and rate of fire aren't in the game's data (C++), so they a
 `mgsv_uav_sight`, `mgsv_uav_health`, `mgsv_uav_weakpoint`, `mgsv_uav_shoot 0|1` and the rest of `mgsv_uav_*`;
 `mgsv_ai_debug 1` shows its state, meter and camera cone.
 
+Effects (built 2026-12-20, not yet seen in s&box; `Code/Effects/MgsvEffects.cs`): the soldiers and the UAV play the
+game's own `.vfx` effects through the effects runtime the Survive mount brought (`FoxEffect`), from the TPP mount
+(GZ soldiers too, when TPP is mounted), named by the game's `.parts` files. A soldier's round flashes with the rifles'
+muzzle flash (`fx_tpp_mzf00_s0`) where it leaves him (he has no rifle model yet), and his grenade goes off with the hand
+grenade's blast (`fx_tpp_wepgreexp01_s2LG`, the tr01 grenade's). The UAV flashes from its gun or launcher muzzle, its
+camera lamp and light glow and follow the camera, smoke shells pop with the smoke grenade's effect, it trails smoke as it
+falls, and it blows up with its own burst and the ground explosion its `.parts` names (the explosion's "Mch" variation
+isn't supported yet: the base effect plays). Rounds from either that hit metal ricochet with the game's iron ricochet.
+The host broadcasts each moment and every machine plays it locally. The sounds these effects name stay silent for
+now (only Survive's sound banks are wired). Console: `mgsv_effects 0|1`.
+
 Known: the rates at which each cone fills the meter, and which movement makes which noise, are our tuning (the game
 keeps them in C++).
 

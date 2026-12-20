@@ -134,5 +134,6 @@ public sealed partial class MgsvUav
 		renderer.SetBoneTransform( UavModel.GunBase, chain.GunBase );
 		renderer.SetBoneTransform( UavModel.GunEnd, chain.GunEnd );
 		renderer.SetBoneTransform( UavModel.Camera, chain.Camera );
+		UpdateEffects( chain );
 	}
 }

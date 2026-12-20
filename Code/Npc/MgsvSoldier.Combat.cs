@@ -95,6 +95,9 @@ public sealed partial class MgsvSoldier
 		var trace = Scene.Trace.Ray( muzzle, end ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "playercontroller", "trigger", "playerclip" ).UseHitboxes().Run();
 		if ( trace.Hit ) end = trace.HitPosition;
 		DebugOverlay.Line( muzzle, end, new Color( 1f, 0.85f, 0.4f, 0.9f ), 0.05f, default, false );
+		// The game's rifle flash where the round leaves (he carries no rifle model yet), and a ricochet off metal
+		Effects.MgsvEffects.Broadcast( Effects.MgsvEffects.RifleFlash, muzzle, Rotation.LookAt( direction ) );
+		Effects.MgsvEffects.RicochetIfMetal( trace );
 		EmitStimulus( StimulusKinds.Gunshot, 3000f, 1.5f );
 
 		if ( !trace.Hit || !trace.GameObject.IsValid() ) return;

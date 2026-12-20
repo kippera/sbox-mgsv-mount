@@ -120,7 +120,9 @@ public sealed class SoldierGrenade : Component
 		damage.Apply();
 		blast.Destroy();
 
-		DebugOverlay.Sphere( new Sphere( WorldPosition, radius ), new Color( 1f, 0.5f, 0.1f, 0.6f ), 0.6f, default, false );
+		// The game's hand grenade blast (tr01's "Active" effect); the sphere stays for the debug overlay
+		Effects.MgsvEffects.Broadcast( Effects.MgsvEffects.GrenadeBlast, WorldPosition, Rotation.FromYaw( Game.Random.Float( 0f, 360f ) ) );
+		if ( SoldierSettings.Debug ) DebugOverlay.Sphere( new Sphere( WorldPosition, radius ), new Color( 1f, 0.5f, 0.1f, 0.6f ), 0.6f, default, false );
 		// Heard like a gunshot by every NPC around (MGSV soldiers come running)
 		foreach ( var npc in Scene.GetAllComponents<Sandbox.Npcs.BaseNpc>() )
 		{

@@ -76,6 +76,7 @@ public sealed partial class MgsvUav
 			if ( Vector3.GetAngle( chain.GunEnd.Rotation.Forward, velocity ) > 12f ) return;
 			nextShell = MathF.Max( 1f, UavSettings.ShellGap );
 			UavShell.Fire( GameObject, muzzle, velocity, Variant == UavVariant.Sleep ? UavCloudKind.Sleep : UavCloudKind.Smoke );
+			Effects.MgsvEffects.Broadcast( Effects.MgsvEffects.UavLauncherFlash, muzzle, Rotation.LookAt( velocity ) );
 			EmitStimulus( StimulusKinds.Gunshot, 1500f, 1f );
 			return;
 		}
@@ -123,6 +124,8 @@ public sealed partial class MgsvUav
 		var trace = Scene.Trace.Ray( muzzle, end ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "playercontroller", "trigger", "playerclip" ).UseHitboxes().Run();
 		if ( trace.Hit ) end = trace.HitPosition;
 		DebugOverlay.Line( muzzle, end, new Color( 1f, 0.85f, 0.4f, 0.9f ), 0.05f, default, false );
+		Effects.MgsvEffects.Broadcast( Effects.MgsvEffects.UavGunFlash, muzzle, Rotation.LookAt( direction ) );
+		Effects.MgsvEffects.RicochetIfMetal( trace );
 		EmitStimulus( StimulusKinds.Gunshot, 3000f, 1.5f );
 
 		if ( !trace.Hit || !trace.GameObject.IsValid() ) return;

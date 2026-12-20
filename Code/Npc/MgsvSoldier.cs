@@ -77,6 +77,7 @@ public sealed partial class MgsvSoldier : BaseNpc
 	protected override void OnStart()
 	{
 		FoxPerception.EnsureNavMesh( Scene );
+		Effects.MgsvEffects.Preload( Effects.MgsvEffects.Soldier );
 
 		Post = WorldPosition;
 		PostRotation = WorldRotation;

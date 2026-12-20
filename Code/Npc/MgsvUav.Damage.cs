@@ -106,7 +106,11 @@ public sealed partial class MgsvUav
 		damage.Ignore = GameObject;
 		damage.Apply();
 		blast.Destroy();
-		DebugOverlay.Sphere( new Sphere( at, radius ), new Color( 1f, 0.5f, 0.1f, 0.6f ), 0.8f, default, false );
+		// The game's: its own burst, and the ground explosion (BreakExplosion; its "Mch" variation isn't supported yet)
+		var facing = Rotation.FromYaw( Game.Random.Float( 0f, 360f ) );
+		Effects.MgsvEffects.Broadcast( Effects.MgsvEffects.UavExplosionSmall, at, facing );
+		Effects.MgsvEffects.Broadcast( Effects.MgsvEffects.UavExplosion, WorldPosition, facing );
+		if ( SoldierSettings.Debug ) DebugOverlay.Sphere( new Sphere( at, radius ), new Color( 1f, 0.5f, 0.1f, 0.6f ), 0.8f, default, false );
 		EmitStimulus( StimulusKinds.Gunshot, 5000f, 2f );
 		// Heard by every soldier around: they come running
 		foreach ( var soldier in Scene.GetAllComponents<MgsvSoldier>() )

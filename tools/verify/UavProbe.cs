@@ -17,7 +17,8 @@ using FoxEngine.Formats;
 /// <item>the connection points read from the .fcnp agree with the ones written down.</item>
 /// </list>
 /// UAV_DUMP=1 also lists the bones, batches and clip tracks; UAV_EVENTS=1 the FoxData nodes of its .mtar clip and any
-/// motion events in them (it has none: no rotor sound in the clip). Returns the number of failures.
+/// motion events in them (it has none: no rotor sound in the clip); UAV_FX=text every TPP .parts EffectDescription (in
+/// .parts paths containing text), counted by (part name, effect). Returns the number of failures.
 /// </summary>
 public static class UavProbe
 {
@@ -35,6 +36,7 @@ public static class UavProbe
 		}
 
 		if ( Environment.GetEnvironmentVariable( "UAV_EVENTS" ) == "1" ) DumpEvents( game, Read( UavModel.MotionPath ) );
+		if ( Environment.GetEnvironmentVariable( "UAV_FX" ) is { Length: > 0 } fxFilter ) EffectCensus( game, packages, fxFilter );
 		var watch = System.Diagnostics.Stopwatch.StartNew();
 		var build = UavModel.Build( packages, variations, FmdlNames.CreateDefault(), Read );
 		var geometry = build.Geometry;
@@ -194,5 +196,34 @@ public static class UavProbe
 				node += next;
 			}
 		}
+	}
+
+	/// <summary>
+	/// UAV_FX=text: every TPP .parts whose path contains text ("/" for all) and its EffectDescriptions, then how often
+	/// each (part name, effect) pair is used: which .vfx the game hangs on a muzzle, a grenade, a machine.
+	/// </summary>
+	static void EffectCensus( string game, PackageIndex packages, string filter )
+	{
+		var uses = new Dictionary<string, List<string>>( StringComparer.Ordinal );
+		int files = 0;
+		foreach ( var file in packages.WithExtension( "parts" ) )
+		{
+			if ( file.Path == null || file.Path.IndexOf( filter, StringComparison.OrdinalIgnoreCase ) < 0 ) continue;
+			PartsFile parts;
+			try { parts = PartsFile.Read( file.Path, packages.Read( file ) ); }
+			catch ( Exception ) { continue; }
+			foreach ( var entity in parts.Data.OfClass( "EffectDescription" ) )
+			{
+				string vfx = entity.GetString( "effectFileFromFilePtr" );
+				if ( string.IsNullOrEmpty( vfx ) ) vfx = entity.GetString( "effectFileFromVfxFileLoader" );
+				string key = $"{entity.GetString( "partName" )} = {System.IO.Path.GetFileNameWithoutExtension( vfx ?? "" )}";
+				if ( !uses.TryGetValue( key, out var list ) ) uses[key] = list = new List<string>();
+				list.Add( file.Path );
+			}
+			files++;
+		}
+		Console.WriteLine( $"{game}: uav: fx: {files} .parts matching \"{filter}\", {uses.Count} (part, effect) pairs" );
+		foreach ( var pair in uses.OrderByDescending( p => p.Value.Count ).ThenBy( p => p.Key ) )
+			Console.WriteLine( $"{game}: uav: fx: {pair.Value.Count,4}  {pair.Key}  (e.g. {pair.Value[0]})" );
 	}
 }

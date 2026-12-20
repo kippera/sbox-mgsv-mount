@@ -56,7 +56,8 @@ using FoxEngine.Formats;
 ///   SOUNDS=1          SoundsProbe (GAME=survive): the creature sounds: every sound bank indexed, every sound event of every
 ///                     Survive creature clip resolved and decoded (SOUNDS_OUT=dir, SOUNDS_TREE=a,b, SOUNDS_ALL=1, SOUNDS_CLIPS=1)
 ///   UAV=1             UavProbe (GAME=tpp): the enemy UAV built as the mount builds it: bones, weapon choices, colours,
-///                     hit volumes, its idle decoded on its own rig with the side legs folded (UAV_DUMP=1)
+///                     hit volumes, its idle decoded on its own rig with the side legs folded (UAV_DUMP=1, UAV_EVENTS=1,
+///                     UAV_FX=text for the .parts effect census)
 ///   VFX=1             VfxProbe: particle effects: every .vfx read and played headless, the textures, models and sounds they
 ///                     name found, the hooked effects listed (VFX_EFFECTS=a,b, VFX_SHAPES=1, VFX_CENSUS=1, VFX_PARTS=1,
 ///                     VFX_SIM=dir for per-frame CSVs, VFX_CELLS=dir for cut texture cells, VFX_DUMP=dir)

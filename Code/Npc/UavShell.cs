@@ -79,6 +79,8 @@ public sealed class UavShell : Component
 	void Burst( Vector3 at )
 	{
 		UavCloud.Spawn( at, Kind, Shooter );
+		// The game's smoke-grenade pop as the smoke starts (sleep gas has no effect of its own in the game's .parts)
+		if ( Kind == UavCloudKind.Smoke ) Effects.MgsvEffects.Broadcast( Effects.MgsvEffects.SmokePop, at, Rotation.Identity );
 		// A pop the soldiers hear, like anything landing near them
 		foreach ( var soldier in Scene.GetAllComponents<MgsvSoldier>() )
 			if ( soldier.Health > 0 && soldier.Phase < SoldierPhase.Evasion && soldier.WorldPosition.Distance( at ) < 25f * SoldierSettings.Metre )
