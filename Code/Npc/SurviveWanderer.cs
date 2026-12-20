@@ -15,7 +15,8 @@ public enum WandererMood { Calm, Curious, Hunting }
 /// sends it shambling over to stand and sway at the spot, until it loses interest and wanders again. Someone seen
 /// properly it goes for at its run (the Dasher sprints) and attacks, each kind in its own way (stage 3c, see the Combat
 /// part); losing them, it goes to where they were. A sentinel (the Siren camera) never moves: it watches whoever it has
-/// seen and raises the alarm. The first hit drops it as a ragdoll (3d brings reactions); a Bomber blows up as it drops.
+/// seen and raises the alarm. The Mimic waits buried as a lure and comes out for what comes close (the Burrow part).
+/// The first hit drops it as a ragdoll (3d brings reactions; a buried Mimic comes out instead); a Bomber blows up as it drops.
 /// How fast it walks, runs and turns, what kind it is and how it attacks come from its <see cref="WandererProfile"/>.
 /// </summary>
 [Title( "Survive Wanderer" ), Category( "Metal Gear Survive" ), Icon( "visibility" )]
@@ -77,11 +78,15 @@ public sealed partial class SurviveWanderer : BaseNpc
 		HomeRotation = WorldRotation;
 		// A crowd of them spawned together shouldn't all look on the same frame
 		nextScan = Game.Random.Float( 0f, ScanInterval );
+		StartBuried();
 		base.OnStart();
 	}
 
 	protected override BaseSchedule SelectSchedule()
 	{
+		// Buried, or on the way in or out: it stays where it is
+		if ( Burrow != BurrowState.Out ) return GetSchedule<WandererBurrowSchedule>();
+
 		if ( Mood == WandererMood.Hunting && Quarry.IsValid() )
 		{
 			if ( Profile.Kind == WandererKind.Sentinel )
@@ -110,6 +115,7 @@ public sealed partial class SurviveWanderer : BaseNpc
 	internal void Investigate( Vector3 point, bool urgent )
 	{
 		if ( Mood == WandererMood.Hunting ) return;
+		Emerge( point );
 		bool moved = InterestPoint is not { } old || old.Distance( point ) > 3f * SoldierSettings.Metre;
 		InterestPoint = point;
 		InterestUrgent |= urgent;
@@ -120,6 +126,7 @@ public sealed partial class SurviveWanderer : BaseNpc
 	/// <summary>It has seen <paramref name="target"/>: it goes for them.</summary>
 	internal void Hunt( GameObject target )
 	{
+		Emerge( target.WorldPosition );
 		bool changed = Mood != WandererMood.Hunting || Quarry != target;
 		Mood = WandererMood.Hunting;
 		Quarry = target;
@@ -177,6 +184,8 @@ public sealed partial class SurviveWanderer : BaseNpc
 	{
 		base.OnDamaged( damage );
 		CancelAttack();
+		// A Mimic under the floor comes out for a hit rather than dropping
+		if ( Profile.Buried && ( IsProxy ? Burrow == BurrowState.Buried : HitUnderground( damage.DamageInfo ) ) ) return;
 		// A Bomber goes off when it is hurt (shooting one sets it off, as in the game)
 		if ( !IsProxy && WandererSettings.Attack && Profile.BlastRadius > 0 ) Explode();
 		// Stage 3b: the first hit drops it, as in 3a; reactions come in 3d
@@ -190,6 +199,7 @@ public sealed partial class SurviveWanderer : BaseNpc
 	protected override void OnUpdate()
 	{
 		base.OnUpdate();
+		UpdateHull();
 		Animate();
 		if ( SoldierSettings.Debug ) DrawDebug();
 	}
@@ -206,6 +216,7 @@ public sealed partial class SurviveWanderer : BaseNpc
 		if ( !Renderer.IsValid() ) return;
 		float speed = Animation.IsValid() ? Animation.MoveVelocity.WithZ( 0 ).Length : 0f;
 		smoothedSpeed = smoothedSpeed.LerpTo( speed, MathF.Min( 1f, Time.Delta * 8f ) );
+		if ( AnimateBurrow() ) return;
 
 		if ( ActionSerial != playedSerial )
 		{
@@ -262,7 +273,8 @@ public sealed partial class SurviveWanderer : BaseNpc
 	{
 		string fight = attack is not null ? $"\n{attack.Name}{( Holding ? " (holding)" : "" )} {(float)sinceAttack:0.0}s"
 			: lastAttack is not null && WandererSettings.Attack ? $"\nlast {lastAttack}" : "";
-		var text = $"{Mood}{( Checking ? " (looking)" : "" )}{( Watching ? " (watching)" : "" )}\nnotice {NoticeMeter:0.00}  {LastBand}{fight}";
+		var burrow = Burrow != BurrowState.Out ? $" ({Burrow.ToString().ToLowerInvariant()})" : "";
+		var text = $"{Mood}{burrow}{( Checking ? " (looking)" : "" )}{( Watching ? " (watching)" : "" )}\nnotice {NoticeMeter:0.00}  {LastBand}{fight}";
 		DebugOverlay.Text( WorldPosition + Vector3.Up * 84f, text, 14f, TextFlag.Center, Color.White, 0f, false );
 		if ( InterestPoint is { } point ) DebugOverlay.Sphere( new Sphere( point, 12f ), InterestUrgent ? Color.Red : Color.Yellow, 0f, default, false );
 	}

@@ -8,7 +8,8 @@ namespace FoxEngine.Npc;
 
 /// <summary>
 /// Calm: stands a while, then shambles to another spot near where it was put (the game walks its wanderers along
-/// routes; a random point near home stands in for one). One that doesn't wander walks back home and faces the way it was put.
+/// routes; a random point near home stands in for one). One that doesn't wander walks back home and faces the way it was put;
+/// a burrower (the Mimic) then goes back under after a moment, unless someone is near.
 /// </summary>
 public sealed class WandererIdleSchedule : BaseSchedule
 {
@@ -39,7 +40,45 @@ public sealed class WandererIdleSchedule : BaseSchedule
 			AddTask( new MoveToTask( wanderer.Home, 16f ) { Speed = wanderer.WalkSpeed } );
 		}
 		AddTask( new WandererFaceTask { Point = wanderer.WorldPosition + wanderer.HomeRotation.Forward * 100f } );
+		if ( wanderer.Profile.Buried )
+		{
+			AddTask( new WaitTask( Game.Random.Float( 1.5f, 3f ) ) );
+			AddTask( new WandererBuryTask() );
+		}
 		AddTask( new WaitTask( 5f ) );
+	}
+}
+
+/// <summary>
+/// A burrower (the Mimic) buried, coming out or going under: it stays where it is until it is out (the wanderer ends
+/// this then, and picks again).
+/// </summary>
+public sealed class WandererBurrowSchedule : BaseSchedule
+{
+	public override int Priority => SchedulePriorities.Idle;
+	public override bool Interruptible => false;
+
+	protected override void OnStart()
+	{
+		Npc.Movement?.Stop();
+		AddTask( new WandererBurrowTask() );
+	}
+}
+
+/// <summary>Waits while the wanderer is not out of the ground.</summary>
+public sealed class WandererBurrowTask : BaseTask
+{
+	protected override TaskResult OnUpdate() =>
+		Npc is SurviveWanderer wanderer && wanderer.Burrow != BurrowState.Out ? TaskResult.Running : TaskResult.Success;
+}
+
+/// <summary>Back home and calm: a burrower goes under (the idle's last wait covers it; the next pick is the burrow).</summary>
+public sealed class WandererBuryTask : BaseTask
+{
+	protected override TaskResult OnUpdate()
+	{
+		if ( Npc is SurviveWanderer wanderer ) wanderer.StartBurying();
+		return TaskResult.Success;
 	}
 }
 

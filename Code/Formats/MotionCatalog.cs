@@ -261,20 +261,36 @@ namespace FoxEngine.Formats
 		/// <summary>Survive: holding on to whoever a grab caught (a loop).</summary>
 		public const string GrabHold = "grab_hold";
 
+		/// <summary>
+		/// Survive's Mimic, which waits buried with only its lure above the floor: the lure (a loop), bursting out (two
+		/// one-shots: it flips out of its hole, then pulls the rest of itself out) and burrowing back (two: head first
+		/// under until nothing shows, then the lure pushing up). Only the Mimic's set uses them.
+		/// </summary>
+		public const string Lure = "lure", Emerge = "emerge", EmergeEnd = "emerge_end", Bury = "bury", LureUp = "lure_up";
+
+		/// <summary>
+		/// Roles whose clips are baked where the game puts them, under the floor, rather than lifted onto it
+		/// (<see cref="CharacterPose.LiftAboveFloor"/>): the Mimic's buried lure and the clips into and out of it.
+		/// </summary>
+		public static readonly string[] Underground = { Lure, Emerge, EmergeEnd, Bury, LureUp };
+
+		/// <summary>True for a role baked as stored, not lifted onto the floor (<see cref="Underground"/>).</summary>
+		public static bool IsUnderground( string role ) => Array.IndexOf( Underground, role ) >= 0;
+
 		/// <summary>The order clips are listed in: the idle first (the loop a spawned character plays), then the others.</summary>
 		public static readonly string[] Order =
 		{
 			Idle, Walk, Run, CrouchIdle, AimIdle, Fly, Notice, CautionWalk, Check, CheckAlt,
 			CoverIdle, Reload, Radio, GrenadeHigh, GrenadeLow, SignalGoF, SignalGoL, SignalGoR, SignalComeF, SignalStop, SignalStopEnd, SignalWithMe,
 			AimSheet, CautionWalkB, CautionWalkL, CautionWalkR, CautionWalkFL, CautionWalkFR, CautionWalkBL, CautionWalkBR,
-			Attack, Attack2, Lunge, Slam, Grab, GrabHold, Alarm,
+			Attack, Attack2, Lunge, Slam, Grab, GrabHold, Alarm, Lure, Emerge, EmergeEnd, Bury, LureUp,
 		};
 
 		/// <summary>Every role played once rather than looped.</summary>
 		public static readonly string[] OneShots =
 		{
 			Notice, Reload, Radio, GrenadeHigh, GrenadeLow, SignalGoF, SignalGoL, SignalGoR, SignalComeF, SignalStop, SignalStopEnd, SignalWithMe,
-			Attack, Attack2, Lunge, Slam, Grab, Alarm,
+			Attack, Attack2, Lunge, Slam, Grab, Alarm, Emerge, EmergeEnd, Bury, LureUp,
 		};
 
 		/// <summary>Roles played once rather than looped.</summary>
@@ -321,6 +337,12 @@ namespace FoxEngine.Formats
 
 		/// <summary>Whether to loop it (every catalogued clip is a cycle or an idle; the game flags them to loop too).</summary>
 		public bool Looping = true;
+
+		/// <summary>
+		/// Baked where the clip puts the body, even under the floor: a creature's clip is otherwise lifted so its first frame
+		/// stands on it (<see cref="CharacterPose.LiftAboveFloor"/>). Set for <see cref="MotionRoles.Underground"/> roles.
+		/// </summary>
+		public bool AsAuthored;
 
 		/// <summary>The clip's own name, e.g. "enetasr_s_pat_idl_a".</summary>
 		public string Name => Clip.Substring( Clip.LastIndexOf( '/' ) + 1 );
@@ -652,12 +674,22 @@ namespace FoxEngine.Formats
 				( MotionRoles.Fly, "0xfc50929cd70078c6", null ),
 				( MotionRoles.Attack, "0xfc5240e27c91c87a", null ) ); // stage 3c: the tentacle pierce (#30)
 			Add( "ssd_mimic", ssd, SsdRigFolder + "ssd_mimic.frig", null, SsdMtar + "mimic/Mimic_layers.mtar",
-				"Mimic (npc_parts_mimic_normal.fpk); unnamed: standing loop #30 as idle (its long loops are buried lures), walk #29 (0.75 m/s)",
+				"Mimic (npc_parts_mimic_normal.fpk); unnamed: standing loop #30 as idle, walk #29 (0.75 m/s); buried lure #3, out #4 + #21, back under #27 + #10",
 				( MotionRoles.Idle, "0xfc5398954c8e758a", null ),
 				( MotionRoles.Walk, "0xfc536ff55f16647d", null ),
 				// Stage 3c: the tendril lash (#16) and the 6 m leap (#2)
 				( MotionRoles.Attack, "0xfc51cb3cb851cf7f", null ),
-				( MotionRoles.Lunge, "0xfc50190b8ddf3e1b", null ) );
+				( MotionRoles.Lunge, "0xfc50190b8ddf3e1b", null ),
+				// Buried, baked under the floor as stored (posed offline, 60 fps): the lure loop (#3, 600 f: the body upright
+				// under the floor, the leafy top at it and the stalks 0.86 m above; #7 is the same pose), bursting out (#4,
+				// 40 f: flips up out of the hole onto its legs, the tail still in it; #21, 34 f: pulls the tail out), and
+				// back under (#27, 150 f: from the standing idle head first down until nothing shows; #10, 52 f: the lure
+				// pushes up from there into the lure loop's pose)
+				( MotionRoles.Lure, "0xfc50556e80a9d837", null ),
+				( MotionRoles.Emerge, "0xfc50a89ad7566c08", null ),
+				( MotionRoles.EmergeEnd, "0xfc525399711ba8ed", null ),
+				( MotionRoles.Bury, "0xfc5326ef358e156f", null ),
+				( MotionRoles.LureUp, "0xfc513a8a285666b1", null ) );
 			Add( "ssd_spider", ssd, SsdRigFolder + "ssd_spider.frig", null, SsdMtar + "spider/Spider_layers.mtar",
 				"Spider (SsdNpcParameter); unnamed: idle #24, walk #23 and run #42 (3 m/s)",
 				( MotionRoles.Idle, "0xfc51ff9a54311ca5", null ),
@@ -893,7 +925,8 @@ namespace FoxEngine.Formats
 		{
 			var set = new MotionSet { Name = name, Game = game, Rig = rig, Base = baseSet, Description = description };
 			foreach ( var (role, clip, otherMtar) in clips )
-				set.Clips.Add( new MotionClipRef { Role = role, Mtar = Under( Mtar, otherMtar ?? mtar ), Clip = Under( Bodies, clip ), Looping = !MotionRoles.IsOneShot( role ) && role != MotionRoles.AimSheet } );
+				set.Clips.Add( new MotionClipRef { Role = role, Mtar = Under( Mtar, otherMtar ?? mtar ), Clip = Under( Bodies, clip ),
+					Looping = !MotionRoles.IsOneShot( role ) && role != MotionRoles.AimSheet, AsAuthored = MotionRoles.IsUnderground( role ) } );
 			sets.Add( set );
 			byName[name] = set;
 		}

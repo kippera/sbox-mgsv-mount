@@ -53,6 +53,7 @@ public sealed partial class SurviveWanderer
 					var target = player.GameObject;
 					if ( target.IsValid() && IsLiveTarget( target ) && GetDisposition( target ) == Disposition.Hostile ) players.Add( player );
 				}
+			UpdateBurrow();
 			Look( MathF.Min( dt, 0.6f ) );
 			Listen();
 		}
@@ -75,6 +76,9 @@ public sealed partial class SurviveWanderer
 	/// <summary>One look around: fills or drains the notice meter, and acts on it.</summary>
 	void Look( float dt )
 	{
+		// Buried, it sees nothing: only who comes close brings it out
+		if ( Underground ) { SenseBuried( dt ); return; }
+
 		var set = WandererSettings.SightFor( Profile );
 		var (distanceRate, angleRate) = WandererSettings.TableFor( Profile ).WeatherRates( SoldierSettings.SightWeather );
 
@@ -142,13 +146,15 @@ public sealed partial class SurviveWanderer
 	{
 		var table = WandererSettings.SoldierTable;
 		string weather = SoldierSettings.HearingWeather;
+		// Buried, only a noise close by brings it out
+		float cap = Underground ? Profile.WakeNoise * SoldierSettings.Metre : float.MaxValue;
 
 		foreach ( var player in players )
 		{
 			string noise = FoxPerception.FootstepNoise( player );
 			if ( noise is null ) continue;
 			var target = player.GameObject;
-			float range = table.HearingRange( noise, weather ) * SoldierSettings.Metre;
+			float range = MathF.Min( table.HearingRange( noise, weather ) * SoldierSettings.Metre, cap );
 			if ( range <= 0 || target.WorldPosition.Distance( WorldPosition ) > range ) continue;
 			if ( Mood == WandererMood.Hunting )
 			{
@@ -162,7 +168,7 @@ public sealed partial class SurviveWanderer
 		if ( Senses?.Disturbance is { } stimulus && stimulus != heardStimulus )
 		{
 			heardStimulus = stimulus;
-			float range = table.HearingRange( FoxPerception.StimulusNoise( stimulus ), weather ) * SoldierSettings.Metre;
+			float range = MathF.Min( table.HearingRange( FoxPerception.StimulusNoise( stimulus ), weather ) * SoldierSettings.Metre, cap );
 			if ( range > 0 && stimulus.Position.Distance( WorldPosition ) <= range )
 				Investigate( stimulus.Position, urgent: stimulus.Kind == StimulusKinds.Gunshot );
 		}

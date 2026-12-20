@@ -87,8 +87,9 @@ namespace FoxEngine.Formats
 			var clip = MotionDecoder.Decode( gani, rig, geometry, reference.Source, options );
 			if ( clip == null ) return null;
 			clip.Name = reference.Role;
-			// Hovering, hanging and buried creatures: stand the first frame on the floor the character was spawned on
-			if ( animal ) CharacterPose.LiftAboveFloor( geometry, clip );
+			// Hovering and hanging creatures: stand the first frame on the floor the character was spawned on. Not the
+			// Mimic's buried clips: their body belongs under the floor, with only the lure showing
+			if ( animal && !reference.AsAuthored ) CharacterPose.LiftAboveFloor( geometry, clip );
 			// The game's clips that are marked to loop all are; the catalogue only lists loops
 			clip.Looping = clip.Looping || reference.Looping;
 			return clip;

@@ -236,7 +236,7 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 
 	/// <summary>
 	/// One of Survive's wanderers or a creature that walks (<see cref="WandererProfiles"/>): a <see cref="SurviveWanderer"/>
-	/// on the engine's NPC parts, as the soldier, with its profile's speeds.
+	/// on the engine's NPC parts, as the soldier, with its profile's speeds. The Mimic starts buried, playing its lure.
 	/// </summary>
 	void Wanderer( GameObject go, string title, Model model, Model ragdoll, WandererProfile profile )
 	{
@@ -299,7 +299,8 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 		// body-group choice then left all the others' choices showing
 		renderer.BodyGroups = model.Parts.DefaultMask;
 		renderer.UseAnimGraph = false;
-		renderer.Sequence.Name = Idle;
+		// A burrower (the Mimic) spawns buried, its lure showing (SurviveWanderer's Burrow part shrinks its box to the lure)
+		renderer.Sequence.Name = profile.Buried && HasAnimation( model, MotionRoles.Lure ) ? MotionRoles.Lure : Idle;
 		renderer.Sequence.Looping = true;
 		renderer.Sequence.Blending = true;
 

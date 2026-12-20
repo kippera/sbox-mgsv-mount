@@ -27,8 +27,8 @@ turn into their ragdoll on the first hit; Metal Gear RAY has no looping clip and
 and the Spider, Mimic and Gecko into NPCs that wander, notice you by Survive's own sight and hearing tables, come to
 look and go for you. S3c makes them attack, each kind in its own way with the game's own attack clips (swipes, grabs,
 charging blows, the Shell's crystal slam, the Bomber's blast, the Spider's pounce, the Mimic's lash and leap, the
-Gecko's kicks, charge and gatling), adds the Siren camera as a sentinel that raises the alarm, and lets Gluttony,
-Aerial and the Lord of Dust attack from where they stand.
+Gecko's kicks, charge and gatling), buries the Mimic as a plant-like lure that bursts out, adds the Siren camera as
+a sentinel that raises the alarm, and lets Gluttony, Aerial and the Lord of Dust attack from where they stand.
 
 Models and Materials are static props (stage 1), checked in s&box on 2026-12-17 for both games. Materials are partial:
 "layer" materials on the second UV set (579 TPP and 107 GZ surfaces: rocks, cliffs, buildings, D-Dog's coat) are drawn
@@ -279,7 +279,7 @@ game pairs with each of them:
 - **Soviet soldier and Diamond Dogs staff**: the rifle set from Survive's copy of The Phantom Pain's soldier archive
   (patrol idle and walk, run, crouched and standing ready idles). They stay plain NPCs, not MGSV soldiers.
 - **Creatures, bosses and Metal Gears**, each on its own rig: the Lord of Dust (Kaiju_layers' standing idle on each of its four segments, and walk), Gluttony, Spider and
-  Gecko (idle, walk, run), Mimic (idle, walk), Aerial (two hovering loops), Siren camera, REX and Shagohod (idle);
+  Gecko (idle, walk, run), Mimic (idle, walk; S3c adds its buried lure), Aerial (two hovering loops), Siren camera, REX and Shagohod (idle);
   S3c adds their attack clips (see "Attacks" below).
   RAY has no set: none of its clips is flagged to loop and each ends far from where it starts.
 - **Animals**: The Phantom Pain's dog, bear, goat and zebra sets, whose archives Survive ships at the same paths; its
@@ -287,8 +287,9 @@ game pairs with each of them:
 - The community clip dictionary names the player, wanderer, soldier and some kaiju clips; the creature, machine and crew
   clips are unnamed, so the catalogue names them by their stored hash ("0x…") and they were picked by loop flag, root
   travel and how much they move, then checked by posing them offline.
-- Hovering, hanging and buried creatures (Aerial, Siren camera) are lifted so their first frame stands on the floor
-  (`CharacterPose.LiftAboveFloor`, creature rigs only; no Phantom Pain clip is moved by it).
+- Hovering and hanging creatures (Aerial, Siren camera) are lifted so their first frame stands on the floor
+  (`CharacterPose.LiftAboveFloor`, creature rigs only; no Phantom Pain clip is moved by it). The Mimic's buried clips
+  (S3c) are the exception: they are baked as stored, the body under the floor (`MotionRoles.Underground`).
 - Avatar faces (all games): the second bone-weight set of the avatar face models is used only where the first leaves
   weight over; mixed in, it put half of every face vertex on the waist, so the face tore as soon as a clip played.
 
@@ -317,8 +318,8 @@ hearing ranges and weather rates are the game's and the rest is ours (`WandererP
   the engine's stimulus bus (160 m), muted by rain and sandstorm as the table says. No listening for thrown props (a
   per-NPC physics poll, too dear for a crowd).
 - **Calm**: stands 4 to 12 s, then shambles to a random point within 6 m of where it was put (a stand-in for the game's
-  routes); after losing interest it drifts back there the same way. The Mimic waits where it is and only stirs for what
-  comes inside its middle cone or makes a noise.
+  routes); after losing interest it drifts back there the same way. The Mimic doesn't wander: out of the ground it
+  only stirs for what comes inside its middle cone or makes a noise, and it waits buried (S3c, see "Attacks").
 - **Curious** (meter at 0.3, or a noise): turns toward it (there is no notice clip for wanderers), shambles over
   (hurries for a gunshot), stands swaying for 6 to 10 s (the wanderers' livelier idle, `enetzmb_s_idl_non_b`, as a new
   look-around clip; the Shell has none and keeps its idle), and loses interest. A spot it finds no path to it looks
@@ -382,6 +383,16 @@ player's 100 health (an MGSV soldier's round does 5):
   that throws you back is also tagged "explosion", which the sandbox player is pushed away by. Only the player's side
   is hurt (players, Diamond Dogs staff and other NPCs a wanderer is hostile to), never another wanderer or creature,
   and the Bomber's blast neither. Gunfire rounds and the blast are heard by other NPCs like a gunshot.
+- **The Mimic waits buried** (`SurviveWanderer.Burrow`): it spawns playing its lure loop (Mimic_layers #3, 600 f),
+  baked where the game puts it, the body upright under the floor and only the leafy top and its stalks showing (0.86 m
+  up), with its box shrunk to the lure (0.9 m). Buried it sees nothing and doesn't move. Someone within 3 m (across the
+  ground, about level), a footstep or gunshot within 6 m (or nearer, if the game's hearing range for it is shorter),
+  a Siren camera's alarm or a hit brings it out: it turns unseen to face what woke it, flips up out of its hole (#4,
+  40 f) and pulls its tail out (#21, 34 f), then goes for whoever came close or hit it, or to look at the noise; a hit
+  while buried (or in the last 1.5 s of going under) brings it out rather than dropping it. Back home, calm and with
+  nobody within 4.5 m, it burrows head first until nothing shows (#27, 150 f), the lure pushes up (#10, 52 f) and it
+  waits again. `mgsv_ai_debug 1` shows "(buried)", "(emerging)" or "(burying)" after its mood. The ranges and the
+  clips' roles are ours (the game's rules are C++; the clips are unnamed and were read from posed renders).
 - **The Siren camera** is now an NPC that never moves (`WandererKind.Sentinel`): it sees by the wanderers' cones, turns
   to what it notices, and watches whoever it has seen (`WandererWatchSchedule`).
 - **The statues** (`SurviveBoss`, a component on the root with no collider or body, so each part still drops as its
@@ -394,12 +405,16 @@ player's 100 health (an MGSV soldier's round does 5):
   in S3b), `mgsv_ai_attack_damage` scales the damage (1), `mgsv_ai_alarm_range` sets the Siren camera's reach (40 m).
   `mgsv_ai_debug 1` adds the attack under way (or the last one) to the overlay and draws each blow's reach.
 - **New clips** baked for it: the roles `attack`, `attack2`, `lunge`, `slam`, `grab` and `alarm` (played once) and
-  `grab_hold` (a loop), only in Survive's sets; the Bomber has its own set (`ssd_bomber`, the wanderer's clips plus its
+  `grab_hold` (a loop), only in Survive's sets, and the Mimic's `lure` (a loop), `emerge`, `emerge_end`, `bury` and
+  `lure_up` (played once, baked unlifted); the Bomber has its own set (`ssd_bomber`, the wanderer's clips plus its
   slam). The Phantom Pain's and Ground Zeroes' output is unchanged.
 
 Known gaps (S3c): no hit reactions (3d), so any shot still drops a wanderer mid-swing; a grab doesn't hold the player
 in place (holding needs the sandbox game's own controller), it only bites while you stay close; the Mimic's lash
-doesn't slow you as the game's does; no Gecko missiles or poison gas, no Aerial icicles, no summoned wanderers; the
+doesn't slow you as the game's does, and its clip (#16) starts from the buried lure pose (the tendril shoots out along
+the floor from the hole), so out of the ground it plays lifted onto the floor, its body upright on its tail; the Mimic
+only goes back under at the spot it was put (where it can find a path to it), and something waking it while it burrows
+cuts straight to the emerge clips; no Gecko missiles or poison gas, no Aerial icicles, no summoned wanderers; the
 Gecko fires standing in its idle (no firing clip is known), and its tracers, the Siren's sight line and the statues'
 warnings are debug lines drawn on the host only, with no sounds or effects yet; the Bomber leaves its body behind
 rather than bursting, and isn't spared by a stab in the back; no fence or barricade attacks (the in-place pounding

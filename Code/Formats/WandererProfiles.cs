@@ -75,6 +75,23 @@ namespace FoxEngine.Formats
 		/// <summary>A sentinel that raises the alarm: every wanderer and creature this close (metres) is sent after whoever it sees.</summary>
 		public float AlarmRange;
 
+		/// <summary>
+		/// The Mimic: it waits buried with only its lure above the floor (it looks like a plant), seeing nothing. Someone
+		/// coming within <see cref="WakeRange"/> metres, a noise within <see cref="WakeNoise"/> metres or a hit brings it
+		/// out (<see cref="EmergeSeconds"/> of its emerge clips); back home and calm, it burrows under again
+		/// (<see cref="BurySeconds"/>). Ours: the game's own rules are C++.
+		/// </summary>
+		public bool Buried;
+
+		/// <summary>A buried one comes out for someone this close (metres, across the ground) or a noise this close.</summary>
+		public float WakeRange = 3f, WakeNoise = 6f;
+
+		/// <summary>How long coming out and going back under take, seconds (its clips' lengths at 60 fps).</summary>
+		public float EmergeSeconds, BurySeconds;
+
+		/// <summary>How high its lure stands above the floor while buried, metres (its box shrinks to that).</summary>
+		public float LureHeight = 0.9f;
+
 		/// <summary>The fastest any attack's travel moves it, metres per second (the mover must allow it).</summary>
 		public float FastestTravel
 		{
@@ -95,7 +112,8 @@ namespace FoxEngine.Formats
 
 		public override string ToString() =>
 			$"{Set}: {Kind}, sight {Table}.{Sight}, walk {Walk} m/s, run {( Run > 0 ? Run + " m/s" : "none" )}, turn {TurnRate} deg/s, wander {WanderRadius} m" +
-			$", {Attacks.Count} attacks{( BlastRadius > 0 ? $", blast {BlastDamage} dmg in {BlastRadius} m" : "" )}{( AlarmRange > 0 ? $", alarm {AlarmRange} m" : "" )}";
+			$", {Attacks.Count} attacks{( BlastRadius > 0 ? $", blast {BlastDamage} dmg in {BlastRadius} m" : "" )}{( AlarmRange > 0 ? $", alarm {AlarmRange} m" : "" )}" +
+			( Buried ? $", buried (wakes at {WakeRange} m, noise {WakeNoise} m; out {EmergeSeconds:0.##} s, under {BurySeconds:0.##} s)" : "" );
 	}
 
 	/// <summary>The behaviour of Survive's wanderers and the creatures that walk (stage 3b) and their attacks (3c), by motion set.</summary>
@@ -167,15 +185,22 @@ namespace FoxEngine.Formats
 				new SurviveAttack { Name = "pounce", Kind = AttackKind.Lunge, Role = MotionRoles.Lunge, Frames = 46, HitFrames = new[] { 44 },
 					Damage = 10, MinRange = 2.5f, MaxRange = 4.5f, Reach = 1.4f, Arc = 100, Cooldown = 4, Weight = 2,
 					Travel = 2.25f, TravelFrom = 0, TravelTo = 44, Source = "Spider_layers #41 0xfc53bc6d6431808b" } ).Approach = 1.1f;
-			// Mimic: shoots a tendril 1.9 m straight out (fully out by f22-24), or leaps 6 m (lands f72)
-			Add( "ssd_mimic", WandererKind.Ambusher, WandererTable.Soldier, "zombie", 0.75f, 0f, 90f, 0f, false,
-				"Mimic: waits; walks (0.75 m/s) to what comes near or makes a noise" ).With(
+			// Mimic: waits buried as a plant-like lure (Mimic_layers #3) and bursts out (#4, 40 f, then #21, 34 f) for
+			// someone within 3 m, a noise within 6 m or a hit; back home and calm it burrows under (#27, 150 f, then #10,
+			// 52 f). Out of the ground it shoots a tendril 1.9 m straight out (fully out by f22-24), or leaps 6 m (lands f72)
+			var mimic = Add( "ssd_mimic", WandererKind.Ambusher, WandererTable.Soldier, "zombie", 0.75f, 0f, 90f, 0f, false,
+				"Mimic: waits buried as a lure; comes out for what comes close, makes a noise or hurts it; walks (0.75 m/s)" ).With(
 				new SurviveAttack { Name = "tendril lash", Kind = AttackKind.Strike, Role = MotionRoles.Attack, Frames = 25, HitFrames = new[] { 22 },
 					Damage = 6, MinRange = 0, MaxRange = 2.6f, Reach = 2.8f, Arc = 40, Cooldown = 2.5f, Weight = 2,
 					Source = "Mimic_layers #16 0xfc51cb3cb851cf7f" },
 				new SurviveAttack { Name = "leap", Kind = AttackKind.Lunge, Role = MotionRoles.Lunge, Frames = 90, HitFrames = new[] { 72 },
 					Damage = 12, MinRange = 4f, MaxRange = 7f, Reach = 1.6f, Arc = 120, Cooldown = 8, Weight = 2,
-					Travel = 6f, TravelFrom = 20, TravelTo = 72, Source = "Mimic_layers #2 0xfc50190b8ddf3e1b" } ).Approach = 1.8f;
+					Travel = 6f, TravelFrom = 20, TravelTo = 72, Source = "Mimic_layers #2 0xfc50190b8ddf3e1b" } );
+			mimic.Approach = 1.8f;
+			mimic.Buried = true;
+			mimic.EmergeSeconds = ( 40 + 34 ) / 60f;
+			mimic.BurySeconds = ( 150 + 52 ) / 60f;
+			mimic.LureHeight = 0.9f;
 			// Gecko: kicks close in (the leg is out 3 m ahead at f30), charges crouched 7.3 m from further out, and at range
 			// fires its gatling (rgun0's muzzle flash part) in bursts, standing in its idle (no firing clip is known)
 			Add( "ssd_gekkou", WandererKind.Shambler, WandererTable.Boss, "base", 1.91f, 4.32f, 90f, 5f, false,
