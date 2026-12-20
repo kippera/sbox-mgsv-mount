@@ -104,7 +104,7 @@ public sealed partial class MgsvSoldier
 		}
 		parameters.Set( "aim", aimWeight );
 		parameters.Set( "aim_yaw", -aimYaw ); // the sheet's yaw runs the other way to ours (tested in s&box)
-		parameters.Set( "aim_pitch", -aimPitch ); // the sheet's pitch runs the other way too (tested in s&box)
+		parameters.Set( "aim_pitch", aimPitch );
 
 		// The head: s&box's angles (pitch positive down), clamped to what a neck does
 		var (headYaw, headPitch) = Angles( WorldPosition + Vector3.Up * EyeHeight );
