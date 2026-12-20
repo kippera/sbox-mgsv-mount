@@ -17,6 +17,7 @@ for name in System.Runtime System.Private.CoreLib System.Collections System.Coll
 	[ -f "${lib}${name}.dll" ] && refs+=("-r:${lib}${name}.dll")
 done
 
+rm -f "$work/verify.dll" # a failed compile must not run the last one
 csc -nologo -nostdlib -noconfig -langversion:9 -optimize+ -target:exe -out:"$work/verify.dll" "${refs[@]}" \
 	"$project"/Code/Formats/*.cs "$project"/tools/verify/*.cs | grep -v -E "warning CS170[12]" || true
 [ -f "$work/verify.dll" ] || { echo "Verify tool build failed" >&2; exit 1; }

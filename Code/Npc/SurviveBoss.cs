@@ -1,3 +1,4 @@
+using FoxEngine.Effects;
 using FoxEngine.Formats;
 using Sandbox.Npcs;
 
@@ -72,6 +73,7 @@ public sealed class SurviveBoss : Component
 		// head first (a chain's segments stand one behind the other, the head at the front)
 		mover = GetComponent<SurviveMover>();
 		flyer = GetComponent<SurviveFlyer>();
+		SurviveEffects.Preload( ProfileSet );
 		chain = GetComponent<SurviveChain>();
 		if ( Parts is { Count: > 0 } && Parts.TrueForAll( part => part.IsValid() ) ) return;
 		var found = new List<SkinnedModelRenderer>( GetComponentsInChildren<SkinnedModelRenderer>( true, true ) );
@@ -161,11 +163,15 @@ public sealed class SurviveBoss : Component
 		switch ( a.Kind )
 		{
 			case AttackKind.Breath:
-				if ( t < a.Windup ) { if ( nextTick <= 0 ) { nextTick = 0.25f; DrawCone( head, a, new Color( 1f, 0.9f, 0.3f, 0.35f ) ); } }
+				if ( t < a.Windup ) { if ( nextTick <= 0 ) { nextTick = 0.25f; if ( ShowCones ) DrawCone( head, a, new Color( 1f, 0.9f, 0.3f, 0.35f ) ); } }
 				else if ( t < a.Windup + a.Duration && nextTick <= 0 )
 				{
 					nextTick = 0.25f;
-					DrawCone( head, a, ProfileSet == "ssd_aerial" ? new Color( 0.6f, 0.85f, 1f, 0.6f ) : new Color( 0.6f, 0.5f, 0.35f, 0.6f ) );
+					// The Lord of Dust's breath: the game's dust from its mouth for as long as it breathes, every machine
+					if ( nextHit == 0 && ProfileSet == "ssd_kaiju" )
+						SurviveEffects.Broadcast( SurviveEffects.DustBreath, Eye( head ), Rotation.FromYaw( head.WorldRotation.Yaw() ), a.Duration, head.GameObject );
+					nextHit = 1;
+					if ( ShowCones || ProfileSet != "ssd_kaiju" ) DrawCone( head, a, ProfileSet == "ssd_aerial" ? new Color( 0.6f, 0.85f, 1f, 0.6f ) : new Color( 0.6f, 0.5f, 0.35f, 0.6f ) );
 					HitAll( head, a, a.Damage * 0.25f, a.Reach );
 				}
 				break;
@@ -173,14 +179,20 @@ public sealed class SurviveBoss : Component
 				if ( t < a.Windup && nextTick <= 0 )
 				{
 					nextTick = 0.25f;
-					foreach ( var part in Parts )
-						if ( part.IsValid() ) DebugOverlay.Sphere( new Sphere( part.WorldPosition, a.Reach * SoldierSettings.Metre ), new Color( 1f, 0.9f, 0.3f, 0.15f ), 0.25f, default, false );
+					if ( ShowCones )
+						foreach ( var part in Parts )
+							if ( part.IsValid() ) DebugOverlay.Sphere( new Sphere( part.WorldPosition, a.Reach * SoldierSettings.Metre ), new Color( 1f, 0.9f, 0.3f, 0.15f ), 0.25f, default, false );
 				}
 				else if ( t >= a.Windup && nextHit == 0 )
 				{
 					nextHit = 1;
 					foreach ( var part in Parts )
-						if ( part.IsValid() ) DebugOverlay.Sphere( new Sphere( part.WorldPosition, a.Reach * SoldierSettings.Metre ), new Color( 0.7f, 0.55f, 0.35f, 0.5f ), 0.5f, default, false );
+					{
+						if ( !part.IsValid() ) continue;
+						if ( ShowCones || ProfileSet != "ssd_kaiju" ) DebugOverlay.Sphere( new Sphere( part.WorldPosition, a.Reach * SoldierSettings.Metre ), new Color( 0.7f, 0.55f, 0.35f, 0.5f ), 0.5f, default, false );
+						// The Lord of Dust's stamp: the game's dust burst where it comes down
+						if ( ProfileSet == "ssd_kaiju" ) SurviveEffects.Broadcast( SurviveEffects.DustStamp, part.WorldPosition, Rotation.FromYaw( part.WorldRotation.Yaw() ) );
+					}
 					HitAll( head, a, a.Damage, a.Reach );
 				}
 				break;
@@ -217,6 +229,13 @@ public sealed class SurviveBoss : Component
 				{
 					nextHit++;
 					HitAll( head, a, a.Damage, a.Reach );
+					// Gluttony's bite (the game's breath smoke at its mouth) and its tail sweep (dust where it swings)
+					if ( ProfileSet == "ssd_gluttony" )
+					{
+						bool bite = a.Name == "bite";
+						SurviveEffects.Broadcast( bite ? SurviveEffects.GluttonyBite : SurviveEffects.GluttonySweep, bite ? Eye( head ) : head.WorldPosition,
+							Rotation.FromYaw( head.WorldRotation.Yaw() ) );
+					}
 				}
 				break;
 		}
@@ -253,13 +272,20 @@ public sealed class SurviveBoss : Component
 		var stop = from + beam * a.Reach * metre;
 		var trace = Scene.Trace.Ray( from, stop ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "debris" ).Run();
 		if ( trace.Hit ) stop = trace.HitPosition;
+		bool rex = ProfileSet == "ssd_rex";
 		if ( !on )
 		{
-			DebugOverlay.Line( from, stop, new Color( 1f, 0.2f, 0.2f, 0.25f ), tick, default, false );
+			if ( ShowCones || !rex ) DebugOverlay.Line( from, stop, new Color( 1f, 0.2f, 0.2f, 0.25f ), tick, default, false );
 			return;
 		}
-		DebugOverlay.Line( from, stop, new Color( 1f, 0.15f, 0.1f, 0.95f ), tick, default, false );
-		if ( trace.Hit ) DebugOverlay.Sphere( new Sphere( stop, a.Radius * metre ), new Color( 1f, 0.5f, 0.2f, 0.6f ), tick, default, false );
+		// REX's laser: the game's scan effect from the muzzle along the beam for the pair, swept with the head
+		if ( rex && beamPair != pair + 1 + AttackSerial * 64 )
+		{
+			beamPair = pair + 1 + AttackSerial * 64;
+			SurviveEffects.Broadcast( SurviveEffects.RexLaser, from, Rotation.LookAt( beam ), ( a.HitFrames[pair + 1] - a.HitFrames[pair] ) / 60f, head.GameObject, true );
+		}
+		if ( ShowCones || !rex ) DebugOverlay.Line( from, stop, new Color( 1f, 0.15f, 0.1f, 0.95f ), tick, default, false );
+		if ( trace.Hit && ( ShowCones || !rex ) ) DebugOverlay.Sphere( new Sphere( stop, a.Radius * metre ), new Color( 1f, 0.5f, 0.2f, 0.6f ), tick, default, false );
 
 		// Everyone the beam passes within its width of (their middle or their feet), who it can see
 		SurviveDamage.Targets( Scene, null, targets );
@@ -309,6 +335,7 @@ public sealed class SurviveBoss : Component
 	{
 		var muzzle = Muzzle( head, a, roundsFired, out var forward );
 		if ( a.Kind == AttackKind.Burst && a.Muzzles.Length > 0 && a.Arc < 360f && SurviveDamage.AngleTo( muzzle, forward, target.WorldPosition ) > a.Arc ) return;
+		SurviveEffects.Broadcast( a.Kind == AttackKind.Missile ? SurviveEffects.MissileFlash( ProfileSet ) : SurviveEffects.GatlingFlash, muzzle, Rotation.LookAt( forward ) );
 		if ( a.Kind == AttackKind.Missile ) SurviveGuns.Missile( this, null, a, muzzle, forward, target );
 		else SurviveGuns.Round( this, null, muzzle, SurviveDamage.Middle( target ), a.Spread > 0 ? a.Spread : 2f, ( a.MaxRange + 10f ) * SoldierSettings.Metre, a.Damage, new Color( 1f, 0.85f, 0.4f, 0.9f ) );
 	}
@@ -393,6 +420,11 @@ public sealed class SurviveBoss : Component
 		}
 		return best;
 	}
+
+	int beamPair;
+
+	/// <summary>The attack debug shapes (cones, spheres, beam lines) show: with mgsv_ai_debug, or where no effect stands in for them (effects off).</summary>
+	static bool ShowCones => SoldierSettings.Debug || !FoxEffectSettings.Enabled;
 
 	/// <summary>Where it looks and breathes from: the front of its head part, at about its middle height.</summary>
 	static Vector3 Eye( SkinnedModelRenderer head )

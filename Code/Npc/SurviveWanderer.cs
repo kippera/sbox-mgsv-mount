@@ -1,3 +1,4 @@
+using FoxEngine.Effects;
 using FoxEngine.Formats;
 using FoxEngine.Resource;
 using Sandbox.Npcs;
@@ -85,6 +86,7 @@ public sealed partial class SurviveWanderer : BaseNpc
 		// A crowd of them spawned together shouldn't all look on the same frame
 		nextScan = Game.Random.Float( 0f, ScanInterval );
 		StartBuried();
+		SurviveEffects.Preload( ProfileSet );
 		base.OnStart();
 	}
 
@@ -194,6 +196,8 @@ public sealed partial class SurviveWanderer : BaseNpc
 		CancelAttack();
 		// A Mimic under the floor comes out for a hit rather than dropping
 		if ( Profile.Buried && ( IsProxy ? Burrow is BurrowState.Buried or BurrowState.Grabbing : HitUnderground( damage.DamageInfo ) ) ) return;
+		// The hit (host: every machine plays it)
+		if ( !IsProxy && Fleshy ) HitEffect( damage.DamageInfo );
 		// A Bomber goes off when it is hurt (shooting one sets it off, as in the game)
 		if ( !IsProxy && WandererSettings.Attack && Profile.BlastRadius > 0 ) Explode();
 		// Stage 3b: the first hit drops it, as in 3a; reactions come in 3d
@@ -201,7 +205,21 @@ public sealed partial class SurviveWanderer : BaseNpc
 		{
 			var info = damage.DamageInfo;
 			Ragdoll.ToRagdoll( info.Position, info.Impulse ?? Vector3.Zero );
+			// It dissolves as it drops, as the game's wanderers do (a Bomber has blown up instead)
+			if ( !IsProxy && Fleshy && Profile.BlastRadius <= 0 ) SurviveEffects.Broadcast( SurviveEffects.WandererDissolve, WorldPosition, WorldRotation );
 		}
+	}
+
+	/// <summary>A wanderer of flesh (not the Siren camera, not the Gecko machine): it bleeds and dissolves.</summary>
+	bool Fleshy => Profile.Kind != WandererKind.Sentinel && ProfileSet != "ssd_gekkou";
+
+	/// <summary>The wanderer's hit effect where the blow or round landed, facing back toward where it came from.</summary>
+	void HitEffect( DamageInfo info )
+	{
+		var at = info.Position.LengthSquared > 1f ? info.Position : WorldPosition + Vector3.Up * MathF.Max( EyeHeight * 0.7f, 10f );
+		var back = info.Origin - at;
+		var facing = back.LengthSquared > 1f ? Rotation.LookAt( back.Normal ) : WorldRotation;
+		SurviveEffects.Broadcast( SurviveEffects.WandererHit, at, facing );
 	}
 
 	protected override void OnUpdate()
@@ -209,7 +227,40 @@ public sealed partial class SurviveWanderer : BaseNpc
 		base.OnUpdate();
 		UpdateHull();
 		Animate();
+		UpdateSightLine();
 		if ( SoldierSettings.Debug ) DrawDebug();
+	}
+
+	FoxEffect sightLine;
+
+	/// <summary>
+	/// The Siren camera's red sight line while it watches someone (every machine, from the synced <see cref="Watching"/>
+	/// and <see cref="WatchTarget"/>): the game's laser-sight effect from its eye to the target's aim point, its length
+	/// (the effect's "Range" input, metres) the distance between them.
+	/// </summary>
+	void UpdateSightLine()
+	{
+		var target = WatchTarget;
+		bool want = Watching && target.IsValid() && Profile.Kind == WandererKind.Sentinel && Health > 0 && FoxEffectSettings.Enabled;
+		if ( !want )
+		{
+			if ( sightLine.IsValid() ) sightLine.Stop();
+			sightLine = null;
+			return;
+		}
+		var eye = EyePosition;
+		var toward = CalculateAimPoint( target ) - eye;
+		if ( toward.LengthSquared < 1f ) return;
+		var aim = Rotation.LookAt( toward.Normal );
+		if ( !sightLine.IsValid() )
+		{
+			sightLine = SurviveEffects.Play( SurviveEffects.SightLine, eye, aim, looping: true, parent: GameObject );
+			if ( !sightLine.IsValid() ) return;
+			sightLine.FollowOrigin = true;
+		}
+		// Both of the effect's "Range" inputs (the line's length, its Y; the end flare's distance, its Z) take this
+		sightLine.Inputs["Range"] = new System.Numerics.Vector4( toward.Length / SoldierSettings.Metre );
+		sightLine.MoveTo( eye, aim );
 	}
 
 	// Animation: the baked clips by name (the game has no notice clip for wanderers: they just turn). An attack's

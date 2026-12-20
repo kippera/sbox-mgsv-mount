@@ -59,7 +59,8 @@ internal static class SurviveGuns
 		var end = muzzle + direction * range;
 		var trace = shooter.Scene.Trace.Ray( muzzle, end ).IgnoreGameObjectHierarchy( shooter.GameObject.Root ).UseHitboxes().Run();
 		if ( trace.Hit ) end = trace.HitPosition;
-		shooter.DebugOverlay.Line( muzzle, end, colour, 0.05f, default, false );
+		// The tracer is a debug line (the muzzle flash is the game's effect, see the callers)
+		if ( SoldierSettings.Debug || !Effects.FoxEffectSettings.Enabled ) shooter.DebugOverlay.Line( muzzle, end, colour, 0.05f, default, false );
 
 		if ( !trace.Hit || !trace.GameObject.IsValid() ) return;
 		var root = trace.GameObject.GetComponentInParent<BaseNpc>()?.GameObject ?? trace.GameObject.GetComponentInParent<PlayerController>()?.GameObject;

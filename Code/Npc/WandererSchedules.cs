@@ -362,6 +362,7 @@ public sealed class WandererWatchSchedule : BaseSchedule
 	{
 		if ( Npc is not SurviveWanderer wanderer ) return;
 		wanderer.Watching = false;
+		wanderer.WatchTarget = null;
 		wanderer.CancelAttack();
 	}
 
@@ -385,6 +386,7 @@ public sealed class WandererWatchTask : BaseTask
 		nextAlarm = FirstAlarm;
 		if ( Npc is not SurviveWanderer wanderer ) return;
 		wanderer.Watching = true;
+		wanderer.WatchTarget = Target;
 		if ( WandererSettings.Attack ) wanderer.PlayAlarm();
 	}
 

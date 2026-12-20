@@ -19,6 +19,8 @@ public sealed class SurviveMissile : Component
 	Vector3 velocity;
 	TimeSince age;
 	bool burst;
+	/// <summary>The effect it bursts with (null: none, the Aerial's icicles; its debug trail and sphere show instead).</summary>
+	string burstEffect;
 	readonly List<GameObject> victims = new();
 
 	/// <summary>Sets it flying (<see cref="SurviveGuns.Missile"/>).</summary>
@@ -30,7 +32,12 @@ public sealed class SurviveMissile : Component
 		target = at;
 		velocity = way.Normal * fired.Speed * SoldierSettings.Metre;
 		age = 0;
+		string set = from.IsValid() ? from.GetComponent<SurviveWanderer>()?.ProfileSet ?? from.GetComponent<SurviveBoss>()?.ProfileSet : null;
+		burstEffect = Effects.SurviveEffects.MissileBurst( set );
 	}
+
+	/// <summary>The debug trail and burst sphere show: with mgsv_ai_debug, with effects off, or when it has no burst effect.</summary>
+	bool ShowDebug => SoldierSettings.Debug || !Effects.FoxEffectSettings.Enabled || burstEffect is null;
 
 	protected override void OnUpdate()
 	{
@@ -60,7 +67,7 @@ public sealed class SurviveMissile : Component
 		var next = position + velocity * dt;
 		var ignore = shooter.IsValid() ? shooter.Root : GameObject;
 		var trace = Scene.Trace.Ray( position, next ).IgnoreGameObjectHierarchy( ignore ).WithoutTags( "trigger", "debris" ).Run();
-		DebugOverlay.Line( position, trace.Hit ? trace.HitPosition : next, new Color( 1f, 0.75f, 0.4f, 0.8f ), 0.6f, default, false );
+		if ( ShowDebug ) DebugOverlay.Line( position, trace.Hit ? trace.HitPosition : next, new Color( 1f, 0.75f, 0.4f, 0.8f ), 0.6f, default, false );
 
 		if ( trace.Hit ) { Burst( trace.HitPosition - velocity.Normal * 4f ); return; }
 		WorldPosition = next;
@@ -74,7 +81,9 @@ public sealed class SurviveMissile : Component
 		burst = true;
 		var attacker = shooter.IsValid() ? shooter : GameObject;
 		float radius = attack.Radius * SoldierSettings.Metre;
-		DebugOverlay.Sphere( new Sphere( centre, radius ), new Color( 1f, 0.55f, 0.15f, 0.6f ), 0.6f, default, false );
+		if ( ShowDebug ) DebugOverlay.Sphere( new Sphere( centre, radius ), new Color( 1f, 0.55f, 0.15f, 0.6f ), 0.6f, default, false );
+		// The burst: REX's own or the Gecko's, upright, turned the way it flew (none for the Aerial's icicles)
+		if ( burstEffect is not null ) Effects.SurviveEffects.Broadcast( burstEffect, centre, Rotation.FromYaw( Rotation.LookAt( velocity.Normal ).Yaw() ) );
 		SurviveDamage.Blast( Scene, attacker, npc.IsValid() ? npc : null, centre, radius, attack.Damage, victims );
 		GameObject.Destroy();
 	}

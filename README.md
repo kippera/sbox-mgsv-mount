@@ -34,7 +34,10 @@ Lord of Dust (its four segments following the head like a snake), and lets Glutt
 Gear REX attack (Metal Gear RAY only stands: its archive has too little to fight with). Its creatures now make their
 own sounds (built 2026-12-20, offline only): the footsteps, rattles, groans, breaths and roars stored as events in their
 animations, played from the game's own sound banks at the bone each event names ("Creature sounds" below). Sounds is ❔
-for Survive and ❌ for the MGSV games (whose soldiers speak their callouts, but nothing else sounds).
+for Survive and ❌ for the MGSV games (whose soldiers speak their callouts, but nothing else sounds). Its creatures'
+attacks and hits now show the game's own particle effects (built 2026-12-20, offline only): hit splashes, the
+wanderers' dissolve, explosions, muzzle flashes, the Lord of Dust's and Gluttony's dust, REX's laser and the Siren
+camera's sight line, read from the game's .vfx files ("Particle effects" below).
 
 Models and Materials are static props (stage 1), checked in s&box on 2026-12-17 for both games. Materials are partial:
 "layer" materials on the second UV set (579 TPP and 107 GZ surfaces: rocks, cliffs, buildings, D-Dog's coat) are drawn
@@ -91,6 +94,7 @@ What the features above are built on:
 | `.gani` | Animation clip | ❔ | ❔ | Every clip's curves decode offline (TPP 8,074, GZ 3,904): 12-, 13- and 15-bit quaternions, 16- and 32-bit vectors, and their delta forms. Played at 60 fps (the files don't store a rate; walk and run pace fit 60). Root travel is removed so loops play in place. Motion points, events and face shader tracks are skipped. |
 | `.fox2`, `.lba`, `.htre`, `.tre2` | Map data | ❌ | ❌ | Stage 4 |
 | `.veh` / `.vdp` | Vehicle setup | ❌ | ❌ | Stage 6 |
+| `.vfx` | Particle effect | ❔ | ❌ | Survive only. Every effect parses offline (Survive 1068, TPP 1217) and plays headless; 13 are drawn on Survive's creatures with s&box particles. See "Particle effects" and `docs/SURVIVE_EFFECTS.md`. |
 | `.sbp` / `.wem` / `.bnk` | Sound | ⚠️ | ⚠️ | MGSV: the soldiers' voice banks (v88) only. Survive: its creature banks (v118, 147 of its 227 packages: the rest are voice, music and stubs), read a slice at a time; PCM, IMA ADPCM and Vorbis decoded (offline: all 492 sounds its creatures' clips can play). See "Creature sounds". |
 
 In s&box a mount is indexed the first time something uses it: expand the game under **Games** on the spawn menu's
@@ -625,8 +629,10 @@ Aerial's breath still comes from the front of its model's bounds (well ahead of 
 same plain balls as missiles), its hanging tentacles pass through low ground and roofs as it swoops, and indoors under
 a low ceiling it hovers with them through the floor; the flyers set their position (they don't push the player) and
 their box doesn't turn with the pitch of a pierce; the Gecko fires its gatling and pod standing in its idle (no
-firing clip is known), and the gatling's barrel doesn't spin; REX's vulcans fire with no clip and its missiles fly as the same plain balls; RAY's idle is a still pose; the tracers and
-missiles, REX's laser, the Siren's sight line and the statues' warnings are debug lines drawn on the host only, with no sounds or effects yet;
+firing clip is known), and the gatling's barrel doesn't spin; REX's vulcans fire with no clip and its missiles fly as the same plain balls; RAY's idle is a still pose; the tracers,
+the missiles' flight and the statues' warnings are debug lines drawn on the host only (with mgsv_ai_debug, or with
+survive_effects 0; their bursts, muzzle flashes, REX's laser and the Siren's sight line are now the game's effects; the
+Aerial's icicles have no effect, so their flight and burst stay debug lines);
 Shagohod's jets are debug lines too (drawn wherever the overlay shows), it drives level (no pitch or roll on slopes),
 passes through anything lower than 1.8 m, moves by setting its position (it doesn't push the player; the ram's
 knockback does), its drive loop is a slowing stretch of a run played at a third of its speed, and it pops between
@@ -640,10 +646,60 @@ rather than bursting, and isn't spared by a stab in the back; no fence or barric
 clips exist); every number above is our tuning (no data file carries them).
 
 Known gaps (sounds): only the creatures' own animation sounds: no weapon, impact, explosion, ambience or music
-sounds, no voice lines, and no particle effects yet (the "fx" motion events are read past, not played); footsteps
+sounds, no voice lines (the effects post their own few sounds; the "fx" motion events are read past, not played); footsteps
 always sound as soil (the ground's material isn't read); a continuous container's sounds play together rather than one
 after another; two events the Shell's walk posts are in no bank (the game plays nothing there either), and three play
 only Wwise's synthesised sources (nothing); 6-channel Vorbis isn't folded to mono (none of the creatures' sounds is).
+
+- **Particle effects** (`FoxEffect`, `FoxEffectLibrary`, `SurviveEffects`; `VfxFile`, `VfxEffect`, `VfxPlayback`,
+  `VfxCatalog`, `DdsCells`; notes in `docs/SURVIVE_EFFECTS.md`). A .vfx is a graph of nodes: shapes (sprites, ground
+  planes, point lights, model debris, trails ...) fed by emitters, lives, materials and value nodes (constants, colours,
+  randoms, keyframe curves, sums and products, spreads, velocities, drag) for each particle's position, size, rotation,
+  colour and texture cell. The files store no property names or layouts; the layouts of all 95 node classes were
+  worked out from the data, and every effect of Survive and The Phantom Pain reads to its last byte. An effect is played
+  by working out its emission and every particle's values on the main thread each frame; s&box particle effects only
+  draw them, shared by every effect playing (made once per scene, not per effect): one sprite renderer per texture
+  cell (flipbooks are cut into cells without decoding them, and a particle moves to the next cell's renderer as it
+  plays), one light renderer for point lights, one model renderer per debris model. Sprites face the camera; planes
+  are placed by their pivot and turned by their own rotation (a sight line or beam lies along its length). Glowing
+  materials draw additive, the rest alpha-blended (lit for the game's light-influenced smoke), all softened where they
+  meet the ground; the liquids' normal maps are drawn white through their alpha, tinted by the particle's colour. When
+  an effect would have more particles than its cap, each shape gets a fair share. Its Wwise events play at its
+  position from the creature banks. Shown:
+  - a wanderer, Dasher or Mimic hit: the game's hit splash where the blow or round landed, facing back along it, and
+    its dissolve as it drops (`fx_ssd_chrzomhit04_s0`, `fx_ssd_chrzomdst01_s0`);
+  - the Bomber's blast (`fx_ssd_expbomzom02_s5`, with its explosion sound);
+  - the Lord of Dust's dust breath from its mouth for as long as it breathes, and its stamp at each segment
+    (`fx_ssd_chrbossmk05_s4`, `fx_ssd_chrbosatk02_s5`); Gluttony's bite and tail sweep (`fx_ssd_smkchrkijbrt03_m1`,
+    `fx_ssd_chrkijfotsmk02_m1`);
+  - muzzle flashes on every round of the Gecko's gatling, the Siren camera, REX's vulcans and Shagohod's guns
+    (`fx_ssd_mzfgg01_s0`) and every launch of the Gecko's and REX's missiles (`fx_ssd_mzfmsl01_s1`); the bursts of the
+    Gecko's missiles (`fx_ssd_expmsl01_s4`) and REX's (`fx_ssd_exprexmsl01_s2`);
+  - REX's laser along the beam while it burns, swept with its head (`fx_ssd_mchrexplscan01_l1`);
+  - the Siren camera's red sight line from its eye to whoever it watches, as long as the distance between them
+    (`fx_tpp_weplgtlinred01_s0`, its "Range" input).
+
+  A moment the host decides is broadcast once (unreliably, host only, and only for these effects' names) with where it
+  happened and each machine plays it itself; the sight line follows the synced watching state and target; nothing is
+  networked and a dedicated server makes no particles.
+  `survive_effects 0` turns them off (the debug lines come back), `survive_effects_debug 1` logs each effect started with
+  what it leaves out, `survive_effects_max` caps the particles of all effects together (1500; 160 per effect), and
+  `survive_effects_volume` sets their sounds' volume.
+
+Known gaps (effects): what most value nodes mean was worked out from the data, not from the game's code (see the notes:
+sizes, rotations, the luminance of glowing materials and the frame rate are best guesses); trails, ribbons, decals,
+lens flares, spot lights, 2D sprites, heat haze (distortion) and camera shakes are left out (each one noted, never an
+error); the receive inputs a game script would pass in (a colour, a size) take their defaults, except the sight line's
+range; a flipbook played over a long life shows every n-th of at most 16 cells and a random pick picks among the first
+16, and a material's flipbook rate isn't used (its cells play over the particle's life); non-square cells are drawn
+square; the order a plane's three rotation angles apply in and a sprite's pivot are unconfirmed (sprites are drawn
+centred); a level-of-detail emitter plays at its nearest level; particles farther than 40 m from their effect aren't
+drawn, sprites larger than 25 m and planes longer than 100 m are clamped; the Aerial's icicles have no effect (the
+game's ice attack effects aren't hooked); an effect's first play loads it on a
+worker and is missed if it isn't ready within 3 s (creatures load theirs as they spawn), and its sounds are missed the
+first time their audio is still decoding; the Gluttony's and Lord of Dust's footsteps raise no dust, and no effect is
+attached by .parts EffectDescriptions yet (they are read, see the VFX probe); the hit effect is the same for every
+weapon and body part.
 
 ## Scripts
 
@@ -664,7 +720,10 @@ only Wwise's synthesised sources (nothing); 6-channel Vorbis isn't folded to mon
   POSE_OUT=dir` exports posed frames for rendering, `POSE_BAKE=all` decodes every character's clips as the mount does);
   for sound `VOICE=1` (the MGSV soldiers' voice banks) and `SOUNDS=1` (Survive's creature banks: every bank indexed,
   every sound event in every creature clip resolved and every sound it can play decoded; `SOUNDS_OUT=dir` writes them
-  as .wav/.ogg, `SOUNDS_TREE=event` prints an event's container tree, `SOUNDS_CLIPS=1` lists each clip's events).
+  as .wav/.ogg, `SOUNDS_TREE=event` prints an event's container tree, `SOUNDS_CLIPS=1` lists each clip's events);
+  for effects `VFX=1` (every .vfx read and played headless, the node classes, textures, models and sound events found,
+  and each effect the mount uses listed with its length, particle count, extent and what it leaves out;
+  `VFX_SHAPES=1` adds each shape's emitter, life, cells and material, `VFX_SIM=dir` writes per-frame particle CSVs).
 
 `GAME=survive` limits a run to Metal Gear Survive (it runs every probe The Phantom Pain does);
 `QARXML=<folder>` compares each QAR archive with GzsTool's XML listing of it (kapuragu/FoxQarXml, MIT, e.g. its

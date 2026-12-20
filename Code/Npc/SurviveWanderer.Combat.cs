@@ -1,3 +1,4 @@
+using FoxEngine.Effects;
 using FoxEngine.Formats;
 using Sandbox.Npcs;
 
@@ -25,6 +26,9 @@ public sealed partial class SurviveWanderer
 
 	/// <summary>A sentinel watching whoever it has seen (it hovers). Synced.</summary>
 	[Sync( SyncFlags.FromHost )] public bool Watching { get; set; }
+
+	/// <summary>Whoever a watching sentinel watches (its sight line aims at them on every machine). Synced.</summary>
+	[Sync( SyncFlags.FromHost )] public GameObject WatchTarget { get; set; }
 
 	/// <summary>How close it comes before standing to swing, inches (the profile's <see cref="WandererProfile.Approach"/>).</summary>
 	[Property, Group( "Movement" )] public float AttackDistance { get; set; } = 47f;
@@ -260,8 +264,9 @@ public sealed partial class SurviveWanderer
 	/// </summary>
 	void FireRound( SurviveAttack a, GameObject target )
 	{
-		var muzzle = Muzzle( a, out _ );
+		var muzzle = Muzzle( a, out var way );
 		var aim = CalculateAimPoint( target );
+		SurviveEffects.Broadcast( SurviveEffects.GatlingFlash, muzzle, Rotation.LookAt( way ) );
 		float spread = a.Spread > 0 ? a.Spread : Profile.Kind == WandererKind.Sentinel ? 3f : 2.5f;
 		var colour = Profile.Kind == WandererKind.Sentinel ? new Color( 1f, 0.2f, 0.2f, 0.9f ) : new Color( 1f, 0.85f, 0.4f, 0.9f );
 		SurviveGuns.Round( this, this, muzzle, aim, spread, ( a.MaxRange + 10f ) * SoldierSettings.Metre, a.Damage, colour );
@@ -272,6 +277,7 @@ public sealed partial class SurviveWanderer
 	void LaunchMissile( SurviveAttack a, GameObject target )
 	{
 		var muzzle = Muzzle( a, out var forward );
+		SurviveEffects.Broadcast( SurviveEffects.MissileLaunch, muzzle, Rotation.LookAt( forward ) );
 		SurviveGuns.Missile( this, this, a, muzzle, forward, target );
 		EmitStimulus( StimulusKinds.Gunshot, 3000f, 1f );
 	}
@@ -308,7 +314,8 @@ public sealed partial class SurviveWanderer
 		exploded = true;
 		float radius = Profile.BlastRadius * SoldierSettings.Metre;
 		var centre = WorldPosition + Vector3.Up * 40f;
-		DebugOverlay.Sphere( new Sphere( centre, radius ), new Color( 1f, 0.55f, 0.15f, 0.6f ), 0.6f, default, false );
+		if ( SoldierSettings.Debug ) DebugOverlay.Sphere( new Sphere( centre, radius ), new Color( 1f, 0.55f, 0.15f, 0.6f ), 0.6f, default, false );
+		SurviveEffects.Broadcast( SurviveEffects.BomberExplosion, WorldPosition, Rotation.FromYaw( WorldRotation.Yaw() ) );
 		EmitStimulus( StimulusKinds.Gunshot, 4000f, 2f );
 		SurviveDamage.Blast( Scene, GameObject, this, centre, radius, Profile.BlastDamage, victims );
 	}
@@ -322,8 +329,10 @@ public sealed partial class SurviveWanderer
 	}
 
 	/// <summary>The sentinel's red sight line on whoever it watches (the game's ViewLine effect at its neck).</summary>
-	internal void DrawSightLine( GameObject target ) =>
-		DebugOverlay.Line( EyePosition, CalculateAimPoint( target ), new Color( 1f, 0.1f, 0.1f, 0.8f ), 0f, default, false );
+	internal void DrawSightLine( GameObject target )
+	{
+		if ( SoldierSettings.Debug || !FoxEffectSettings.Enabled ) DebugOverlay.Line( EyePosition, CalculateAimPoint( target ), new Color( 1f, 0.1f, 0.1f, 0.8f ), 0f, default, false );
+	}
 
 	/// <summary>The sentinel's alarm: every wanderer and creature within reach goes for <paramref name="target"/>.</summary>
 	internal void RaiseAlarm( GameObject target )
