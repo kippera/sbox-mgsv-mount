@@ -1,0 +1,92 @@
+# Stage 3e: enemy UAV, research (2026-12-20)
+
+Findings from the game files (TPP only; GZ and Survive have no UAV). Scratch dumps, extracted Lua and renders were in
+the researching session's scratchpad and are not kept; everything needed is below.
+
+## Files
+
+All in `/Assets/tpp/pack/mission2/online/o50050/o50050_area.fpk` / `.fpkd` (FOB mission only):
+
+- Model `/Assets/tpp/mecha/uav/Scenes/uav0_main0_def.fmdl` (15 bones, 9 meshes, 4 mesh groups, 4 LODs) + `.fcnp`.
+  Loads today as a static prop on the Props page, showing every part at once.
+- Parts `/Assets/tpp/parts/mecha/uav/uav0_main0_def_v00.parts` (fpkd): model, fcnp, mtar, Fova1-5, targets
+  DefenseTarget / DefenseTargetLmg / DefenseTargetGl, effects MuzzleFlash (CNP_LMG_MUZZLE_FRASH),
+  MuzzleFlashUnderBarrel (CNP_GRENADE_MUZZLE_FRASH), Lamp (CNP_EYE), Light (CNP_LIGHT, `fx_tpp_gunlgt02_s5MG`),
+  BrokenSmoke, BreakExplosion (`fx_tpp_expgrnd01_s2LG`), BreakExplosionS (`fx_tpp_expuav01_s2.vfx`), DropWater, Ricochet.
+- Colour variations `/Assets/tpp/fova/mecha/uav/uav0_v00.fv2`, `uav0_v01`, `uav1_v00`, `uav1_v01`, `uav1_v02`. They only
+  swap Base_Tex (and sometimes Layer_Tex) on materials 0 and 2: no choices, no mesh-group toggles.
+  uav0_v00 light body (c00, today's default); uav0_v01 light + yellow layer `cm_scol4_c17`; uav1_v00 dark (c01) +
+  dark grey `c02`; uav1_v01 dark + yellow; uav1_v02 dark + blue `c19`. Which one the game uses is C++ (likely the
+  Mother Base colour setting, unconfirmed).
+- Motion `/Assets/tpp/motion/mtar/uav/Uav_layers.mtar`: one clip `uav0_s_idl`, 240 frames, looping, no .frig (units
+  keyed by the low 32 bits of each bone's name hash). ROOT: small hover bob (rotation + translation). SKL_005_ROTER
+  spins about the vertical at about 30° a frame. The leg ends wobble slightly. **No gun-aim animation**: aim in code
+  on SKL_001_HEAD (yaw) and SKL_002_GUNBASE (pitch). Note: MotionProbe wrongly pairs this mtar with tpp_bear.frig.
+- Hit volumes `/Assets/tpp/parts/mecha/uav/UavDefense.tgt`, `UavDefenseGl.tgt`, `UavDefenseLmg.tgt` (fox2
+  GeoxTargetDesc, primType 4, category "POWER", throughValue 200):
+  - UavDefense: Root0 on SKL_000_ROOT scale (1.27, 0.39, 1.21); Camera on SKL_004_CAMERA (0.22, 0.21, 0.22); Head on
+    SKL_001_HEAD pos (-0.005, -0.08, -0.016) scale (0.24, 0.31, 0.27).
+  - UavDefenseLmg: Gun_Rifle on GUNBASE_END pos (-0.057, 0.003, 0.19) scale (0.20, 0.10, 1.14).
+  - UavDefenseGl: Gun_Launcher0 pos (-0.31, 0.06, 0.12) scale (0.46, 0.29, 0.61).
+  - FOB text "Shot the weakpoint of a UAV": the camera/head is the weak point.
+- Game object `/Assets/tpp/level/mission2/online/o50050/o50050_npc_uav.fox2` (TppUav, TppUavParameter has only
+  partsFile). TppUavLocatorParameter has only `identifier`. Routes are named in the layout Lua (patrol `rt_ptl_*` /
+  `rts_around_*`, combat `rt_cbt_*`); their heights are in .frt route files, which the mount can't read.
+- No UAV-named sounds (.sbp/.wem); they're probably hashed events in common banks.
+
+## Mesh groups (none hidden by default)
+
+| Group | Mesh | Material | Skinned to | What |
+|---|---|---|---|---|
+| MESH_ROOT | 0 | mat0 main0 | ROOT, HEAD, legs | duct ring, body, 3 legs |
+| MESH_ROOT | 1 | mat0, two-sided | SKL_005_ROTER | rotor blade |
+| MESH_ROOT | 2 | mat0 | ROOT, HEAD | inner body |
+| MESH_ROOT | 3 | mat2 wepn0 | SKL_004_CAMERA | camera |
+| MESH_ROOT | 4 | mat1 additive `cm_lemt0` | SKL_004_CAMERA | lamp glow quad |
+| MESH_arm | 5, 6 | mat0 | GUNBASE, GUNBASE_END | weapon bracket |
+| MESH_grenade | 7 | mat2 wepn0 | GUNBASE_END | drum grenade launcher |
+| MESH_lmg | 8 | mat3 wepn1 | GUNBASE_END | light machine gun |
+
+The origin is at the top, on the rotor plane; the body hangs about 0.9 m below it.
+
+## Skeleton (Fox space, metres; model space positions)
+
+| # | Bone | Parent | Position |
+|---|---|---|---|
+| 0 | SKL_000_ROOT | - | 0, 0, 0 |
+| 1 | SKL_001_HEAD | ROOT | 0, -0.4, 0 |
+| 2 | SKL_002_GUNBASE | HEAD | -0.1, -0.53, 0.05 |
+| 3 | SKL_003_GUNBASE_END | GUNBASE | -0.1, -0.71, -0.1 |
+| 4 | SKL_004_CAMERA | HEAD | 0, -0.53, 0.23 |
+| 5 | SKL_005_ROTER | ROOT | 0, 0, 0 |
+| 6-8 | SKL_010_ARM_M, SKL_011_ARM_M_END, foot (unnamed) | | legs ("ARM" = landing leg) |
+| 9-11 | SKL_020_ARM_L, SKL_021_ARM_L_END, foot | | 0.589, 0.025, -0.34 |
+| 12-14 | SKL_030_ARM_R, SKL_031_ARM_R_END, foot | | -0.589, 0.025, -0.34 |
+
+fcnp (on SKL_003_GUNBASE_END): CNP_LMG_MUZZLE_FRASH (-0.066, 0.016, 0.83), CNP_GRENADE_MUZZLE_FRASH (-0.146, 0.098,
+0.641), CNP_LMG_EJECT, CNP_GRENADE_EJECT. On SKL_004_CAMERA: CNP_EYE (0, 0, 0), CNP_LIGHT (0.133, -0.026, 0.121).
+
+## Variants (how the game picks them)
+
+C++ shows the weapon from `SetDevelopLevel{developLevel, empLevel}` sent by Lua: `TppEneFova.GetUavSetting()`
+(TppEneFova.lua:800-895) via `mtbs_enemy.SetupUAV` (mtbs_enemy.lua:455-505; also SetPatrolRoute, SetCombatRoute,
+SetCommandPost, SetCombatGrade).
+
+- LMG_0/1/2 (lethal): machine gun (MESH_arm + MESH_lmg).
+- SMOKE_0/1/2 (no-kill): grenade launcher (MESH_arm + MESH_grenade) firing smoke shells.
+- SLEEP_0 (no-kill): grenade launcher firing sleeping-gas shells; soldiers get gas masks (useGasMask).
+- empLevel 1-3 (equip grade 9/10/11; `{[9]={4,2},[10]={5,3},[11]={6,4}}`, empLevel = grade - 8): the battery-drain
+  field (drains the player's NVG and prosthetic arm; per player reports 50/75/100 m). It adds no meshes.
+
+The user's summary (2026-12-20): Standard lethal = 5.56 mm machine gun, patrols, sounds the alarm, fires bursts;
+Smoke = deploys smoke; Sleep grenade = knocks out intruders; Battery-draining = passive proximity drain field.
+
+## Numbers in data (column meanings undocumented, same layout as the soldier rows)
+
+- DamageParameterTables.lua: `ATK_UavLmg,600,500,40,0,0,300,30,INJ_TYPE_BULLET,...`; `ATK_UavGrenade,16e3,3500,2e3,...`;
+  `ATK_UavSleepGusGrenade,0,0,0,3e3,1e5,...` (stamina only); `ATK_UavExplosion,4500,3500,4e3,...` (its own blast).
+- EquipParameters.lua bullets: `BL_UavLMG,450,450,15,...` (450 likely m/s); `BL_UavGrenade` / `BL_UavSmokeGrenade` /
+  `BL_UavSleepGasGrenade` all `180,100,9.8,...` (shells, gravity 9.8). Shell model
+  `/Assets/tpp/parts/weapon/bul/bu01_whed0_def.parts`.
+- TppDefine.lua:31 MAX_UAV_COUNT 16.
+- Not in data (C++): HP, sight cone and range, speed, patrol height, fire rate.
