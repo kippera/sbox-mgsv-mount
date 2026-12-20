@@ -67,7 +67,7 @@ namespace FoxEngine.Formats
 	/// the entry header that sits just before the file's data, so a stale entry can never return the wrong bytes.
 	/// </para>
 	/// </summary>
-	public sealed class QarArchive : IStreamArchive
+	public sealed class QarArchive : IStreamArchive, IRangeArchive
 	{
 		const uint Magic = 0x52415153; // "SQAR"
 		const int EntryHeaderSize = 32;
@@ -292,6 +292,66 @@ namespace FoxEngine.Formats
 			if ( cmf < 0 || flags < 0 || (cmf & 0x0F) != 8 || (flags & 0x20) != 0 )
 				throw new InvalidDataException( $"{Name}: file {entry.Hash:x16} is not zlib data" );
 			return new DeflateStream( raw, CompressionMode.Decompress );
+		}
+
+		/// <inheritdoc/>
+		/// <remarks>
+		/// An uncompressed entry is read in place: only the bytes asked for (rounded out to whole words) come off the disk,
+		/// layer 1 is removed with its 88-byte keystream and layer 2's running key is jumped ahead to the first word (it
+		/// steps k = a * k + c, so n steps are one affine map, composed by squaring). A compressed entry is unpacked whole
+		/// and sliced. Asking past the end gives fewer bytes.
+		/// </remarks>
+		public byte[] ReadRange( ArchiveEntry entry, long offset, int count )
+		{
+			QarEntry qar = qarEntries[entry.Index];
+			if ( offset < 0 || count < 0 ) throw new ArgumentOutOfRangeException( nameof( offset ) );
+			if ( qar.Compressed )
+			{
+				var all = Read( entry );
+				if ( offset >= all.Length ) return Array.Empty<byte>();
+				var slice = new byte[(int)Math.Min( count, all.Length - offset )];
+				Buffer.BlockCopy( all, (int)offset, slice, 0, slice.Length );
+				return slice;
+			}
+
+			long start = QarCrypto.Layer2HeaderSize( qar.Encryption );
+			long end = qar.StoredSize;
+			long from = start + offset;
+			if ( from >= end || count == 0 ) return Array.Empty<byte>();
+			// The entry header in front of the data must still be this entry's (the archive unchanged on disk)
+			var header = new byte[EntryHeaderSize];
+			if ( ReadAt( qar.DataOffset - EntryHeaderSize, header, 0, header.Length ) != header.Length )
+				throw new InvalidDataException( $"{Name}: file {qar.Hash:x16} runs past the end of the archive" );
+			CheckHeader( header, qar );
+			long to = Math.Min( end, from + count );
+			// Whole words of layer 2, counted from its start
+			long first = from - ( from - start ) % 4;
+			var raw = new byte[(int)( to - first )];
+			if ( ReadAt( qar.DataOffset + first, raw, 0, raw.Length ) != raw.Length )
+				throw new InvalidDataException( $"{Name}: file {qar.Hash:x16} runs past the end of the archive" );
+
+			var keystream = new byte[88];
+			QarCrypto.DecryptLayer1( keystream, 0, keystream.Length, Version, (uint)qar.Hash, qar.DataHash );
+			for ( int i = 0; i < raw.Length; i++ ) raw[i] ^= keystream[( first + i ) % 88];
+
+			if ( start != 0 )
+			{
+				long layer2End = start + ( end - start ) / 4 * 4;
+				uint step = 278 * qar.Key, key = qar.Key | ( ( qar.Key ^ 25974 ) << 16 );
+				key = QarCrypto.JumpLayer2Key( key, step, ( first - start ) / 4 );
+				for ( int i = 0; i + 4 <= raw.Length && first + i + 4 <= layer2End; i += 4 )
+				{
+					var word = raw.AsSpan( i, 4 );
+					BinaryPrimitives.WriteUInt32LittleEndian( word, BinaryPrimitives.ReadUInt32LittleEndian( word ) ^ key );
+					key = step + 48828125 * key;
+				}
+			}
+
+			int skip = (int)( from - first );
+			if ( skip == 0 ) return raw;
+			var result = new byte[raw.Length - skip];
+			Buffer.BlockCopy( raw, skip, result, 0, result.Length );
+			return result;
 		}
 
 		/// <summary>Throws (and sets <see cref="ChangedOnDisk"/>) when the raw entry header at the start of <paramref name="buffer"/> isn't <paramref name="qar"/>'s.</summary>

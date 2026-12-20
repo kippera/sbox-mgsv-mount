@@ -33,6 +33,12 @@ namespace FoxEngine.Formats
 		/// <summary>The animated bones, keyed by bone name hash. Bones not listed keep their rest pose.</summary>
 		public readonly Dictionary<ulong, AnimationTrack> Tracks = new Dictionary<ulong, AnimationTrack>();
 
+		/// <summary>
+		/// The sounds the game's motion events post while the clip plays (frames of this clip, sorted; bones resolved for
+		/// the character it was decoded for). Empty when it has none.
+		/// </summary>
+		public List<ClipSoundEvent> Sounds = new List<ClipSoundEvent>();
+
 		public float Duration => FrameRate > 0 ? FrameCount / FrameRate : 0;
 
 		public override string ToString() => $"{Name} ({FrameCount} frames at {FrameRate} fps, {Tracks.Count} bones, from {Source})";

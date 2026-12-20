@@ -1,6 +1,7 @@
 """Writes Code/Generated/EmbeddedDictionaries.cs: the path dictionaries in Assets/dictionary, raw-deflated and base64
 encoded, so the mount carries its own names instead of reading files at runtime (FileSystem.Mounted doesn't serve
-the mount's Assets while a game is loading). Run by tools/common.sh before every build; the output is git-ignored."""
+the mount's Assets while a game is loading). Optional local lists (Assets/dictionary/local/, git-ignored) are added
+when present. Run by tools/common.sh before every build; the output is git-ignored."""
 import base64, pathlib, sys, zlib
 
 project = pathlib.Path(sys.argv[1])
@@ -19,6 +20,14 @@ for name in names:
 	raw = (project / "Assets" / "dictionary" / name).read_bytes()
 	packer = zlib.compressobj(9, zlib.DEFLATED, -15)
 	packed = base64.b64encode(packer.compress(raw) + packer.flush()).decode("ascii")
+	lines.append(f'\t\t["dictionary/{name}"] = "{packed}",')
+# Optional lists the user keeps locally (git-ignored, never committed): embedded only when present, for debug names
+for name in ["local/survive_wwnames.txt"]:
+	path = project / "Assets" / "dictionary" / name
+	if not path.is_file():
+		continue
+	packer = zlib.compressobj(9, zlib.DEFLATED, -15)
+	packed = base64.b64encode(packer.compress(path.read_bytes()) + packer.flush()).decode("ascii")
 	lines.append(f'\t\t["dictionary/{name}"] = "{packed}",')
 lines += ["\t};", "}", ""]
 out = project / "Code" / "Generated" / "EmbeddedDictionaries.cs"

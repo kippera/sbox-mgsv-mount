@@ -28,6 +28,10 @@ public sealed class SurviveMount : FoxMount
 	bool tppInstalled;
 
 	BaseFileSystem fileSystem;
+
+	/// <summary>The game install folder, read-only (the creature sounds read the executable's Vorbis codebooks from it).</summary>
+	internal override BaseFileSystem GameFileSystem => fileSystem;
+
 	readonly object namesGate = new();
 	NameDictionary names;
 

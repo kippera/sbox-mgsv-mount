@@ -11,3 +11,5 @@ bin/
 Mounts/*/thumbs/
 build/
 Code/Generated/
+# Local, optional dictionaries the user fetches (never committed or shipped), e.g. Wwise event names
+Assets/dictionary/local/

@@ -23,6 +23,28 @@ namespace FoxEngine.Formats
 		readonly Dictionary<string, MtarFile> archives = new Dictionary<string, MtarFile>( StringComparer.OrdinalIgnoreCase );
 		readonly Dictionary<string, FoxRig> rigs = new Dictionary<string, FoxRig>( StringComparer.OrdinalIgnoreCase );
 		readonly Dictionary<string, GaniClip> clips = new Dictionary<string, GaniClip>( StringComparer.OrdinalIgnoreCase );
+		readonly Dictionary<string, List<ClipSoundEvent>> clipSounds = new Dictionary<string, List<ClipSoundEvent>>( StringComparer.OrdinalIgnoreCase );
+		AnimEventMap animEvents;
+
+		/// <summary>The game's anim event registrations (setup.lua), read on first use; the built-in list when it can't be read.</summary>
+		public AnimEventMap AnimEvents
+		{
+			get
+			{
+				lock ( gate )
+				{
+					if ( animEvents != null ) return animEvents;
+					string lua = null;
+					try
+					{
+						var bytes = read( AnimEventMap.SetupPath );
+						if ( bytes != null ) lua = System.Text.Encoding.UTF8.GetString( bytes );
+					}
+					catch ( Exception e ) when ( e is System.IO.InvalidDataException || e is System.IO.IOException ) { }
+					return animEvents = AnimEventMap.Parse( lua );
+				}
+			}
+		}
 
 		/// <param name="read">Reads a game file by path ("/Assets/tpp/..."), from packages or archives; null when missing.</param>
 		/// <param name="groundZeroes">Ground Zeroes (its clip names hash the older way, its sets differ).</param>
@@ -77,11 +99,14 @@ namespace FoxEngine.Formats
 		{
 			GaniClip gani;
 			FoxRig rig;
+			List<ClipSoundEvent> sounds;
+			var map = AnimEvents;
 			lock ( gate )
 			{
 				var watch = Stopwatch.StartNew();
 				rig = Rig( rigPath );
-				gani = Gani( reference );
+				gani = Gani( reference, map );
+				clipSounds.TryGetValue( reference.Mtar + "#" + reference.Clip, out sounds );
 				SharedMs += watch.ElapsedMilliseconds;
 			}
 
@@ -98,6 +123,9 @@ namespace FoxEngine.Formats
 			if ( animal && !reference.AsAuthored ) CharacterPose.LiftAboveFloor( geometry, clip );
 			// The game's clips that are marked to loop all are; the catalogue only lists loops
 			clip.Looping = clip.Looping || reference.Looping;
+			// The sounds its motion events post, fitted to what was baked and placed on this character's bones
+			clip.Sounds = MotionEvents.Fit( sounds, clip.FrameCount, reference.RangeStart, reference.RangeEnd, reference.HeldFrame >= 0 );
+			foreach ( var sound in clip.Sounds ) sound.Bone = MotionEvents.BoneFor( sound.Locator, sound.AnimEvent, geometry );
 			return clip;
 		}
 
@@ -231,7 +259,7 @@ namespace FoxEngine.Formats
 			return rig;
 		}
 
-		GaniClip Gani( MotionClipRef reference )
+		GaniClip Gani( MotionClipRef reference, AnimEventMap map )
 		{
 			var key = reference.Mtar + "#" + reference.Clip;
 			if ( clips.TryGetValue( key, out var clip ) ) return clip;
@@ -245,6 +273,7 @@ namespace FoxEngine.Formats
 			if ( index < 0 ) throw new KeyNotFoundException( $"clip {reference.Name} not in {reference.Mtar}" );
 			clip = archive.ReadClip( index );
 			clips[key] = clip;
+			clipSounds[key] = archive.IsCompact ? MotionEvents.Sounds( MotionEvents.Read( archive.Data, archive.Entries[index].EventsOffset ), map ) : new List<ClipSoundEvent>();
 
 			// Once every catalogue clip from this archive is decoded its bytes aren't needed again (Soldier_common is 15 MB)
 			bool done = true;

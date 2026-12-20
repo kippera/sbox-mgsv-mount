@@ -53,6 +53,8 @@ using FoxEngine.Formats;
 ///                     POSE_FRAMES=quarters, POSE_OUT, POSE_SWEEP)
 ///   VOICE=1           VoiceProbe: the soldier callout lines decoded from the voice banks (VOICE_OUT=dir writes .ogg (PCM: .wav),
 ///                     VOICE_LANG=russian,...)
+///   SOUNDS=1          SoundsProbe (GAME=survive): the creature sounds: every sound bank indexed, every sound event of every
+///                     Survive creature clip resolved and decoded (SOUNDS_OUT=dir, SOUNDS_TREE=a,b, SOUNDS_ALL=1, SOUNDS_CLIPS=1)
 /// </summary>
 static class Program
 {
@@ -250,6 +252,7 @@ static class Program
 		failures += PoseProbe.Run( game, index, names );
 		failures += SensesProbe.Run( game, index, names );
 		failures += VoiceProbe.Run( game, index, names );
+		failures += SoundsProbe.Run( game, index, names );
 		failures += CensusProbe.Run( game, index, names );
 		if ( Env( "READALL" ) == "1" ) failures += ReadAll( game, index, names );
 		return failures;

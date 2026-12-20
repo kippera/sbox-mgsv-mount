@@ -13,7 +13,7 @@ Only what has been checked in s&box counts as supported; offline checks alone ar
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | [Metal Gear Solid V: The Phantom Pain](https://store.steampowered.com/app/287700) | `mgsvtpp` | ❌ | ⚠️ | ❌ | ❌ | ✅ | ✅ | ❌ | ⚠️ |
 | [Metal Gear Solid V: Ground Zeroes](https://store.steampowered.com/app/311340) | `mgsvgz` | ❌ | ⚠️ | ❌ | ❌ | ✅ | ✅ | ❌ | ⚠️ |
-| [Metal Gear Survive](https://store.steampowered.com/app/543900) | `mgsurvive` | ❌ | ❔ | ❌ | ❌ | ❔ | ❔ | ❌ | ❔ |
+| [Metal Gear Survive](https://store.steampowered.com/app/543900) | `mgsurvive` | ❌ | ❔ | ❌ | ❌ | ❔ | ❔ | ❔ | ❔ |
 
 Metal Gear Survive (stages S0 to S3c, 2026-12-20, not yet seen in s&box; see "How it works" and
 `docs/SURVIVE_RESEARCH.md`): the third mount reads Survive's own archives (SQAR version 2), names 72.4% of its files with
@@ -31,7 +31,10 @@ charging blows, the Shell's crystal slam, the Bomber's blast, the Spider's pounc
 Gecko's kicks, charge and gatling), buries the Mimic as a plant-like lure that grabs from under the floor and bursts out, adds the Siren camera as
 a flying sentinel that follows you and raises the alarm, flies Aerial in high circles with swoops, walks Gluttony and the
 Lord of Dust (its four segments following the head like a snake), and lets Gluttony, Aerial, the Lord of Dust and Metal
-Gear REX attack (Metal Gear RAY only stands: its archive has too little to fight with).
+Gear REX attack (Metal Gear RAY only stands: its archive has too little to fight with). Its creatures now make their
+own sounds (built 2026-12-20, offline only): the footsteps, rattles, groans, breaths and roars stored as events in their
+animations, played from the game's own sound banks at the bone each event names ("Creature sounds" below). Sounds is ❔
+for Survive and ❌ for the MGSV games (whose soldiers speak their callouts, but nothing else sounds).
 
 Models and Materials are static props (stage 1), checked in s&box on 2026-12-17 for both games. Materials are partial:
 "layer" materials on the second UV set (579 TPP and 107 GZ surfaces: rocks, cliffs, buildings, D-Dog's coat) are drawn
@@ -88,7 +91,7 @@ What the features above are built on:
 | `.gani` | Animation clip | ❔ | ❔ | Every clip's curves decode offline (TPP 8,074, GZ 3,904): 12-, 13- and 15-bit quaternions, 16- and 32-bit vectors, and their delta forms. Played at 60 fps (the files don't store a rate; walk and run pace fit 60). Root travel is removed so loops play in place. Motion points, events and face shader tracks are skipped. |
 | `.fox2`, `.lba`, `.htre`, `.tre2` | Map data | ❌ | ❌ | Stage 4 |
 | `.veh` / `.vdp` | Vehicle setup | ❌ | ❌ | Stage 6 |
-| `.sbp` / `.wem` / `.bnk` | Sound | ❌ | ❌ | Not planned yet |
+| `.sbp` / `.wem` / `.bnk` | Sound | ⚠️ | ⚠️ | MGSV: the soldiers' voice banks (v88) only. Survive: its creature banks (v118, 147 of its 227 packages: the rest are voice, music and stubs), read a slice at a time; PCM, IMA ADPCM and Vorbis decoded (offline: all 492 sounds its creatures' clips can play). See "Creature sounds". |
 
 In s&box a mount is indexed the first time something uses it: expand the game under **Games** on the spawn menu's
 Props page, or pick it on the menu's maps page. The log (`logs/sbox.log`) then shows `MGSV TPP mount: …` /
@@ -569,6 +572,30 @@ Ranges are from its centre to yours. The human-sized wanderers close in to about
   `lure_up` and `ground_grab` (played once, baked unlifted); the Bomber has its own set (`ssd_bomber`, the wanderer's clips plus its
   slam), and RAY a new one (`ssd_ray`: the held idle). The Phantom Pain's and Ground Zeroes' output is unchanged.
 
+- **Creature sounds** (`CreatureSounds`, `CreatureSoundLoader`, `SoundLibrary`, `WwiseEventPlayer`, `MotionEvents`;
+  notes in `docs/SURVIVE_AUDIO.md`). Survive's clips carry sound events at their frames (`.mtar` motion events, "sd"
+  units): either a Wwise event id with the bone or locator it sounds at, or a named anim event (FOOT_GROUND_L,
+  RATTLE_SUIT ...). They are read with the clip and baked beside it (frames past a cut clip's end dropped). The anim
+  events go where the game sends them: a wanderer's through `SoundTppSoldier.lua` (FOOT_GROUND_L to `sfx_E_Fs_Grd_L`,
+  by its soldier type), the rest through `setup.lua`'s registrations (FOOT_GROUND_L to `Ref_P_Fs_Ground_L`).
+  - The banks: 147 packages under `/Assets/ssd/sound/asset/` (not the voice or music ones) are indexed when a creature is
+    first heard, reading only each bank's tables and object hierarchy (about 4 MB, ~40 ms); a sound's audio is read
+    from the archive when it is first wanted. Survive's Wwise version (118) splits a container across banks, each
+    bank listing only its own children and switch cases: every bank's share is merged.
+  - An event plays its play actions; random containers pick by weight (sequence ones in turn; "continuous" ones play
+    their whole list, a footstep's heel and toe); switch containers follow the creature's values: its wanderer type
+    (`soldier_type_switch`, `zmb_movement`: zmb4 for plain wanderers, zmb1 the Shell, zmb5 the Dasher, zmb2 the Bomber,
+    or the model's own code), the walking or running step by its clip, soil underfoot; else the switch's default.
+  - Each machine plays the events its own renderers pass (no network messages: the creature's animation already
+    plays on every machine from its synced state; the Lord of Dust's segments, one model on one clip, post once), at
+    the bone (its offset from the creature's root when posted, then moving with the creature), heard to 45 m for people-sized
+    creatures and farther for big ones (Gecko 100 m, Gluttony and Aerial 150 m, the kaiju and Metal Gears 250 m), at
+    most 24 creature sounds at once (4 per creature). Loops sound every pass; a clip's rate is followed.
+  - Console variables: `survive_sounds 0` silences them, `survive_sounds_volume` (1), `survive_sounds_debug 1` logs
+    each event a creature within 30 m posts (clip, frame, event, bone, sounds played). Event names show in that log
+    only when an optional local list was present at build time (`Assets/dictionary/local/survive_wwnames.txt`, the
+    wwiser-utils list for Survive, git-ignored).
+
 Known gaps (S3c): no hit reactions (3d), so any shot still drops a wanderer mid-swing; a grab doesn't hold the player
 in place (holding needs the sandbox game's own controller), it only bites while you stay close; the Mimic's ground grab
 doesn't slow or root you as the game's does, its tendril holds still while it holds on (no hold loop is known), and
@@ -593,6 +620,12 @@ Bomber leaves its body behind
 rather than bursting, and isn't spared by a stab in the back; no fence or barricade attacks (the in-place pounding
 clips exist); every number above is our tuning (no data file carries them).
 
+Known gaps (sounds): only the creatures' own animation sounds: no weapon, impact, explosion, ambience or music
+sounds, no voice lines, and no particle effects yet (the "fx" motion events are read past, not played); footsteps
+always sound as soil (the ground's material isn't read); a continuous container's sounds play together rather than one
+after another; two events the Shell's walk posts are in no bank (the game plays nothing there either), and three play
+only Wwise's synthesised sources (nothing); 6-channel Vorbis isn't folded to mono (none of the creatures' sounds is).
+
 ## Scripts
 
 - `tools/build.sh` compiles the mount with s&box's own compiler (same API whitelist as the game) and its shader with
@@ -609,7 +642,10 @@ clips exist); every number above is our tuning (no data file carries them).
   `ATTACH=1` (connection points and the models hung at them) and `DRESS=1` (white-placeholder models and their dressing);
   for animation `MOTION=1` (every `.frig`, `.mtar` and clip decoded and checked), `MOTIONCAT=1` (the core clip sets and
   which set each character gets) and `POSE=1` (animation space checks; `POSE_CLIP=core#idle POSE_FRAMES=quarters
-  POSE_OUT=dir` exports posed frames for rendering, `POSE_BAKE=all` decodes every character's clips as the mount does).
+  POSE_OUT=dir` exports posed frames for rendering, `POSE_BAKE=all` decodes every character's clips as the mount does);
+  for sound `VOICE=1` (the MGSV soldiers' voice banks) and `SOUNDS=1` (Survive's creature banks: every bank indexed,
+  every sound event in every creature clip resolved and every sound it can play decoded; `SOUNDS_OUT=dir` writes them
+  as .wav/.ogg, `SOUNDS_TREE=event` prints an event's container tree, `SOUNDS_CLIPS=1` lists each clip's events).
 
 `GAME=survive` limits a run to Metal Gear Survive (it runs every probe The Phantom Pain does);
 `QARXML=<folder>` compares each QAR archive with GzsTool's XML listing of it (kapuragu/FoxQarXml, MIT, e.g. its
@@ -627,7 +663,8 @@ C# 9 with no s&box types: the same files compile in both places.
 - `Code/Npc/` holds the NPCs: the MGSV soldier (`MgsvSoldier`), Survive's wanderers (`SurviveWanderer`), their
   schedules and the looking and listening they share (`FoxPerception`).
 - `Code/Resource/` holds the s&box loaders: models (`PropLoader`), people (`CharacterLoader`, `CharacterPrefab`,
-  `CharacterRagdollSwitch`), animation baking (`AnimationBaker`), textures (`FtexLoader`) and materials.
+  `CharacterRagdollSwitch`), animation baking (`AnimationBaker`), textures (`FtexLoader`), materials, the soldiers'
+  voices (`VoiceLoader`) and Survive's creature sounds (`CreatureSoundLoader`).
 - `Assets/shaders/fox.shader` is the prop shader.
 - `Code/Mounts/Tpp`, `Code/Mounts/Gz`, `Code/Mounts/Survive` hold one `BaseGameMount` per game, as in Facepunch's SourceEngine mount project.
 - `Assets/dictionary/` holds community path dictionaries. The archives name files by hash only; see

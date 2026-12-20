@@ -139,5 +139,20 @@ namespace FoxEngine.Formats
 				blockKey = step + 48828125 * blockKey;
 			}
 		}
+
+		/// <summary>Layer 2's keystream word <paramref name="steps"/> words after <paramref name="key"/> (k = step + 48828125 * k, n times).</summary>
+		public static uint JumpLayer2Key( uint key, uint step, long steps )
+		{
+			// k -> a * k + c, raised to the n-th power by squaring
+			uint a = 1, c = 0, ba = 48828125, bc = step;
+			while ( steps > 0 )
+			{
+				if ( ( steps & 1 ) != 0 ) { c = ba * c + bc; a = ba * a; }
+				bc = ba * bc + bc;
+				ba = ba * ba;
+				steps >>= 1;
+			}
+			return a * key + c;
+		}
 	}
 }

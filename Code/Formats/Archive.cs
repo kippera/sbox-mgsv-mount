@@ -36,4 +36,11 @@ namespace FoxEngine.Formats
 		/// <summary>Returns the entry's file fully unpacked and decrypted.</summary>
 		byte[] Read( ArchiveEntry entry );
 	}
+
+	/// <summary>An archive that can read part of an entry without reading all of it (large sound packages).</summary>
+	public interface IRangeArchive : IFoxArchive
+	{
+		/// <summary>Up to <paramref name="count"/> bytes of the entry's unpacked file from <paramref name="offset"/> (fewer at its end).</summary>
+		byte[] ReadRange( ArchiveEntry entry, long offset, int count );
+	}
 }

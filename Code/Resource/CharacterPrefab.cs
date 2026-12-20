@@ -69,9 +69,24 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 			else if ( idle ) Standing( go, standing, ragdoll );
 			else if ( ragdoll is { IsError: false } ) Ragdoll( go, ragdoll );
 			else Log.Warning( $"{Host.LogName}: character {recipe.Id}: its ragdoll model didn't load; the NPC entry spawns nothing" );
+			if ( Host.Game == FoxGame.Survive && idle && !soldier ) Sounds( go, set?.Name );
 		}
 
 		return builder.Create();
+	}
+
+	/// <summary>
+	/// A Survive character's own sounds from its clips (<see cref="CreatureSounds"/>), from every renderer it stands with
+	/// (one, or a statue's segments).
+	/// </summary>
+	void Sounds( GameObject go, string set )
+	{
+		var parts = go.Components.GetAll<SkinnedModelRenderer>( FindMode.EverythingInSelfAndDescendants ).ToList();
+		if ( parts.Count == 0 ) return;
+		var sounds = go.AddComponent<CreatureSounds>();
+		sounds.Parts = parts;
+		sounds.ProfileSet = set;
+		sounds.ModelCode = SurviveSounds.ModelCode( recipe.Id );
 	}
 
 	/// <summary>Standing and playing its idle; a box on an upright rigid body; turns into the ragdoll when hurt.</summary>

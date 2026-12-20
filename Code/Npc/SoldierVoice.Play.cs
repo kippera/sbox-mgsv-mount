@@ -76,6 +76,8 @@ public static partial class SoldierVoice
 		handle.Position = soldier.EyePosition;
 		handle.Parent = go;
 		handle.FollowParent = true;
+		// The follower sets the handle to the parent's transform times this every tick: keep the head's offset
+		handle.LocalTransform = new Transform( go.WorldTransform.PointToLocal( soldier.EyePosition ) );
 		handle.Distance = Hearing;
 		// Shouted: full volume within mgsv_ai_voice_reach metres, then halving with each doubling, so a callout carries
 		// across a base (~100 m before it is cut) rather than fading out at a few metres

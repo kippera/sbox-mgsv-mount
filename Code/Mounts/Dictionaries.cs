@@ -79,6 +79,17 @@ static class Dictionaries
 		return Convert.ToHexString( SHA256.HashData( Encoding.UTF8.GetBytes( text.ToString() ) ) );
 	}
 
+	/// <summary>
+	/// An optional dictionary's text (one the user keeps locally, embedded only when it was there at build time, e.g.
+	/// <see cref="WwiseNames.LocalPath"/>), or null when it wasn't: no warning, nothing depends on it.
+	/// </summary>
+	public static string Optional( string path )
+	{
+		if ( !EmbeddedDictionaries.Packed.ContainsKey( path ) ) return null;
+		var text = Text( path );
+		return text.Length > 0 ? text : null;
+	}
+
 	/// <summary>Drops the unpacked text (a few MB) once the mount no longer needs it.</summary>
 	public static void Release()
 	{

@@ -123,6 +123,20 @@ namespace FoxEngine.Formats
 			}
 		}
 
+		/// <summary>
+		/// Up to <paramref name="count"/> bytes of a file from <paramref name="offset"/>: read in place where the archive allows
+		/// (<see cref="IRangeArchive"/>), else the whole file is read and sliced.
+		/// </summary>
+		public static byte[] ReadRange( FileLocation location, long offset, int count )
+		{
+			if ( location.Archive is IRangeArchive ranged ) return ranged.ReadRange( location.Entry, offset, count );
+			var all = location.Read();
+			if ( offset >= all.Length ) return Array.Empty<byte>();
+			var slice = new byte[(int)Math.Min( count, all.Length - offset )];
+			Buffer.BlockCopy( all, (int)offset, slice, 0, slice.Length );
+			return slice;
+		}
+
 		public void Dispose()
 		{
 			foreach ( var archive in archives ) archive.Dispose();
