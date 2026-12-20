@@ -272,6 +272,25 @@ plays the game's flinch for where he was hit, crouched or standing, front or bac
 a blast, throws him off his feet (the game's blow clips, each ending on the first frame of its slow get-up). Death
 leaves his ragdoll from the pose he was in. The soldiers' own rounds use the same hitboxes.
 
+The UAV (stage 3e, built 2026-12-20, not yet seen in s&box; `Code/Npc/MgsvUav*.cs`, `Code/Formats/UavModel.cs`,
+research in `docs/STAGE3E_UAV_RESEARCH.md`): TPP's enemy drone is an entry under Machines on the NPCs page. Its model
+(`characters/machines/uav0_main0_def`, which replaces the static prop on the Props page) is skinned to its 15 bones and
+loops the game's idle (`Uav_layers.mtar`: rotor, hover bob; the side legs' fixed turns are folded into the mesh, since
+the model has them pointing forward). One weapon shows at a time through a "weapon" body group (machine gun, grenade
+launcher, unarmed), with the four other paint jobs as material groups and metal hitboxes from the game's `.tgt` boxes.
+It hovers 8 m up on the engine's flying layer, patrolling points round where it was put while its camera sweeps the
+ground; someone in the camera's cone fills a notice meter (faster close up), and once spotted it calls every MGSV
+soldier of its side in radio range to alert at where they are, keeps them in its camera and follows at a distance.
+The head turns and the camera and gun pitch in code, over the idle. Variants: the machine gun fires bursts of
+placeholder hitscan rounds from its muzzle point; the launcher fires smoke shells (the cloud blocks every Fox Engine
+NPC's sight through it) or sleep-gas shells (soldiers inside lose stamina and are knocked out; on a player it is only
+something to see). Battery drain is a level shown on the debug overlay and does nothing: s&box players have no
+batteries. The camera counts triple; shot down, it spins down and explodes where it lands, leaving its wreck. Its
+health, sight, speed and rate of fire aren't in the game's data (C++), so they are our tuning. Console:
+`mgsv_uav_variant lethal|smoke|sleep|unarmed`, `mgsv_uav_emp 0-3`, `mgsv_uav_height`, `mgsv_uav_radius`,
+`mgsv_uav_sight`, `mgsv_uav_health`, `mgsv_uav_weakpoint`, `mgsv_uav_shoot 0|1` and the rest of `mgsv_uav_*`;
+`mgsv_ai_debug 1` shows its state, meter and camera cone.
+
 Known: the rates at which each cone fills the meter, and which movement makes which noise, are our tuning (the game
 keeps them in C++).
 

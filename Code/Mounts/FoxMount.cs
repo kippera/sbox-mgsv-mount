@@ -146,7 +146,8 @@ public abstract class FoxMount : BaseGameMount
 		{
 			var path = PropCatalog.ResourcePath( file.Path, file.Named );
 			if ( !taken.Add( path + ".vmdl" ) ) continue;
-			bool hide = PropCatalog.IsHidden( file.Path, file.Named ) || worn.Contains( file.Path );
+			// The Phantom Pain's UAV is listed as its own model instead (UavLoader): the static one draws both weapons
+			bool hide = PropCatalog.IsHidden( file.Path, file.Named ) || worn.Contains( file.Path ) || Game == FoxGame.Tpp && UavModel.IsModel( file.Path );
 			if ( !hide && ListedByAnotherMount( file.Path ) ) { hide = true; elsewhere++; }
 			if ( hide ) hidden++;
 			context.Add( ResourceType.Model, path, new PropLoader( file ) { Flags = hide ? ResourceFlags.DeveloperOnly : default } );
@@ -155,6 +156,8 @@ public abstract class FoxMount : BaseGameMount
 
 		SharedCharacters = 0;
 		int people = RegisterCharacters( context, taken );
+		// The Phantom Pain's enemy UAV (stage 3e): a model of its own and an NPC entry
+		if ( Game == FoxGame.Tpp && UavPrefab.Register( context, Ident, taken ) is { } uav ) { prefabIcons.Add( uav ); people++; }
 		var iconTimer = System.Diagnostics.Stopwatch.StartNew();
 		int icons = CachePrefabIcons();
 		if ( icons > 0 ) Log.Info( $"{LogName}: cached {icons} NPC icons from their models' thumbnails in {iconTimer.ElapsedMilliseconds} ms" );

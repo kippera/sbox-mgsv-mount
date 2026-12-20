@@ -55,6 +55,8 @@ using FoxEngine.Formats;
 ///                     VOICE_LANG=russian,...)
 ///   SOUNDS=1          SoundsProbe (GAME=survive): the creature sounds: every sound bank indexed, every sound event of every
 ///                     Survive creature clip resolved and decoded (SOUNDS_OUT=dir, SOUNDS_TREE=a,b, SOUNDS_ALL=1, SOUNDS_CLIPS=1)
+///   UAV=1             UavProbe (GAME=tpp): the enemy UAV built as the mount builds it: bones, weapon choices, colours,
+///                     hit volumes, its idle decoded on its own rig with the side legs folded (UAV_DUMP=1)
 /// </summary>
 static class Program
 {
@@ -254,6 +256,7 @@ static class Program
 		failures += VoiceProbe.Run( game, index, names );
 		failures += SoundsProbe.Run( game, index, names );
 		failures += CensusProbe.Run( game, index, names );
+		failures += UavProbe.Run( game, index, names );
 		if ( Env( "READALL" ) == "1" ) failures += ReadAll( game, index, names );
 		return failures;
 	}

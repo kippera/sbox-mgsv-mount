@@ -48,9 +48,10 @@ public static class FoxPerception
 		return false;
 	}
 
-	/// <summary>Nothing but <paramref name="target"/> itself between the two points.</summary>
+	/// <summary>Nothing but <paramref name="target"/> itself between the two points, and no smoke (<see cref="UavCloud"/>).</summary>
 	public static bool CanSee( BaseNpc self, Vector3 from, Vector3 to, GameObject target )
 	{
+		if ( UavCloud.Blocks( self.Scene, from, to ) ) return false;
 		var trace = self.Scene.Trace.Ray( from, to ).IgnoreGameObjectHierarchy( self.GameObject ).Run();
 		return !trace.Hit || ( trace.GameObject.IsValid() && trace.GameObject.Root == target.Root );
 	}

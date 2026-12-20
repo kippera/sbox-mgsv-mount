@@ -126,7 +126,8 @@ public static class MotionProbe
 			try { archive.File = MtarFile.Read( archive.Data ); }
 			catch ( Exception e ) { failures++; Console.WriteLine( $"{game}: motion: ! {archive.Path}: {e.Message}" ); continue; }
 
-			archive.RigPath = MatchRig( archive.File, rigs, out archive.Rig );
+			// The UAV's has no .frig: its rig comes from its own clip (UavModel.RigFor, checked by UAV=1), never a creature's
+			archive.RigPath = UavModel.IsMotion( archive.Path ) ? null : MatchRig( archive.File, rigs, out archive.Rig );
 			rigUse[archive.RigPath ?? "(no rig)"] = rigUse.TryGetValue( archive.RigPath ?? "(no rig)", out int ru ) ? ru + 1 : 1;
 			string format = archive.File.IsCompact ? "mtar2/gani2" : "mtar/gani1";
 			formats[format] = formats.TryGetValue( format, out int fc ) ? fc + 1 : 1;
