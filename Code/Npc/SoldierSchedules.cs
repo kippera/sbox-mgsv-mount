@@ -151,7 +151,11 @@ public sealed class SoldierNoticeTask : BaseTask
 	{
 		started = 0;
 		Npc.Movement?.Stop();
-		if ( Npc is MgsvSoldier soldier ) soldier.PlayAction( MotionRoles.Notice );
+		if ( Npc is MgsvSoldier soldier )
+		{
+			soldier.PlayAction( MotionRoles.Notice );
+			SquadCallouts.Say( soldier, Callouts.Notice );
+		}
 	}
 
 	protected override TaskResult OnUpdate()
@@ -220,7 +224,7 @@ public sealed class SoldierFightTask : BaseTask
 			if ( nextRoute <= 0 )
 			{
 				nextRoute = 0.5f;
-				soldier.Movement?.MoveTo( Target.WorldPosition, soldier.RunSpeed );
+				soldier.Movement?.MoveTo( Target.WorldPosition, 40f, soldier.RunSpeed );
 			}
 			return TaskResult.Running;
 		}

@@ -1,3 +1,4 @@
+using FoxEngine.Formats;
 using Sandbox.Npcs;
 
 namespace FoxEngine.Npc;
@@ -47,9 +48,19 @@ public sealed partial class MgsvSoldier
 		Phase = phase;
 		phaseEnds = Seconds( phase );
 		LastKnown = where;
-		if ( radio ) Radio( phase, where );
-		// Re-plan unless he is already fighting someone he can see
-		if ( ( changed || moved ) && Awareness != SoldierAwareness.Spotted ) EndCurrentSchedule();
+		if ( phase >= SoldierPhase.Evasion ) SquadSystem.Enlist( this );
+		if ( radio )
+		{
+			// The one who takes his side to alert calls it in (kneeling to the radio, unless he is firing)
+			if ( changed && phase == SoldierPhase.Alert && SquadCallouts.Say( this, Callouts.RadioAlert, attempted: true )
+				&& !SquadFire.Holds( this ) && !ActionPlaying )
+				PlayAction( MotionRoles.Radio );
+			Radio( phase, where );
+		}
+		Squad?.Know( where );
+		// Re-plan unless he is already fighting someone he can see, or his squad is handling it (it re-orders him itself)
+		bool squadHandles = !changed && ActiveSchedule is SquadSchedule;
+		if ( ( changed || moved ) && Awareness != SoldierAwareness.Spotted && !squadHandles ) EndCurrentSchedule();
 	}
 
 	/// <summary>Tells every soldier of his side in radio range.</summary>
@@ -78,6 +89,12 @@ public sealed partial class MgsvSoldier
 
 		Phase = Phase - 1;
 		phaseEnds = Seconds( Phase );
+		if ( Phase < SoldierPhase.Evasion )
+		{
+			if ( Phase == SoldierPhase.Caution && Squad is { } squad && ( squad.Leader == this || squad.Members.Count == 1 ) )
+				SquadCallouts.Say( this, Callouts.AllClear );
+			LeaveSquad();
+		}
 		if ( Phase <= SoldierPhase.Caution )
 		{
 			LastKnown = null;

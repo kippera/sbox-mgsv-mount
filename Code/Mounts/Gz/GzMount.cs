@@ -21,6 +21,9 @@ public sealed class GzMount : FoxMount
 
 	BaseFileSystem fileSystem;
 
+	/// <summary>The game install folder, read-only (the voice pipeline reads the executable's Vorbis codebooks from it).</summary>
+	internal override BaseFileSystem GameFileSystem => fileSystem;
+
 
 
 	protected override void Initialize( InitializeContext context )

@@ -44,6 +44,89 @@ public static class SoldierSettings
 	[ConVar( "mgsv_ai_phase_scale", Help = "Multiplier on MGSV alert/evasion/caution timers (1 = the game's)" )]
 	public static float PhaseScale { get; set; } = 1f;
 
+	// Squads (stage 3c): small local groups with a leader, cover, fire discipline, flanking, grenades, callouts, gestures
+
+	/// <summary>Soldiers on evasion or alert form squads (1); 0 keeps every soldier on his own (stage 3c step 1).</summary>
+	[ConVar( "mgsv_ai_squads", Help = "MGSV soldiers form squads with a leader, cover, flanking and fire discipline" )]
+	public static bool Squads { get; set; } = true;
+
+	[ConVar( "mgsv_ai_squad_range", Help = "Metres within which an MGSV soldier joins a squadmate's squad" )]
+	public static float SquadRange { get; set; } = 40f;
+
+	/// <summary>Members per squad: the game's moving groups cover four aim sectors (TppEnemyCooperationDefaultParameter).</summary>
+	[ConVar( "mgsv_ai_squad_size", Help = "Most MGSV soldiers in one squad" )]
+	public static int SquadSize { get; set; } = 4;
+
+	[ConVar( "mgsv_ai_fire_tokens", Help = "Most MGSV soldiers firing at one target at a time" )]
+	public static int FireTokens { get; set; } = 2;
+
+	[ConVar( "mgsv_ai_fire_hold", Help = "Seconds an MGSV soldier may keep firing before a waiting squadmate gets the turn" )]
+	public static float FireHold { get; set; } = 3.5f;
+
+	[ConVar( "mgsv_ai_magazine", Help = "Rounds per MGSV soldier magazine before he reloads" )]
+	public static int Magazine { get; set; } = 30;
+
+	[ConVar( "mgsv_ai_cover_radius", Help = "Metres around himself an MGSV soldier looks for cover" )]
+	public static float CoverRadius { get; set; } = 14f;
+
+	[ConVar( "mgsv_ai_cover_max_move", Help = "Furthest an MGSV soldier runs to cover, metres" )]
+	public static float CoverMaxMove { get; set; } = 15f;
+
+	[ConVar( "mgsv_ai_cover_min_enemy", Help = "MGSV soldiers never take cover closer than this to the enemy, metres" )]
+	public static float CoverMinEnemy { get; set; } = 6f;
+
+	/// <summary>The game's threat rise / down times (TppEnemyCombatDefaultParameter threatRizeTime, threatDownTime), read as the pop-up rhythm.</summary>
+	[ConVar( "mgsv_ai_cover_up", Help = "Seconds an MGSV soldier stays up firing from cover" )]
+	public static float CoverUp { get; set; } = 2f;
+
+	[ConVar( "mgsv_ai_cover_down", Help = "Seconds an MGSV soldier stays down in cover between pop-ups" )]
+	public static float CoverDown { get; set; } = 4f;
+
+	[ConVar( "mgsv_ai_suppress_time", Help = "Seconds after losing sight that MGSV soldiers keep firing at the last known position" )]
+	public static float SuppressTime { get; set; } = 6f;
+
+	/// <summary>The game's behind-around (execBehindAroundImmobileTime, behindAroundSurroundRadius, execBehindAroundDistanceMax).</summary>
+	[ConVar( "mgsv_ai_flank_after", Help = "Seconds the enemy stays in one place before an MGSV squad sends a flanker" )]
+	public static float FlankAfter { get; set; } = 20f;
+
+	[ConVar( "mgsv_ai_flank_radius", Help = "Metres from the enemy an MGSV flanker swings round at" )]
+	public static float FlankRadius { get; set; } = 20f;
+
+	[ConVar( "mgsv_ai_flank_max", Help = "An MGSV soldier flanks only if within this many metres of the enemy" )]
+	public static float FlankMax { get; set; } = 30f;
+
+	[ConVar( "mgsv_ai_grenades", Help = "MGSV soldiers throw grenades (placeholder blast)" )]
+	public static bool Grenades { get; set; } = true;
+
+	/// <summary>The game's probThrowGrenade.</summary>
+	[ConVar( "mgsv_ai_grenade_chance", Help = "Odds an MGSV squad throws a grenade when one is allowed" )]
+	public static float GrenadeChance { get; set; } = 0.5f;
+
+	/// <summary>The game's dictateGrenadeWaitMin / Max: the squad's odds rise from 0.3 at the first to 1 at the second.</summary>
+	[ConVar( "mgsv_ai_grenade_wait_min", Help = "Seconds between an MGSV squad's grenades, at least" )]
+	public static float GrenadeWaitMin { get; set; } = 15f;
+
+	[ConVar( "mgsv_ai_grenade_wait_max", Help = "Seconds after which an MGSV squad's next grenade is certain (if allowed)" )]
+	public static float GrenadeWaitMax { get; set; } = 60f;
+
+	[ConVar( "mgsv_ai_grenade_range", Help = "Furthest an MGSV soldier throws a grenade, metres" )]
+	public static float GrenadeRange { get; set; } = 30f;
+
+	[ConVar( "mgsv_ai_grenade_radius", Help = "MGSV grenade blast radius, metres" )]
+	public static float GrenadeRadius { get; set; } = 6f;
+
+	[ConVar( "mgsv_ai_grenade_damage", Help = "MGSV grenade blast damage at its centre" )]
+	public static float GrenadeDamage { get; set; } = 100f;
+
+	[ConVar( "mgsv_ai_gestures", Help = "MGSV squad leaders use the game's hand signals while searching quietly" )]
+	public static bool Gestures { get; set; } = true;
+
+	[ConVar( "mgsv_ai_callout_gap", Help = "Least seconds between two callouts in one MGSV squad" )]
+	public static float CalloutGap { get; set; } = 1.5f;
+
+	[ConVar( "mgsv_ai_debug_squad", Help = "Show MGSV squads: id, leader, role, fire token, cover, last callout" )]
+	public static bool DebugSquad { get; set; }
+
 	static SoldierSenses senses;
 
 	/// <summary>The game's sight and hearing tables, or TPP's values when no TPP install has been read.</summary>

@@ -79,6 +79,8 @@ public sealed partial class MgsvSoldier : BaseNpc
 
 	protected override BaseSchedule SelectSchedule()
 	{
+		// In a squad, the squad's orders come first; with none, he fights, hunts and searches on his own as before
+		if ( Squad is not null && SquadSchedules.Select( this ) is { } squad ) return squad;
 		if ( Awareness == SoldierAwareness.Spotted && SpottedTarget.IsValid() )
 		{
 			var fight = GetSchedule<SoldierFightSchedule>();
@@ -108,6 +110,7 @@ public sealed partial class MgsvSoldier : BaseNpc
 	{
 		if ( Phase >= SoldierPhase.Evasion )
 		{
+			if ( Phase == SoldierPhase.Evasion ) Squad?.Heard( this, point );
 			RaisePhase( Phase, point, radio: false );
 			return;
 		}
@@ -131,12 +134,15 @@ public sealed partial class MgsvSoldier : BaseNpc
 	internal void Spot( GameObject target )
 	{
 		bool changed = Awareness != SoldierAwareness.Spotted || SpottedTarget != target;
+		if ( changed ) SquadCallouts.Say( this, Callouts.Contact );
 		Awareness = SoldierAwareness.Spotted;
 		SpottedTarget = target;
 		CheckPoint = null;
 		Checking = false;
 		RaisePhase( SoldierPhase.Alert, target.WorldPosition, radio: true );
-		if ( changed ) EndCurrentSchedule();
+		Squad?.Sighted( this, target );
+		// A squad member fighting from cover keeps his rhythm: popping up and seeing you is what it is for
+		if ( changed && ActiveSchedule is not SquadCoverFireSchedule ) EndCurrentSchedule();
 	}
 
 	/// <summary>He lost sight of who he spotted: he goes to where they were, in a hurry.</summary>
@@ -145,9 +151,11 @@ public sealed partial class MgsvSoldier : BaseNpc
 		SpottedTarget = null;
 		Awareness = SoldierAwareness.Suspicious;
 		CheckStartle = false;
+		SquadFire.Release( this );
+		SquadCallouts.Say( this, Callouts.LostSight );
 		// The others hear where he lost you; everyone hunts there until the alert runs out
 		RaisePhase( SoldierPhase.Alert, lastSeen, radio: true );
-		EndCurrentSchedule();
+		if ( ActiveSchedule is not SquadCoverFireSchedule ) EndCurrentSchedule();
 	}
 
 	/// <summary>Checking is over: calm again, back to the post.</summary>
@@ -159,6 +167,9 @@ public sealed partial class MgsvSoldier : BaseNpc
 		if ( Awareness == SoldierAwareness.Suspicious ) Awareness = SoldierAwareness.Relaxed;
 		NoticeMeter = MathF.Min( NoticeMeter, NoticeThreshold * 0.5f );
 	}
+
+	/// <summary>A cached schedule, for the squad code.</summary>
+	internal T Schedule<T>() where T : BaseSchedule, new() => GetSchedule<T>();
 
 	/// <summary>Starts a one-shot on every client (host only).</summary>
 	internal void PlayAction( string role )
@@ -182,6 +193,8 @@ public sealed partial class MgsvSoldier : BaseNpc
 	protected override void OnDamaged( IDamageable.DamageEvent damage )
 	{
 		base.OnDamaged( damage );
+		// The ragdoll takes his place (and destroys him): out of his squad first, so the others notice
+		LeaveSquad( down: true );
 		// Stage 3b: the first hit still drops him, as in 3a; reactions and being knocked out come in 3d
 		if ( Ragdoll.IsValid() )
 		{
@@ -193,8 +206,16 @@ public sealed partial class MgsvSoldier : BaseNpc
 	protected override void OnUpdate()
 	{
 		base.OnUpdate();
+		UpdateCrouch();
 		Animate();
 		if ( SoldierSettings.Debug ) DrawDebug();
+		if ( SoldierSettings.DebugSquad ) DrawSquadDebug();
+	}
+
+	protected override void OnDestroy()
+	{
+		if ( !IsProxy ) LeaveSquad( down: true );
+		base.OnDestroy();
 	}
 
 	// Animation. With the soldier graph (soldier.ag, SoldierGraphLoader) each client sets its parameters from what it
@@ -206,11 +227,40 @@ public sealed partial class MgsvSoldier : BaseNpc
 	TimeSince sinceAction;
 	float smoothedSpeed;
 
-	/// <summary>How long a one-shot plays. Ground Zeroes' notice clip runs on for 11 s of looking; the start is over well before.</summary>
+	/// <summary>How long the notice one-shot plays. Ground Zeroes' notice clip runs on for 11 s of looking; the start is over well before.</summary>
 	internal const float ActionSeconds = 2.5f;
 
+	/// <summary>Frame counts of the squad one-shots (TPP, GZ), at the 60 fps the clips decode at.</summary>
+	static readonly Dictionary<string, (int Tpp, int Gz)> oneShotFrames = new()
+	{
+		[MotionRoles.Reload] = (185, 185),
+		[MotionRoles.Radio] = (100, 100),
+		[MotionRoles.GrenadeHigh] = (90, 230),
+		[MotionRoles.GrenadeLow] = (114, 235),
+		[MotionRoles.SignalGoF] = (70, 110),
+		[MotionRoles.SignalGoL] = (90, 90),
+		[MotionRoles.SignalGoR] = (90, 90),
+		[MotionRoles.SignalComeF] = (73, 73),
+		[MotionRoles.SignalStop] = (89, 30),
+		[MotionRoles.SignalStopEnd] = (55, 30),
+		[MotionRoles.SignalWithMe] = (130, 130),
+	};
+
+	/// <summary>True when his model carries The Phantom Pain's clip set (GZ's has no left/right signals).</summary>
+	bool TppClips => HasSequenceSafe( MotionRoles.SignalGoL );
+
+	/// <summary>How long <paramref name="role"/> plays, seconds.</summary>
+	internal float ActionLength( string role )
+	{
+		if ( role is null || !oneShotFrames.TryGetValue( role, out var frames ) ) return ActionSeconds;
+		return ( TppClips ? frames.Tpp : frames.Gz ) / 60f;
+	}
+
+	/// <summary>Whether his model has <paramref name="role"/> (false before the model is loaded).</summary>
+	internal bool HasSequenceSafe( string role ) => Renderer.IsValid() && Renderer.Model is not null && HasSequence( role );
+
 	/// <summary>True while a one-shot plays (host and clients).</summary>
-	internal bool ActionPlaying => oneShot is not null && sinceAction < ActionSeconds;
+	internal bool ActionPlaying => oneShot is not null && sinceAction < ActionLength( oneShot );
 
 	/// <summary>Standing on caution or evasion with nobody in sight: the game's caution idle, rifle at low ready.</summary>
 	bool OnCaution => Awareness != SoldierAwareness.Spotted && Phase is SoldierPhase.Caution or SoldierPhase.Evasion;
@@ -219,14 +269,17 @@ public sealed partial class MgsvSoldier : BaseNpc
 	{
 		if ( !Renderer.IsValid() ) return;
 
+		bool rearm = false;
 		if ( ActionSerial != playedSerial )
 		{
+			rearm = oneShot is not null; // the same layer replays: drop "acting" for a frame
 			playedSerial = ActionSerial;
 			oneShot = Action;
 			sinceAction = 0;
 			oneShotStarted = false;
 		}
-		if ( oneShot is not null && sinceAction >= ActionSeconds ) oneShot = null;
+		if ( oneShot is not null && sinceAction >= ActionLength( oneShot ) ) oneShot = null;
+		bool still = smoothedSpeed < 12f;
 
 		float speed = Animation.IsValid() ? Animation.MoveVelocity.WithZ( 0 ).Length : 0f;
 		smoothedSpeed = smoothedSpeed.LerpTo( speed, MathF.Min( 1f, Time.Delta * 8f ) );
@@ -235,9 +288,11 @@ public sealed partial class MgsvSoldier : BaseNpc
 		{
 			var parameters = Renderer.Animation.Parameters;
 			parameters.Set( "speed", smoothedSpeed );
-			parameters.Set( "stance", Checking ? ( CheckingRight ? "check_alt" : "check" ) : OnCaution ? "check"
+			parameters.Set( "stance", Crouched && still ? ( InCover ? "cover" : "crouch" )
+				: Checking ? ( CheckingRight ? "check_alt" : "check" ) : OnCaution ? "check"
 				: Awareness == SoldierAwareness.Relaxed && Phase == SoldierPhase.Sneak ? "relaxed" : "alert" );
-			parameters.Set( "noticing", oneShot == MotionRoles.Notice );
+			parameters.Set( "action", oneShot ?? "none" );
+			parameters.Set( "acting", oneShot is not null && !rearm );
 			return;
 		}
 
@@ -251,6 +306,7 @@ public sealed partial class MgsvSoldier : BaseNpc
 		string motion;
 		if ( speed > ( WalkSpeed + RunSpeed ) * 0.5f ) motion = MotionRoles.Run;
 		else if ( speed > 5f ) motion = Awareness == SoldierAwareness.Relaxed && Phase == SoldierPhase.Sneak ? MotionRoles.Walk : MotionRoles.CautionWalk;
+		else if ( Crouched ) motion = InCover && HasSequence( MotionRoles.CoverIdle ) ? MotionRoles.CoverIdle : MotionRoles.CrouchIdle;
 		else if ( Checking ) motion = CheckingRight && HasSequence( MotionRoles.CheckAlt ) ? MotionRoles.CheckAlt : MotionRoles.Check;
 		else if ( OnCaution ) motion = MotionRoles.Check;
 		else if ( Awareness == SoldierAwareness.Spotted || Phase != SoldierPhase.Sneak ) motion = MotionRoles.AimIdle;

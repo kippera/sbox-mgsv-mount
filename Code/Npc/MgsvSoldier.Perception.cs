@@ -76,7 +76,9 @@ public sealed partial class MgsvSoldier
 		{
 			LastBand = "-";
 			NoticeMeter = MathF.Max( 0, NoticeMeter - 0.12f * dt );
-			if ( Awareness == SoldierAwareness.Spotted && sinceSeenSpotted > LoseSightAfter ) LoseSight( lastSeenPosition );
+			// Down behind cover he can't see, but while a squadmate still does he doesn't count it as lost
+			bool squadSees = InCover && Squad is { } squad && squad.SinceSeen < LoseSightAfter;
+			if ( Awareness == SoldierAwareness.Spotted && sinceSeenSpotted > LoseSightAfter && !squadSees ) LoseSight( lastSeenPosition );
 			return;
 		}
 
@@ -88,6 +90,7 @@ public sealed partial class MgsvSoldier
 			sinceSeenSpotted = 0;
 			lastSeenPosition = best.WorldPosition;
 			NoticeMeter = 1;
+			Squad?.Sighted( this, best );
 			// Keeps the others' picture current while he can see you
 			if ( sinceRadio > 2f ) { sinceRadio = 0; RaisePhase( SoldierPhase.Alert, lastSeenPosition, radio: true ); }
 			return;

@@ -24,34 +24,68 @@ public sealed partial class MgsvSoldier
 	/// </summary>
 	internal bool FireAt( GameObject target )
 	{
-		if ( !SoldierSettings.Shoot || !target.IsValid() ) return false;
+		if ( !SoldierSettings.Shoot || !target.IsValid() || ActionPlaying ) return false;
 		var muzzle = Muzzle();
 		var aim = CalculateAimPoint( target );
 		if ( muzzle.Distance( aim ) > FireRange * SoldierSettings.Metre ) return false;
 
 		// Fire discipline: not through a friend, and not at what he can't see
+		if ( SquadFire.FriendInLine( this, muzzle, aim, Spread( muzzle.Distance( aim ), 1f ) ) ) return false;
 		var check = Scene.Trace.Ray( muzzle, aim ).IgnoreGameObjectHierarchy( GameObject ).Run();
-		if ( check.Hit && ( !check.GameObject.IsValid() || check.GameObject.Root != target.Root ) ) return false;
+		if ( check.Hit && ( !check.GameObject.IsValid() || check.GameObject.Root != target.Root ) ) { SquadFire.Release( this ); return false; }
+		// ... and only two at a time on one target
+		if ( !SquadFire.TryTakeToken( this, target ) ) return false;
 
+		return Burst( muzzle, aim, target, 1f, 3, 6 );
+	}
+
+	/// <summary>
+	/// Suppressing fire at where <paramref name="target"/> was last known (<paramref name="point"/>): wider, shorter
+	/// bursts at chest height. Only if the shot would reach most of the way there (into the enemy's cover, not his own).
+	/// </summary>
+	internal bool SuppressAt( GameObject target, Vector3 point )
+	{
+		if ( !SoldierSettings.Shoot || ActionPlaying ) return false;
+		var muzzle = Muzzle();
+		var aim = point + Vector3.Up * 40f;
+		float distance = muzzle.Distance( aim );
+		if ( distance > FireRange * SoldierSettings.Metre ) return false;
+		var check = Scene.Trace.Ray( muzzle, aim ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "npc", "ragdoll", "trigger", "debris" ).Run();
+		if ( check.Hit && check.Distance < distance * 0.7f ) return false;
+		if ( SquadFire.FriendInLine( this, muzzle, aim, Spread( distance, 2f ) ) ) return false;
+		if ( !target.IsValid() || !SquadFire.TryTakeToken( this, target ) ) return false;
+		return Burst( muzzle, aim, target, 2f, 2, 4 );
+	}
+
+	bool Burst( Vector3 muzzle, Vector3 aim, GameObject target, float spreadScale, int least, int most )
+	{
+		if ( Magazine < 0 ) Magazine = Math.Max( 1, SoldierSettings.Magazine );
 		if ( nextRound > 0 ) return true;
 		if ( roundsLeft <= 0 )
 		{
-			roundsLeft = Game.Random.Int( 3, 6 );
+			roundsLeft = Game.Random.Int( least, most );
 		}
-		Round( muzzle, aim, target );
+		Round( muzzle, aim, target, spreadScale );
 		roundsLeft--;
 		nextRound = roundsLeft > 0 ? 1f / RoundsPerSecond : Game.Random.Float( 0.6f, 1.4f );
+		if ( --Magazine <= 0 )
+		{
+			roundsLeft = 0;
+			StartReload();
+		}
 		return true;
 	}
 
+	/// <summary>Degrees off: a steady base, wider with distance.</summary>
+	static float Spread( float distance, float scale ) => ( 1.5f + distance / SoldierSettings.Metre * 0.06f ) * scale;
+
 	Vector3 Muzzle() => WorldPosition + Vector3.Up * MathF.Max( EyeHeight - 10f, 30f ) + WorldRotation.Forward * 18f + WorldRotation.Right * 6f;
 
-	void Round( Vector3 muzzle, Vector3 aim, GameObject target )
+	void Round( Vector3 muzzle, Vector3 aim, GameObject target, float spreadScale )
 	{
-		float metres = muzzle.Distance( aim ) / SoldierSettings.Metre;
-		float visibility = target.GetComponent<PlayerController>() is { } player ? FoxPerception.Visibility( player ) : 1f;
-		// Degrees off: a steady base, wider with distance, narrower against someone hard to see
-		float spread = ( 1.5f + metres * 0.06f ) * MathX.Lerp( 0.8f, 1.3f, Math.Clamp( visibility - 0.3f, 0, 1 ) );
+		float visibility = target.IsValid() && target.GetComponent<PlayerController>() is { } player ? FoxPerception.Visibility( player ) : 1f;
+		// Narrower against someone hard to see
+		float spread = Spread( muzzle.Distance( aim ), spreadScale ) * MathX.Lerp( 0.8f, 1.3f, Math.Clamp( visibility - 0.3f, 0, 1 ) );
 		var direction = ( aim - muzzle ).Normal;
 		var off = Rotation.From( Game.Random.Float( -spread, spread ), Game.Random.Float( -spread, spread ), 0 );
 		direction = ( Rotation.LookAt( direction ) * off ).Forward;

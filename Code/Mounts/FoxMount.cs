@@ -53,6 +53,9 @@ public abstract class FoxMount : BaseGameMount
 	/// </summary>
 	private protected string IndexStamp { get; set; }
 
+	/// <summary>The game's install folder (read only), or null where the mount doesn't offer it.</summary>
+	internal virtual BaseFileSystem GameFileSystem => null;
+
 	/// <summary>Short name for log lines, e.g. "MGSV TPP mount".</summary>
 	internal abstract string LogName { get; }
 

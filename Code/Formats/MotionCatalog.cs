@@ -224,11 +224,31 @@ namespace FoxEngine.Formats
 		/// <summary>The look-around's other side: <see cref="Check"/> while turning left, this while turning right.</summary>
 		public const string CheckAlt = "check_alt";
 
+		/// <summary>Squads (stage 3c): crouched behind low cover (a loop), and the one-shots squad soldiers play.</summary>
+		public const string CoverIdle = "cover_idle", Reload = "reload", Radio = "radio", GrenadeHigh = "grenade_high", GrenadeLow = "grenade_low";
+
+		/// <summary>
+		/// The game's hand signals (squads, silent phases): point / send forward, left, right; beckon ("come here");
+		/// raised fist (hold) and lowering it; the caution "come with me".
+		/// </summary>
+		public const string SignalGoF = "signal_go_f", SignalGoL = "signal_go_l", SignalGoR = "signal_go_r", SignalComeF = "signal_come_f",
+			SignalStop = "signal_stop", SignalStopEnd = "signal_stop_end", SignalWithMe = "signal_with_me";
+
 		/// <summary>The order clips are listed in: the idle first (the loop a spawned character plays), then the others.</summary>
-		public static readonly string[] Order = { Idle, Walk, Run, CrouchIdle, AimIdle, Fly, Notice, CautionWalk, Check, CheckAlt };
+		public static readonly string[] Order =
+		{
+			Idle, Walk, Run, CrouchIdle, AimIdle, Fly, Notice, CautionWalk, Check, CheckAlt,
+			CoverIdle, Reload, Radio, GrenadeHigh, GrenadeLow, SignalGoF, SignalGoL, SignalGoR, SignalComeF, SignalStop, SignalStopEnd, SignalWithMe,
+		};
+
+		/// <summary>Every role played once rather than looped.</summary>
+		public static readonly string[] OneShots =
+		{
+			Notice, Reload, Radio, GrenadeHigh, GrenadeLow, SignalGoF, SignalGoL, SignalGoR, SignalComeF, SignalStop, SignalStopEnd, SignalWithMe,
+		};
 
 		/// <summary>Roles played once rather than looped.</summary>
-		public static bool IsOneShot( string role ) => role == Notice;
+		public static bool IsOneShot( string role ) => Array.IndexOf( OneShots, role ) >= 0;
 	}
 
 	/// <summary>One clip to bake: which archive, which clip in it, what it is for.</summary>
@@ -350,7 +370,7 @@ namespace FoxEngine.Formats
 			// People. Soldiers carry rifles in the game, so their set holds one (the hands grip an absent rifle);
 			// everyone else gets the player's unarmed set.
 			Add( "tpp_soldier", false, HumanRig, null, "soldier2/Soldier_common.mtar",
-				"TPP soldier with an assault rifle (enetasr): patrol idle and walk, run, crouched and standing ready idles; notice, ready walk and look-around for stage 3b",
+				"TPP soldier with an assault rifle (enetasr): patrol idle and walk, run, crouched and standing ready idles; notice, ready walk and look-around for stage 3b; cover idle, reload, radio, grenade throws and hand signals for squads",
 				( MotionRoles.Idle, "enet/enetasr/enetasr_s_pat_idl_a", null ),
 				( MotionRoles.Walk, "enet/enetasr/enetasr_s_patwlk_f", null ),
 				( MotionRoles.Run, "enet/enetasr/enetasr_s_run_f_a", null ),
@@ -359,7 +379,20 @@ namespace FoxEngine.Formats
 				( MotionRoles.Notice, "enet/enetasr/enetasr_s_ntc_ner_pat_a", null ),
 				( MotionRoles.CautionWalk, "enet/enetasr/enetasr_s_rdywlk_f000", null ),
 				( MotionRoles.Check, "enet/enetasr/enetasr_s_ctn_idl_a", null ),
-				( MotionRoles.CheckAlt, "enet/enetasr/enetasr_s_ctn_idl_b", null ) );
+				( MotionRoles.CheckAlt, "enet/enetasr/enetasr_s_ctn_idl_b", null ),
+				// Squads: TPP has no looping cover idle; the cover fidget starts and ends on the same pose, so it loops
+				( MotionRoles.CoverIdle, "enet/enetasr/enetasr_q_cov_r_idl_act_a", null ),
+				( MotionRoles.Reload, "enet/enetasr/enetasr_s_rdy_rld_c", null ),
+				( MotionRoles.Radio, "enet/enetasr/enetasr_s_rdo_rdy_st", null ),
+				( MotionRoles.GrenadeHigh, "enet/enetasr/enetasr_s_thr_gnd_hi", null ),
+				( MotionRoles.GrenadeLow, "enet/enetasr/enetasr_s_thr_gnd_low", null ),
+				( MotionRoles.SignalGoF, "enet/enetasr/enetasr_s_hnd_sgn_rdy_go_f", null ),
+				( MotionRoles.SignalGoL, "enet/enetasr/enetasr_s_hnd_sgn_rdy_go_l", null ),
+				( MotionRoles.SignalGoR, "enet/enetasr/enetasr_s_hnd_sgn_rdy_go_r", null ),
+				( MotionRoles.SignalComeF, "enet/enetasr/enetasr_s_hnd_sgn_rdy_com_f", null ),
+				( MotionRoles.SignalStop, "enet/enetasr/enetasr_s_hnd_sgn_rdy_stp_st", null ),
+				( MotionRoles.SignalStopEnd, "enet/enetasr/enetasr_s_hnd_sgn_rdy_stp_ed", null ),
+				( MotionRoles.SignalWithMe, "enet/enetasr/enetasr_s_ntc_go_wth_me_ctn_f", null ) );
 			Add( "tpp_unarmed", false, HumanRig, null, "player2/player2_resident.mtar",
 				"TPP player, no weapon (snapnon): stand and crouch idles, walk, run",
 				( MotionRoles.Idle, "snap/snapnon/snapnon_s_idl_l", null ),
@@ -367,7 +400,7 @@ namespace FoxEngine.Formats
 				( MotionRoles.Run, "snap/snapnon/snapnon_s_rn_lp_vr1_l", null ),
 				( MotionRoles.CrouchIdle, "snap/snapnon/snapnon_q_idl_l", null ) );
 			Add( "gz_soldier", true, HumanRig, null, "soldier/SoldierGz_layers.mtar",
-				"GZ soldier with an assault rifle (enemasr): patrol idle and walk, run, crouch idle, ready idle; notice, ready walk and look-around for stage 3b",
+				"GZ soldier with an assault rifle (enemasr): patrol idle and walk, run, crouch idle, ready idle; notice, ready walk and look-around for stage 3b; cover idle, reload, radio, grenade throws, point and hold signals for squads",
 				( MotionRoles.Idle, "enem/enemasr/enemasr_s_pat_idl_a", null ),
 				( MotionRoles.Walk, "enem/enemasr/enemasr_s_patwlk_f_a", null ),
 				( MotionRoles.Run, "enem/enemasr/enemasr_s_run_f_a", null ),
@@ -375,7 +408,16 @@ namespace FoxEngine.Formats
 				( MotionRoles.AimIdle, "enem/enemasr/enemasr_s_rdy_idl", null ),
 				( MotionRoles.Notice, "enem/enemasr/enemasr_s_ntc_ner_patidl_f", null ),
 				( MotionRoles.CautionWalk, "enem/enemasr/enemasr_s_rdywlk_f000", null ),
-				( MotionRoles.Check, "enem/enemasr/enemasr_s_rdy_idl", null ) );
+				( MotionRoles.Check, "enem/enemasr/enemasr_s_rdy_idl", null ),
+				// Squads: GZ has only the forward point and the fist hold of the hand signals
+				( MotionRoles.CoverIdle, "enem/enemasr/enemasr_q_cov_r_idl_a", null ),
+				( MotionRoles.Reload, "enem/enemasr/enemasr_s_rdy_rld_c", null ),
+				( MotionRoles.Radio, "enem/enemasr/enemasr_s_rdo_rdy_st", null ),
+				( MotionRoles.GrenadeHigh, "enem/enemasr/enemasr_s_thr_gnd_hi_b", null ),
+				( MotionRoles.GrenadeLow, "enem/enemasr/enemasr_s_thr_gnd_low_b", null ),
+				( MotionRoles.SignalGoF, "enem/enemasr/enemasr_s_sgn_go_f", null ),
+				( MotionRoles.SignalStop, "enem/enemasr/enemasr_s_sgn_stp_f_st", null ),
+				( MotionRoles.SignalStopEnd, "enem/enemasr/enemasr_s_sgn_stp_f_ed", null ) );
 			Add( "gz_unarmed", true, HumanRig, null, "player/TppGzPlayer_layers.mtar",
 				"GZ player, no weapon (snapnon): stand and crouch idles, walk, run",
 				( MotionRoles.Idle, "snap/snapnon/snapnon_s_idl_l", null ),

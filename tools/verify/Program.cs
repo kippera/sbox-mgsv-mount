@@ -51,6 +51,8 @@ using FoxEngine.Formats;
 ///   POSE=1            PoseProbe: animation space checks, synthetic clips with known answers, and catalogue clips
 ///                     decoded as the mount bakes them, posed and exported (POSE_RECIPE, POSE_CLIP=core#idle,
 ///                     POSE_FRAMES=quarters, POSE_OUT, POSE_SWEEP)
+///   VOICE=1           VoiceProbe: the soldier callout lines decoded from the voice banks (VOICE_OUT=dir writes .ogg (PCM: .wav),
+///                     VOICE_LANG=russian,...)
 /// </summary>
 static class Program
 {
@@ -247,6 +249,7 @@ static class Program
 		failures += MotionCatalogProbe.Run( game, index, names );
 		failures += PoseProbe.Run( game, index, names );
 		failures += SensesProbe.Run( game, index, names );
+		failures += VoiceProbe.Run( game, index, names );
 		failures += CensusProbe.Run( game, index, names );
 		if ( Env( "READALL" ) == "1" ) failures += ReadAll( game, index, names );
 		return failures;

@@ -1,0 +1,229 @@
+using System;
+using System.Collections.Generic;
+
+namespace FoxEngine.Formats
+{
+	/// <summary>Which of the games' soldier voice banks a soldier speaks from.</summary>
+	public enum VoiceLanguage { Russian, Afrikaans, English, Female, Child, GroundZeroes }
+
+	/// <summary>One line the game can say for a callout: the dialogue event and the game's own speech label.</summary>
+	public readonly struct VoiceLabel
+	{
+		public readonly string Event, Label;
+		public VoiceLabel( string ev, string label ) { Event = ev; Label = label; }
+		public bool Radio => Event == VoiceLines.RadioEvent;
+		public override string ToString() => $"{Event}/{Label}";
+	}
+
+	/// <summary>
+	/// The soldier callouts (the squad code's names, see FoxEngine.Npc.Callouts) mapped to the game's speech labels, read
+	/// from the games' English subtitles of each label (dd_vox_ene: EVxnnn; radio dd_vox_cp_radio: CPRnnnn_00), and the
+	/// bank each language is in. cover_me and reloading have no subtitled line: their picks are the closest subtitled ones.
+	/// </summary>
+	public static class VoiceLines
+	{
+		public const string SpeechEvent = "dd_vox_ene", RadioEvent = "dd_vox_cp_radio";
+		public const string AssetFolder = "/Assets/tpp/sound/asset/";
+
+		/// <summary>The game executable that holds the Vorbis codebook library, relative to the install folder.</summary>
+		public static string Executable( bool groundZeroes ) => groundZeroes ? "MgsGroundZeroes.exe" : "mgsvtpp.exe";
+
+		/// <summary>The languages a game has banks for.</summary>
+		public static VoiceLanguage[] Languages( bool groundZeroes ) => groundZeroes
+			? new[] { VoiceLanguage.GroundZeroes }
+			: new[] { VoiceLanguage.Russian, VoiceLanguage.Afrikaans, VoiceLanguage.English, VoiceLanguage.Female, VoiceLanguage.Child };
+
+		static VoiceLabel[] Speech( params string[] labels ) => Array.ConvertAll( labels, l => new VoiceLabel( SpeechEvent, l ) );
+		static VoiceLabel[] Radio( params string[] labels ) => Array.ConvertAll( labels, l => new VoiceLabel( RadioEvent, l ) );
+
+		/// <summary>Callout name to the labels it may use, most fitting first (any of them is picked at random).</summary>
+		public static readonly Dictionary<string, VoiceLabel[]> Table = new Dictionary<string, VoiceLabel[]>
+		{
+			["notice"] = Speech( "EVN120", "EVN170", "EVN180" ),
+			["contact"] = Speech( "EVC110", "EVN150", "EVB071" ),
+			["radio_alert"] = Radio( "cpr0010_00", "CPR0410_00", "CPR0033_00" ),
+			["cover_me"] = Speech( "EVC200", "EVC190" ),
+			["moving"] = Speech( "EVC210" ),
+			["flanking"] = Speech( "EVC100" ),
+			["suppressing"] = Speech( "EVC290" ),
+			["reloading"] = Speech( "EVC320" ),
+			["grenade_out"] = Speech( "EVC290" ),
+			["lost_sight"] = Speech( "EVB072", "EVE110", "EVB082", "EVC180" ),
+			["searching"] = Speech( "EVE090", "EVE130", "EVE140", "EVE100" ),
+			["all_clear"] = Speech( "EVE170", "EVE150", "EVE160", "EVE180" ),
+			["man_down"] = Speech( "EVE080", "EVR100", "EVR120" ),
+			["order_advance"] = Speech( "EVC390", "EVC020", "EVC041" ),
+			["order_hold"] = Speech( "EVC040", "EVC030" ),
+		};
+
+		/// <summary>
+		/// EVC290 holds two variants: "Take this!" (first) and "Fire in the hole!" (second); these callouts pin theirs.
+		/// Other callouts pick any variant.
+		/// </summary>
+		public static int PinnedVariant( string callout ) => callout == "suppressing" ? 0 : callout == "grenade_out" ? 1 : -1;
+
+		/// <summary>The bank of a language (TPP's /Assets/tpp/sound/asset/; Ground Zeroes uses the same path in its own archives).</summary>
+		public static string BankPath( VoiceLanguage language )
+		{
+			switch ( language )
+			{
+				case VoiceLanguage.Russian: return AssetFolder + "vox_ene_common_ru.sbp";
+				case VoiceLanguage.Afrikaans: return AssetFolder + "vox_ene_common_af.sbp";
+				case VoiceLanguage.Female: return AssetFolder + "vox_ene_common_fml.sbp";
+				case VoiceLanguage.Child: return AssetFolder + "vox_child.sbp";
+				default: return AssetFolder + "vox_ene_common.sbp";
+			}
+		}
+
+		/// <summary>The speaker the dialogue tree is keyed by: ene_a..ene_d plus the language suffix.</summary>
+		public static string Speaker( VoiceLanguage language, int voice )
+		{
+			string suffix = language == VoiceLanguage.Russian ? "_ru" : language == VoiceLanguage.Afrikaans ? "_af" : language == VoiceLanguage.Female ? "_fml" : "";
+			return "ene_" + (char)( 'a' + ( ( voice % 4 ) + 4 ) % 4 ) + suffix;
+		}
+
+		/// <summary>Picks the language from a character's id/model path ("…/svs0_rfl_v00_a"), title and side.</summary>
+		public static VoiceLanguage ForCharacter( string id, string title, bool groundZeroes, bool diamondDogs )
+		{
+			if ( groundZeroes ) return VoiceLanguage.GroundZeroes;
+			string stem = id ?? "";
+			int slash = stem.LastIndexOf( '/' );
+			if ( slash >= 0 ) stem = stem.Substring( slash + 1 );
+			stem = stem.ToLowerInvariant();
+			bool female = ( title ?? "" ).IndexOf( "female", StringComparison.OrdinalIgnoreCase ) >= 0 || stem.Contains( "enef" ) || stem.StartsWith( "dds6" );
+			if ( stem.StartsWith( "chd" ) ) return VoiceLanguage.Child;
+			if ( female ) return VoiceLanguage.Female;
+			if ( diamondDogs || stem.StartsWith( "dd" ) ) return VoiceLanguage.English;
+			if ( stem.StartsWith( "sv" ) ) return VoiceLanguage.Russian;
+			if ( stem.StartsWith( "pf" ) ) return VoiceLanguage.Afrikaans;
+			return VoiceLanguage.English;
+		}
+	}
+
+	/// <summary>One playable line: Ogg Vorbis bytes, or raw PCM for the few plain wems.</summary>
+	public sealed class VoiceClip
+	{
+		public string Name;
+		public byte[] Data;
+		public bool Pcm;
+		public int Channels, Rate, Bits;
+		public float Seconds;
+	}
+
+	/// <summary>
+	/// The callout lines of one language bank, decoded up front so the 50 MB bank needn't stay in memory: per speaker,
+	/// per callout, per label, its variants as clips. Engine-neutral (the mount turns clips into sounds).
+	/// </summary>
+	public sealed class VoiceBank
+	{
+		public readonly VoiceLanguage Language;
+		/// <summary>(speaker voice 0..3, callout) to its labels, each with the clips of its variants.</summary>
+		readonly Dictionary<(int, string), List<List<VoiceClip>>> lines = new Dictionary<(int, string), List<List<VoiceClip>>>();
+		public readonly List<string> Problems = new List<string>();
+		public int Resolved, Missing, Failed;
+
+		public VoiceBank( VoiceLanguage language ) { Language = language; }
+
+		/// <summary>Decodes every callout label for the four speakers from a bank package's bytes.</summary>
+		public static VoiceBank Build( VoiceLanguage language, byte[] package, WwiseCodebooks books )
+		{
+			var bank = new VoiceBank( language );
+			var wwise = new WwiseBank( SoundPackage.Read( package ) );
+			var decoded = new Dictionary<uint, VoiceClip>();
+			for ( int voice = 0; voice < 4; voice++ )
+			{
+				string speaker = VoiceLines.Speaker( language, voice );
+				foreach ( var pair in VoiceLines.Table )
+				{
+					var perLabel = new List<List<VoiceClip>>();
+					foreach ( var label in pair.Value )
+					{
+						var clips = new List<VoiceClip>();
+						uint node = wwise.ResolveDialogue( WwiseBank.Fnv1Lower( label.Event ),
+							new[] { WwiseBank.Fnv1Lower( speaker ), WwiseBank.Fnv1Lower( label.Label ) }, anyFirst: true );
+						if ( node == 0 ) { bank.Missing++; perLabel.Add( clips ); continue; }
+						var variants = wwise.Variants( node );
+						int pinned = VoiceLines.PinnedVariant( pair.Key );
+						for ( int v = 0; v < variants.Count; v++ )
+						{
+							if ( pinned >= 0 && variants.Count > 1 && v != pinned ) continue;
+							foreach ( var wem in variants[v] )
+							{
+								if ( !decoded.TryGetValue( wem, out var clip ) )
+								{
+									clip = Decode( wwise, wem, $"{speaker}_{label.Label}_{v}_{wem:x8}", books, bank.Problems );
+									decoded[wem] = clip;
+								}
+								if ( clip != null ) clips.Add( clip );
+							}
+						}
+						if ( clips.Count > 0 ) bank.Resolved++; else bank.Failed++;
+						perLabel.Add( clips );
+					}
+					bank.lines[(voice, pair.Key)] = perLabel;
+				}
+			}
+			return bank;
+		}
+
+		static VoiceClip Decode( WwiseBank bank, uint wem, string name, WwiseCodebooks books, List<string> problems )
+		{
+			try
+			{
+				var bytes = bank.ReadWem( wem );
+				if ( bytes == null ) { problems.Add( $"{name}: wem {wem:x8} not in the bank" ); return null; }
+				var riff = WwiseRiff.Read( bytes );
+				if ( riff.IsPcm )
+				{
+					var pcm = new byte[riff.DataSize];
+					Buffer.BlockCopy( bytes, riff.DataOffset, pcm, 0, riff.DataSize );
+					int bits = riff.BitsPerSample == 0 ? 16 : riff.BitsPerSample;
+					return new VoiceClip { Name = name, Data = pcm, Pcm = true, Channels = riff.Channels, Rate = (int)riff.Rate, Bits = bits,
+						Seconds = pcm.Length / (float)Math.Max( 1, riff.Channels * riff.Rate * bits / 8 ) };
+				}
+				if ( books == null ) { problems.Add( $"{name}: no codebook library for Vorbis" ); return null; }
+				var ogg = WwiseVorbis.ToOgg( riff, books, out var info );
+				return new VoiceClip { Name = name, Data = ogg, Channels = info.Channels, Rate = info.Rate, Bits = 16, Seconds = info.Samples / (float)Math.Max( 1, info.Rate ) };
+			}
+			catch ( Exception e )
+			{
+				problems.Add( $"{name}: {e.Message}" );
+				return null;
+			}
+		}
+
+		/// <summary>The labels of a callout for a speaker (each a list of variant clips; empty lists for labels not found).</summary>
+		public IReadOnlyList<List<VoiceClip>> Labels( int voice, string callout ) =>
+			lines.TryGetValue( (( voice % 4 + 4 ) % 4, callout), out var found ) ? found : (IReadOnlyList<List<VoiceClip>>)Array.Empty<List<VoiceClip>>();
+
+		/// <summary>A clip for a callout picked by a seed (the same seed picks the same line on every machine); null if none.</summary>
+		public VoiceClip Pick( int voice, string callout, int seed )
+		{
+			var labels = Labels( voice, callout );
+			int total = 0;
+			foreach ( var l in labels ) total += l.Count;
+			if ( total == 0 ) return null;
+			int n = (int)( (uint)seed % (uint)total );
+			foreach ( var l in labels )
+			{
+				if ( n < l.Count ) return l[n];
+				n -= l.Count;
+			}
+			return null;
+		}
+
+		public long Bytes
+		{
+			get
+			{
+				var seen = new HashSet<VoiceClip>();
+				long total = 0;
+				foreach ( var labels in lines.Values )
+					foreach ( var l in labels )
+						foreach ( var c in l )
+							if ( seen.Add( c ) ) total += c.Data.Length;
+				return total;
+			}
+		}
+	}
+}

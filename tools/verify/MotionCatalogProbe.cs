@@ -86,7 +86,10 @@ public static class MotionCatalogProbe
 						: $"  (note) archive has {list.UnitCount} units / {list.SegmentCount} segments, unlike its rig";
 				// The look-around plays only a couple of seconds of each side's clip, never reaching the end: unflagged is fine
 				bool shortPlay = clip.Role == MotionRoles.Check || clip.Role == MotionRoles.CheckAlt;
-				string loopNote = clip.Looping && !info.Loops ? shortPlay ? "  (not flagged to loop; played in short turns)" : "  ! not flagged to loop" : "";
+				// TPP's cover fidget is looped on purpose (its first and last frames match; TPP has no looping cover idle)
+				bool loopedByChoice = clip.Role == MotionRoles.CoverIdle;
+				string loopNote = clip.Looping && !info.Loops ? shortPlay ? "  (not flagged to loop; played in short turns)"
+					: loopedByChoice ? "  (not flagged to loop; looped by choice)" : "  ! not flagged to loop" : "";
 				if ( loopNote.StartsWith( "  !" ) ) failures++;
 				string curves = info.Segments > 0 ? $"{info.AnimatedSegments}/{info.Segments} curves" : $"{info.Units} units (FoxData layout)";
 				Console.WriteLine( $"{game}: motions:   {clip.Role,-12} {clip.Name,-34} #{info.Index,-5} {info.FrameCount,5} frames, {info.LoopingUnits}/{info.Units} units loop, {curves}  [{Short( clip.Mtar )}, {list.Clips.Count} clips, {Size( index, packages, clip.Mtar )}]{rigNote}{loopNote}" );

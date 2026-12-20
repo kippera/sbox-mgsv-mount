@@ -12,7 +12,8 @@ namespace FoxEngine.Resource;
 /// has them) and one clip per role from the same per-frame bone transforms <see cref="AnimationBaker"/> uses.
 /// <para>
 /// Parameters, set each frame by <see cref="Npc.MgsvSoldier"/>: <c>speed</c> (inches per second over the ground),
-/// <c>stance</c> (relaxed, alert, check), <c>noticing</c> (true while the start at a noise plays).
+/// <c>stance</c> (relaxed, alert, check, check_alt, crouch, cover), <c>action</c> (the one-shot role) and <c>acting</c> (true while
+/// it plays; dropped for a frame to replay the same role).
 /// </para>
 /// </summary>
 internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoader<FoxMount>
@@ -97,9 +98,8 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 	{
 		var builder = new GraphBuilder().WithSkeleton( skeleton );
 		var speed = builder.FloatParameter( "speed", 0, 400 );
-		var stance = builder.IdParameter( "stance", "relaxed", "alert", "check", "check_alt" );
-		var noticing = builder.BoolParameter( "noticing" );
-
+		var stance = builder.IdParameter( "stance", "relaxed", "alert", "check", "check_alt", "crouch", "cover" );
+		
 		GraphBuilder.Node Loop( string role, string fallback = null ) =>
 			builder.Clip( clips.GetValueOrDefault( role ) ?? clips.GetValueOrDefault( fallback ?? MotionRoles.Idle ) ?? clips[MotionRoles.Idle],
 				new() { Looping = true, SampleRootMotion = false } );
@@ -113,20 +113,32 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 		var check = stances.AddState( Gait( Loop( MotionRoles.Check, MotionRoles.AimIdle ), MotionRoles.CautionWalk, CautionSpeed ) );
 		var checkAlt = stances.AddState( Gait( Loop( MotionRoles.CheckAlt, MotionRoles.Check ), MotionRoles.CautionWalk, CautionSpeed ) );
 		var fade = new GraphBuilder.TransitionSettings { Duration = 0.4f };
-		var named = new[] { (relaxed, "relaxed"), (alert, "alert"), (check, "check"), (checkAlt, "check_alt") };
+		// Squads: crouched (in the open, or behind cover); he stands to move
+		var crouch = stances.AddState( Gait( Loop( MotionRoles.CrouchIdle, MotionRoles.AimIdle ), MotionRoles.CautionWalk, CautionSpeed ) );
+		var cover = stances.AddState( Gait( Loop( MotionRoles.CoverIdle, MotionRoles.CrouchIdle ), MotionRoles.CautionWalk, CautionSpeed ) );
+		var named = new[] { (relaxed, "relaxed"), (alert, "alert"), (check, "check"), (checkAlt, "check_alt"), (crouch, "crouch"), (cover, "cover") };
 		foreach ( var (from, _) in named )
 			foreach ( var (to, id) in named )
 				if ( from != to ) stances.AddTransition( from, to, builder.IdCompare( stance, id ), fade );
 
-		GraphBuilder.Node output = stances;
-		if ( clips.TryGetValue( MotionRoles.Notice, out var notice ) )
+			GraphBuilder.Node output = stances;
+		// One-shots (the start at a noise, reload, radio, grenade throws, hand signals): one state per role the model
+		// has, entered while "acting" with "action" set to its role, left when it completes or the soldier drops "acting"
+		var roles = MotionRoles.OneShots.Where( clips.ContainsKey ).ToArray();
+		if ( roles.Length > 0 )
 		{
+			var action = builder.IdParameter( "action", new[] { "none" }.Concat( roles ).ToArray() );
+			var acting = builder.BoolParameter( "acting" );
 			var oneShots = builder.StateMachine();
 			var off = oneShots.AddOffState();
-			var playing = oneShots.AddState( builder.Clip( notice, new() { Looping = false, SampleRootMotion = false } ) );
 			var blend = new GraphBuilder.TransitionSettings { Duration = 0.25f };
-			oneShots.AddTransition( off, playing, noticing, blend );
-			oneShots.AddTransition( playing, off, builder.Or( builder.Not( noticing ), oneShots.Completed( playing, 0.25f ) ), blend );
+			foreach ( var role in roles )
+			{
+				var playing = oneShots.AddState( builder.Clip( clips[role], new() { Looping = false, SampleRootMotion = false } ) );
+				var chosen = builder.IdCompare( action, role );
+				oneShots.AddTransition( off, playing, builder.And( acting, chosen ), blend );
+				oneShots.AddTransition( playing, off, builder.Or( builder.Not( acting ), builder.Not( chosen ), oneShots.Completed( playing, 0.25f ) ), blend );
+			}
 			output = builder.Layers( stances ).AddLayer( oneShots, new() { Weight = builder.Constant( 1f ), IgnoreEvents = true } );
 		}
 

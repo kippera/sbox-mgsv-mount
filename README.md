@@ -194,6 +194,22 @@ the alert becomes evasion (searching points around where you were last known, ri
 the player's side. Console: `mgsv_ai_shoot 0|1`, `mgsv_ai_damage` (per hit, default 5), `mgsv_ai_radio` (metres,
 default 120), `mgsv_ai_phase_scale` (multiplies the phase timers; 0.1 runs the whole cycle in about half a minute).
 
+Squads (stage 3c, built 2026-12-20, not yet seen in s&box): soldiers on evasion or alert form squads of up to four of
+their side within 40 m (`Code/Npc/Squad*.cs`, `SoldierSquad.cs`); the leader is the one flagged `SquadLeader`, else the
+one furthest back. In a fight, whoever sees you fires from cover in the game's rhythm (down about 4 s, up 2 s: GZ's
+threat rise/down times), over low cover or stepping out round high cover; cover is found on the navigation mesh by
+tracing from your eye. At most two soldiers fire at one target at a time, nobody fires with a friend in the line, and
+each reloads after 30 rounds. The others hold cover or bound closer in pairs (one runs while his partner covers); after
+losing sight one keeps suppressing where you were for a few seconds. If you stay in one place for 20 s, one goes round
+your side (the game's behind-around: 20 m out, 90° off). Now and then one throws a grenade (the game's odds and waits;
+a placeholder ball and blast). While searching quietly (evasion) they move in pairs, the follower covering his sector,
+and the leader uses the game's hand signals: sending a pair with a point, calling one back, a raised fist when someone
+hears something, then pointing his pair at it and the other round its side. Soldiers call out (contact, moving, cover
+me, reloading, grenade, man down, orders ...) through `SoldierVoice`. TPP soldiers have the full set of signals; GZ
+soldiers only point forward and hold. Console: `mgsv_ai_squads 0|1`, `mgsv_ai_debug_squad 1` (squad, leader, role,
+fire turn, magazine, cover, last callout, signal), `mgsv_ai_fire_tokens`, `mgsv_ai_grenades 0|1`, `mgsv_ai_gestures
+0|1`, and the cover, flank and grenade tunables (`mgsv_ai_cover_*`, `mgsv_ai_flank_*`, `mgsv_ai_grenade_*`).
+
 Known: the rates at which each cone fills the meter, and which movement makes which noise, are our tuning (the game
 keeps them in C++); upper-body aiming while walking needs the animation graph (3c, `docs/ANIMGRAPH_RESEARCH.md`).
 
