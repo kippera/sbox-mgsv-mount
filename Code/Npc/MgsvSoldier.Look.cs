@@ -66,6 +66,9 @@ public sealed partial class MgsvSoldier
 		}
 	}
 
+	/// <summary>Debug line: what he gazes at and the aim/head parameters sent to the graph.</summary>
+	string GazeDebug => $"{Gaze} aim {aimWeight:0.0} y{aimYaw:0} p{aimPitch:0}  head {lookWeight:0.0} y{lookYaw:0} p{lookPitch:0}{( SoldierSettings.AimTest ? " TEST" : "" )}";
+
 	// Graph parameters, smoothed on each client
 	Vector2 smoothedMove;
 	float aimWeight, aimYaw, aimPitch, lookWeight, lookYaw, lookPitch;
@@ -91,6 +94,14 @@ public sealed partial class MgsvSoldier
 			aimYaw = aimYaw.LerpTo( Math.Clamp( yaw, -60f, 60f ), turn );
 			aimPitch = aimPitch.LerpTo( Math.Clamp( pitch, -60f, 50f ), turn );
 		}
+		if ( SoldierSettings.AimTest )
+		{
+			// Sweep both layers through their range, whatever he is doing, to see whether the graph applies them
+			float t = Time.Now;
+			aimWeight = 1f; aimYaw = MathF.Sin( t * 0.7f ) * 55f; aimPitch = MathF.Sin( t * 1.1f ) * 45f;
+			lookWeight = 1f; lookYaw = MathF.Sin( t * 0.9f ) * 65f; lookPitch = MathF.Sin( t * 1.3f ) * 30f;
+			parameters.Set( "look", lookWeight ); parameters.Set( "look_yaw", lookYaw ); parameters.Set( "look_pitch", lookPitch );
+		}
 		parameters.Set( "aim", aimWeight );
 		parameters.Set( "aim_yaw", aimYaw );
 		parameters.Set( "aim_pitch", aimPitch );
@@ -104,6 +115,7 @@ public sealed partial class MgsvSoldier
 			lookYaw = lookYaw.LerpTo( Math.Clamp( headYaw, -70f, 70f ), turn );
 			lookPitch = lookPitch.LerpTo( Math.Clamp( -headPitch, -35f, 40f ), turn );
 		}
+		if ( SoldierSettings.AimTest ) return;
 		parameters.Set( "look", lookWeight );
 		parameters.Set( "look_yaw", lookYaw );
 		parameters.Set( "look_pitch", lookPitch );

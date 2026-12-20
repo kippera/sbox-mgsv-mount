@@ -71,6 +71,9 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 
 		if ( !byRole.ContainsKey( MotionRoles.Idle ) ) return null;
 		var aimPoses = sheet is not null && aimIdle is not null && skeleton.MaskCount > 0 ? AimPoses( skeleton, geometry, sheet, aimIdle, model ) : null;
+		int headIndex = HeadBones.Select( b => BoneIndex( geometry, b ) ).FirstOrDefault( i => i > 0, -1 );
+		Log.Info( $"FoxEngine: soldier graph for {model}: aim sheet {( sheet is null ? "missing" : "found" )}, aim idle {( aimIdle is null ? "missing" : "found" )}, "
+			+ $"masks {skeleton.MaskCount}, aim poses {aimPoses?.Count ?? 0}, head bone {( headIndex > 0 ? geometry.Bones[headIndex].Name : "none" )}" );
 		return BuildGraph( skeleton, geometry, byRole, aimPoses );
 	}
 

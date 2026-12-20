@@ -172,4 +172,8 @@ public static class SoldierSettings
 	/// <summary>Volume scale for soldier callouts.</summary>
 	[ConVar( "mgsv_ai_voice_volume", Help = "Volume scale for soldier callouts (default 1.5)" )]
 	public static float VoiceVolume { get; set; } = 1.5f;
+
+	/// <summary>Diagnostic: sweeps the aim and head-look layers through their range on every soldier.</summary>
+	[ConVar( "mgsv_ai_aim_test", Help = "Sweep every soldier's aim and head look through their range (diagnostic)" )]
+	public static bool AimTest { get; set; } = false;
 }

@@ -372,7 +372,7 @@ public sealed partial class MgsvSoldier : BaseNpc
 
 	void DrawDebug()
 	{
-		var text = $"{Phase}{( Phase != SoldierPhase.Sneak ? $" {PhaseLeft:0}s" : "" )}\n{Awareness}{( Checking ? " (checking)" : "" )}\nnotice {NoticeMeter:0.00}  {LastBand}";
+		var text = $"{Phase}{( Phase != SoldierPhase.Sneak ? $" {PhaseLeft:0}s" : "" )}\n{Awareness}{( Checking ? " (checking)" : "" )}\nnotice {NoticeMeter:0.00}  {LastBand}\n{GazeDebug}";
 		DebugOverlay.Text( WorldPosition + Vector3.Up * 84f, text, 14f, TextFlag.Center, Color.White, 0f, false );
 		if ( CheckPoint is { } point ) DebugOverlay.Sphere( new Sphere( point, 12f ), CheckUrgent ? Color.Red : Color.Yellow, 0f, default, false );
 	}
