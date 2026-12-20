@@ -112,6 +112,9 @@ namespace FoxEngine.Formats
 						foreach ( var item in part ) if ( !playlist.Exists( x => x.Id == item.Id ) ) playlist.Add( item );
 					}
 					if ( playlist.Count == 0 ) foreach ( var child in children ) playlist.Add( (child, 50000) );
+					// A feedback node (controller rumble, TPP's footstep containers list some) plays nothing: never picked
+					playlist.RemoveAll( x => library.TryGetObject( x.Id, out _, out var o ) && o.Type == WwiseBank.FeedbackNodeType );
+					if ( playlist.Count == 0 ) return;
 					// A continuous container plays its whole list (one after another in the game; together here)
 					if ( continuous )
 					{

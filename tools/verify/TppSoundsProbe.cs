@@ -73,6 +73,13 @@ public static class TppSoundsProbe
 				else if ( obj.Type == WwiseBank.RandomSequenceType ) { randoms++; if ( bank.TryGetPlaylist( obj, out _, out _ ) ) randomsRead++; }
 				else if ( obj.Type == WwiseBank.LayerType ) { layers++; bank.Children( obj, out int at ); if ( at >= 0 ) layersRead++; }
 			}
+		// Playlists that could pick a feedback node (rumble only: a pick of one plays nothing)
+		int rumblePlaylists = 0;
+		foreach ( var bank in library.Banks )
+			foreach ( var obj in bank.Objects.Values )
+				if ( obj.Type == WwiseBank.RandomSequenceType && bank.TryGetPlaylist( obj, out _, out var list )
+					&& list.Any( e => library.TryGetObject( e.Id, out _, out var o ) && o.Type == WwiseBank.FeedbackNodeType ) ) rumblePlaylists++;
+		Console.WriteLine( $"{game}: tpp sounds: random/sequence playlists listing a feedback node: {rumblePlaylists}" );
 		Console.WriteLine( $"{game}: tpp sounds: containers laid out: switch {switchesRead}/{switches}, random/sequence {randomsRead}/{randoms}, layer {layersRead}/{layers}" );
 
 		// Every effect's events
