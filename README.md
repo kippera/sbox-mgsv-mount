@@ -21,14 +21,16 @@ the existing dictionaries (the rest are mostly textures, which models find by ha
 and textures the way the other two do (S0, S1). S2 assembles its people and creatures: 145 characters (116 of Survive's
 own plus the 29 Phantom Pain animals and people it ships again, which stay off its NPCs page when The Phantom Pain is
 installed): the player built from its clothing parts, base staff with faces from Survive's own face table, story
-characters, Wanderers and their outfits, creatures, bosses and Metal Gears, each with a ragdoll. S3 gives 144 of them
-Survive's own motion sets (or The Phantom Pain's animal sets it ships): they spawn standing and playing their idle, and
-turn into their ragdoll on the first hit; Metal Gear RAY has no looping clip and stays still. S3b makes the 49 Wanderers
+characters, Wanderers and their outfits, creatures, bosses and Metal Gears, each with a ragdoll. S3 gives all 145 of
+them Survive's own motion sets (or The Phantom Pain's animal sets it ships): they spawn standing and playing their idle
+(Metal Gear RAY, which has no looping clip, holds the settled end of its arrival), and turn into their ragdoll on the
+first hit. S3b makes the 49 Wanderers
 and the Spider, Mimic and Gecko into NPCs that wander, notice you by Survive's own sight and hearing tables, come to
 look and go for you. S3c makes them attack, each kind in its own way with the game's own attack clips (swipes, grabs,
-charging blows, the Shell's crystal slam, the Bomber's blast, the Spider's pounce, the Mimic's lash and leap, the
-Gecko's kicks, charge and gatling), buries the Mimic as a plant-like lure that bursts out, adds the Siren camera as
-a sentinel that raises the alarm, and lets Gluttony, Aerial and the Lord of Dust attack from where they stand.
+charging blows, the Shell's crystal slam, the Bomber's blast, the Spider's pounce, the Mimic's tail stab and leap, the
+Gecko's kicks, charge and gatling), buries the Mimic as a plant-like lure that grabs from under the floor and bursts out, adds the Siren camera as
+a sentinel that raises the alarm, and lets Gluttony, Aerial, the Lord of Dust and Metal Gears REX and RAY attack from
+where they stand.
 
 Models and Materials are static props (stage 1), checked in s&box on 2026-12-17 for both games. Materials are partial:
 "layer" materials on the second UV set (579 TPP and 107 GZ surfaces: rocks, cliffs, buildings, D-Dog's coat) are drawn
@@ -279,9 +281,11 @@ game pairs with each of them:
 - **Soviet soldier and Diamond Dogs staff**: the rifle set from Survive's copy of The Phantom Pain's soldier archive
   (patrol idle and walk, run, crouched and standing ready idles). They stay plain NPCs, not MGSV soldiers.
 - **Creatures, bosses and Metal Gears**, each on its own rig: the Lord of Dust (Kaiju_layers' standing idle on each of its four segments, and walk), Gluttony, Spider and
-  Gecko (idle, walk, run), Mimic (idle, walk; S3c adds its buried lure), Aerial (two hovering loops), Siren camera, REX and Shagohod (idle);
+  Gecko (idle, walk, run), Mimic (idle, walk; S3c adds its buried lure), Aerial (two hovering loops), Siren camera, REX and Shagohod (idle; S3c adds REX's attack clips, and Shagohod's drive and launcher raise);
   S3c adds their attack clips (see "Attacks" below).
-  RAY has no set: none of its clips is flagged to loop and each ends far from where it starts.
+  RAY's archive (Ray_layers, 18 clips: three summon moves, six copies of each) has no loop, and each move ends far
+  from where it starts, so its idle is one still pose: the last frame of its arrival (#0), crouched and settled, baked
+  as a held frame (`MotionClipRef.HeldFrame`, `MotionLibrary.Hold`); S3c adds its roar (#2) as an attack.
 - **Animals**: The Phantom Pain's dog, bear, goat and zebra sets, whose archives Survive ships at the same paths; its
   rats and birds get sets too but stay unanimated, as in The Phantom Pain (their archives aren't mapped to bones).
 - The community clip dictionary names the player, wanderer, soldier and some kaiju clips; the creature, machine and crew
@@ -289,7 +293,8 @@ game pairs with each of them:
   travel and how much they move, then checked by posing them offline.
 - Hovering and hanging creatures (Aerial, Siren camera) are lifted so their first frame stands on the floor
   (`CharacterPose.LiftAboveFloor`, creature rigs only; no Phantom Pain clip is moved by it). The Mimic's buried clips
-  (S3c) are the exception: they are baked as stored, the body under the floor (`MotionRoles.Underground`).
+  (S3c) are the exception: they are baked as stored, the body under the floor (`MotionRoles.Underground`), its ground
+  grab (#16) included: lifted out of the ground, that clip stands the body upright on its tail.
 - Avatar faces (all games): the second bone-weight set of the avatar face models is used only where the first leaves
   weight over; mixed in, it put half of every face vertex on the waist, so the face tore as soon as a clip played.
 
@@ -297,9 +302,10 @@ Known gaps: the Wanderer models draw a black low-poly body over their clothes (o
 mount colours wrong; it needs a look in s&box before anything hides it); the female player's face has no colour map
 (grey); the Gecko's guns (separate .parts at its connection points) aren't attached; huge characters aren't moved
 clear of the spawn point (the Lord of Dust is 58 m across and 200 m long); the Lord of Dust's segments stand in a
-straight row and each falls on its own when hit (the game links them in code, which the mount doesn't follow). Animation: RAY stands in its bind pose; the Bomber's sac
+straight row and each falls on its own when hit (the game links them in code, which the mount doesn't follow). Animation: RAY's idle is a still pose; the Bomber's sac
 and the Shell's armour carry extra bones whose extension archives have no rig, so they stay at rest; Shagohod (6.7 m)
-is under the 8 m line, so its standing box is capped at 5 m (the Gecko, 4.2 m, now walks with a hull of the same cap); the creature clips' roles
+is under the 8 m line, but as a machine that drives (S3c) it stands on a box of its own size (the Gecko, 4.2 m, walks
+with a hull capped at 5 m); the creature clips' roles
 (idle against walk) are our reading of unnamed clips.
 
 Wanderer behaviour (stage S3b, built 2026-12-19, offline only; Survive's counterpart of the soldiers' stage 3b). The
@@ -360,11 +366,13 @@ player's 100 health (an MGSV soldier's round does 5):
 | | blows up when hurt: 5 m, falling off to nothing at the edge, walls shield | none | | | 60 | |
 | Spider | rears both front legs and slams them down | Spider_layers #39, 104 | 0-1.6 m | f50 | 8 | 1.5 s |
 | | pounce: scuttles 2.3 m, hops up | Spider_layers #41, 46 | 2.5-4.5 m | f44 | 10 | 4 s |
-| Mimic | tendril lash, straight out 2.8 m (40 degrees) | Mimic_layers #16, 25 | 0-2.6 m | f22 | 6 | 2.5 s |
+| Mimic | buried only: ground grab, a tendril 2.2 m along the floor from its hole (40 degrees); holds on, biting every 0.8 s for up to 2.4 s | Mimic_layers #16, 25 | 0-2.3 m | f22 | 5 a bite | 6 s |
+| | tail stab: whips its tail over its back into the floor 0.5-1.2 m in front | Mimic_layers #8, 69 | 0-1.7 m | f26 | 8 | 2.5 s |
 | | leap, 6 m | Mimic_layers #2, 90 | 4-7 m | f72 | 12 | 8 s |
 | Gecko | kick, either leg, 3.8 m, throws you back | Gecko_layers #0 / #68, 160 | 0-3.5 m | f30 | 30 | 3 s |
 | | crouched charge, 7.3 m, throws you back | Gecko_layers #79, 132 | 6-12 m | f30, 50, 70 | 35 | 10 s |
-| | gatling: 0.8 s spin-up, 15 rounds at 10 a second | none (its idle) | 8-35 m | | 3 a round | 3 s |
+| | gatling: 0.8 s spin-up, 15 rounds at 10 a second, from the barrel on its right arm | none (its idle) | 8-35 m | | 3 a round | 3 s |
+| | missile pod: 1 s windup, 4 missiles 0.3 s apart from the left arm's tubes A-D, 22 m/s, homing 70 degrees a second, 3 m blast | none (its idle) | 12-45 m | | 30 at the centre | 14 s |
 | Siren camera | unfolds (#0) and hovers (#12) with a red sight line on you; after 1.5 s, and every 5 s, every wanderer and creature within 40 m goes for you; 3-round bursts | SirenCamera_layers #0, #12 | 0-30 m | | 2 a round | 2 s |
 | Gluttony | lunging bite, 60 degrees in front (its 6.5 m of lunge travel is left out) | Gluttony_layers #37, 219 | 0-10 m | f78 | 45 | 6 s |
 | | tail sweep, beside and behind, throws you back | Gluttony_layers #6, 220 | 0-8 m | f100, 140 | 30 | 8 s |
@@ -372,26 +380,55 @@ player's 100 health (an MGSV soldier's round does 5):
 | | frost breath: 1.5 s windup, 2.5 s in a 30-degree cone | none | 8-25 m | | 10 a second | 10 s |
 | Lord of Dust | dust breath from the head: 2 s windup, 3 s in a 35-degree cone | none | 0-35 m | | 12 a second | 15 s |
 | | stamp: 1 s warning, everyone within 10 m of any segment, throws you back | none | 0-10 m | | 25 | 8 s |
+| Metal Gear REX | laser sweep from under the cockpit (`CNP_LAS`), swung 17 degrees right and 12 left by the clip, 0.5 m either side of the beam, up to 45 m | Rex_layers #1, 240 | 8-40 m | f50-190 | 40 a second | 12 s |
+| | twin vulcans from the sides of its head (`CNP_bal_def_a`/`b`): 0.8 s windup, 20 rounds at 12 a second, taking turns | none (its idle) | 6-35 m | | 3 a round | 5 s |
+| | rears up; 6 missiles 0.2 s apart from the leg pods (`CNP_mis_def_a`-`l`), lofted 30 degrees, 20 m/s, homing 45 degrees a second, 3 m blast | Rex_layers #3, 240 | 12-50 m | f90 | 12 at the centre | 14 s |
+| | rears up higher; 8 missiles 0.15 s apart straight up from the cells on its back (`CNP_mis_def_p`-`w`), lofted 70 degrees, 18 m/s, homing 90 degrees a second, 4 m blast | Rex_layers #4, 250 | 15-60 m | f100 | 10 at the centre | 18 s |
+| | stomp: 1.2 s warning, everyone within 8 m, throws you back | none | 0-8 m | | 30 | 7 s |
+| Metal Gear RAY | water cutter from under its head (`CNP_CUT`) through the roar's three head turns (about 50 degrees left, back, 40 degrees right), 0.5 m either side of the beam, up to 60 m | Ray_layers #2, 1060 | 10-50 m | f180-300, 495-560, 775-860 | 20 a second | 22 s |
+| | 4 missiles 0.3 s apart, two from each leg (tubes of ours on the thigh plates, left and right in turn): 1.2 s windup, lofted 45 degrees, 22 m/s, homing 60 degrees a second, 3.5 m blast | none (its idle) | 12-60 m | | 12 at the centre | 12 s |
+| | landing shockwave: 1.2 s warning, everyone within 10 m, throws you back | none | 0-10 m | | 30 | 8 s |
+| Shagohod | two machine guns at the front (`CNP_MZF_L`/`R`), fixed to fire ahead, as it drives: 0.6 s windup, 24 rounds at 14 a second, taking turns | none (its drive or idle) | 4-45 m | | 3 a round | 5 s |
+| | jet ram: 1.2 s lining up with the jets lit (`CNP_JET_L`/`R`), then a charge at 30 m/s for up to 3 s at where you stood; its front (its width, 1.5 m ahead) hits each one once and throws them aside | its drive, faster | 15-70 m | on contact | 45 | 15 s |
+| | launcher raise, standing (a taunt: hurts no one) | Shagohod_layers #0, 239 | 15-80 m | | 0 | 25 s |
 
 - **How an attack runs** (`SurviveWanderer.Combat`, `WandererFightTask`): it runs at you and starts whichever attack
   is ready and in range on the way (each has its own cooldown, plus 0.3 s between any two), picked by weight; it turns
   to you through the windup and is committed after it, so stepping aside makes it miss. The blow lands at the hit
   frame on everyone hostile in its reach and arc with nothing solid in between, each once. A clip's root travel is left
   out by the baker, so the mover covers it over the clip's travel frames, stopping short of you. Between attacks it
-  stands facing you about a step away (1.2 m; Shell and Bomber 1.4, Mimic 1.8, Gecko 2.8).
+  stands facing you about a step away (1.2 m; Shell and Bomber 1.4, Gecko 2.8).
 - **Damage** goes to the target's `IDamageable` as the soldier's rounds do (`SurviveDamage`), tagged "melee"; a blow
   that throws you back is also tagged "explosion", which the sandbox player is pushed away by. Only the player's side
   is hurt (players, Diamond Dogs staff and other NPCs a wanderer is hostile to), never another wanderer or creature,
-  and the Bomber's blast neither. Gunfire rounds and the blast are heard by other NPCs like a gunshot.
+  and the Bomber's blast neither. Gunfire rounds, missile launches and the blast are heard by other NPCs like a gunshot.
+- **Guns and launchers** (`SurviveGuns`, `MuzzlePoint`): a burst or a missile attack fires from muzzle points on the
+  model's bones, taking turns, so the animation carries them. A weapon hung on the body is a chain of connection
+  points: the Gecko's gatling (`gec0_rgun0`) and missile pod (`gec0_ltwo0`) are separate parts at its arms' `CNP_WP_R`
+  and `CNP_WP_L`, and their muzzles are those points plus the part's own `CNP_MUZZLE_FLASH` (on the gatling's gun bone)
+  and `CNP_MUZZLE_FLASH_A`-`D` (on the pod's root). The offsets are written into the profiles; the senses check
+  recomputes each from the .fcnp and .fmdl files. With no muzzle points a round leaves from the front of the body
+  about its eyes (a statue's: the front of its head). A missile (`SurviveMissile`, a host-only object with no model)
+  leaves along its tube's way swung toward you and lofted 12 degrees, turns toward you at its homing rate, and bursts
+  on the first solid thing it crosses, within a metre of you, or when its flight time is up; the burst is the Bomber's
+  (`SurviveDamage.Blast`: falling off to nothing at the edge, walls shield, throws you back).
 - **The Mimic waits buried** (`SurviveWanderer.Burrow`): it spawns playing its lure loop (Mimic_layers #3, 600 f),
   baked where the game puts it, the body upright under the floor and only the leafy top and its stalks showing (0.86 m
-  up), with its box shrunk to the lure (0.9 m). Buried it sees nothing and doesn't move. Someone within 3 m (across the
-  ground, about level), a footstep or gunshot within 6 m (or nearer, if the game's hearing range for it is shorter),
-  a Siren camera's alarm or a hit brings it out: it turns unseen to face what woke it, flips up out of its hole (#4,
-  40 f) and pulls its tail out (#21, 34 f), then goes for whoever came close or hit it, or to look at the noise; a hit
-  while buried (or in the last 1.5 s of going under) brings it out rather than dropping it. Back home, calm and with
-  nobody within 4.5 m, it burrows head first until nothing shows (#27, 150 f), the lure pushes up (#10, 52 f) and it
-  waits again. `mgsv_ai_debug 1` shows "(buried)", "(emerging)" or "(burying)" after its mood. The ranges and the
+  up), with its box shrunk to the lure (0.9 m). Buried it sees nothing, doesn't move and doesn't stir for footsteps:
+  the lure waits for someone to come close. Someone stepping within 2.3 m (across the ground, about level) is grabbed
+  from under the floor: it turns unseen to face them and a tendril shoots 2.2 m along the floor from the hole (#16,
+  25 f, baked where the game puts it, as the lure is; its end held while it holds on). Caught, they are bitten every
+  0.8 s until they pull 2.7 m away or 2.4 s pass; caught or missed, it then flips up out of its hole (#4, 40 f) and
+  pulls its tail out (#21, 34 f) and goes for them. Someone lingering within 3 m out of reach for 2 s, a gunshot within
+  6 m, a Siren camera's alarm or a hit brings it out without grabbing (a hit also lets go of whoever it holds), facing
+  what woke it, then it goes for whoever came close or hit it, or to look at the noise; a hit while buried, grabbing
+  (or in the last 1.5 s of going under) brings it out rather than dropping it. The grab waits out its 6 s cooldown
+  before the next one; buried again before then, it comes out for someone within 3 m as it did before it had a grab,
+  and with attacks off (`mgsv_ai_attack 0`) footsteps within 6 m wake it too. Out of the ground it never plays the
+  grab: close in it stabs its tail over its back into the floor in front (#8), further off it leaps (#2), standing
+  facing you 1.2 m away between blows. Back home, calm and with nobody within 4.5 m, it burrows head first until
+  nothing shows (#27, 150 f), the lure pushes up (#10, 52 f) and it waits again. `mgsv_ai_debug 1` shows "(buried)",
+  "(grabbing)", "(emerging)" or "(burying)" after its mood. The ranges and the
   clips' roles are ours (the game's rules are C++; the clips are unnamed and were read from posed renders).
 - **The Siren camera** is now an NPC that never moves (`WandererKind.Sentinel`): it sees by the wanderers' cones, turns
   to what it notices, and watches whoever it has seen (`WandererWatchSchedule`).
@@ -399,24 +436,70 @@ player's 100 health (an MGSV soldier's round does 5):
   own ragdoll) look by distance, facing and a line-of-sight trace, not the wanderers' cones. A one-part statue plays
   its attack clip and turns slowly (25 degrees a second) toward whoever is nearest; the Lord of Dust plays none, since
   its four segments must keep playing one idle to stay joined. It stops when its first part (the head) is down.
-  Windups, breath cones and the stamp's reach are drawn as debug lines. REX and Shagohod have no attacks: in Survive
-  they are support summons on the player's side.
+  Windups, breath cones and the stamp's reach are drawn as debug lines. A statue can also fire bursts and missiles
+  (from muzzle points on its head part's bones; it keeps turning toward you until the last round, a faint line marks
+  whom it aims at through the windup, and it aims at anyone in its arc at any height). A beam (REX's laser, RAY's water
+  cutter) shows a faint line where it will fall until a pair of hit frames begins, then burns along its muzzle's
+  heading as the clip swings it until the pair ends (REX's laser has one pair, RAY's cutter three), dipped to come down
+  at the target's distance, hurting everyone within its width by the tenth of a second.
+- **Metal Gear REX** is a support summon on the player's side in Survive, so its attacks are ours, built on its own
+  clips (Rex_layers: the crouched head sweep #1 and the two rear-ups #3 and #4, each from and back to its idle stance)
+  and its body's connection points (`rex0_main0_def.fcnp`: the laser, the two vulcans, the twelve leg-pod tubes and the
+  eight cells on its back). It turns toward its target as a one-part statue does; each attack alone, all of it landing,
+  leaves a player at 100 HP alive.
+- **Metal Gear RAY** is a summon on the player's side too, so its attacks are also ours. Its roar (Ray_layers #2,
+  17.7 s, from about its idle pose) rears up and turns the head about 50 degrees left, back and 40 degrees right; the
+  water cutter at `CNP_CUT` (where the game hangs its WaterJet effect) burns through each turn. RAY bows its head so
+  far that the cutter's own way points nearly straight down, so the beam takes its heading from the head bone's level
+  side axis (`MuzzlePoint.HeadingFromSide`; within about 15 degrees of where the head faces, posed offline). Its
+  `.fcnp` has no launcher points (toe and heel points, `CNP_CUT`, `CNP_EYELAMP`), so MGS2's four-missile volley leaves
+  from tubes of ours on the outer faces of the thigh plates, two per leg (on `SKL_053_l_knee` and `SKL_074_r_knee`, 1.26
+  m out, set to point up, forward and out in the idle stance); the volley and the landing shockwave play no clip.
+- **Shagohod drives** (`SurviveMover`, `MachineProfiles`): 22 m long and 8 m wide, far too big for the navigation mesh
+  (baked for a 1 m agent), it drives itself in straight lines over open ground at 8 m/s. It sweeps a box as wide as
+  its hull ahead of it (from 1.8 m up, so it drives over anything lower; people don't stop it, NPCs and walls do) and
+  checks the ground there (no drop deeper than 3 m); when the way is shut it tries headings up to 180 degrees to
+  either side and pivots, and stuck for 20 s it stops for good. It turns by itself, 25 degrees a second on the move and
+  12 standing, follows the ground's height and stays level. It goes for the nearest one of the player's side it sees
+  within 120 m, stops 25 m short and faces them, keeps driving (slower) through a burst and stands for its taunt; with
+  no one in sight it drives 60 m legs within 150 m of where it was put, pausing between them. It plays its drive loop
+  while it moves or pivots (a third of the clip's own speed at a cruise, faster in a ram), its idle when it stands.
+  Put where there is no ground under it or no 30 m of open ground in any of eight directions, it stands as a statue
+  (the boss turns it; no ram). Its attacks are ours (it is a summon on the player's side in Survive): its machine guns,
+  a jet ram (its jets drawn as flickering debug flames back from `CNP_JET_L`/`R`, the points the game hangs its Jet
+  effects on) and the launcher raise as a taunt. The ram hurts only the player's side; another monster in its way
+  stops it. `mgsv_ai_debug 1` shows its state and speed, its wander leg and where a ram aims.
+- **Shagohod's clips**: its archive holds summon clips only (Shagohod_layers: idle #3, its only loop, with the launcher
+  raised; launcher raise #0; rampage runs #2 and #5; arrival and departure #1 and #4), so its drive is a stretch of the
+  rampage run #5, frames 609-705 (the screws turning at speed, launcher down, the two ends 6 cm apart), baked as a loop
+  (`MotionClipRef.RangeStart`/`RangeEnd`, `MotionLibrary.Cut`). Every one of its clips turns the root to the right of
+  the model's front (65 degrees in the idle and the raise; the run weaves between 122 and 133), so it would drive and
+  aim crabwise: each is turned back by its mean heading (`MotionClipRef.FaceForward`, `MotionLibrary.FaceForward`), and
+  posed offline the body, the guns and the travel all point ahead (headings within 5 degrees in the drive, 0 in the rest).
 - **Console variables**: `mgsv_ai_attack 0` turns every Survive attack off (they go for you and stand facing you, as
   in S3b), `mgsv_ai_attack_damage` scales the damage (1), `mgsv_ai_alarm_range` sets the Siren camera's reach (40 m).
   `mgsv_ai_debug 1` adds the attack under way (or the last one) to the overlay and draws each blow's reach.
-- **New clips** baked for it: the roles `attack`, `attack2`, `lunge`, `slam`, `grab` and `alarm` (played once) and
-  `grab_hold` (a loop), only in Survive's sets, and the Mimic's `lure` (a loop), `emerge`, `emerge_end`, `bury` and
-  `lure_up` (played once, baked unlifted); the Bomber has its own set (`ssd_bomber`, the wanderer's clips plus its
-  slam). The Phantom Pain's and Ground Zeroes' output is unchanged.
+- **New clips** baked for it: Shagohod's drive (`run`, a stretch of a longer clip) and launcher raise (`attack`), all three
+  of its clips turned to face the front; the roles `attack`, `attack2`, `attack3` (REX), `lunge`, `slam`, `grab` and `alarm` (played once) and
+  `grab_hold` (a loop), only in Survive's sets, and the Mimic's `lure` (a loop), `emerge`, `emerge_end`, `bury`,
+  `lure_up` and `ground_grab` (played once, baked unlifted); the Bomber has its own set (`ssd_bomber`, the wanderer's clips plus its
+  slam), and RAY a new one (`ssd_ray`: the held idle and its roar). The Phantom Pain's and Ground Zeroes' output is unchanged.
 
 Known gaps (S3c): no hit reactions (3d), so any shot still drops a wanderer mid-swing; a grab doesn't hold the player
-in place (holding needs the sandbox game's own controller), it only bites while you stay close; the Mimic's lash
-doesn't slow you as the game's does, and its clip (#16) starts from the buried lure pose (the tendril shoots out along
-the floor from the hole), so out of the ground it plays lifted onto the floor, its body upright on its tail; the Mimic
+in place (holding needs the sandbox game's own controller), it only bites while you stay close; the Mimic's ground grab
+doesn't slow or root you as the game's does, its tendril holds still while it holds on (no hold loop is known), and
+the emerge clip starts from the lure pose, so the tendril snaps back as it comes out; the Mimic
 only goes back under at the spot it was put (where it can find a path to it), and something waking it while it burrows
-cuts straight to the emerge clips; no Gecko missiles or poison gas, no Aerial icicles, no summoned wanderers; the
-Gecko fires standing in its idle (no firing clip is known), and its tracers, the Siren's sight line and the statues'
-warnings are debug lines drawn on the host only, with no sounds or effects yet; the Bomber leaves its body behind
+cuts straight to the emerge clips; no Gecko poison gas, no Aerial icicles, no summoned wanderers; the Gecko's gatling
+and pod aren't drawn (their muzzles fire from empty air beside its shoulders), and it fires standing in its idle (no
+firing clip is known); REX's vulcans fire with no clip and its missiles fly as the same plain balls; RAY fires its
+missiles standing still in its idle, from tubes that aren't on its model, its idle is a still pose, and its roar ends
+with the head turned right and the arms folded, so it snaps back to the idle when the clip is over; its tracers and
+missiles, REX's laser, RAY's water cutter, the Siren's sight line and the statues' warnings are debug lines drawn on the host only, with no sounds or effects yet;
+Shagohod's jets are debug lines too (drawn wherever the overlay shows), it drives level (no pitch or roll on slopes),
+passes through anything lower than 1.8 m, moves by setting its position (it doesn't push the player; the ram's
+knockback does), its drive loop is a slowing stretch of a run played at a third of its speed, and it pops between
+the drive (launcher down) and the idle (raised) unless the taunt raises it first; one hit still drops it, as any statue; the Bomber leaves its body behind
 rather than bursting, and isn't spared by a stab in the back; no fence or barricade attacks (the in-place pounding
 clips exist); every number above is our tuning (no data file carries them).
 

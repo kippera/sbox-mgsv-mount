@@ -4,14 +4,20 @@ using Sandbox.Npcs;
 namespace FoxEngine.Npc;
 
 /// <summary>
-/// One of Survive's huge characters that stand as statues (Gluttony, Aerial, Lord of Dust), attacking from where it
+/// One of Survive's huge characters that stand as statues (Gluttony, Aerial, Lord of Dust, REX, RAY), attacking from where it
 /// stands (stage 3c). Its attacks are its set's <see cref="BossProfiles"/>: when someone on the player's side is where
 /// an attack reaches (in front for a bite or a breath, behind for a tail sweep, close to any segment for a stamp) and it
 /// is ready, it plays its clip (one-part statues) or warns and blows (Lord of Dust's chain, whose segments must keep
-/// playing one idle to stay joined). A one-part statue turns slowly toward whoever is nearest between attacks. It looks
+/// playing one idle to stay joined). Guns and launchers (<see cref="AttackKind.Burst"/>, <see cref="AttackKind.Missile"/>)
+/// fire from their muzzle points on the head part's bones (<see cref="SurviveGuns"/>), taking turns, after a windup in
+/// which a faint line marks whom they aim at; with no muzzle points, from the front of the head. A beam (REX's laser,
+/// RAY's water cutter) burns along its muzzle's way as the clip sweeps it (<see cref="UpdateBeam"/>). A one-part statue turns slowly toward whoever is nearest between attacks. It looks
 /// with a facing range and a line-of-sight trace, not the wanderers' cones (those need an NPC, and a statue isn't one).
 /// It sits on the prefab root with no collider or body, so the parts' own ragdoll switches still drop them one by one;
 /// it stops when its first part (the head of a chain) is gone. mgsv_ai_attack 0 turns it off.
+/// A machine that drives (Shagohod) has a <see cref="SurviveMover"/> beside it: the mover turns it and picks its loop
+/// (idle or drive), it keeps driving through a burst and stands for a taunt (<see cref="AttackKind.Taunt"/>), and it runs
+/// the ram (<see cref="AttackKind.Ram"/>) itself; parked (no open ground), it is a statue like the others, without the ram.
 /// </summary>
 [Title( "Survive Boss" ), Category( "Metal Gear Survive" ), Icon( "warning" )]
 public sealed class SurviveBoss : Component
@@ -37,16 +43,29 @@ public sealed class SurviveBoss : Component
 	SurviveAttack attack;
 	GameObject attackTarget;
 	TimeSince sinceAttack;
-	int nextHit;
+	int nextHit, roundsFired;
+	TimeUntil nextRound;
 	TimeUntil nextTick, nextLook, nextAny;
 	GameObject facing;
 
 	SkinnedModelRenderer Head => Parts is { Count: > 0 } ? Parts[0] : null;
 
+	/// <summary>The attack under way (null between attacks), whom at, a count bumped each time one starts, and its seconds so far.</summary>
+	public SurviveAttack Current => attack;
+	public GameObject CurrentTarget => attackTarget;
+	public int AttackSerial { get; private set; }
+	public float AttackTime => sinceAttack;
+
+	SurviveMover mover;
+
+	/// <summary>A machine's mover drives and turns it (else, a statue, it turns itself).</summary>
+	bool Steered => mover.IsValid() && mover.Steers;
+
 	protected override void OnStart()
 	{
 		// The parts as the prefab built them; if the references didn't come through, its renderers here and below,
 		// head first (a chain's segments stand one behind the other, the head at the front)
+		mover = GetComponent<SurviveMover>();
 		if ( Parts is { Count: > 0 } && Parts.TrueForAll( part => part.IsValid() ) ) return;
 		var found = new List<SkinnedModelRenderer>( GetComponentsInChildren<SkinnedModelRenderer>( true, true ) );
 		found.Sort( ( a, b ) => Front( b ).CompareTo( Front( a ) ) );
@@ -66,7 +85,7 @@ public sealed class SurviveBoss : Component
 
 		if ( attack is not null ) { UpdateAttack( head ); return; }
 		if ( !WandererSettings.Attack ) return;
-		if ( Parts.Count == 1 && facing.IsValid() ) Turn( facing.WorldPosition );
+		if ( Parts.Count == 1 && facing.IsValid() && !Steered ) Turn( facing.WorldPosition );
 		if ( nextLook > 0 || nextAny > 0 ) return;
 		nextLook = 0.25f;
 		Pick( head );
@@ -89,6 +108,8 @@ public sealed class SurviveBoss : Component
 			foreach ( var candidate in attacks )
 			{
 				if ( !visible && candidate.Kind != AttackKind.Shockwave ) continue;
+				// A ram needs a machine that drives (not parked)
+				if ( candidate.Kind == AttackKind.Ram && !Steered ) continue;
 				if ( readyAt.TryGetValue( candidate, out var ready ) && ready > 0 ) continue;
 				if ( !Reaches( candidate, head, target, candidate.MaxRange ) || Distance( candidate, head, target ) < candidate.MinRange ) continue;
 				choices.Add( (candidate, target) );
@@ -106,9 +127,12 @@ public sealed class SurviveBoss : Component
 
 		attack = pick.Attack;
 		attackTarget = pick.Target;
+		AttackSerial++;
 		sinceAttack = 0;
 		nextHit = 0;
 		nextTick = 0;
+		roundsFired = 0;
+		nextRound = 0;
 		struck.Clear();
 		// Only a one-part statue plays its attack clip: a chain's segments must keep one idle to stay joined
 		if ( attack.Role is not null && Parts.Count == 1 )
@@ -122,8 +146,10 @@ public sealed class SurviveBoss : Component
 	{
 		var a = attack;
 		float t = sinceAttack;
-		// A one-part statue keeps turning to its target through the windup
-		if ( Parts.Count == 1 && attackTarget.IsValid() && t < a.FirstHit - 0.3f ) Turn( attackTarget.WorldPosition );
+		// A one-part statue keeps turning to its target through the windup (a gun or a launcher until its last round)
+		bool targetValid = attackTarget.IsValid() && BaseNpc.IsLiveTarget( attackTarget );
+		if ( Parts.Count == 1 && !Steered && attackTarget.IsValid() && ( t < a.FirstHit - 0.3f || a.Ranged && targetValid && roundsFired < a.Rounds ) ) Turn( attackTarget.WorldPosition );
+		bool over = false;
 
 		switch ( a.Kind )
 		{
@@ -151,6 +177,34 @@ public sealed class SurviveBoss : Component
 					HitAll( head, a, a.Damage, a.Reach );
 				}
 				break;
+			case AttackKind.Beam:
+				UpdateBeam( head, a, t );
+				break;
+			case AttackKind.Ram:
+				// The mover runs it; it is over when the mover says so (or it can't drive)
+				over = !Steered || mover.RamFinished( AttackSerial );
+				break;
+			case AttackKind.Taunt:
+				break;
+			case AttackKind.Burst:
+			case AttackKind.Missile:
+				if ( !targetValid ) break;
+				if ( t < a.Windup )
+				{
+					if ( nextTick <= 0 )
+					{
+						nextTick = 0.25f;
+						var from = Muzzle( head, a, roundsFired, out _ );
+						DebugOverlay.Line( from, SurviveDamage.Middle( attackTarget ), new Color( 1f, 0.3f, 0.2f, 0.3f ), 0.25f, default, false );
+					}
+				}
+				else if ( roundsFired < a.Rounds && nextRound <= 0 )
+				{
+					Fire( head, a, attackTarget );
+					roundsFired++;
+					nextRound = a.Interval;
+				}
+				break;
 			default:
 				while ( nextHit < a.HitFrames.Length && t >= a.HitFrames[nextHit] / 60f )
 				{
@@ -160,13 +214,104 @@ public sealed class SurviveBoss : Component
 				break;
 		}
 
-		if ( t >= a.Seconds )
+		if ( over || t >= a.Seconds && ( !a.Ranged || roundsFired >= a.Rounds || !targetValid ) )
 		{
 			readyAt[a] = a.Cooldown * Game.Random.Float( 0.85f, 1.15f );
 			nextAny = 1f;
 			attack = null;
 			attackTarget = null;
 		}
+	}
+
+	/// <summary>
+	/// A beam (<see cref="AttackKind.Beam"/>): before each pair of hit frames a faint line shows where it will fall; from
+	/// the first of the pair to the second it burns along its muzzle's way as the clip swings it, dipped to reach the
+	/// ground (or the target's middle) at the target's distance, and everyone within its width takes its damage per
+	/// second, a tick at a time. REX's laser has one pair, RAY's water cutter three (one for each turn of its head).
+	/// </summary>
+	void UpdateBeam( SkinnedModelRenderer head, SurviveAttack a, float t )
+	{
+		if ( nextTick > 0 || a.HitFrames.Length < 2 ) return;
+		// The pair under way, or the next one
+		int pair = 0;
+		while ( pair + 1 < a.HitFrames.Length && t >= a.HitFrames[pair + 1] / 60f ) pair += 2;
+		if ( pair + 1 >= a.HitFrames.Length ) return;
+		bool on = t >= a.HitFrames[pair] / 60f;
+		float tick = on ? 0.1f : 0.25f;
+		nextTick = tick;
+
+		var from = Muzzle( head, a, 0, out var way );
+		var beam = BeamWay( head, a, from, way );
+		float metre = SoldierSettings.Metre;
+		var stop = from + beam * a.Reach * metre;
+		var trace = Scene.Trace.Ray( from, stop ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "debris" ).Run();
+		if ( trace.Hit ) stop = trace.HitPosition;
+		if ( !on )
+		{
+			DebugOverlay.Line( from, stop, new Color( 1f, 0.2f, 0.2f, 0.25f ), tick, default, false );
+			return;
+		}
+		DebugOverlay.Line( from, stop, new Color( 1f, 0.15f, 0.1f, 0.95f ), tick, default, false );
+		if ( trace.Hit ) DebugOverlay.Sphere( new Sphere( stop, a.Radius * metre ), new Color( 1f, 0.5f, 0.2f, 0.6f ), tick, default, false );
+
+		// Everyone the beam passes within its width of (their middle or their feet), who it can see
+		SurviveDamage.Targets( Scene, null, targets );
+		float width = a.Radius * metre + 16f;
+		foreach ( var target in targets )
+		{
+			var middle = SurviveDamage.Middle( target );
+			if ( Distance( from, stop, middle ) > width && Distance( from, stop, target.WorldPosition ) > width ) continue;
+			if ( !SurviveDamage.Clear( Scene, from, middle, GameObject, target ) ) continue;
+			SurviveDamage.Deal( GameObject, target, a.Damage * tick, from, middle, false );
+		}
+	}
+
+	/// <summary>
+	/// The beam's way: the muzzle's heading as the clip turns it (from its bone's level side axis when the muzzle says so,
+	/// <see cref="MuzzlePoint.HeadingFromSide"/>), pitched to come down at the attack target's distance (its middle), so
+	/// the sweep crosses where they stand; with no target, the muzzle's own way.
+	/// </summary>
+	Vector3 BeamWay( SkinnedModelRenderer head, SurviveAttack a, Vector3 from, Vector3 way )
+	{
+		var flat = way.WithZ( 0 );
+		if ( a.Muzzles is { Length: > 0 } muzzles && muzzles[0].HeadingFromSide && SurviveGuns.Axis( head, muzzles[0], System.Numerics.Vector3.UnitX, out var side ) )
+			flat = Vector3.Cross( side, Vector3.Up );
+		if ( flat.LengthSquared < 0.0001f ) flat = head.WorldRotation.Forward.WithZ( 0 );
+		flat = flat.Normal;
+		if ( !attackTarget.IsValid() ) return way.Normal;
+		var aim = SurviveDamage.Middle( attackTarget );
+		float distance = MathF.Max( ( aim - from ).WithZ( 0 ).Length, 1f );
+		return ( flat * distance + Vector3.Up * ( aim.z - from.z ) ).Normal;
+	}
+
+	/// <summary>How far <paramref name="point"/> is from the segment <paramref name="a"/>-<paramref name="b"/>.</summary>
+	static float Distance( Vector3 a, Vector3 b, Vector3 point )
+	{
+		var ab = b - a;
+		float length = ab.LengthSquared;
+		float along = length > 0.0001f ? Math.Clamp( Vector3.Dot( point - a, ab ) / length, 0f, 1f ) : 0f;
+		return point.Distance( a + ab * along );
+	}
+
+	/// <summary>
+	/// One round or missile at <paramref name="target"/> from the attack's next muzzle. A gun fixed to the body (a round
+	/// from a muzzle point) holds its fire while the target is well outside its arc: a machine that drives may have
+	/// turned away, and the round would otherwise leave sideways or backwards through its own hull.
+	/// </summary>
+	void Fire( SkinnedModelRenderer head, SurviveAttack a, GameObject target )
+	{
+		var muzzle = Muzzle( head, a, roundsFired, out var forward );
+		if ( a.Kind == AttackKind.Burst && a.Muzzles.Length > 0 && a.Arc < 360f && SurviveDamage.AngleTo( muzzle, forward, target.WorldPosition ) > a.Arc ) return;
+		if ( a.Kind == AttackKind.Missile ) SurviveGuns.Missile( this, null, a, muzzle, forward, target );
+		else SurviveGuns.Round( this, null, muzzle, SurviveDamage.Middle( target ), a.Spread > 0 ? a.Spread : 2f, ( a.MaxRange + 10f ) * SoldierSettings.Metre, a.Damage, new Color( 1f, 0.85f, 0.4f, 0.9f ) );
+	}
+
+	/// <summary>Where round <paramref name="round"/> leaves from and its way: the attack's muzzle in turn on the head part, else the front of the head.</summary>
+	static Vector3 Muzzle( SkinnedModelRenderer head, SurviveAttack a, int round, out Vector3 forward )
+	{
+		if ( SurviveGuns.Muzzle( head, a, round, out var position, out forward ) ) return position;
+		forward = head.WorldRotation.Forward.WithZ( 0 ).Normal;
+		return Eye( head );
 	}
 
 	/// <summary>Hurts everyone the attack reaches now (each once per attack, a breath every tick).</summary>
@@ -203,6 +348,13 @@ public sealed class SurviveBoss : Component
 				float across = MathF.Abs( Vector3.Dot( flat, Vector3.Cross( Vector3.Up, forward ) ) );
 				return along > 0 && along <= range * metre && across <= a.Radius * metre + 16f;
 			}
+			case AttackKind.Burst:
+			case AttackKind.Missile:
+			case AttackKind.Beam:
+			case AttackKind.Ram:
+			case AttackKind.Taunt:
+				// Anyone in its arc in front and in range, at any height (the line of sight is checked by the caller)
+				return Distance( a, head, target ) <= range && SurviveDamage.InArc( a, SurviveDamage.AngleTo( head.WorldPosition, forward, position ) );
 			case AttackKind.Breath:
 			{
 				var mouth = Eye( head );
@@ -278,15 +430,35 @@ public sealed class SurviveBoss : Component
 				part.Sequence.Name = oneShot;
 				part.Sequence.Looping = false;
 				part.Sequence.Time = 0;
+				part.Sequence.PlaybackRate = 1f;
 			}
 			return;
 		}
+		if ( mover.IsValid() ) { AnimateMachine(); return; }
 		if ( oneShot is null ) return;
 		foreach ( var part in Parts )
 		{
 			if ( !part.IsValid() || part.Sequence.Name != oneShot || !part.Sequence.IsFinished ) continue;
 			part.Sequence.Name = MotionRoles.Idle;
 			part.Sequence.Looping = true;
+		}
+	}
+
+	/// <summary>A machine's loop between one-shots: its drive while the mover drives or pivots (at the mover's rate), else its idle.</summary>
+	void AnimateMachine()
+	{
+		bool drive = mover.Driving;
+		var loop = drive ? MotionRoles.Run : MotionRoles.Idle;
+		foreach ( var part in Parts )
+		{
+			if ( !part.IsValid() ) continue;
+			if ( oneShot is not null && part.Sequence.Name == oneShot && !part.Sequence.IsFinished ) continue;
+			if ( part.Sequence.Name != loop && HasAnimation( part, loop ) )
+			{
+				part.Sequence.Name = loop;
+				part.Sequence.Looping = true;
+			}
+			part.Sequence.PlaybackRate = drive ? mover.DriveRate : 1f;
 		}
 	}
 

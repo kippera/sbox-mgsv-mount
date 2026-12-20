@@ -74,11 +74,11 @@ Survive also contains TPP leftovers, such as /Assets/tpp props and Snake/Kaz; ei
   /Assets/tpp/). Every Survive rig maps onto its skeleton with no missing bones and no unsupported unit type. Fixed on
   the way: avatar faces' second weight set (all games) and `CharacterPose.LiftAboveFloor` for hovering and hanging
   creatures. 144 of 145 characters have a set, 134 animate (the 10 rats and birds stay unanimated as in TPP); RAY has
-  no looping clip. Open: the Bomber / Shell extension archives (no .frig), clip roles of unnamed clips, s&box check.
+  no looping clip (S3c gives it a set: its arrival's last frame held as idle, so 145 and 135). Open: the Bomber / Shell extension archives (no .frig), clip roles of unnamed clips, s&box check.
 - **S3b Wanderer behaviour (built 2026-12-19, offline):** see "Wanderer behaviour" below.
 - **S3c Attacks (built 2026-12-20, offline):** every wanderer kind, the Spider, Mimic and Gecko attack with the game's
-  own attack clips, the Siren camera raises the alarm, Gluttony, Aerial and the Lord of Dust attack from where they
-  stand; see "Attacks" below.
+  own attack clips, the Siren camera raises the alarm, Gluttony, Aerial, the Lord of Dust, REX and RAY attack from
+  where they stand, and Shagohod drives over open ground and attacks on the move; see "Attacks" below.
 - **S4 Maps:** Dite/afgh, Africa (mafr/spfc/ssav) and the base camp, using the TPP map stage's approach when it exists.
 - **S5 Weapons / S6 Vehicles+mecha:** melee/bow/spear, walker gear, turrets, Destroyers. These follow TPP stages 5 and 6.
 - Optional: a Survive name supplement for the ~23k unnamed hashes (mostly textures). It is cosmetic.
@@ -134,7 +134,10 @@ What the game data says (read offline; raw dumps stay out of the project):
   charging blows, 2.6 m and 5.1 m of root travel, a forward lunge with the arm coming down at f50-51), `enetzmb_s_atk_st_f`
   (grab lunge, "hit" at f55) then `enetzmb_s_atk_lp` (the hold loop), #341 (Bomber's head-and-sac slam, f152-173).
   ZombieShell_layers: #444 (the same swipe), #356 (crystal sweep, f135-150), #440 (jump and crystal slam, lands about
-  f130). Spider_layers #39 (leg slam), #41 (pounce); Mimic_layers #16 (tendril lash), #2 (6 m leap); Gecko_layers #0
+  f130). Spider_layers #39 (leg slam), #41 (pounce); Mimic_layers #16 (ground grab: from the buried lure pose a tendril shoots
+  along the floor from the hole, 0.9 m at f20, 1.9 m at f22, 2.2 m at f24; lifted onto the floor it stands the body
+  upright on its tail, so it is played only buried, baked unlifted), #8 (tail stab: rears, whips the tail over its back
+  at f22-24 and stabs it into the floor 0.5-1.2 m in front at f26-30, out again by f60), #2 (6 m leap); Gecko_layers #0
   and #68 (kicks), #79 (7.3 m charge); SirenCamera_layers #0 (unfold), #12 (hover loop); Gluttony_layers #37 (lunging
   bite), #6 (tail sweep); Aerial_layers #30 (tentacle pierce). Lord of Dust's clips (#5, #12 body swings, #8 head
   dive) would pull its chain apart, so it attacks without one.
@@ -145,14 +148,56 @@ What the game data says (read offline; raw dumps stay out of the project):
   ("Watcher") alerts nearby enemies; the Mimic ("Grabber") lashes out and holds you; REX and Shagohod are co-op
   support summons on the player's side.
 
+- **Weapon muzzles.** The Gecko's weapons are parts of their own, hung at the body's arm points (`gec0_main0_def.fcnp`:
+  `CNP_WP_L` on `SKL_010_ARML`, `CNP_WP_R` on `SKL_020_ARMR`, both with no offset). `gec0_rgun0_def.fcnp` puts the
+  gatling's `CNP_MUZZLE_FLASH` 1.071 m along its gun bone (whose bind place is (-0.239, 0.400, -0.120) m from the part's
+  root), `gec0_ltwo0_def.fcnp` the pod's `CNP_MUZZLE_FLASH_A`-`D` (and `CNP_MISSILE_*`, `CNP_BACK_BLAST_*`) on its root,
+  the four tubes 0.17 m by 0.16 m apart, 0.51-0.68 m to the left of the arm bone and 0.375 m forward, unturned. Neither
+  arm bone turns in the idle, walk or run (posed offline): the guns are fixed mounts.
+- **REX** (Rex_layers, 6 unnamed clips: arrival #0, departure #2, idle loop #5 and three that start and end on the
+  idle pose). Posed offline: #1 (240 f) lowers and swings the head 17 degrees right by f80, back through the middle at
+  f120, 12 degrees left at f150 and home by f200; #3 (240 f) rears up 3 m (highest f100-140) and #4 (250 f) higher
+  still with the back tilted (highest f110-150). `rex0_main0_def.fcnp` has no weapon parts to chain: `CNP_LAS` on
+  `SKL_081_MACHIINEGUN` (under the cockpit, unturned), `CNP_bal_def_a`/`b` on `SKL_005_HEAD` (2.36 m either side,
+  tilted 9-10 degrees down), `CNP_mis_def_a`-`f` on `SKL_041_RLEG` and `g`-`o` on `SKL_031_LLEG` (pitched about 40
+  degrees up), and `p`-`w` on `SKL_010_NUCLEARUNIT` (straight up). REX is on the player's side in Survive, so which
+  clip fires what is ours.
+- **RAY** (Ray_layers, 18 unnamed clips: arrival, roar and departure, six copies of each; none loops). Arrival #0 (230
+  f) drops in and ends crouched and settled; departure #4 (185 f) jumps 55 m up. The roar #2 (1060 f) starts close to
+  the arrival's end pose and, posed offline (neck to head), rears up roaring (head 7 m up at f100-150), then turns the
+  head about 10 degrees left at f180, 49 by f240, holds to f480, comes back to 5 degrees by f555, and turns 40 degrees
+  right at f780-825, holding to the end, where the arms are folded (it ends 4 m of bone travel from where it started).
+  Bone names recovered by hashing guesses (`SKL_000_ROOT`, `SKL_020_head`, `SKL_019_neck`, `SKL_004_l_thigh1`,
+  `SKL_052_l_thigh2`, `SKL_053_l_knee`, `SKL_060_l_heel`, `SKL_064_l_ankle1`, `SKL_065_l_ankle2`, the right leg's
+  `SKL_005`, `070`, `074`, `080`, `084`, `085`). `ray0_main0_def.fcnp` has 10 points: toe and heel points on the ankles,
+  `CNP_CUT` (on the head, 2.41 m forward and 0.16 m up, unturned: the WaterJet effect's point) and `CNP_EYELAMP`; its
+  .parts adds WaterJet, WaterJetHit, LandingSmoke, LandingShockWave, EyeLamp and WormholeSub effects. No launcher
+  points: MGS2's leg missiles are ours (tubes on the outer thigh plates, carried by the knee bones). RAY bows its head
+  so far in the roar that `CNP_CUT`'s way points 60-90 degrees down; the head bone's side axis stays within about 20
+  degrees of level and its heading within about 15 degrees of the neck-to-head line.
+- **Shagohod** (Shagohod_layers, 6 unnamed clips under `/Assets/ssd/motion/mtar/destroyer/`, type SsdDestroyer; no
+  walk cycle or turn clip). Posed offline: #3 (219 f) is the only loop, standing with the launcher raised; #0 (239 f)
+  raises the launcher from down to that pose (up by about f150); #2 (839 f) and #5 (819 f) are rampage runs over 157 m
+  and 139 m of root travel, turning as they go; #1 and #4 are the summon's arrival and departure (44 m of root travel). In #5 the run
+  slows from 63 m/s to 25 between frames 609 and 705, the root weaving between 122 and 133 degrees right, and the two
+  frames' poses are 6 cm apart: a drive loop. Every clip turns its root to the right of the model's front (65 degrees in
+  #0, #3 and the start of #5, 112-124 in #1, #2 and #4): the root's heading is the clip's own world, not the model's.
+  `shh0_main0_def.fcnp` (15 points): `CNP_MZF_L`/`R` 2.04 m along `SKL_101_GUN_L`/`SKL_111_GUN_R` (the front guns,
+  unturned, pointing ahead in the idle and the drive), `CNP_JET_L`/`R` 2.69 m behind `SKL_070_ENG_L`/`SKL_080_ENG_R`
+  (turned to point back: the Jet effects), `CNP_HOVER_A`/`B`, the drill points `CNP_DRILL_*` and `CNP_LT` on the turret.
+  It is 22 m long, 8 m wide and 6.7 m tall: far too big for a navigation mesh baked for a 1 m agent.
+
 What the mount does with it (`Code/Formats/SurviveAttacks.cs`, `WandererProfiles.cs`, `Code/Npc/SurviveWanderer.Combat.cs`,
-`SurviveBoss.cs`, `SurviveDamage.cs`, `WandererSchedules.cs`): see the README's "Attacks" table. New clip roles
-(`attack`, `attack2`, `lunge`, `slam`, `grab`, `alarm`, `grab_hold`) exist only in Survive's sets; a new `ssd_bomber`
+`SurviveBoss.cs`, `SurviveDamage.cs`, `SurviveGuns.cs`, `SurviveMissile.cs`, `WandererSchedules.cs`): see the README's "Attacks" table. New clip roles
+(`attack`, `attack2`, `attack3`, `lunge`, `slam`, `grab`, `alarm`, `grab_hold`) exist only in Survive's sets; a new `ssd_ray` set holds
+RAY's arrival end as idle (`MotionClipRef.HeldFrame`) and its roar; Shagohod's set adds a drive loop cut from its run
+(`MotionClipRef.RangeStart`/`RangeEnd`) and the launcher raise, every clip turned to face the front
+(`MotionClipRef.FaceForward`), and it drives (`MachineProfiles`, `SurviveMover`); a new `ssd_bomber`
 set (zmb2) adds the Bomber's slam over the wanderer set; the Siren camera gets a sentinel profile. `SENSES=1` lists
 every attack and checks its roles and frames; `MOTIONCAT=1` checks each attack clip's length against its archive.
 
 Open for the owner: reading the motion events at load time instead of the written-in hit frames; the grab holding the
-player in place (needs the sandbox game's controller); the Mimic's slowing lash; Gecko missiles and gas, Aerial
+player in place (needs the sandbox game's controller); the Mimic's ground grab slowing or rooting you; Gecko gas, Aerial
 icicles, Lord of Dust summoning wanderers; fence and barricade pounding (Zombie_layers #54, #210 and other in-place
 strikes); the Dasher's leap (#45 into #145) and dive tackles as more Dasher patterns; crawler attacks once lying
 wanderers exist (3d).

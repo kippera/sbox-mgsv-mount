@@ -258,6 +258,9 @@ namespace FoxEngine.Formats
 		/// </summary>
 		public const string Attack = "attack", Attack2 = "attack2", Lunge = "lunge", Slam = "slam", Grab = "grab", Alarm = "alarm";
 
+		/// <summary>Survive: a third one-shot attack (REX's second rear-up).</summary>
+		public const string Attack3 = "attack3";
+
 		/// <summary>Survive: holding on to whoever a grab caught (a loop).</summary>
 		public const string GrabHold = "grab_hold";
 
@@ -269,10 +272,17 @@ namespace FoxEngine.Formats
 		public const string Lure = "lure", Emerge = "emerge", EmergeEnd = "emerge_end", Bury = "bury", LureUp = "lure_up";
 
 		/// <summary>
-		/// Roles whose clips are baked where the game puts them, under the floor, rather than lifted onto it
-		/// (<see cref="CharacterPose.LiftAboveFloor"/>): the Mimic's buried lure and the clips into and out of it.
+		/// Survive's Mimic grabbing from under the floor: from the lure pose a tendril shoots out along the floor from the
+		/// hole (a one-shot that ends with it out; held while the grab holds).
 		/// </summary>
-		public static readonly string[] Underground = { Lure, Emerge, EmergeEnd, Bury, LureUp };
+		public const string GroundGrab = "ground_grab";
+
+		/// <summary>
+		/// Roles whose clips are baked where the game puts them, under the floor, rather than lifted onto it
+		/// (<see cref="CharacterPose.LiftAboveFloor"/>): the Mimic's buried lure, the clips into and out of it, and its
+		/// grab from under the floor. An attack with one of these roles is only made from under the floor.
+		/// </summary>
+		public static readonly string[] Underground = { Lure, Emerge, EmergeEnd, Bury, LureUp, GroundGrab };
 
 		/// <summary>True for a role baked as stored, not lifted onto the floor (<see cref="Underground"/>).</summary>
 		public static bool IsUnderground( string role ) => Array.IndexOf( Underground, role ) >= 0;
@@ -283,14 +293,14 @@ namespace FoxEngine.Formats
 			Idle, Walk, Run, CrouchIdle, AimIdle, Fly, Notice, CautionWalk, Check, CheckAlt,
 			CoverIdle, Reload, Radio, GrenadeHigh, GrenadeLow, SignalGoF, SignalGoL, SignalGoR, SignalComeF, SignalStop, SignalStopEnd, SignalWithMe,
 			AimSheet, CautionWalkB, CautionWalkL, CautionWalkR, CautionWalkFL, CautionWalkFR, CautionWalkBL, CautionWalkBR,
-			Attack, Attack2, Lunge, Slam, Grab, GrabHold, Alarm, Lure, Emerge, EmergeEnd, Bury, LureUp,
+			Attack, Attack2, Lunge, Slam, Grab, GrabHold, Alarm, Lure, Emerge, EmergeEnd, Bury, LureUp, Attack3, GroundGrab,
 		};
 
 		/// <summary>Every role played once rather than looped.</summary>
 		public static readonly string[] OneShots =
 		{
 			Notice, Reload, Radio, GrenadeHigh, GrenadeLow, SignalGoF, SignalGoL, SignalGoR, SignalComeF, SignalStop, SignalStopEnd, SignalWithMe,
-			Attack, Attack2, Lunge, Slam, Grab, Alarm, Emerge, EmergeEnd, Bury, LureUp,
+			Attack, Attack2, Lunge, Slam, Grab, Alarm, Emerge, EmergeEnd, Bury, LureUp, Attack3, GroundGrab,
 		};
 
 		/// <summary>Roles played once rather than looped.</summary>
@@ -343,6 +353,34 @@ namespace FoxEngine.Formats
 		/// stands on it (<see cref="CharacterPose.LiftAboveFloor"/>). Set for <see cref="MotionRoles.Underground"/> roles.
 		/// </summary>
 		public bool AsAuthored;
+
+		/// <summary>
+		/// Baked as one still pose, the clip's frame at this index (clamped to its last; <see cref="LastFrame"/> for the
+		/// last), looped, instead of the whole clip; -1 (the default) bakes it all. For a character with no loop of its own:
+		/// RAY's idle is the settled end of its arrival.
+		/// </summary>
+		public int HeldFrame = -1;
+
+		/// <summary>For <see cref="HeldFrame"/>: the clip's last frame, whatever its length.</summary>
+		public const int LastFrame = int.MaxValue;
+
+		/// <summary>
+		/// Baked as only part of the clip: frames <see cref="RangeStart"/> up to (not including) <see cref="RangeEnd"/>,
+		/// the frame whose pose the loop comes back to. -1 (the default) bakes it all. For a loop found inside a longer
+		/// clip: Shagohod's drive is a stretch of its rampage run (#5, frames 609-705, whose ends meet within 6 cm).
+		/// </summary>
+		public int RangeStart = -1, RangeEnd = -1;
+
+		/// <summary>True when only a stretch of the clip is baked (<see cref="RangeStart"/>).</summary>
+		public bool IsRange => RangeStart >= 0 && RangeEnd > RangeStart;
+
+		/// <summary>
+		/// Turned about the vertical so the root faces the model's front (its mean heading over the baked frames taken
+		/// out; <see cref="MotionLibrary.FaceForward"/>). For clips made in a world of their own: every Shagohod clip turns
+		/// its root 65 degrees (the idle and the launcher raise) to 125 (the drive) to the right of the model's front, so
+		/// it would drive and aim crabwise.
+		/// </summary>
+		public bool FaceForward;
 
 		/// <summary>The clip's own name, e.g. "enetasr_s_pat_idl_a".</summary>
 		public string Name => Clip.Substring( Clip.LastIndexOf( '/' ) + 1 );
@@ -585,6 +623,9 @@ namespace FoxEngine.Formats
 			AddSurvive();
 		}
 
+		/// <summary>Shagohod's drive loop: frames of its rampage run (#5) from the start up to the frame the loop comes back from.</summary>
+		public static readonly (int Start, int End) ShagohodDrive = (609, 705);
+
 		const string SsdMtar = "/Assets/ssd/motion/mtar/", SsdBodies = "/Assets/ssd/motion/SI_game/fani/bodies/", SsdRigFolder = "/Assets/ssd/rig/frig/";
 
 		/// <summary>
@@ -674,11 +715,12 @@ namespace FoxEngine.Formats
 				( MotionRoles.Fly, "0xfc50929cd70078c6", null ),
 				( MotionRoles.Attack, "0xfc5240e27c91c87a", null ) ); // stage 3c: the tentacle pierce (#30)
 			Add( "ssd_mimic", ssd, SsdRigFolder + "ssd_mimic.frig", null, SsdMtar + "mimic/Mimic_layers.mtar",
-				"Mimic (npc_parts_mimic_normal.fpk); unnamed: standing loop #30 as idle, walk #29 (0.75 m/s); buried lure #3, out #4 + #21, back under #27 + #10",
+				"Mimic (npc_parts_mimic_normal.fpk); unnamed: standing loop #30 as idle, walk #29 (0.75 m/s); buried lure #3, out #4 + #21, back under #27 + #10, ground grab #16",
 				( MotionRoles.Idle, "0xfc5398954c8e758a", null ),
 				( MotionRoles.Walk, "0xfc536ff55f16647d", null ),
-				// Stage 3c: the tendril lash (#16) and the 6 m leap (#2)
-				( MotionRoles.Attack, "0xfc51cb3cb851cf7f", null ),
+				// Stage 3c, out of the ground: the tail stab (#8, 69 f: rears, whips the tail over its back at f22-24 and
+				// stabs it into the floor 0.5-1.2 m in front at f26-30, pulling it out by f60) and the 6 m leap (#2)
+				( MotionRoles.Attack, "0xfc5126e9a72e71b9", null ),
 				( MotionRoles.Lunge, "0xfc50190b8ddf3e1b", null ),
 				// Buried, baked under the floor as stored (posed offline, 60 fps): the lure loop (#3, 600 f: the body upright
 				// under the floor, the leafy top at it and the stalks 0.86 m above; #7 is the same pose), bursting out (#4,
@@ -689,7 +731,11 @@ namespace FoxEngine.Formats
 				( MotionRoles.Emerge, "0xfc50a89ad7566c08", null ),
 				( MotionRoles.EmergeEnd, "0xfc525399711ba8ed", null ),
 				( MotionRoles.Bury, "0xfc5326ef358e156f", null ),
-				( MotionRoles.LureUp, "0xfc513a8a285666b1", null ) );
+				( MotionRoles.LureUp, "0xfc513a8a285666b1", null ),
+				// The grab from under the floor (#16, 25 f): from the lure pose a tendril shoots along the floor from the
+				// hole, out 0.9 m at f20, 1.9 m at f22 and 2.2 m at f24 (its end, held while it holds on); baked as stored.
+				// Lifted out of the ground it would stand the body upright on its tail
+				( MotionRoles.GroundGrab, "0xfc51cb3cb851cf7f", null ) );
 			Add( "ssd_spider", ssd, SsdRigFolder + "ssd_spider.frig", null, SsdMtar + "spider/Spider_layers.mtar",
 				"Spider (SsdNpcParameter); unnamed: idle #24, walk #23 and run #42 (3 m/s)",
 				( MotionRoles.Idle, "0xfc51ff9a54311ca5", null ),
@@ -715,10 +761,33 @@ namespace FoxEngine.Formats
 				( MotionRoles.Fly, "0xfc539f0577564656", null ) );
 			Add( "ssd_rex", ssd, SsdRigFolder + "ssd_rex.frig", null, SsdMtar + "destroyer/Rex_layers.mtar",
 				"Metal Gear REX (npc_parts_rex_normal.fpk); unnamed #5, its only loop (a held stance)",
-				( MotionRoles.Idle, "0xfc53ba811cb1e73a", null ) );
+				( MotionRoles.Idle, "0xfc53ba811cb1e73a", null ),
+				// Its attacks (ours: in Survive it is a summon on the player's side), each from and back to the idle stance:
+				// the crouched sweep (#1, 240 f) for the laser, the two rear-ups (#3, 240 f; #4, 250 f) for missile volleys
+				( MotionRoles.Attack, "0xfc50d1bfd4748628", null ),
+				( MotionRoles.Attack2, "0xfc51ed772d02c52e", null ),
+				( MotionRoles.Attack3, "0xfc5294b7a93776dc", null ) );
+			// RAY: Ray_layers holds three summon moves, six copies of each (18 clips). None loops: arrival #0 (230 f: drops in
+			// and settles crouched), the roar #2 (1060 f: from about the arrival's end pose it rears up roaring, then turns
+			// its head 50 deg left (f180-240), back (f495-540) and 40 deg right (f780-825), ending with the head right and
+			// the arms folded), departure #4 (jumps 55 m up). Its idle is the arrival's last frame, held
+			Add( "ssd_ray", ssd, SsdRigFolder + "ssd_ray.frig", null, SsdMtar + "destroyer/Ray_layers.mtar",
+				"Metal Gear RAY (npc_parts_ray_normal.fpk); unnamed: the settled last frame of arrival #0 held as idle, roar #2 as its water-cutter attack",
+				( MotionRoles.Idle, "0xfc502698ed993667", null ),
+				( MotionRoles.Attack, "0xfc51207433d64f37", null ) );
+			byName["ssd_ray"].Clips[0].HeldFrame = MotionClipRef.LastFrame;
+			// Shagohod: six summon clips, none a drive cycle. The idle is #3, its only loop (launcher raised, parts spinning);
+			// the drive is a stretch of the rampage run #5 (frames 609-705: the screws turning at speed, launcher down,
+			// the two ends 6 cm apart), looped; the attack clip is the launcher raise #0 (from down to the idle's raised
+			// pose), played as a taunt. Every clip turns the root 65 to 125 degrees right of the model's front: turned back
 			Add( "ssd_shagohod", ssd, SsdRigFolder + "ssd_shagohod.frig", null, SsdMtar + "destroyer/Shagohod_layers.mtar",
-				"Shagohod (npc_parts_shagohod_normal.fpk); unnamed #3, its only loop (spinning parts)",
-				( MotionRoles.Idle, "0xfc51fca90883209c", null ) );
+				"Shagohod (npc_parts_shagohod_normal.fpk); unnamed: idle #3 (its only loop), drive = #5 frames 609-705 looped, launcher raise #0 as a taunt",
+				( MotionRoles.Idle, "0xfc51fca90883209c", null ),
+				( MotionRoles.Run, "0xfc538a56fb129af4", null ),
+				( MotionRoles.Attack, "0xfc500b919a634463", null ) );
+			foreach ( var clip in byName["ssd_shagohod"].Clips ) clip.FaceForward = true;
+			byName["ssd_shagohod"].Clips[1].RangeStart = ShagohodDrive.Start;
+			byName["ssd_shagohod"].Clips[1].RangeEnd = ShagohodDrive.End;
 		}
 
 		/// <summary>Sets for one model, by the start of its file name (checked before codes and rigs).</summary>

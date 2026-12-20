@@ -88,11 +88,14 @@ public static class MotionCatalogProbe
 				bool shortPlay = clip.Role == MotionRoles.Check || clip.Role == MotionRoles.CheckAlt;
 				// TPP's cover fidget is looped on purpose (its first and last frames match; TPP has no looping cover idle)
 				bool loopedByChoice = clip.Role == MotionRoles.CoverIdle;
-				string loopNote = clip.Looping && !info.Loops ? shortPlay ? "  (not flagged to loop; played in short turns)"
+				// A stretch of a longer clip, looped (Shagohod's drive): the stretch must lie inside the clip
+				string loopNote = clip.IsRange ? clip.RangeEnd <= info.FrameCount ? $"  (frames {clip.RangeStart}-{clip.RangeEnd} of it, looped)" : $"  ! frames {clip.RangeStart}-{clip.RangeEnd} run past its end"
+					: clip.HeldFrame >= 0 ? $"  (held: frame {Math.Min( clip.HeldFrame, info.FrameCount - 1 )} as a still pose)"
+					: clip.Looping && !info.Loops ? shortPlay ? "  (not flagged to loop; played in short turns)"
 					: loopedByChoice ? "  (not flagged to loop; looped by choice)" : "  ! not flagged to loop" : "";
 				if ( loopNote.StartsWith( "  !" ) ) failures++;
 				string curves = info.Segments > 0 ? $"{info.AnimatedSegments}/{info.Segments} curves" : $"{info.Units} units (FoxData layout)";
-				Console.WriteLine( $"{game}: motions:   {clip.Role,-12} {clip.Name,-34} #{info.Index,-5} {info.FrameCount,5} frames, {info.LoopingUnits}/{info.Units} units loop, {curves}  [{Short( clip.Mtar )}, {list.Clips.Count} clips, {Size( index, packages, clip.Mtar )}]{rigNote}{loopNote}" );
+				Console.WriteLine( $"{game}: motions:   {clip.Role,-12} {clip.Name,-34} #{info.Index,-5} {info.FrameCount,5} frames, {info.LoopingUnits}/{info.Units} units loop, {curves}  [{Short( clip.Mtar )}, {list.Clips.Count} clips, {Size( index, packages, clip.Mtar )}]{rigNote}{loopNote}{( clip.FaceForward ? "  (root turned to face the front)" : "" )}" );
 			}
 		}
 

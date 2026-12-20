@@ -76,7 +76,8 @@ public sealed partial class SurviveWanderer
 	/// <summary>One look around: fills or drains the notice meter, and acts on it.</summary>
 	void Look( float dt )
 	{
-		// Buried, it sees nothing: only who comes close brings it out
+		// Buried, it sees nothing: only who comes close brings it out (or is grabbed). Grabbing, it is busy
+		if ( Burrow == BurrowState.Grabbing ) return;
 		if ( Underground ) { SenseBuried( dt ); return; }
 
 		var set = WandererSettings.SightFor( Profile );
@@ -146,11 +147,13 @@ public sealed partial class SurviveWanderer
 	{
 		var table = WandererSettings.SoldierTable;
 		string weather = SoldierSettings.HearingWeather;
-		// Buried, only a noise close by brings it out
+		// Buried, only a noise close by brings it out; footsteps not at all while it can grab (the lure waits for them)
 		float cap = Underground ? Profile.WakeNoise * SoldierSettings.Metre : float.MaxValue;
+		bool footsteps = !CanGroundGrab;
 
 		foreach ( var player in players )
 		{
+			if ( !footsteps ) break;
 			string noise = FoxPerception.FootstepNoise( player );
 			if ( noise is null ) continue;
 			var target = player.GameObject;

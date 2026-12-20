@@ -65,11 +65,15 @@ public sealed class WandererBurrowSchedule : BaseSchedule
 	}
 }
 
-/// <summary>Waits while the wanderer is not out of the ground.</summary>
+/// <summary>Waits while the wanderer is not out of the ground, running a grab from under the floor meanwhile.</summary>
 public sealed class WandererBurrowTask : BaseTask
 {
-	protected override TaskResult OnUpdate() =>
-		Npc is SurviveWanderer wanderer && wanderer.Burrow != BurrowState.Out ? TaskResult.Running : TaskResult.Success;
+	protected override TaskResult OnUpdate()
+	{
+		if ( Npc is not SurviveWanderer wanderer ) return TaskResult.Success;
+		wanderer.UpdateGroundGrab();
+		return wanderer.Burrow != BurrowState.Out ? TaskResult.Running : TaskResult.Success;
+	}
 }
 
 /// <summary>Back home and calm: a burrower goes under (the idle's last wait covers it; the next pick is the burrow).</summary>

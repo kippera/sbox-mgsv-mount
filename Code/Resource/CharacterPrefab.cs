@@ -22,7 +22,10 @@ namespace FoxEngine.Resource;
 /// <item>Except a huge one (taller than <see cref="HugeHeight"/>: the whale, Survive's kaiju, bosses and Metal Gears),
 /// which would fold up under its own weight as a ragdoll and outgrow the standing box: it stands still on a box that
 /// doesn't move, playing its idle when it has one (else in its bind pose), until the first hit turns it into its ragdoll.
-/// Survive's Gluttony, Aerial and Lord of Dust attack from where they stand (<see cref="SurviveBoss"/>).</item>
+/// Survive's Gluttony, Aerial, Lord of Dust, REX and RAY attack from where they stand (<see cref="SurviveBoss"/>).</item>
+/// <item>A machine that drives (<see cref="MachineProfiles"/>: Survive's Shagohod, too big for the navigation mesh) is such
+/// a statue that moves: a <see cref="SurviveMover"/> drives it over open ground and its <see cref="SurviveBoss"/> attacks on
+/// the move; where it can't drive it stays a statue.</item>
 /// </list>
 /// The standing model (the prefab's PreviewModel) sizes the spawn preview and stands the character on the floor.
 /// </summary>
@@ -51,6 +54,8 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 			var wanderer = WandererProfiles.Find( set?.Name );
 			bool idle = standing is { IsError: false } && HasAnimation( standing, Idle );
 			if ( soldier && idle ) Soldier( go, title, standing, ragdoll );
+			// A machine that drives (Shagohod): a statue part that moves, before the size checks
+			else if ( idle && ragdoll is { IsError: false } && MachineProfiles.Find( set?.Name ) is { } machine ) Machine( go, standing, ragdoll, machine );
 			// Huge ones first, animated or not: a standing box on a moving body is capped at a person's size
 			else if ( standing is { IsError: false } && ragdoll is { IsError: false } && standing.Bounds.Size.z > HugeHeight ) Statue( go, standing, ragdoll, idle, CharacterChains.Find( recipe.Id ), set?.Name );
 			else if ( wanderer is not null && idle && ( wanderer.Kind == WandererKind.Sentinel || HasAnimation( standing, MotionRoles.Walk ) ) ) Wanderer( go, title, standing, ragdoll, wanderer );
@@ -102,7 +107,7 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 	/// A huge character on a box that stays put, playing its idle when it has one (else in its bind pose); turns into the
 	/// ragdoll when hurt. One made of several copies of its model (<see cref="CharacterChains"/>, the Lord of Dust) stands
 	/// them in a row behind the first, each on a child of its own with its own box, so a hit drops only that segment.
-	/// One whose set has attacks (<see cref="BossProfiles"/>: Gluttony, Aerial, Lord of Dust) gets a <see cref="SurviveBoss"/>
+	/// One whose set has attacks (<see cref="BossProfiles"/>: Gluttony, Aerial, Lord of Dust, REX, RAY) gets a <see cref="SurviveBoss"/>
 	/// on the root that attacks from where it stands.
 	/// </summary>
 	static void Statue( GameObject go, Model model, Model ragdoll, bool idle, CharacterChains.Chain? chain, string set )
@@ -122,6 +127,23 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 		var boss = go.AddComponent<SurviveBoss>();
 		boss.ProfileSet = set;
 		boss.Parts = parts;
+	}
+
+	/// <summary>
+	/// A machine that drives (<see cref="MachineProfiles"/>): one statue part (its box, a body that doesn't fall, the
+	/// ragdoll switch) on the root, which a <see cref="SurviveMover"/> drives and turns, and a <see cref="SurviveBoss"/> for
+	/// its attacks. Where it can't drive (no open ground) the mover parks it, and the boss turns it as a statue.
+	/// </summary>
+	static void Machine( GameObject go, Model model, Model ragdoll, MachineProfile machine )
+	{
+		var part = StatuePart( go, model, ragdoll, true );
+		var boss = go.AddComponent<SurviveBoss>();
+		boss.ProfileSet = machine.Set;
+		boss.Parts = new List<SkinnedModelRenderer> { part };
+		boss.TurnRate = machine.PivotRate;
+		var mover = go.AddComponent<SurviveMover>();
+		mover.ProfileSet = machine.Set;
+		mover.Renderer = part;
 	}
 
 	/// <summary>One standing model of a <see cref="Statue"/>: its renderer, its box and its ragdoll switch.</summary>

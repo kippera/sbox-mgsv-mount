@@ -15,7 +15,8 @@ public enum WandererMood { Calm, Curious, Hunting }
 /// sends it shambling over to stand and sway at the spot, until it loses interest and wanders again. Someone seen
 /// properly it goes for at its run (the Dasher sprints) and attacks, each kind in its own way (stage 3c, see the Combat
 /// part); losing them, it goes to where they were. A sentinel (the Siren camera) never moves: it watches whoever it has
-/// seen and raises the alarm. The Mimic waits buried as a lure and comes out for what comes close (the Burrow part).
+/// seen and raises the alarm. The Mimic waits buried as a lure, grabs from under the floor whoever steps close, and
+/// comes out (the Burrow part).
 /// The first hit drops it as a ragdoll (3d brings reactions; a buried Mimic comes out instead); a Bomber blows up as it drops.
 /// How fast it walks, runs and turns, what kind it is and how it attacks come from its <see cref="WandererProfile"/>.
 /// </summary>
@@ -185,7 +186,7 @@ public sealed partial class SurviveWanderer : BaseNpc
 		base.OnDamaged( damage );
 		CancelAttack();
 		// A Mimic under the floor comes out for a hit rather than dropping
-		if ( Profile.Buried && ( IsProxy ? Burrow == BurrowState.Buried : HitUnderground( damage.DamageInfo ) ) ) return;
+		if ( Profile.Buried && ( IsProxy ? Burrow is BurrowState.Buried or BurrowState.Grabbing : HitUnderground( damage.DamageInfo ) ) ) return;
 		// A Bomber goes off when it is hurt (shooting one sets it off, as in the game)
 		if ( !IsProxy && WandererSettings.Attack && Profile.BlastRadius > 0 ) Explode();
 		// Stage 3b: the first hit drops it, as in 3a; reactions come in 3d

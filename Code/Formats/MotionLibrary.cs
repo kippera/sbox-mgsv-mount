@@ -4,6 +4,9 @@ using System.Diagnostics;
 
 namespace FoxEngine.Formats
 {
+	// Inside the namespace: under s&box a file-level using loses to Sandbox's global Vector3
+	using System.Numerics;
+
 	/// <summary>
 	/// Loads the core clips (<see cref="MotionCatalog"/>) for built characters, one game at a time. The expensive parts are
 	/// shared: each .mtar and .frig is read once, and each clip's curves (<see cref="GaniClip"/>) are decoded once, then
@@ -87,12 +90,102 @@ namespace FoxEngine.Formats
 			var clip = MotionDecoder.Decode( gani, rig, geometry, reference.Source, options );
 			if ( clip == null ) return null;
 			clip.Name = reference.Role;
+			if ( reference.IsRange ) Cut( clip, reference.RangeStart, reference.RangeEnd );
+			if ( reference.FaceForward ) FaceForward( geometry, clip );
+			if ( reference.HeldFrame >= 0 ) Hold( clip, reference.HeldFrame );
 			// Hovering and hanging creatures: stand the first frame on the floor the character was spawned on. Not the
 			// Mimic's buried clips: their body belongs under the floor, with only the lure showing
 			if ( animal && !reference.AsAuthored ) CharacterPose.LiftAboveFloor( geometry, clip );
 			// The game's clips that are marked to loop all are; the catalogue only lists loops
 			clip.Looping = clip.Looping || reference.Looping;
 			return clip;
+		}
+
+		/// <summary>
+		/// Cuts <paramref name="clip"/> down to one frame (<paramref name="frame"/>, clamped to its last), a still pose that
+		/// loops (<see cref="MotionClipRef.HeldFrame"/>). The root keeps where that frame puts it: played in place, a
+		/// one-frame clip has no travel to take out.
+		/// </summary>
+		public static void Hold( AnimationClip clip, int frame )
+		{
+			if ( clip.FrameCount <= 0 ) return;
+			int at = Math.Min( frame, clip.FrameCount - 1 );
+			foreach ( var track in clip.Tracks.Values )
+			{
+				if ( track == null ) continue;
+				if ( track.Rotations is { Length: > 0 } rotations ) track.Rotations = new[] { rotations[Math.Min( at, rotations.Length - 1 )] };
+				if ( track.Positions is { Length: > 0 } positions ) track.Positions = new[] { positions[Math.Min( at, positions.Length - 1 )] };
+			}
+			clip.FrameCount = 1;
+			clip.Looping = true;
+		}
+
+		/// <summary>
+		/// Cuts <paramref name="clip"/> down to frames <paramref name="start"/> up to (not including) <paramref name="end"/>
+		/// (<see cref="MotionClipRef.RangeStart"/>), both clamped to the clip: a loop found inside a longer clip, whose
+		/// frame <paramref name="end"/> repeats the pose of <paramref name="start"/>. Each track keeps its own samples there.
+		/// </summary>
+		public static void Cut( AnimationClip clip, int start, int end )
+		{
+			start = Math.Max( 0, Math.Min( start, clip.FrameCount - 1 ) );
+			end = Math.Max( start + 1, Math.Min( end, clip.FrameCount ) );
+			int count = end - start;
+			foreach ( var track in clip.Tracks.Values )
+			{
+				if ( track == null ) continue;
+				track.Rotations = Slice( track.Rotations, start, count );
+				track.Positions = Slice( track.Positions, start, count );
+			}
+			clip.FrameCount = count;
+		}
+
+		static T[] Slice<T>( T[] samples, int start, int count )
+		{
+			if ( samples == null || samples.Length == 0 ) return samples;
+			var result = new T[count];
+			for ( int i = 0; i < count; i++ ) result[i] = samples[Math.Min( start + i, samples.Length - 1 )];
+			return result;
+		}
+
+		/// <summary>
+		/// Turns <paramref name="clip"/>'s root bones about the vertical (Fox +Y) so that their mean heading over the clip
+		/// (where the root's front, Fox +Z, points on the level) is the model's front (<see cref="MotionClipRef.FaceForward"/>);
+		/// the root's position turns with it, so the body turns about the model's origin. Returns the degrees turned
+		/// (positive is to the model's left), 0 when the clip doesn't turn its root.
+		/// </summary>
+		public static float FaceForward( CharacterGeometry geometry, AnimationClip clip )
+		{
+			float turned = 0;
+			for ( int b = 0; b < geometry.Bones.Count; b++ )
+			{
+				if ( geometry.Bones[b].Parent >= 0 || !clip.Tracks.TryGetValue( geometry.Bones[b].NameHash, out var track ) || track?.Rotations is not { Length: > 0 } rotations ) continue;
+				float heading = Heading( rotations );
+				if ( Math.Abs( heading ) < 1e-4f ) continue;
+				var turn = Quaternion.CreateFromAxisAngle( Vector3.UnitY, -heading );
+				for ( int f = 0; f < rotations.Length; f++ ) rotations[f] = Quaternion.Normalize( turn * rotations[f] );
+				if ( track.Positions != null )
+					for ( int f = 0; f < track.Positions.Length; f++ ) track.Positions[f] = Vector3.Transform( track.Positions[f], turn );
+				turned = -heading * 180f / MathF.PI;
+			}
+			return turned;
+		}
+
+		/// <summary>
+		/// The mean heading of a root's rotations, radians about Fox +Y from the model's front (+Z) toward its left (+X):
+		/// where each frame's front points on the level, averaged as directions.
+		/// </summary>
+		public static float Heading( Quaternion[] rotations )
+		{
+			float x = 0, z = 0;
+			foreach ( var rotation in rotations )
+			{
+				var front = Vector3.Transform( Vector3.UnitZ, rotation );
+				float level = MathF.Sqrt( front.X * front.X + front.Z * front.Z );
+				if ( level < 1e-4f ) continue;
+				x += front.X / level;
+				z += front.Z / level;
+			}
+			return x * x + z * z < 1e-8f ? 0f : MathF.Atan2( x, z );
 		}
 
 		FoxRig Rig( string path )

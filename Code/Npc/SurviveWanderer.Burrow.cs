@@ -3,25 +3,39 @@ using Sandbox.Npcs;
 
 namespace FoxEngine.Npc;
 
-/// <summary>Where a burrowing creature (the Mimic) is: out, waiting buried as a lure, coming out, or going back under.</summary>
-public enum BurrowState { Out, Buried, Emerging, Burying }
+/// <summary>
+/// Where a burrowing creature (the Mimic) is: out, waiting buried as a lure, grabbing from under the floor, coming out,
+/// or going back under.
+/// </summary>
+public enum BurrowState { Out, Buried, Emerging, Burying, Grabbing }
 
 /// <summary>
 /// The Mimic's burrow (a profile with <see cref="WandererProfile.Buried"/>). It starts buried, playing its lure loop: the
 /// body under the floor, only the plant-like lure above it, and a box no bigger than the lure. Buried it sees nothing
-/// and doesn't wander: someone coming within <see cref="WandererProfile.WakeRange"/>, a noise within
-/// <see cref="WandererProfile.WakeNoise"/> (footsteps, gunshots) or a hit brings it out, facing what woke it (a hit
-/// doesn't drop it then). Coming out plays its two emerge clips, then it goes for whoever woke it, or to look at the
-/// noise. Back home and calm with nobody near, it burrows under again (two clips) and waits as before. The ranges are
-/// ours: the game's rules are C++.
+/// and doesn't wander. Someone stepping within reach of its ground grab (<see cref="WandererProfile.GroundGrab"/>) is
+/// grabbed from under the floor: it turns unseen to face them, a tendril shoots along the floor from the hole (the
+/// clip baked as stored) and, if it catches them, holds on and bites until they pull away or it has held long enough;
+/// then it comes out. Someone staying within <see cref="WandererProfile.WakeRange"/> out of reach for
+/// <see cref="WandererProfile.LureWait"/>, a noise within <see cref="WandererProfile.WakeNoise"/> (gunshots; footsteps
+/// too when it has no grab, or attacks are off) or a hit brings it out without grabbing, facing what woke it (a hit
+/// doesn't drop it then, and cuts a grab short). Coming out plays its two emerge clips, then it goes for whoever woke
+/// it, or to look at the noise. Back home and calm with nobody near, it burrows under again (two clips) and waits as
+/// before. The ranges are ours: the game's rules are C++.
 /// </summary>
 public sealed partial class SurviveWanderer
 {
 	/// <summary>Out, buried, or on the way in or out. Synced: every client picks its animation (and its box) from it.</summary>
 	[Sync( SyncFlags.FromHost )] public BurrowState Burrow { get; set; }
 
-	/// <summary>Buried or going under: it only senses what comes close.</summary>
-	internal bool Underground => Burrow is BurrowState.Buried or BurrowState.Burying;
+	/// <summary>Buried, grabbing from there, or going under: it only senses what comes close.</summary>
+	internal bool Underground => Burrow is BurrowState.Buried or BurrowState.Burying or BurrowState.Grabbing;
+
+	/// <summary>Buried and able to grab from there (host): it has a ground grab, its clip, and attacks are on.</summary>
+	bool CanGroundGrab => Burrow == BurrowState.Buried && WandererSettings.Attack && Profile.GroundGrab is { } grab && HasSequence( grab.Role );
+
+	// Host: since someone came within its wake range out of the grab's reach (the lure waits a moment for them)
+	TimeSince sinceLured;
+	bool lured;
 
 	// Host: when coming out or going under is over
 	TimeUntil burrowDone;
@@ -40,6 +54,8 @@ public sealed partial class SurviveWanderer
 	void Emerge( Vector3 toward )
 	{
 		if ( !Underground ) return;
+		// A grab under way (a hit or an alarm cut it short) lets go
+		if ( Burrow == BurrowState.Grabbing ) CancelAttack();
 		var flat = ( toward - WorldPosition ).WithZ( 0 );
 		if ( flat.LengthSquared > 1f ) WorldRotation = Rotation.LookAt( flat.Normal, Vector3.Up );
 		Burrow = BurrowState.Emerging;
@@ -70,7 +86,10 @@ public sealed partial class SurviveWanderer
 		else if ( Burrow == BurrowState.Burying && burrowDone <= 0 ) Burrow = BurrowState.Buried;
 	}
 
-	/// <summary>Buried: no looking, only whoever comes within its wake range (across the ground, about level) brings it out.</summary>
+	/// <summary>
+	/// Buried: no looking. Whoever comes within its wake range (across the ground, about level) is grabbed when within
+	/// reach, else brings it out, at once or (with a grab ready) after they have lingered out of reach.
+	/// </summary>
 	void SenseBuried( float dt )
 	{
 		LastBand = "-";
@@ -87,11 +106,49 @@ public sealed partial class SurviveWanderer
 			nearest = target;
 			best = distance;
 		}
-		if ( nearest is null ) return;
+		if ( nearest is null ) { lured = false; return; }
 		sinceQuarrySensed = 0;
 		lastKnownPosition = nearest.WorldPosition;
 		NoticeMeter = 1;
+		if ( CanGroundGrab )
+		{
+			var grab = Profile.GroundGrab;
+			bool ready = !readyAt.TryGetValue( grab, out var at ) || at <= 0;
+			if ( ready && best <= grab.MaxRange * SoldierSettings.Metre && IsLiveTarget( nearest ) )
+			{
+				lured = false;
+				StartGroundGrab( grab, nearest );
+				return;
+			}
+			if ( !lured ) { lured = true; sinceLured = 0; }
+			if ( ready && sinceLured < Profile.LureWait ) return;
+		}
+		lured = false;
 		Hunt( nearest );
+	}
+
+	/// <summary>Grabs from under the floor (host): faces <paramref name="target"/> unseen and lashes the tendril at them.</summary>
+	void StartGroundGrab( SurviveAttack grab, GameObject target )
+	{
+		var flat = ( target.WorldPosition - WorldPosition ).WithZ( 0 );
+		if ( flat.LengthSquared > 1f ) WorldRotation = Rotation.LookAt( flat.Normal, Vector3.Up );
+		Mood = WandererMood.Hunting;
+		Quarry = target;
+		InterestPoint = null;
+		Burrow = BurrowState.Grabbing;
+		StartAttack( grab, target );
+	}
+
+	/// <summary>
+	/// Host, every frame while it grabs from under the floor: runs the grab (the tendril's blow, then the hold), and
+	/// once it is over (missed, let go, or they got away) comes out facing whoever it went for.
+	/// </summary>
+	internal void UpdateGroundGrab()
+	{
+		if ( Burrow != BurrowState.Grabbing ) return;
+		if ( Attacking ) UpdateAttack();
+		if ( Attacking ) return;
+		Emerge( Quarry.IsValid() ? Quarry.WorldPosition : lastKnownPosition );
 	}
 
 	/// <summary>Anyone it is hostile to within <paramref name="metres"/> (host; the last scan's players).</summary>
@@ -109,7 +166,7 @@ public sealed partial class SurviveWanderer
 	/// </summary>
 	bool HitUnderground( in DamageInfo info )
 	{
-		bool deep = Burrow == BurrowState.Buried || ( Burrow == BurrowState.Burying && burrowDone <= DeepUnder );
+		bool deep = Burrow is BurrowState.Buried or BurrowState.Grabbing || ( Burrow == BurrowState.Burying && burrowDone <= DeepUnder );
 		if ( !deep ) return false;
 		var attacker = info.Attacker;
 		var root = attacker.IsValid() ? attacker.GetComponentInParent<PlayerController>()?.GameObject ?? attacker.GetComponentInParent<BaseNpc>()?.GameObject : null;
@@ -131,7 +188,7 @@ public sealed partial class SurviveWanderer
 
 	void UpdateHull()
 	{
-		bool low = Burrow == BurrowState.Buried;
+		bool low = Burrow is BurrowState.Buried or BurrowState.Grabbing;
 		if ( hullLow == low ) return;
 		if ( hull is null )
 		{
@@ -155,8 +212,10 @@ public sealed partial class SurviveWanderer
 		}
 	}
 
-	// Animation: the lure loop while buried; coming out and going under each play their two clips in turn
-	static readonly string[] EmergeSteps = { MotionRoles.Emerge, MotionRoles.EmergeEnd }, BurySteps = { MotionRoles.Bury, MotionRoles.LureUp };
+	// Animation: the lure loop while buried; coming out and going under each play their two clips in turn; the ground
+	// grab plays its clip and holds its end (the tendril out along the floor) while it holds on
+	static readonly string[] EmergeSteps = { MotionRoles.Emerge, MotionRoles.EmergeEnd }, BurySteps = { MotionRoles.Bury, MotionRoles.LureUp },
+		GrabSteps = { MotionRoles.GroundGrab };
 	BurrowState seenBurrow;
 	int burrowStep;
 	bool burrowStepStarted;
@@ -171,7 +230,8 @@ public sealed partial class SurviveWanderer
 			burrowStepStarted = false;
 		}
 		if ( Burrow == BurrowState.Out ) return false;
-		// No attack plays in or under the ground: one that was under way is dropped, not played on coming out
+		// No attack plays in or under the ground (the ground grab is a burrow step): one that was under way is dropped,
+		// not played on coming out
 		playedSerial = ActionSerial;
 		oneShot = null;
 
@@ -183,7 +243,7 @@ public sealed partial class SurviveWanderer
 			return true;
 		}
 
-		var steps = Burrow == BurrowState.Emerging ? EmergeSteps : BurySteps;
+		var steps = Burrow switch { BurrowState.Emerging => EmergeSteps, BurrowState.Grabbing => GrabSteps, _ => BurySteps };
 		while ( burrowStep < steps.Length )
 		{
 			var step = steps[burrowStep];

@@ -60,6 +60,36 @@ internal static class SurviveDamage
 		}
 	}
 
+	/// <summary>
+	/// True when <paramref name="root"/> (a player's or an NPC's object) is one <paramref name="npc"/> may hurt: one it is
+	/// hostile to, never itself; with no NPC (a boss), a player or an NPC of the Player or Ally faction, as <see cref="Targets"/>.
+	/// </summary>
+	public static bool IsFoe( BaseNpc npc, GameObject root )
+	{
+		if ( !root.IsValid() ) return false;
+		if ( npc is not null ) return root != npc.GameObject && npc.GetDisposition( root ) == Disposition.Hostile;
+		if ( root.GetComponent<PlayerController>() is not null ) return true;
+		return root.GetComponent<BaseNpc>() is { } other && ( other.Faction == Factions.Player || other.Faction == Factions.Ally );
+	}
+
+	/// <summary>
+	/// A blast at <paramref name="centre"/>: everyone <paramref name="npc"/> may hurt (<see cref="Targets"/>) within
+	/// <paramref name="radius"/> inches and not shielded is hurt by <paramref name="damage"/> falling off to nothing at the
+	/// edge, and thrown back (the Bomber, a missile).
+	/// </summary>
+	public static void Blast( Scene scene, GameObject attacker, BaseNpc npc, Vector3 centre, float radius, float damage, List<GameObject> victims )
+	{
+		Targets( scene, npc, victims );
+		foreach ( var victim in victims )
+		{
+			var middle = Middle( victim );
+			float distance = centre.Distance( middle );
+			if ( distance > radius ) continue;
+			if ( !Clear( scene, centre, middle, attacker, victim ) ) continue;
+			Deal( attacker, victim, damage * ( 1f - distance / radius ), centre, middle, true );
+		}
+	}
+
 	/// <summary>Nothing solid between the two points but the target itself (people, NPCs and debris don't block a blow).</summary>
 	public static bool Clear( Scene scene, Vector3 from, Vector3 to, GameObject self, GameObject target )
 	{

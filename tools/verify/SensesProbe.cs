@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using FoxEngine.Formats;
 
 /// <summary>
@@ -12,7 +13,8 @@ using FoxEngine.Formats;
 /// table's night set over its base set, as the mount does), each profile's motion set and clips (a missing set, sight
 /// set or walk clip is a failure), and the stage 3c attacks of the profiles and the statue bosses (<see cref="BossProfiles"/>):
 /// an attack whose clip role the set lacks, or a hit frame past its clip's end, is a failure (MOTIONCAT=1 checks the
-/// frame counts against the archives). Returns the number of failures.
+/// frame counts against the archives); a muzzle point (<see cref="MuzzlePoint"/>) whose written-in offset or way differs
+/// from its connection points in the game's files is one too. Returns the number of failures.
 /// </summary>
 public static class SensesProbe
 {
@@ -122,6 +124,7 @@ public static class SensesProbe
 				failures++;
 			}
 			failures += Attacks( game, profile.Set, profile.Attacks, roles );
+			failures += Muzzles( game, index, profile.Set, profile.Attacks );
 		}
 
 		foreach ( var pair in BossProfiles.All )
@@ -132,8 +135,25 @@ public static class SensesProbe
 				foreach ( var clip in s.Clips ) roles.Add( clip.Role );
 			if ( roles.Count == 0 ) { Console.WriteLine( $"{game}: senses: ! {pair.Key}: no such Survive motion set" ); failures++; }
 			failures += Attacks( game, pair.Key, pair.Value, roles );
+			failures += Muzzles( game, index, pair.Key, pair.Value );
 		}
-		Console.WriteLine( $"{game}: senses: {WandererProfiles.All.Count} wanderer profiles, {failures} failures" );
+		// The machines that drive (Shagohod): a set with an idle and a drive loop, and attacks
+		int machines = 0;
+		foreach ( var machine in MachineProfiles.All )
+		{
+			machines++;
+			Console.WriteLine( $"{game}: senses: machine {machine}  [{machine.Source}]" );
+			var roles = new HashSet<string>();
+			for ( var s = MotionCatalog.Find( machine.Set ); s != null; s = MotionCatalog.Find( s.Base ) )
+				foreach ( var clip in s.Clips ) roles.Add( clip.Role );
+			string problem = !roles.Contains( MotionRoles.Idle ) || !roles.Contains( MotionRoles.Run ) ? "its set has no idle and drive (run) loops"
+				: BossProfiles.Find( machine.Set ) == null ? "no attacks (BossProfiles)"
+				: machine.DriveSpeed <= 0 || machine.TurnRate <= 0 || machine.ClipSpeed <= 0 || machine.OpenGround <= 0 ? "bad speeds or ranges" : null;
+			if ( problem == null ) continue;
+			Console.WriteLine( $"{game}: senses: ! machine {machine.Set}: {problem}" );
+			failures++;
+		}
+		Console.WriteLine( $"{game}: senses: {WandererProfiles.All.Count} wanderer profiles, {machines} machines, {failures} failures" );
 		return failures;
 	}
 
@@ -149,13 +169,104 @@ public static class SensesProbe
 			else if ( attack.Role != null && ( attack.Frames <= 0 || attack.HitFrames.Length == 0 || attack.HitFrames.Any( f => f < 0 || f >= attack.Frames ) ) ) problem = "hit frames outside the clip";
 			else if ( attack.Role == null && attack.Kind is AttackKind.Strike or AttackKind.Lunge or AttackKind.Grab or AttackKind.Slam or AttackKind.Line ) problem = "a blow with no clip";
 			else if ( attack.Travel > 0 && ( attack.TravelTo <= attack.TravelFrom || attack.TravelTo > attack.Frames ) ) problem = "travel frames outside the clip";
-			else if ( attack.MaxRange < attack.MinRange || attack.Cooldown <= 0 || attack.Damage <= 0 ) problem = "bad range, cooldown or damage";
+			else if ( attack.MaxRange < attack.MinRange || attack.Cooldown <= 0 || attack.Damage <= 0 && !attack.Harmless ) problem = "bad range, cooldown or damage";
+			else if ( attack.Kind == AttackKind.Ram && ( attack.Speed <= 0 || attack.Duration <= 0 || MachineProfiles.Find( set ) == null ) ) problem = "a ram needs a speed, a duration and a machine that drives";
+			else if ( attack.Ranged && ( attack.Rounds <= 0 || attack.Interval <= 0 && attack.Rounds > 1 ) ) problem = "no rounds";
+			else if ( attack.Kind == AttackKind.Missile && ( attack.Speed <= 0 || attack.Radius <= 0 ) ) problem = "a missile with no speed or blast";
+			else if ( attack.Muzzles.Length > 0 && !attack.Ranged && attack.Kind != AttackKind.Beam && attack.Kind != AttackKind.Ram ) problem = "muzzles on an attack that fires nothing";
+			else if ( attack.Kind == AttackKind.Beam && ( attack.Muzzles.Length == 0 || attack.HitFrames.Length < 2 || attack.HitFrames.Length % 2 != 0 || !Rising( attack.HitFrames ) || attack.Reach <= 0 || attack.Radius <= 0 ) ) problem = "a beam needs a muzzle, start and end frames in pairs, a reach and a width";
+			else if ( attack.Ranged && attack.Role != null && attack.Windup + ( attack.Rounds - 1 ) * attack.Interval > attack.Frames / 60f ) problem = "rounds past the end of its clip";
 			if ( problem == null ) continue;
 			Console.WriteLine( $"{game}: senses: ! {set} {attack.Name}: {problem}" );
 			failures++;
 		}
 		return failures;
 	}
+
+	static PackageIndex packages;
+
+	/// <summary>
+	/// Each muzzle point of a set's attacks recomputed from the game's files: every link of its chain read from its .fcnp
+	/// (a later link from the part hung at the point before, on that part's root or on one of its bones, whose bind place
+	/// from the part's .fmdl counts), the first link's bone in the body's .fmdl, and the written-in offset and way
+	/// compared (1 mm, 0.5 degrees). Counts the muzzles that don't match.
+	/// </summary>
+	static int Muzzles( string game, FileIndex index, string set, IEnumerable<SurviveAttack> attacks )
+	{
+		int failures = 0;
+		foreach ( var attack in attacks )
+			foreach ( var muzzle in attack.Muzzles )
+			{
+				packages ??= PackageScanner.Build( index, null, out _ );
+				string problem = Recompute( muzzle, out var offset, out var forward );
+				if ( problem == null && Vector3.Distance( offset, muzzle.Offset ) > 0.001f ) problem = $"offset is ({offset.X:0.####}, {offset.Y:0.####}, {offset.Z:0.####}) in the files";
+				if ( problem == null && Vector3.Dot( Vector3.Normalize( forward ), Vector3.Normalize( muzzle.Forward ) ) < MathF.Cos( 0.5f * MathF.PI / 180f ) ) problem = $"way is ({forward.X:0.###}, {forward.Y:0.###}, {forward.Z:0.###}) in the files";
+				Console.WriteLine( $"{game}: senses:     muzzle {muzzle} ({muzzle.HashedBone}) via {string.Join( " > ", muzzle.Chain )}: {problem ?? ( muzzle.Placed ? "placed by us; the bone is the model's" : "matches the files" )}" );
+				if ( problem != null ) failures++;
+			}
+		if ( failures > 0 ) Console.WriteLine( $"{game}: senses: ! {set}: {failures} muzzle points don't match the game's files" );
+		return failures;
+	}
+
+	static string Recompute( MuzzlePoint muzzle, out Vector3 offset, out Vector3 forward )
+	{
+		offset = Vector3.Zero;
+		forward = Vector3.UnitZ;
+		if ( muzzle.Chain.Length == 0 ) return "no chain";
+		if ( muzzle.Placed )
+		{
+			// Ours, on a body with no connection point there: only the bone is checked
+			var body = Find( muzzle.Chain[0] + ".fmdl" );
+			if ( body == null ) return $"no {muzzle.Chain[0]}.fmdl";
+			ulong hash = FmdlNames.Hash( muzzle.Bone );
+			if ( !FmdlFile.Read( packages.ReadMemory( body ).Span ).Bones.Exists( b => b.NameHash == hash ) ) return $"{muzzle.Bone} isn't a bone of {muzzle.Chain[0]}.fmdl";
+			offset = muzzle.Offset;
+			forward = muzzle.Forward;
+			return null;
+		}
+		var rotation = Quaternion.Identity;
+		for ( int i = 0; i < muzzle.Chain.Length; i++ )
+		{
+			var link = muzzle.Chain[i].Split( '#' );
+			if ( link.Length != 2 ) return $"bad link {muzzle.Chain[i]}";
+			var file = Find( link[0] + ".fcnp" );
+			if ( file == null ) return $"no {link[0]}.fcnp";
+			var point = ConnectPointFile.Read( packages.ReadMemory( file ).Span ).Find( link[1] );
+			if ( point == null ) return $"no {link[1]} in {link[0]}.fcnp";
+			var model = Find( link[0] + ".fmdl" );
+			if ( model == null ) return $"no {link[0]}.fmdl";
+			var bones = FmdlFile.Read( packages.ReadMemory( model ).Span ).Bones;
+			ulong parent = FmdlNames.Hash( point.Parent ?? "" );
+			int bone = bones.FindIndex( b => b.NameHash == parent );
+			if ( i == 0 )
+			{
+				// The body: the point's bone is the muzzle's bone
+				if ( !string.Equals( point.Parent, muzzle.Bone, StringComparison.OrdinalIgnoreCase ) ) return $"{link[1]} is on {point.Parent}, not {muzzle.Bone}";
+				if ( bone < 0 ) return $"{muzzle.Bone} isn't a bone of {link[0]}.fmdl";
+			}
+			else
+			{
+				// A part hung at the point before: its root sits there; a point on another of its bones adds that bone's bind place
+				if ( bone < 0 ) return $"{link[1]}'s bone {point.Parent} isn't in {link[0]}.fmdl";
+				var at = bones[bone].WorldPosition;
+				offset += Vector3.Transform( new Vector3( at.X, at.Y, at.Z ), rotation );
+			}
+			offset += Vector3.Transform( point.Translation, rotation );
+			rotation = Quaternion.Normalize( rotation * point.Rotation );
+		}
+		forward = Vector3.Transform( Vector3.UnitZ, rotation );
+		return null;
+	}
+
+	/// <summary>True when every frame comes after the one before.</summary>
+	static bool Rising( int[] frames )
+	{
+		for ( int i = 1; i < frames.Length; i++ ) if ( frames[i] <= frames[i - 1] ) return false;
+		return true;
+	}
+
+	static PackagedFile Find( string name ) =>
+		packages.WithExtension( System.IO.Path.GetExtension( name ).TrimStart( '.' ) ).FirstOrDefault( f => f.Path.EndsWith( "/" + name, StringComparison.OrdinalIgnoreCase ) );
 
 	static string Round( SightSet set ) => string.Join( "; ", set.Cones.Select( c => c.IsEmpty ? "none" : $"{Math.Round( c.Distance, 2 )} m, {Math.Round( c.HorizontalAngle, 1 )}x{Math.Round( c.VerticalAngle, 1 )} deg" ) );
 

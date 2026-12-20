@@ -26,6 +26,9 @@ using FoxEngine.Formats;
 ///   POSE_FRAMES=0,7       frames to report and render (default: first, middle and last of each clip; "quarters": 0, 1/4,
 ///                         1/2 and 3/4 of the clip)
 ///   POSE_TRACK=a,b        print those bones' model-space positions each frame (where a pose sheet points the hands)
+///   POSE_MUZZLES=set      print where the set's attacks fire from (SurviveAttack.Muzzles) in each reported frame
+///   POSE_HEADING=1        print which way the root faces in each reported frame (degrees about Z from the model's
+///                         front, nose up) and where it is (with POSE_ROOTMOVE=1, the clip's own travel)
 ///   POSE_OUT=dir          write each posed frame as OBJ + MTL + PNG for render.py ("&lt;recipe&gt;_&lt;clip&gt;_f&lt;frame&gt;"),
 ///                         CharacterProbe's layout. Never into the project: game data stays private
 ///   POSE_BAKE=n|all|text  decode every catalogue clip for the first n recipes, all, or those whose id contains text, as
@@ -410,6 +413,25 @@ public static class PoseProbe
 				foreach ( var name in track.Split( ',' ) )
 					if ( geometry.Bones.FindIndex( b => string.Equals( b.Name, name, StringComparison.OrdinalIgnoreCase ) ) is var tb and >= 0 )
 						Console.WriteLine( $"{game}: pose:     track {name} at {F( model[tb].Position )}" );
+			// POSE_HEADING=1: which way the root faces (s&box degrees about Z from +X, and how far its nose is up), and where it is
+			if ( Env( "POSE_HEADING" ) == "1" )
+			{
+				var nose = Vector3.Transform( Vector3.UnitX, model[0].Rotation );
+				float heading = MathF.Atan2( nose.Y, nose.X ) * 180f / MathF.PI;
+				float pitch = MathF.Asin( Math.Clamp( nose.Z, -1f, 1f ) ) * 180f / MathF.PI;
+				Console.WriteLine( $"{game}: pose:     heading {heading:0.0} deg, nose up {pitch:0.0} deg, root at {F( model[0].Position )}" );
+			}
+			// POSE_MUZZLES=set: where that motion set's guns and launchers fire from in this frame (s&box axes, inches; the way as a unit)
+			if ( Env( "POSE_MUZZLES" ) is { } muzzleSet )
+				foreach ( var attack in ( (IEnumerable<SurviveAttack>)WandererProfiles.Find( muzzleSet )?.Attacks ?? BossProfiles.Find( muzzleSet ) ?? Array.Empty<SurviveAttack>() ) )
+					foreach ( var muzzle in attack.Muzzles )
+					{
+						int mb = geometry.Bones.FindIndex( b => b.Name == muzzle.Bone || b.Name == muzzle.HashedBone );
+						if ( mb < 0 ) { Console.WriteLine( $"{game}: pose:     ! muzzle {muzzle.Name}: no bone {muzzle.Bone}" ); failures++; continue; }
+						var at = model[mb].Position + Vector3.Transform( muzzle.EngineOffset, model[mb].Rotation );
+						var way = Vector3.Transform( muzzle.EngineForward, model[mb].Rotation );
+						Console.WriteLine( $"{game}: pose:     muzzle {attack.Name}/{muzzle.Name} at {F( at )} way {F( way )}" );
+					}
 			failures += Expect( game, geometry, clip.Name, frame, model );
 			if ( outDir != null ) Export( geometry, ragdoll, library, $"{clip.Name}_f{frame}", positions, normals, outDir );
 		}

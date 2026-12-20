@@ -77,14 +77,22 @@ namespace FoxEngine.Formats
 
 		/// <summary>
 		/// The Mimic: it waits buried with only its lure above the floor (it looks like a plant), seeing nothing. Someone
-		/// coming within <see cref="WakeRange"/> metres, a noise within <see cref="WakeNoise"/> metres or a hit brings it
-		/// out (<see cref="EmergeSeconds"/> of its emerge clips); back home and calm, it burrows under again
-		/// (<see cref="BurySeconds"/>). Ours: the game's own rules are C++.
+		/// stepping within reach of its <see cref="GroundGrab"/> is grabbed from under the floor, and it comes out after;
+		/// someone staying within <see cref="WakeRange"/> metres but out of reach for <see cref="LureWait"/> seconds, a
+		/// noise within <see cref="WakeNoise"/> metres or a hit brings it out without grabbing (<see cref="EmergeSeconds"/>
+		/// of its emerge clips); back home and calm, it burrows under again (<see cref="BurySeconds"/>). With a ground grab
+		/// it doesn't stir for footsteps: the lure waits for them to come close. Ours: the game's own rules are C++.
 		/// </summary>
 		public bool Buried;
 
 		/// <summary>A buried one comes out for someone this close (metres, across the ground) or a noise this close.</summary>
 		public float WakeRange = 3f, WakeNoise = 6f;
+
+		/// <summary>How long someone may stay within <see cref="WakeRange"/> out of its ground grab's reach before it comes out anyway, seconds.</summary>
+		public float LureWait = 2f;
+
+		/// <summary>Its attack made from under the floor (<see cref="SurviveAttack.FromBelow"/>), or null.</summary>
+		public SurviveAttack GroundGrab => Attacks.Find( a => a.FromBelow );
 
 		/// <summary>How long coming out and going back under take, seconds (its clips' lengths at 60 fps).</summary>
 		public float EmergeSeconds, BurySeconds;
@@ -113,7 +121,7 @@ namespace FoxEngine.Formats
 		public override string ToString() =>
 			$"{Set}: {Kind}, sight {Table}.{Sight}, walk {Walk} m/s, run {( Run > 0 ? Run + " m/s" : "none" )}, turn {TurnRate} deg/s, wander {WanderRadius} m" +
 			$", {Attacks.Count} attacks{( BlastRadius > 0 ? $", blast {BlastDamage} dmg in {BlastRadius} m" : "" )}{( AlarmRange > 0 ? $", alarm {AlarmRange} m" : "" )}" +
-			( Buried ? $", buried (wakes at {WakeRange} m, noise {WakeNoise} m; out {EmergeSeconds:0.##} s, under {BurySeconds:0.##} s)" : "" );
+			( Buried ? $", buried (wakes at {WakeRange} m{( GroundGrab != null ? $" after {LureWait} s out of its grab's {GroundGrab.MaxRange} m" : "" )}, noise {WakeNoise} m; out {EmergeSeconds:0.##} s, under {BurySeconds:0.##} s)" : "" );
 	}
 
 	/// <summary>The behaviour of Survive's wanderers and the creatures that walk (stage 3b) and their attacks (3c), by motion set.</summary>
@@ -185,18 +193,24 @@ namespace FoxEngine.Formats
 				new SurviveAttack { Name = "pounce", Kind = AttackKind.Lunge, Role = MotionRoles.Lunge, Frames = 46, HitFrames = new[] { 44 },
 					Damage = 10, MinRange = 2.5f, MaxRange = 4.5f, Reach = 1.4f, Arc = 100, Cooldown = 4, Weight = 2,
 					Travel = 2.25f, TravelFrom = 0, TravelTo = 44, Source = "Spider_layers #41 0xfc53bc6d6431808b" } ).Approach = 1.1f;
-			// Mimic: waits buried as a plant-like lure (Mimic_layers #3) and bursts out (#4, 40 f, then #21, 34 f) for
-			// someone within 3 m, a noise within 6 m or a hit; back home and calm it burrows under (#27, 150 f, then #10,
-			// 52 f). Out of the ground it shoots a tendril 1.9 m straight out (fully out by f22-24), or leaps 6 m (lands f72)
+			// Mimic: waits buried as a plant-like lure (Mimic_layers #3). Someone stepping within 2.3 m of it is grabbed from
+			// under the floor: a tendril shoots 2.2 m along the floor from the hole (#16, 25 f, out 1.9 m at f22) and holds
+			// on, biting, until they pull 2.7 m away or 2.4 s pass; then it bursts out (#4, 40 f, then #21, 34 f). Someone
+			// lingering within 3 m out of reach, a gunshot within 6 m or a hit brings it out without grabbing; back home and
+			// calm it burrows under (#27, 150 f, then #10, 52 f). Out of the ground it stabs its tail over its back into the
+			// floor in front (#8, 69 f, the tail comes down 0.5-1.2 m ahead at f24-28), or leaps 6 m (lands f72)
 			var mimic = Add( "ssd_mimic", WandererKind.Ambusher, WandererTable.Soldier, "zombie", 0.75f, 0f, 90f, 0f, false,
-				"Mimic: waits buried as a lure; comes out for what comes close, makes a noise or hurts it; walks (0.75 m/s)" ).With(
-				new SurviveAttack { Name = "tendril lash", Kind = AttackKind.Strike, Role = MotionRoles.Attack, Frames = 25, HitFrames = new[] { 22 },
-					Damage = 6, MinRange = 0, MaxRange = 2.6f, Reach = 2.8f, Arc = 40, Cooldown = 2.5f, Weight = 2,
+				"Mimic: waits buried as a lure and grabs from under the floor; comes out after, or for a noise or a hit; walks (0.75 m/s)" ).With(
+				new SurviveAttack { Name = "ground grab", Kind = AttackKind.Grab, Role = MotionRoles.GroundGrab, Frames = 25, HitFrames = new[] { 22 },
+					Damage = 5, MinRange = 0, MaxRange = 2.3f, Reach = 2.1f, Arc = 40, Cooldown = 6, Tick = 0.8f, HoldMax = 2.4f,
 					Source = "Mimic_layers #16 0xfc51cb3cb851cf7f" },
+				new SurviveAttack { Name = "tail stab", Kind = AttackKind.Strike, Role = MotionRoles.Attack, Frames = 69, HitFrames = new[] { 26 },
+					Damage = 8, MinRange = 0, MaxRange = 1.7f, Reach = 1.4f, Arc = 60, Cooldown = 2.5f, Weight = 2,
+					Source = "Mimic_layers #8 0xfc5126e9a72e71b9" },
 				new SurviveAttack { Name = "leap", Kind = AttackKind.Lunge, Role = MotionRoles.Lunge, Frames = 90, HitFrames = new[] { 72 },
 					Damage = 12, MinRange = 4f, MaxRange = 7f, Reach = 1.6f, Arc = 120, Cooldown = 8, Weight = 2,
 					Travel = 6f, TravelFrom = 20, TravelTo = 72, Source = "Mimic_layers #2 0xfc50190b8ddf3e1b" } );
-			mimic.Approach = 1.8f;
+			mimic.Approach = 1.2f;
 			mimic.Buried = true;
 			mimic.EmergeSeconds = ( 40 + 34 ) / 60f;
 			mimic.BurySeconds = ( 150 + 52 ) / 60f;
@@ -216,7 +230,11 @@ namespace FoxEngine.Formats
 					Travel = 7.3f, TravelFrom = 0, TravelTo = 80, Source = "Gecko_layers #79 0xfc5325e1a2196cb1" },
 				new SurviveAttack { Name = "gatling", Kind = AttackKind.Burst, Windup = 0.8f, Rounds = 15, Interval = 0.1f,
 					Damage = 3, MinRange = 8f, MaxRange = 35f, Cooldown = 3, Weight = 2,
-					Source = "no clip (rgun0 MuzzleFlash part)" } ).Approach = 2.8f;
+					Muzzles = new[] { GeckoGatling },
+					Source = "no clip (rgun0 MuzzleFlash part)" },
+				new SurviveAttack { Name = "missile pod", Kind = AttackKind.Missile, Windup = 1f, Rounds = 4, Interval = 0.3f,
+					Damage = 30, Radius = 3f, Speed = 22f, Homing = 70f, Loft = 12f, MinRange = 12f, MaxRange = 45f, Cooldown = 14, Weight = 1,
+					Muzzles = GeckoPod, Source = "no clip (ltwo0 MuzzleFlashA-D and BackFireA-D parts)" } ).Approach = 2.8f;
 			// Siren camera: never moves; when it sees you it unfolds (#0), hovers (#12) with its red sight line on you, sends
 			// every wanderer and creature near it after you, and fires weak shots (its neck MuzzleFlash part)
 			var siren = Add( "ssd_sirencamera", WandererKind.Sentinel, WandererTable.Soldier, "zombie", 0f, 0f, 120f, 0f, false,
@@ -226,6 +244,25 @@ namespace FoxEngine.Formats
 					Source = "no clip (MuzzleFlash part at its neck)" } );
 			siren.AlarmRange = 40f;
 		}
+
+		/// <summary>The Gecko's gatling (gec0_rgun0, hung at its right arm's CNP_WP_R): the barrel's muzzle point.</summary>
+		static readonly MuzzlePoint GeckoGatling = new MuzzlePoint
+		{
+			Name = "gatling", Bone = "SKL_020_ARMR", Offset = new System.Numerics.Vector3( -0.2394f, 0.3997f, 0.951f ),
+			Chain = new[] { "gec0_main0_def#CNP_WP_R", "gec0_rgun0_def#CNP_MUZZLE_FLASH" },
+		};
+
+		/// <summary>The Gecko's 4-tube missile pod (gec0_ltwo0, hung at its left arm's CNP_WP_L): the tubes' muzzle points, A to D.</summary>
+		static readonly MuzzlePoint[] GeckoPod =
+		{
+			Pod( "A", 0.5093f, 0.0844f ), Pod( "B", 0.6779f, 0.0844f ), Pod( "C", 0.5093f, -0.0707f ), Pod( "D", 0.6779f, -0.0707f ),
+		};
+
+		static MuzzlePoint Pod( string tube, float x, float y ) => new MuzzlePoint
+		{
+			Name = "pod " + tube, Bone = "SKL_010_ARML", Offset = new System.Numerics.Vector3( x, y, 0.3749f ),
+			Chain = new[] { "gec0_main0_def#CNP_WP_L", "gec0_ltwo0_def#CNP_MUZZLE_FLASH_" + tube },
+		};
 
 		/// <summary>The wanderers' quick overhead swipe (#462: arm up by f40, flung across f44-52, the attack window 40-52).</summary>
 		static SurviveAttack Swipe( float damage ) => new SurviveAttack

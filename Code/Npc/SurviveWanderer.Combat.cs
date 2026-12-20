@@ -8,8 +8,10 @@ namespace FoxEngine.Npc;
 /// once, with the blow landing at the clip's own hit frame. An attack starts when its target is in its range and it is
 /// ready (each has its own cooldown); the body turns to the target through the windup and is committed after it, so a
 /// step aside makes it miss. A lunge's root travel (the baker leaves it out) is covered by the mover, stopping short of
-/// the target. A grab that lands holds on (the hold loop) and bites until you get away or it lets go. A burst fires
-/// hitscan rounds (the Gecko's gatling, the Siren camera's shots). Only the host decides and deals damage; every client
+/// the target. A grab that lands holds on (the hold loop) and bites until you get away or it lets go; the buried
+/// Mimic's grab from under the floor runs here too, started by its Burrow part. A burst fires
+/// hitscan rounds (the Gecko's gatling from its barrel, the Siren camera's shots); missiles fly from their tubes (the
+/// Gecko's pod) and home in (<see cref="SurviveMissile"/>). Only the host decides and deals damage; every client
 /// plays the clip from the synced action. mgsv_ai_attack 0 turns all of it off.
 /// </summary>
 public sealed partial class SurviveWanderer
@@ -62,14 +64,16 @@ public sealed partial class SurviveWanderer
 		float total = 0;
 		foreach ( var candidate in Profile.Attacks )
 		{
+			// The ground grab is made only from under the floor (the Burrow part)
+			if ( candidate.FromBelow ) continue;
 			if ( metres < candidate.MinRange || metres > candidate.MaxRange ) continue;
 			if ( readyAt.TryGetValue( candidate, out var ready ) && ready > 0 ) continue;
-			// Blows only at someone about level with it; rounds at anyone
-			if ( !level && candidate.Kind != AttackKind.Burst ) continue;
+			// Blows only at someone about level with it; rounds and missiles at anyone
+			if ( !level && !candidate.Ranged ) continue;
 			// Roughly facing: the windup turns it the rest of the way
-			if ( angle > ( candidate.Kind == AttackKind.Burst ? 30f : 60f ) ) continue;
+			if ( angle > ( candidate.Ranged ? 30f : 60f ) ) continue;
 			if ( candidate.Role is not null && !HasSequence( candidate.Role ) ) continue;
-			if ( candidate.Kind is AttackKind.Burst or AttackKind.Lunge && !SurviveDamage.Clear( Scene, EyePosition, SurviveDamage.Middle( target ), GameObject, target ) ) continue;
+			if ( ( candidate.Ranged || candidate.Kind == AttackKind.Lunge ) && !SurviveDamage.Clear( Scene, EyePosition, SurviveDamage.Middle( target ), GameObject, target ) ) continue;
 			choices.Add( candidate );
 			total += candidate.Weight;
 		}
@@ -129,10 +133,11 @@ public sealed partial class SurviveWanderer
 			Hit( a );
 		}
 
-		if ( a.Kind == AttackKind.Burst && targetValid && t >= a.Windup && roundsFired < a.Rounds && nextRound <= 0 )
+		if ( a.Ranged && targetValid && t >= a.Windup && roundsFired < a.Rounds && nextRound <= 0 )
 		{
 			TurnToward( attackTarget.WorldPosition, 2f );
-			FireRound( a, attackTarget );
+			if ( a.Kind == AttackKind.Missile ) LaunchMissile( a, attackTarget );
+			else FireRound( a, attackTarget );
 			roundsFired++;
 			nextRound = a.Interval;
 		}
@@ -143,7 +148,7 @@ public sealed partial class SurviveWanderer
 			return attack is not null;
 		}
 
-		bool done = t >= a.Seconds && ( a.Kind != AttackKind.Burst || roundsFired >= a.Rounds || !targetValid );
+		bool done = t >= a.Seconds && ( !a.Ranged || roundsFired >= a.Rounds || !targetValid );
 		if ( done ) FinishAttack();
 		return attack is not null;
 	}
@@ -183,7 +188,7 @@ public sealed partial class SurviveWanderer
 	/// <summary>The blow lands: everyone hostile it reaches (each once per attack).</summary>
 	void Hit( SurviveAttack a )
 	{
-		if ( a.Kind == AttackKind.Burst ) return;
+		if ( a.Ranged ) return;
 		float metre = SoldierSettings.Metre;
 		SurviveDamage.Targets( Scene, this, victims );
 		var forward = WorldRotation.Forward.WithZ( 0 ).Normal;
@@ -249,30 +254,34 @@ public sealed partial class SurviveWanderer
 		}
 	}
 
-	/// <summary>One hitscan round at <paramref name="target"/>, spread a little, with a tracer; hurts only the player's side.</summary>
+	/// <summary>
+	/// One hitscan round at <paramref name="target"/>, spread a little, with a tracer; hurts only the player's side. It
+	/// leaves from the attack's muzzle (the Gecko's gatling barrel), else from the front of the body about its eyes.
+	/// </summary>
 	void FireRound( SurviveAttack a, GameObject target )
 	{
-		var forward = WorldRotation.Forward.WithZ( 0 ).Normal;
-		var muzzle = WorldPosition + Vector3.Up * MathF.Max( EyeHeight * 0.9f, 10f ) + forward * 16f;
+		var muzzle = Muzzle( a, out _ );
 		var aim = CalculateAimPoint( target );
-		float spread = Profile.Kind == WandererKind.Sentinel ? 3f : 2.5f;
-		var direction = ( Rotation.LookAt( ( aim - muzzle ).Normal ) * Rotation.From( Game.Random.Float( -spread, spread ), Game.Random.Float( -spread, spread ), 0 ) ).Forward;
-		var end = muzzle + direction * ( a.MaxRange + 10f ) * SoldierSettings.Metre;
-		var trace = Scene.Trace.Ray( muzzle, end ).IgnoreGameObjectHierarchy( GameObject ).UseHitboxes().Run();
-		if ( trace.Hit ) end = trace.HitPosition;
+		float spread = a.Spread > 0 ? a.Spread : Profile.Kind == WandererKind.Sentinel ? 3f : 2.5f;
 		var colour = Profile.Kind == WandererKind.Sentinel ? new Color( 1f, 0.2f, 0.2f, 0.9f ) : new Color( 1f, 0.85f, 0.4f, 0.9f );
-		DebugOverlay.Line( muzzle, end, colour, 0.05f, default, false );
+		SurviveGuns.Round( this, this, muzzle, aim, spread, ( a.MaxRange + 10f ) * SoldierSettings.Metre, a.Damage, colour );
 		EmitStimulus( StimulusKinds.Gunshot, Profile.Kind == WandererKind.Sentinel ? 1200f : 3000f, 1f );
+	}
 
-		if ( !trace.Hit || !trace.GameObject.IsValid() ) return;
-		// Never one of its own: only who it is hostile to
-		var root = trace.GameObject.GetComponentInParent<BaseNpc>()?.GameObject ?? trace.GameObject.GetComponentInParent<PlayerController>()?.GameObject;
-		if ( !root.IsValid() || root == GameObject || GetDisposition( root ) != Disposition.Hostile ) return;
-		var damageable = trace.GameObject.GetComponentInParent<Component.IDamageable>();
-		if ( damageable is null ) return;
-		float amount = a.Damage * WandererSettings.DamageScale;
-		if ( amount <= 0 ) return;
-		damageable.OnDamage( new DamageInfo( amount, GameObject, null ) { Origin = muzzle, Position = trace.HitPosition, Normal = trace.Normal, Shape = trace.Shape } );
+	/// <summary>One missile at <paramref name="target"/> from the attack's next tube (the Gecko's pod), heard as a shot.</summary>
+	void LaunchMissile( SurviveAttack a, GameObject target )
+	{
+		var muzzle = Muzzle( a, out var forward );
+		SurviveGuns.Missile( this, this, a, muzzle, forward, target );
+		EmitStimulus( StimulusKinds.Gunshot, 3000f, 1f );
+	}
+
+	/// <summary>Where this round leaves from and its way: the attack's muzzle in turn, else the front of the body about its eyes.</summary>
+	Vector3 Muzzle( SurviveAttack a, out Vector3 forward )
+	{
+		if ( SurviveGuns.Muzzle( Renderer, a, roundsFired, out var position, out forward ) ) return position;
+		forward = WorldRotation.Forward.WithZ( 0 ).Normal;
+		return WorldPosition + Vector3.Up * MathF.Max( EyeHeight * 0.9f, 10f ) + forward * 16f;
 	}
 
 	void FinishAttack()
@@ -301,15 +310,7 @@ public sealed partial class SurviveWanderer
 		var centre = WorldPosition + Vector3.Up * 40f;
 		DebugOverlay.Sphere( new Sphere( centre, radius ), new Color( 1f, 0.55f, 0.15f, 0.6f ), 0.6f, default, false );
 		EmitStimulus( StimulusKinds.Gunshot, 4000f, 2f );
-		SurviveDamage.Targets( Scene, this, victims );
-		foreach ( var victim in victims )
-		{
-			var middle = SurviveDamage.Middle( victim );
-			float distance = centre.Distance( middle );
-			if ( distance > radius ) continue;
-			if ( !SurviveDamage.Clear( Scene, centre, middle, GameObject, victim ) ) continue;
-			SurviveDamage.Deal( GameObject, victim, Profile.BlastDamage * ( 1f - distance / radius ), centre, middle, true );
-		}
+		SurviveDamage.Blast( Scene, GameObject, this, centre, radius, Profile.BlastDamage, victims );
 	}
 
 	/// <summary>The sentinel unfolds as it spots someone (its alarm clip, when it has one).</summary>
