@@ -34,7 +34,7 @@ Lord of Dust (its four segments following the head like a snake), and lets Glutt
 Gear REX attack (Metal Gear RAY only stands: its archive has too little to fight with). Its creatures now make their
 own sounds (built 2026-12-20, offline only): the footsteps, rattles, groans, breaths and roars stored as events in their
 animations, played from the game's own sound banks at the bone each event names ("Creature sounds" below). Sounds is ❔
-for Survive and ❌ for the MGSV games (whose soldiers speak their callouts, but nothing else sounds). Its creatures'
+for Survive and ❔ for the MGSV games too (built 2026-12-20, not yet heard in s&box: soldiers speak their callouts and play their animations' footsteps, rattles and foley, and the effects' blasts sound; see "Animation sounds"). Its creatures'
 attacks and hits now show the game's own particle effects (built 2026-12-20, offline only): hit splashes, the
 wanderers' dissolve, explosions, muzzle flashes, the Lord of Dust's and Gluttony's dust, REX's laser and the Siren
 camera's sight line, read from the game's .vfx files ("Particle effects" below).
@@ -95,7 +95,7 @@ What the features above are built on:
 | `.fox2`, `.lba`, `.htre`, `.tre2` | Map data | ❌ | ❌ | Stage 4 |
 | `.veh` / `.vdp` | Vehicle setup | ❌ | ❌ | Stage 6 |
 | `.vfx` | Particle effect | ❔ | ❌ | Survive only. Every effect parses offline (Survive 1068, TPP 1217) and plays headless; 13 are drawn on Survive's creatures with s&box particles. See "Particle effects" and `docs/SURVIVE_EFFECTS.md`. |
-| `.sbp` / `.wem` / `.bnk` | Sound | ⚠️ | ⚠️ | MGSV: the soldiers' voice banks (v88) only. Survive: its creature banks (v118, 147 of its 227 packages: the rest are voice, music and stubs), read a slice at a time; PCM, IMA ADPCM and Vorbis decoded (offline: all 492 sounds its creatures' clips can play). See "Creature sounds". |
+| `.sbp` / `.wem` / `.bnk` | Sound | ⚠️ | ⚠️ | MGSV: TPP's v88 banks: the soldiers' voice banks, their animations' sound events and the effects' sounds (84 packages indexed). Survive: its creature banks (v118, 147 of its 227 packages: the rest are voice, music and stubs), read a slice at a time; PCM, IMA ADPCM and Vorbis decoded (offline: all 492 sounds its creatures' clips can play). See "Creature sounds". |
 
 In s&box a mount is indexed the first time something uses it: expand the game under **Games** on the spawn menu's
 Props page, or pick it on the menu's maps page. The log (`logs/sbox.log`) then shows `MGSV TPP mount: …` /
