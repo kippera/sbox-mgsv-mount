@@ -772,9 +772,8 @@ namespace FoxEngine.Formats
 			// its head 50 deg left (f180-240), back (f495-540) and 40 deg right (f780-825), ending with the head right and
 			// the arms folded), departure #4 (jumps 55 m up). Its idle is the arrival's last frame, held
 			Add( "ssd_ray", ssd, SsdRigFolder + "ssd_ray.frig", null, SsdMtar + "destroyer/Ray_layers.mtar",
-				"Metal Gear RAY (npc_parts_ray_normal.fpk); unnamed: the settled last frame of arrival #0 held as idle, roar #2 as its water-cutter attack",
-				( MotionRoles.Idle, "0xfc502698ed993667", null ),
-				( MotionRoles.Attack, "0xfc51207433d64f37", null ) );
+				"Metal Gear RAY (npc_parts_ray_normal.fpk); unnamed: the settled last frame of arrival #0 held as idle (it stands, no attacks)",
+				( MotionRoles.Idle, "0xfc502698ed993667", null ) );
 			byName["ssd_ray"].Clips[0].HeldFrame = MotionClipRef.LastFrame;
 			// Shagohod: six summon clips, none a drive cycle. The idle is #3, its only loop (launcher raised, parts spinning);
 			// the drive is a stretch of the rampage run #5 (frames 609-705: the screws turning at speed, launcher down,

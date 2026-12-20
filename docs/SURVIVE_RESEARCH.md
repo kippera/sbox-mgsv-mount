@@ -77,7 +77,7 @@ Survive also contains TPP leftovers, such as /Assets/tpp props and Snake/Kaz; ei
   no looping clip (S3c gives it a set: its arrival's last frame held as idle, so 145 and 135). Open: the Bomber / Shell extension archives (no .frig), clip roles of unnamed clips, s&box check.
 - **S3b Wanderer behaviour (built 2026-12-19, offline):** see "Wanderer behaviour" below.
 - **S3c Attacks (built 2026-12-20, offline):** every wanderer kind, the Spider, Mimic and Gecko attack with the game's
-  own attack clips, the Siren camera raises the alarm, Gluttony, Aerial, the Lord of Dust, REX and RAY attack from
+  own attack clips, the Siren camera raises the alarm, Gluttony, Aerial, the Lord of Dust and REX attack from
   where they stand, and Shagohod drives over open ground and attacks on the move; see "Attacks" below.
 - **S4 Maps:** Dite/afgh, Africa (mafr/spfc/ssav) and the base camp, using the TPP map stage's approach when it exists.
 - **S5 Weapons / S6 Vehicles+mecha:** melee/bow/spear, walker gear, turrets, Destroyers. These follow TPP stages 5 and 6.
@@ -172,7 +172,7 @@ What the game data says (read offline; raw dumps stay out of the project):
   `SKL_005`, `070`, `074`, `080`, `084`, `085`). `ray0_main0_def.fcnp` has 10 points: toe and heel points on the ankles,
   `CNP_CUT` (on the head, 2.41 m forward and 0.16 m up, unturned: the WaterJet effect's point) and `CNP_EYELAMP`; its
   .parts adds WaterJet, WaterJetHit, LandingSmoke, LandingShockWave, EyeLamp and WormholeSub effects. No launcher
-  points: MGS2's leg missiles are ours (tubes on the outer thigh plates, carried by the knee bones). RAY bows its head
+  points. RAY was tried as an enemy (water cutter, leg missiles of ours) and dropped: three moves are too little. RAY bows its head
   so far in the roar that `CNP_CUT`'s way points 60-90 degrees down; the head bone's side axis stays within about 20
   degrees of level and its heading within about 15 degrees of the neck-to-head line.
 - **Shagohod** (Shagohod_layers, 6 unnamed clips under `/Assets/ssd/motion/mtar/destroyer/`, type SsdDestroyer; no
@@ -190,7 +190,7 @@ What the game data says (read offline; raw dumps stay out of the project):
 What the mount does with it (`Code/Formats/SurviveAttacks.cs`, `WandererProfiles.cs`, `Code/Npc/SurviveWanderer.Combat.cs`,
 `SurviveBoss.cs`, `SurviveDamage.cs`, `SurviveGuns.cs`, `SurviveMissile.cs`, `WandererSchedules.cs`): see the README's "Attacks" table. New clip roles
 (`attack`, `attack2`, `attack3`, `lunge`, `slam`, `grab`, `alarm`, `grab_hold`) exist only in Survive's sets; a new `ssd_ray` set holds
-RAY's arrival end as idle (`MotionClipRef.HeldFrame`) and its roar; Shagohod's set adds a drive loop cut from its run
+RAY's arrival end as idle (`MotionClipRef.HeldFrame`); Shagohod's set adds a drive loop cut from its run
 (`MotionClipRef.RangeStart`/`RangeEnd`) and the launcher raise, every clip turned to face the front
 (`MotionClipRef.FaceForward`), and it drives (`MachineProfiles`, `SurviveMover`); a new `ssd_bomber`
 set (zmb2) adds the Bomber's slam over the wanderer set; the Siren camera gets a sentinel profile. `SENSES=1` lists

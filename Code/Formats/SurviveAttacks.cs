@@ -65,7 +65,7 @@ namespace FoxEngine.Formats
 	/// or on one of its bones, whose bind place counts). Fox models carry no bind rotations, so the offset is in the bone's
 	/// frame as the model's frame moved to the bone, and the animation's turn of the bone carries the point.
 	/// The numbers are written in; SENSES=1 recomputes them from the .fcnp and .fmdl files of <see cref="Chain"/>.
-	/// A point of our own on a body with no connection point there (RAY's leg tubes) names only the body's model in its
+	/// A point of our own on a body with no connection point there names only the body's model in its
 	/// chain (<see cref="Placed"/>); SENSES then checks only that the bone is the model's.
 	/// </summary>
 	public sealed class MuzzlePoint
@@ -90,8 +90,8 @@ namespace FoxEngine.Formats
 
 		/// <summary>
 		/// A beam's heading comes from the bone's side (Fox X, square to it on the level) rather than from its own way:
-		/// RAY's head bows so far that the water cutter's way points nearly straight down, and its level part then swings
-		/// wildly, while the head's side axis stays level and follows where the head faces (within about 15 deg, posed offline).
+		/// for a head that bows so far that its point's own way turns nearly straight down while the head's side axis stays
+		/// level and follows where the head faces (unused since RAY's water cutter was dropped).
 		/// </summary>
 		public bool HeadingFromSide;
 
@@ -225,7 +225,7 @@ namespace FoxEngine.Formats
 	/// <summary>
 	/// The stage 3c attacks of Survive's huge characters, which stand as statues (CharacterPrefab): what each does from
 	/// where it stands, by motion set. Lord of Dust's attacks play no clip: each segment of its chain plays the same idle
-	/// so they meet, and any other clip would pull them apart. REX and RAY are support summons on the player's side in
+	/// so they meet, and any other clip would pull them apart. REX is a support summon on the player's side in
 	/// Survive: their attacks are our own design on their clips and connection points. Shagohod, also a summon there, drives
 	/// (<see cref="MachineProfiles"/>) and attacks on the move, with attacks of ours too.
 	/// </summary>
@@ -300,29 +300,6 @@ namespace FoxEngine.Formats
 					Damage = 30, MinRange = 0, MaxRange = 8, Reach = 8, Arc = 360, Cooldown = 7, Weight = 1.5f, Knockback = true,
 					Source = "no clip" },
 			};
-			// Metal Gear RAY: also a summon on the player's side in Survive, so its attacks are ours too. Its roar (#2, 1060 f)
-			// turns the head (posed offline, neck to head): about 10 deg left at f180, 49 deg by f240, held to f480, back to
-			// 5 deg by f555, then 40 deg right f780-825, held to the end. The water cutter from under its head (CNP_CUT, where
-			// the game hangs its WaterJet effect) burns through each of the three turns as the head swings it. Its legs carry
-			// no launcher points (ray0_main0_def.fcnp has only toe and heel points, CNP_CUT and CNP_EYELAMP), so the four
-			// missiles of MGS2's RAY leave from tubes we place on the outer face of each thigh plate, two a leg, taking turns
-			// left and right, with no clip (no clip of the archive fires anything); the landing shockwave (the game's
-			// LandingShockWave effect part) has no clip either. Against the player's 100 HP each attack alone, all of it
-			// landing, leaves them alive
-			bySet["ssd_ray"] = new List<SurviveAttack>
-			{
-				new SurviveAttack { Name = "water cutter", Kind = AttackKind.Beam, Role = MotionRoles.Attack, Frames = 1060,
-					HitFrames = new[] { 180, 300, 495, 560, 775, 860 },
-					Damage = 20, MinRange = 10, MaxRange = 50, Reach = 60, Radius = 0.5f, Arc = 60, Cooldown = 22, Weight = 2,
-					Muzzles = new[] { RayCutter }, Source = "Ray_layers #2 0xfc51207433d64f37 (CNP_CUT)" },
-				new SurviveAttack { Name = "leg missiles", Kind = AttackKind.Missile, Windup = 1.2f, Rounds = 4, Interval = 0.3f,
-					Damage = 12, Radius = 3.5f, Speed = 22f, Homing = 60f, Loft = 45f,
-					MinRange = 12, MaxRange = 60, Arc = 120, Cooldown = 12, Weight = 2,
-					Muzzles = RayLegTubes, Source = "no clip (tubes of ours on SKL_053_l_knee / SKL_074_r_knee)" },
-				new SurviveAttack { Name = "landing shockwave", Kind = AttackKind.Shockwave, Windup = 1.2f,
-					Damage = 30, MinRange = 0, MaxRange = 10, Reach = 10, Arc = 360, Cooldown = 8, Weight = 1.5f, Knockback = true,
-					Source = "no clip (LandingShockWave effect part)" },
-			};
 			// Shagohod: a summon on the player's side in Survive too, so its attacks are ours. It drives (MachineProfiles,
 			// SurviveMover) and attacks on the move: its two machine guns (CNP_MZF_L/R at the muzzles of SKL_101_GUN_L and
 			// SKL_111_GUN_R, beside its front, fixed to fire ahead) rake whoever is in front; a charge on its jets
@@ -360,32 +337,6 @@ namespace FoxEngine.Formats
 		{
 			Shagohod( "left jet", "CNP_JET_L", "SKL_070_ENG_L", 0f, 0.003f, -2.69f, -1f ),
 			Shagohod( "right jet", "CNP_JET_R", "SKL_080_ENG_R", 0f, 0.003f, -2.69f, -1f ),
-		};
-
-		static readonly MuzzlePoint RayCutter = new MuzzlePoint
-		{
-			Name = "water cutter", Bone = "SKL_020_head", Offset = new System.Numerics.Vector3( 0f, 0.163f, 2.407f ), Chain = new[] { "ray0_main0_def#CNP_CUT" },
-			HeadingFromSide = true,
-		};
-
-		/// <summary>
-		/// One of RAY's leg tubes (ours): on the outer face of the thigh plate the knee bone carries, 1.26 m out from the bone
-		/// (where the plate's face is in the bind pose). Its way is set so that in the idle stance, where the plate lies
-		/// nearly flat, it points up (55 deg), forward and out: the two legs stand differently, so each has its own.
-		/// </summary>
-		static MuzzlePoint LegTube( string name, bool left, float forward ) => new MuzzlePoint
-		{
-			Name = name, Bone = left ? "SKL_053_l_knee" : "SKL_074_r_knee", Chain = new[] { "ray0_main0_def" },
-			Offset = new System.Numerics.Vector3( left ? LegTubeOut : -LegTubeOut, LegTubeDown, forward ),
-			Forward = left ? new System.Numerics.Vector3( 0.174f, 0.632f, -0.755f ) : new System.Numerics.Vector3( -0.355f, 0.664f, -0.658f ),
-		};
-
-		const float LegTubeOut = 1.258f, LegTubeDown = -0.098f, LegTubeFront = 2.283f, LegTubeBack = 1.394f;
-
-		static readonly MuzzlePoint[] RayLegTubes =
-		{
-			LegTube( "left tube A", true, LegTubeFront ), LegTube( "right tube A", false, LegTubeFront ),
-			LegTube( "left tube B", true, LegTubeBack ), LegTube( "right tube B", false, LegTubeBack ),
 		};
 
 		static MuzzlePoint Rex( string name, string point, string bone, float x, float y, float z, float upward = 0f, float forward = 1f ) => new MuzzlePoint

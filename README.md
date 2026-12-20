@@ -29,8 +29,8 @@ and the Spider, Mimic and Gecko into NPCs that wander, notice you by Survive's o
 look and go for you. S3c makes them attack, each kind in its own way with the game's own attack clips (swipes, grabs,
 charging blows, the Shell's crystal slam, the Bomber's blast, the Spider's pounce, the Mimic's tail stab and leap, the
 Gecko's kicks, charge and gatling), buries the Mimic as a plant-like lure that grabs from under the floor and bursts out, adds the Siren camera as
-a sentinel that raises the alarm, and lets Gluttony, Aerial, the Lord of Dust and Metal Gears REX and RAY attack from
-where they stand.
+a sentinel that raises the alarm, and lets Gluttony, Aerial, the Lord of Dust and Metal Gear REX attack from
+where they stand (Metal Gear RAY only stands: its archive has too little to fight with).
 
 Models and Materials are static props (stage 1), checked in s&box on 2026-12-17 for both games. Materials are partial:
 "layer" materials on the second UV set (579 TPP and 107 GZ surfaces: rocks, cliffs, buildings, D-Dog's coat) are drawn
@@ -387,7 +387,6 @@ Ranges are from its centre to yours. The human-sized wanderers close in to about
 | | rears up; 6 missiles 0.2 s apart from the leg pods (`CNP_mis_def_a`-`l`), lofted 30 degrees, 20 m/s, homing 45 degrees a second, 3 m blast | Rex_layers #3, 240 | 12-50 m | f90 | 12 at the centre | 14 s |
 | | rears up higher; 8 missiles 0.15 s apart straight up from the cells on its back (`CNP_mis_def_p`-`w`), lofted 70 degrees, 18 m/s, homing 90 degrees a second, 4 m blast | Rex_layers #4, 250 | 15-60 m | f100 | 10 at the centre | 18 s |
 | | stomp: 1.2 s warning, everyone within 8 m, throws you back | none | 0-8 m | | 30 | 7 s |
-| Metal Gear RAY | water cutter from under its head (`CNP_CUT`) through the roar's three head turns (about 50 degrees left, back, 40 degrees right), 0.5 m either side of the beam, up to 60 m | Ray_layers #2, 1060 | 10-50 m | f180-300, 495-560, 775-860 | 20 a second | 22 s |
 | | 4 missiles 0.3 s apart, two from each leg (tubes of ours on the thigh plates, left and right in turn): 1.2 s windup, lofted 45 degrees, 22 m/s, homing 60 degrees a second, 3.5 m blast | none (its idle) | 12-60 m | | 12 at the centre | 12 s |
 | | landing shockwave: 1.2 s warning, everyone within 10 m, throws you back | none | 0-10 m | | 30 | 8 s |
 | Shagohod | two machine guns at the front (`CNP_MZF_L`/`R`), fixed to fire ahead, as it drives: 0.6 s windup, 24 rounds at 14 a second, taking turns | none (its drive or idle) | 4-45 m | | 3 a round | 5 s |
@@ -440,23 +439,14 @@ Ranges are from its centre to yours. The human-sized wanderers close in to about
   its four segments must keep playing one idle to stay joined. It stops when its first part (the head) is down.
   Windups, breath cones and the stamp's reach are drawn as debug lines. A statue can also fire bursts and missiles
   (from muzzle points on its head part's bones; it keeps turning toward you until the last round, a faint line marks
-  whom it aims at through the windup, and it aims at anyone in its arc at any height). A beam (REX's laser, RAY's water
-  cutter) shows a faint line where it will fall until a pair of hit frames begins, then burns along its muzzle's
-  heading as the clip swings it until the pair ends (REX's laser has one pair, RAY's cutter three), dipped to come down
+  whom it aims at through the windup, and it aims at anyone in its arc at any height). A beam (REX's laser) shows a faint line where it will fall until a pair of hit frames begins, then burns along its muzzle's
+  heading as the clip swings it until the pair ends, dipped to come down
   at the target's distance, hurting everyone within its width by the tenth of a second.
 - **Metal Gear REX** is a support summon on the player's side in Survive, so its attacks are ours, built on its own
   clips (Rex_layers: the crouched head sweep #1 and the two rear-ups #3 and #4, each from and back to its idle stance)
   and its body's connection points (`rex0_main0_def.fcnp`: the laser, the two vulcans, the twelve leg-pod tubes and the
   eight cells on its back). It turns toward its target as a one-part statue does; each attack alone, all of it landing,
   leaves a player at 100 HP alive.
-- **Metal Gear RAY** is a summon on the player's side too, so its attacks are also ours. Its roar (Ray_layers #2,
-  17.7 s, from about its idle pose) rears up and turns the head about 50 degrees left, back and 40 degrees right; the
-  water cutter at `CNP_CUT` (where the game hangs its WaterJet effect) burns through each turn. RAY bows its head so
-  far that the cutter's own way points nearly straight down, so the beam takes its heading from the head bone's level
-  side axis (`MuzzlePoint.HeadingFromSide`; within about 15 degrees of where the head faces, posed offline). Its
-  `.fcnp` has no launcher points (toe and heel points, `CNP_CUT`, `CNP_EYELAMP`), so MGS2's four-missile volley leaves
-  from tubes of ours on the outer faces of the thigh plates, two per leg (on `SKL_053_l_knee` and `SKL_074_r_knee`, 1.26
-  m out, set to point up, forward and out in the idle stance); the volley and the landing shockwave play no clip.
 - **Shagohod drives** (`SurviveMover`, `MachineProfiles`): 22 m long and 8 m wide, far too big for the navigation mesh
   (baked for a 1 m agent), it drives itself in straight lines over open ground at 8 m/s. It sweeps a box as wide as
   its hull ahead of it (from 1.8 m up, so it drives over anything lower; people don't stop it, NPCs and walls do) and
@@ -485,7 +475,7 @@ Ranges are from its centre to yours. The human-sized wanderers close in to about
   of its clips turned to face the front; the roles `attack`, `attack2`, `attack3` (REX), `lunge`, `slam`, `grab` and `alarm` (played once) and
   `grab_hold` (a loop), only in Survive's sets, and the Mimic's `lure` (a loop), `emerge`, `emerge_end`, `bury`,
   `lure_up` and `ground_grab` (played once, baked unlifted); the Bomber has its own set (`ssd_bomber`, the wanderer's clips plus its
-  slam), and RAY a new one (`ssd_ray`: the held idle and its roar). The Phantom Pain's and Ground Zeroes' output is unchanged.
+  slam), and RAY a new one (`ssd_ray`: the held idle). The Phantom Pain's and Ground Zeroes' output is unchanged.
 
 Known gaps (S3c): no hit reactions (3d), so any shot still drops a wanderer mid-swing; a grab doesn't hold the player
 in place (holding needs the sandbox game's own controller), it only bites while you stay close; the Mimic's ground grab
@@ -494,10 +484,8 @@ the emerge clip starts from the lure pose, so the tendril snaps back as it comes
 only goes back under at the spot it was put (where it can find a path to it), and something waking it while it burrows
 cuts straight to the emerge clips; no Gecko poison gas, no Aerial icicles, no summoned wanderers; the Gecko's gatling
 and pod aren't drawn (their muzzles fire from empty air beside its shoulders), and it fires standing in its idle (no
-firing clip is known); REX's vulcans fire with no clip and its missiles fly as the same plain balls; RAY fires its
-missiles standing still in its idle, from tubes that aren't on its model, its idle is a still pose, and its roar ends
-with the head turned right and the arms folded, so it snaps back to the idle when the clip is over; its tracers and
-missiles, REX's laser, RAY's water cutter, the Siren's sight line and the statues' warnings are debug lines drawn on the host only, with no sounds or effects yet;
+firing clip is known); REX's vulcans fire with no clip and its missiles fly as the same plain balls; RAY's idle is a still pose; the tracers and
+missiles, REX's laser, the Siren's sight line and the statues' warnings are debug lines drawn on the host only, with no sounds or effects yet;
 Shagohod's jets are debug lines too (drawn wherever the overlay shows), it drives level (no pitch or roll on slopes),
 passes through anything lower than 1.8 m, moves by setting its position (it doesn't push the player; the ram's
 knockback does), its drive loop is a slowing stretch of a run played at a third of its speed, and it pops between
