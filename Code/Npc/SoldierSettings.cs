@@ -20,6 +20,25 @@ public static class SoldierSettings
 	[ConVar( "mgsv_ai_weather", Help = "Weather for MGSV soldiers' sight and hearing: clear, rain, fog, sandstorm" )]
 	public static string Weather { get; set; } = "clear";
 
+	/// <summary>Each soldier spawns in random gear (<see cref="FoxEngine.Formats.SoldierGear.Roll"/>) unless his body groups were already set.</summary>
+	[ConVar( "mgsv_ai_random_gear", Help = "MGSV soldiers spawn in random gear: helmets, caps, goggles, gas masks, armour, clothes looks (1), or as built (0)" )]
+	public static bool RandomGear { get; set; } = true;
+
+	[ConVar( "mgsv_ai_gear_helmet", Help = "Chance (0-1) a spawning MGSV soldier wears a helmet" )]
+	public static float GearHelmet { get; set; } = 0.45f;
+
+	[ConVar( "mgsv_ai_gear_cap", Help = "Chance (0-1) a spawning MGSV soldier without a helmet wears a cap" )]
+	public static float GearCap { get; set; } = 0.25f;
+
+	[ConVar( "mgsv_ai_gear_nvg", Help = "Chance (0-1) a spawning MGSV soldier wears night-vision goggles" )]
+	public static float GearGoggles { get; set; } = 0.1f;
+
+	[ConVar( "mgsv_ai_gear_gasmask", Help = "Chance (0-1) a spawning MGSV soldier wears a gas mask" )]
+	public static float GearGasMask { get; set; } = 0.1f;
+
+	[ConVar( "mgsv_ai_gear_armour", Help = "Chance (0-1) a spawning MGSV soldier wears body armour" )]
+	public static float GearArmour { get; set; } = 0.2f;
+
 	/// <summary>Draws each soldier's state, notice meter and sight band above him, and the spot he is checking.</summary>
 	[ConVar( "mgsv_ai_debug", Help = "Show MGSV soldiers' awareness above their heads" )]
 	public static bool Debug { get; set; }

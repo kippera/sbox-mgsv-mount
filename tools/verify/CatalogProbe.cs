@@ -143,6 +143,18 @@ public static class CatalogProbe
 					if ( geometry.BodyGroups.Count + geometry.MaterialGroups.Count > 0 )
 						Console.WriteLine( $"{game}: catalog:     body groups: {( geometry.BodyGroups.Count > 0 ? string.Join( "; ", geometry.BodyGroups.Select( g => $"{g} ({g.Batches} meshes)" ) ) : "none" )}"
 							+ $"; material groups: {( geometry.MaterialGroups.Count > 0 ? string.Join( ", ", geometry.MaterialGroups.Select( g => g.Name == geometry.DefaultMaterialGroup ? g.Name + " (built)" : g.Name ) ) : "none" )}" );
+						// Random gear (as MgsvSoldier rolls it at spawn): a few seeded outfits
+						var wardrobe = SoldierGear.Wardrobe( geometry );
+						if ( wardrobe.Count > 0 )
+						{
+							var gearRandom = new Random( 1 );
+							for ( int roll = 0; roll < 4; roll++ )
+							{
+								var picks = SoldierGear.Roll( wardrobe, new SoldierGear.Odds(), gearRandom.NextDouble );
+								Console.WriteLine( $"{game}: catalog:     random gear {roll}: " + string.Join( ", ", picks.Select( p =>
+									$"{p.Key} {geometry.BodyGroups.Find( g => g.Name == p.Key ).Choices[p.Value].Label}" ) ) );
+							}
+						}
 					if ( tsv != null )
 					{
 						int defaultTriangles = geometry.Batches.Where( b => b.DrawnByDefault ).Sum( b => b.Mesh.Indices.Count / 3 );

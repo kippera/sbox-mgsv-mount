@@ -270,6 +270,7 @@ public sealed partial class MgsvSoldier : BaseNpc
 	{
 		base.OnUpdate();
 		UpdateCrouch();
+		UpdateOutfit();
 		UpdateHitboxes();
 		if ( !IsProxy )
 		{

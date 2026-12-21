@@ -259,6 +259,14 @@ back); any alarm breaks it off. TPP only (GZ's soldiers have none). The names ar
 no soldier cigarette, so the smoker holds Snake's Phantom Cigar (`/Assets/tpp/item/cig`) between his left fingers
 once he has lit it, until he drops it; nothing is in his mouth while he lights up. Console: `mgsv_ai_crouch_move` (metres), `mgsv_ai_routines 0|1`, `mgsv_ai_routine_gap` (seconds).
 
+Gear (built 2026-12-21, not yet seen in s&box; `MgsvSoldier.Gear.cs`, `SoldierGear.Roll`): most soldier models are
+built bare-headed, since the game puts helmets, goggles, gas masks and armour on per soldier from its mission settings,
+so each soldier spawns in random gear instead: a helmet (`mgsv_ai_gear_helmet`, 0.45) or else a cap
+(`mgsv_ai_gear_cap`, 0.25), night-vision goggles (`mgsv_ai_gear_nvg`, 0.1), a gas mask (`mgsv_ai_gear_gasmask`, 0.1),
+body armour (`mgsv_ai_gear_armour`, 0.2), any of his chest rigs and clothes looks. Gear a model is built in stays on
+(XOF's helmets), and body groups already set (a saved scene) are kept. The host rolls it and every machine shows the
+host's body groups, inspector changes included. `mgsv_ai_random_gear 0` spawns them as built.
+
 Being hit (stage 3d, built 2026-12-20, not yet seen in s&box; `MgsvSoldier.Damage.cs`, `SoldierHitboxes.cs`): the
 game's soldier numbers from `Soldier2ParameterTables.lua` (life 2600, stamina 3000, helmet 500, out cold 50 s), with
 the sandbox's damage scaled to the game's per-hit values (`mgsv_ai_damage_taken`, default 30: a rifle kills in about

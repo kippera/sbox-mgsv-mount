@@ -22,7 +22,7 @@ internal static class SoldierHitboxes
 	public const string Flesh = "flesh", Metal = "metal";
 
 	/// <summary>What a soldier's model can wear: the body group switching the helmet and which of its choices show it, the same for body armour, and whether he is in armour plate.</summary>
-	public sealed record Gear( string HelmetGroup, bool[] HelmetOn, string ArmourGroup, bool[] ArmourOn, bool Plate, string HeadBone );
+	public sealed record Gear( string HelmetGroup, bool[] HelmetOn, string ArmourGroup, bool[] ArmourOn, bool Plate, string HeadBone, List<SoldierGear.Slot> Wardrobe );
 
 	static readonly Dictionary<string, Gear> byModel = new( StringComparer.OrdinalIgnoreCase );
 
@@ -79,7 +79,7 @@ internal static class SoldierHitboxes
 
 		var head = layout.Bodies.Find( b => b.Role == "head" );
 		string headBone = head is null ? null : geometry.Bones[head.Bone].Name;
-		lock ( byModel ) byModel[path] = new Gear( helmetGroup, helmetOn, armourGroup, armourOn, plate, headBone );
+		lock ( byModel ) byModel[path] = new Gear( helmetGroup, helmetOn, armourGroup, armourOn, plate, headBone, plate ? new List<SoldierGear.Slot>() : SoldierGear.Wardrobe( geometry ) );
 	}
 
 	internal static (string Group, bool[] On) WornBy( CharacterGeometry geometry, int kind ) => SoldierGear.WornBy( geometry, kind );
