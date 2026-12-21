@@ -348,8 +348,9 @@ internal sealed class HeliPrefab( VehicleDef def, string modelPath ) : ResourceL
 			var sit = new GameObject( go, true, label + " sit" );
 			sit.LocalTransform = new global::Transform( place.Position - Vector3.Up * 4f, Rotation.FromYaw( place.Rotation.Yaw() ) );
 			var chair = sit.AddComponent<BaseChair>();
-			// The pilot's hands are on the controls (his weapon is put away); passengers keep theirs out
-			chair.AllowWeapons = !pilot;
+			// The pilot's hands are on the controls (his weapon is put away); passengers keep theirs out in the Blackfoot's
+			// open cabin, not the Krokodil's closed one
+			chair.AllowWeapons = !pilot && def.Code == "uth";
 			allSeats.Add( chair );
 			var eye = new GameObject( sit, true, "eye" );
 			eye.LocalPosition = new Vector3( 0f, 0f, 30f );

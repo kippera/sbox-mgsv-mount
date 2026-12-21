@@ -362,6 +362,14 @@ public static class VehicleProbe
 			Console.WriteLine( $"{game}: vehicles: fit {fit.Id}: {hulls.Count} piece hulls" );
 			foreach ( var h in hulls ) Console.WriteLine( $"      hull {h.Length} corners {h.Aggregate( System.Numerics.Vector3.Min )} .. {h.Aggregate( System.Numerics.Vector3.Max )}" );
 		}
+		// VEHICLES_POINTS=file.fcnp,...: each connection point's name, parent bone and place (Fox metres)
+		if ( Environment.GetEnvironmentVariable( "VEHICLES_POINTS" ) is { Length: > 0 } pointFiles )
+			foreach ( var pointFile in pointFiles.Split( ',' ) )
+			{
+				var cnp = Read( pointFile ) is { } pointBytes ? ConnectPointFile.Read( pointBytes ) : null;
+				if ( cnp == null ) { Console.WriteLine( $"{game}: vehicles: points {pointFile}: not found" ); continue; }
+				foreach ( var point in cnp.Points ) Console.WriteLine( $"{game}: vehicles: points {System.IO.Path.GetFileName( pointFile )} {point}" );
+			}
 		foreach ( var piece in new[] { "mgm0_mgun0_def", "mgm0_towm0_def", "mgm1_shed0_def", "mgm0_sids0_def", "mgm0_sids1_def", "mgm1_head0_def", "mgm1_rarm0_def" } )
 		{
 			string file = "/Assets/tpp/mecha/mgm/Scenes/" + piece;

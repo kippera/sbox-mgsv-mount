@@ -654,7 +654,8 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
   - Tanks drive their two tracks apart to steer, and turn on the spot.
   - Seats are the `CNP_ppos_*` points. The one nearest the steering wheel drives; the rest ride. Looking at the body
     and pressing Use takes the free seat nearest the look (`MgsvVehicleSeats`); each seat's chair counts only whoever
-    sits in it. At the wheel your own weapon is put away; passengers keep theirs out and can shoot. Forward/back and
+    sits in it. At the wheel your own weapon is put away. Passengers keep theirs out and can shoot where they ride in the
+    open (the 4WDs, the trucks, the Blackfoot's cabin); inside an APC, a tank or the Krokodil theirs is put away too. Forward/back and
     left/right drive, Jump is the handbrake, Run boosts, Reload sounds the horn, the flashlight key switches the lights.
     In third person a chase camera follows.
   - Damage: life and resistance are the game's (body life 2300 for the 4WDs and trucks, 2800 for the APCs, 4500 for

@@ -35,6 +35,9 @@ internal sealed class VehiclePrefab( VehicleDef def, string modelPath ) : Resour
 
 	public static string ResourcePathOf( VehicleDef def ) => $"entities/vehicles/{def.Id}";
 
+	/// <summary>Whether its riders sit in the open: the 4WDs and the trucks, not the APCs or tanks.</summary>
+	internal static bool Open( VehicleDef def ) => def.Id.EndsWith( "_lv", StringComparison.OrdinalIgnoreCase ) || def.Id.EndsWith( "_trc", StringComparison.OrdinalIgnoreCase );
+
 	/// <summary>Registers every vehicle's model and entity (The Phantom Pain); returns how many.</summary>
 	internal static int Register( FoxMount mount, MountContext context, HashSet<string> taken )
 	{
@@ -198,8 +201,10 @@ internal sealed class VehiclePrefab( VehicleDef def, string modelPath ) : Resour
 			var sit = new GameObject( go, true, ( driver ? "driver" : key ) + " sit" );
 			sit.LocalTransform = new global::Transform( place.Position - Vector3.Up * 4f, Rotation.FromYaw( place.Rotation.Yaw() ) );
 			var chair = sit.AddComponent<BaseChair>();
-			// The driver's hands are on the controls (his weapon is put away); passengers keep theirs out
-			chair.AllowWeapons = !driver;
+			// The driver's hands are on the controls (his weapon is put away). Passengers keep theirs out only where they
+			// sit in the open (a jeep, a truck's bed), with nothing to shoot through inside an APC or tank (and a weapon in
+			// hand there got in the way of getting out)
+			chair.AllowWeapons = !driver && Open( def );
 			// A seat on a turret's hatch turns with it
 			if ( rig is not null && rig.PointBones.TryGetValue( key, out var seatOn ) && rig.Order.Count > 0 && !string.Equals( seatOn.Bone, rig.Order[0].Name, StringComparison.OrdinalIgnoreCase ) )
 			{
