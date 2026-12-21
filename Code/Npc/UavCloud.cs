@@ -153,6 +153,8 @@ public sealed class UavCloud : Component
 		effect.Alpha = Kind == UavCloudKind.Smoke ? 0.8f : 0.5f;
 		effect.ApplyColor = true;
 		effect.ApplyAlpha = true;
+		// Without it Scale is never applied, and the puffs stayed tiny specks scattered through the cloud
+		effect.ApplyShape = true;
 		effect.Tint = Kind == UavCloudKind.Smoke ? new Color( 0.82f, 0.82f, 0.8f ) : new Color( 0.75f, 0.85f, 0.45f );
 		effect.StartVelocity = 40f;
 		effect.Force = true;
