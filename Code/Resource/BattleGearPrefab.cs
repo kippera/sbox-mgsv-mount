@@ -5,55 +5,59 @@ using FoxEngine.Npc;
 namespace FoxEngine.Resource;
 
 /// <summary>
-/// The Battle Gear (stage 6) on the Entities page with the vehicles: the machine Mother Base's hangar builds in five
-/// stages, never driven in the game, put together here from the finished stage's model (btg0_main4_obj, cut into hull,
-/// turret and railgun by <see cref="BattleGearLoader"/>) and driven by <see cref="MgsvBattleGear"/> through
-/// <see cref="MgsvVehicleDrive"/>.
+/// The Battle Gear (stage 6) on the Entities page with the vehicles: the machine Mother Base's hangar builds, never
+/// driven in the game, from its rigged model (btg0_hang0_def) posed by <see cref="MgsvBattleGear"/> in its two postures
+/// (<see cref="BattleGearParts"/>) and driven through <see cref="MgsvVehicleDrive"/>.
 /// <list type="bullet">
-/// <item>Its railgun is the game's row for it, ATK_BattleGear_RailGun (16000 lethal, 4500 to vehicles), fired with its
-/// own bank's events (se_e_btlg: sfx_e_btlg_rgun_fire, the hit's sfx_e_btlg_rgun_hit_impact, sfx_e_btlg_rgun_ready as
-/// it recharges); the Sahelanthropus's railgun charge and round effects (fx_tpp_wepltbrgn01_m1, fx_tpp_wepbltrgn01_m1).</item>
-/// <item>Its upgrades from the D-Walker's own parts: the gatling (mgm0_mgun0, BL_mgm0_mgun0 with ATK_WalkerGear_MiniGun)
-/// on the turret's left as the other main gun, and the missile pod (mgm0_towm0, ATK_WalkerGear_Missile) on its top on
-/// the secondary trigger.</item>
-/// <item>Its life, weight and handling are ours (the files give none).</item>
+/// <item>Its railgun is the rig's own (its trunnion bone pitches it) and the game's row for it, ATK_BattleGear_RailGun
+/// (16000 lethal, 4500 to vehicles), charged in three levels as REX's in MGS4: its own bank's events
+/// (se_e_btlg: sfx_e_btlg_rgun_ready as each level charges, sfx_e_btlg_rgun_fire, the hit's sfx_e_btlg_rgun_hit_impact)
+/// and the Sahelanthropus's railgun charge and round effects (fx_tpp_wepltbrgn01_m1, fx_tpp_wepbltrgn01_m1).</item>
+/// <item>Its upgrades from the mounted weapons: the Blackfoot's door minigun (uth0_mgun0, with the D-Walker's gatling
+/// rows BL_mgm0_mgun0 and ATK_WalkerGear_MiniGun) on the turret's left as the other main gun, and the Blackfoot's
+/// 4-missile pod (uth0_miss0, ATK_WalkerGear_Missile) on its roof on the secondary trigger.</item>
+/// <item>Its collision is boxes for its body, turret and legs, a set for each posture; its life, weight and handling
+/// are ours (the files give none).</item>
 /// </list>
 /// </summary>
 internal sealed class BattleGearPrefab : ResourceLoader<FoxMount>
 {
 	public const string Id = "battle_gear";
 	const string Title = "BATTLE GEAR";
-	const string WalkerScenes = "/Assets/tpp/mecha/mgm/Scenes/";
+	const string HeliScenes = "/Assets/tpp/mecha/uth/Scenes/";
 
-	/// <summary>The D-Walker parts it carries: id, model, the place on the turret (metres from its pivot: ahead, left, up).</summary>
+	/// <summary>The mounted weapons it carries: id, model, where its root hangs from the turret's ring (inches: ahead, left, up).</summary>
 	static readonly (string Id, string Model, Vector3 At)[] Pieces =
 	{
-		("gatling", "mgm0_mgun0_def", new Vector3( 0.6f, 1.12f, 0.5f )),
-		("missiles", "mgm0_towm0_def", new Vector3( -1.0f, 0.45f, 1.0f )),
+		("gatling", "uth0_mgun0_def", new Vector3( -4f, 54f, 37f )),
+		("missiles", "uth0_miss0_def", new Vector3( -44f, 18f, 67f )),
 	};
 
-	static readonly VehicleDef Body = new() { Id = Id, Code = "btg" };
+	/// <summary>The railgun's barrel, from the turret's ring: its axis over the trunnion, and its tip that far ahead.</summary>
+	static readonly Vector3 RailAxis = new( -37.8f, -61.5f, 17.6f );
+	const float RailReach = 222.9f;
 
-	static string PartModel( int part ) => BattleGearLoader.ResourcePathOf( part );
+	static readonly VehicleDef Body = new() { Id = Id, Code = "btg", ModelFile = BattleGearParts.Model };
+
+	static string BodyModel => VehicleLoader.ResourcePathOf( Body );
 	static string PieceModel( string id ) => VehicleLoader.ResourcePathOf( PieceDef( id ) );
 	static VehicleDef PieceDef( string id )
 	{
 		var (_, model, _) = Pieces.First( p => p.Id == id );
-		return new VehicleDef { Id = $"{Id}_{id}", Code = Body.Code, ModelFile = WalkerScenes + model + ".fmdl", ConnectFile = WalkerScenes + model + ".fcnp" };
+		return new VehicleDef { Id = $"{Id}_{id}", Code = Body.Code, ModelFile = HeliScenes + model + ".fmdl", ConnectFile = HeliScenes + model + ".fcnp" };
 	}
 
-	/// <summary>Registers its models and entity; returns 1, or 0 without the hangar's model.</summary>
+	/// <summary>Registers its models and entity; returns 1, or 0 without its model.</summary>
 	internal static int Register( FoxMount mount, MountContext context, HashSet<string> taken )
 	{
-		if ( !mount.Packages.TryGet( BattleGearParts.Model, out var file ) )
+		if ( !mount.Packages.TryGet( BattleGearParts.Model, out _ ) )
 		{
 			Log.Info( $"{mount.LogName}: no Battle Gear ({BattleGearParts.Model} isn't in the packages)" );
 			return 0;
 		}
 		string prefab = $"entities/vehicles/{Id}";
 		if ( !taken.Add( prefab + ".prefab" ) ) return 0;
-		for ( int part = 0; part < BattleGearParts.Count; part++ )
-			if ( taken.Add( PartModel( part ) + ".vmdl" ) ) context.Add( ResourceType.Model, PartModel( part ), new BattleGearLoader( file, part ) { Flags = ResourceFlags.DeveloperOnly } );
+		if ( taken.Add( BodyModel + ".vmdl" ) ) context.Add( ResourceType.Model, BodyModel, new VehicleLoader( Body ) { Flags = ResourceFlags.DeveloperOnly } );
 		foreach ( var (id, _, _) in Pieces )
 			if ( taken.Add( PieceModel( id ) + ".vmdl" ) ) context.Add( ResourceType.Model, PieceModel( id ), new VehicleLoader( PieceDef( id ) ) { Flags = ResourceFlags.DeveloperOnly } );
 		WeaponTables tables;
@@ -74,27 +78,35 @@ internal sealed class BattleGearPrefab : ResourceLoader<FoxMount>
 	protected override object Load()
 	{
 		var builder = new PrefabBuilder().WithName( Path ).WithMetadata( "Title", Title )
-			.WithMetadata( "Group", "Vehicles" ).WithMetadata( "Category", "Vehicles" ).WithMetadata( "PreviewModel", $"mount://{Ident}/{PartModel( BattleGearParts.Hull )}.vmdl" );
+			.WithMetadata( "Group", "Vehicles" ).WithMetadata( "Category", "Vehicles" ).WithMetadata( "PreviewModel", $"mount://{Ident}/{BodyModel}.vmdl" );
 		using ( builder.Scope() )
 		{
 			Game.ActiveScene.Enabled = false;
 			var go = new GameObject( true, Title ) { NetworkMode = NetworkMode.Object };
-			var hull = LoadModel( PartModel( BattleGearParts.Hull ) );
-			if ( hull is null ) Log.Warning( $"{Host.LogName}: the Battle Gear's hull didn't load; it spawns nothing" );
-			else Gear( go, hull );
+			var model = LoadModel( BodyModel );
+			if ( model is null ) Log.Warning( $"{Host.LogName}: the Battle Gear's model didn't load; it spawns nothing" );
+			else Gear( go, model );
 		}
 		return builder.Create();
 	}
 
 	static Vector3 ToEngine( System.Numerics.Vector3 v ) => new( v.X, v.Y, v.Z );
 
-	void Gear( GameObject go, Model hull )
+	void Gear( GameObject go, Model model )
 	{
-		var renderer = go.AddComponent<ModelRenderer>();
-		renderer.Model = hull;
-		go.AddComponent<ModelCollider>().Model = hull;
+		// The rig, placed so its body bone is where BattleGearParts measures from (the ground under it at the origin)
+		var rig = VehicleLoader.RigOf( model );
+		var look = new GameObject( go, true, "model" );
+		if ( rig is not null && rig.Order.Count > BattleGearParts.Turret ) look.LocalPosition = ToEngine( BattleGearParts.BodyBind ) - rig.Order[BattleGearParts.Body].Bind;
+		var renderer = look.AddComponent<SkinnedModelRenderer>();
+		renderer.Model = model;
+		renderer.BodyGroups = model.Parts.DefaultMask;
+		renderer.UseAnimGraph = false;
+		renderer.CreateBoneObjects = false;
+		var pose = look.AddComponent<MgsvVehiclePose>();
+
 		var body = go.AddComponent<Rigidbody>();
-		body.MassOverride = BattleGearLoader.Mass;
+		body.MassOverride = BattleGearParts.Mass;
 		body.EnhancedCcd = true;
 		body.EnableImpactDamage = true;
 		body.Locking = new() { Pitch = true, Roll = true };
@@ -105,37 +117,43 @@ internal sealed class BattleGearPrefab : ResourceLoader<FoxMount>
 		drive.CameraDistance = 9f * M;
 		drive.CameraHeight = 4f * M;
 		var gear = go.AddComponent<MgsvBattleGear>();
+		gear.Rig = pose;
+		foreach ( var (sets, list) in new[] { (BattleGearParts.RunningBoxes, gear.RunningShape), (BattleGearParts.StandingBoxes, gear.StandingShape) } )
+			foreach ( var (centre, extents) in sets )
+			{
+				var box = go.AddComponent<BoxCollider>();
+				box.Center = ToEngine( centre );
+				box.Scale = ToEngine( extents ) * 2f;
+				box.Enabled = list == gear.RunningShape;
+				list.Add( box );
+			}
 
-		// The turret on its ring, and the railgun on its trunnion (which the gun pitches)
-		var turretPivot = ToEngine( BattleGearParts.TurretPivot );
+		// What rides the turret (the guns' frame, kept on its bone) and the body (seat, lamps: placed as the bind pose stands)
 		var turret = new GameObject( go, true, "turret" );
-		turret.LocalPosition = turretPivot;
-		if ( LoadModel( PartModel( BattleGearParts.Turret ) ) is { } turretModel ) turret.AddComponent<ModelRenderer>().Model = turretModel;
-		var pose = turret.AddComponent<MgsvVehiclePose>();
+		var turretPose = turret.AddComponent<MgsvVehiclePose>();
 		gear.Turret = turret;
-		gear.TurretPivot = turretPivot;
-		var barrel = new GameObject( go, true, "railgun" );
-		barrel.LocalPosition = ToEngine( BattleGearParts.BarrelPivot );
-		if ( LoadModel( PartModel( BattleGearParts.Barrel ) ) is { } barrelModel ) barrel.AddComponent<ModelRenderer>().Model = barrelModel;
+		var hull = new GameObject( go, true, "hull" );
+		gear.Hull = hull;
+		var barrel = new GameObject( turret, true, "railgun" );
 
-		// The D-Walker's gatling and missile pod, standing on the turret where they ride
+		// The helicopter's minigun and missile pod, on the turret where they ride
 		var pieces = new Dictionary<string, (GameObject Go, VehicleLoader.Rig Rig, Vector3 At)>();
 		foreach ( var (id, _, at) in Pieces )
 		{
-			var model = LoadModel( PieceModel( id ) );
-			if ( model is null ) continue;
-			var rig = VehicleLoader.RigOf( model );
-			var look = new GameObject( go, true, id );
-			var piece = look.AddComponent<SkinnedModelRenderer>();
-			piece.Model = model;
-			piece.BodyGroups = model.Parts.DefaultMask;
-			piece.UseAnimGraph = false;
-			piece.CreateBoneObjects = false;
-			pieces[id] = (look, rig, at * M - Vector3.Up * ( rig?.GroundOffset ?? 0f ));
+			var pieceModel = LoadModel( PieceModel( id ) );
+			if ( pieceModel is null ) continue;
+			var pieceRig = VehicleLoader.RigOf( pieceModel );
+			var piece = new GameObject( go, true, id );
+			var skin = piece.AddComponent<SkinnedModelRenderer>();
+			skin.Model = pieceModel;
+			skin.BodyGroups = pieceModel.Parts.DefaultMask;
+			skin.UseAnimGraph = false;
+			skin.CreateBoneObjects = false;
+			pieces[id] = (piece, pieceRig, at - Vector3.Up * ( pieceRig?.GroundOffset ?? 0f ));
 		}
 
-		Seat( go, drive, turretPivot );
-		if ( Tables is not null ) Guns( go, gear, pose, barrel, turretPivot, pieces );
+		Seat( go, drive, hull, turret );
+		if ( Tables is not null ) Guns( go, gear, turretPose, barrel, pieces );
 
 		var sounds = go.AddComponent<MgsvVehicleSounds>();
 		sounds.EngineEvent = null;
@@ -146,8 +164,8 @@ internal sealed class BattleGearPrefab : ResourceLoader<FoxMount>
 		var lights = go.AddComponent<MgsvVehicleLights>();
 		foreach ( float side in new[] { 1f, -1f } )
 		{
-			var lamp = new GameObject( go, true, side > 0f ? "headlight l" : "headlight r" );
-			lamp.LocalPosition = new Vector3( 2.6f * M, side * 0.6f * M, 1.2f * M );
+			var lamp = new GameObject( hull, true, side > 0f ? "headlight l" : "headlight r" );
+			lamp.LocalPosition = new Vector3( 88f, side * 30f, 110f );
 			lamp.LocalRotation = Rotation.FromPitch( 8f );
 			var spot = lamp.AddComponent<SpotLight>();
 			spot.Radius = 35f * M;
@@ -166,21 +184,21 @@ internal sealed class BattleGearPrefab : ResourceLoader<FoxMount>
 		life.ArmourFactor = 2f;
 		life.DamageSmoke = "fx_tpp_smkmchbrk06_m1";
 		life.BrokenSmoke = "fx_tpp_smkmchbrk05_m2";
-		life.DamageSmokePoint = turretPivot;
-		life.BrokenSmokePoint = turretPivot;
+		life.DamageSmokePoint = new Vector3( 0f, 0f, 110f );
+		life.BrokenSmokePoint = new Vector3( 0f, 0f, 110f );
 		life.CrewKind = null;
 	}
 
-	/// <summary>The pilot's seat, inside the hull under the turret; the eye over the turret's back.</summary>
-	static void Seat( GameObject go, MgsvVehicleDrive drive, Vector3 turretPivot )
+	/// <summary>The pilot's seat, inside the body under the turret; the eye over the turret's back, turning with it.</summary>
+	static void Seat( GameObject go, MgsvVehicleDrive drive, GameObject hull, GameObject turret )
 	{
 		var chair = go.AddComponent<BaseChair>();
 		// Hands on the controls: the player's own weapon is put away (the game has no shooting from a seat)
 		chair.AllowWeapons = false;
-		var sit = new GameObject( go, true, "pilot sit" );
-		sit.LocalPosition = new Vector3( -1.0f * M, 0f, 0.6f * M );
-		var eye = new GameObject( sit, true, "eye" );
-		eye.LocalPosition = turretPivot - sit.LocalPosition + new Vector3( -1.2f * M, 0f, 1.6f * M );
+		var sit = new GameObject( hull, true, "pilot sit" );
+		sit.LocalPosition = new Vector3( -20f, 0f, 110f );
+		var eye = new GameObject( turret, true, "eye" );
+		eye.LocalPosition = new Vector3( -50f, 0f, 60f );
 		chair.SeatPosition = sit;
 		chair.EyePosition = eye;
 		chair.SitPose = BaseChair.AnimatorSitPose.Chair;
@@ -188,11 +206,11 @@ internal sealed class BattleGearPrefab : ResourceLoader<FoxMount>
 		chair.TooltipIcon = "smart_toy";
 		chair.YawRange = new Vector2( -180f, 180f );
 		var exitLeft = new GameObject( go, true, "exit left" );
-		exitLeft.LocalPosition = new Vector3( 0f, 3f * M, 8f );
+		exitLeft.LocalPosition = new Vector3( 0f, 3.5f * M, 8f );
 		var exitRight = new GameObject( go, true, "exit right" );
-		exitRight.LocalPosition = new Vector3( 0f, -3f * M, 8f );
+		exitRight.LocalPosition = new Vector3( 0f, -3.5f * M, 8f );
 		var exitBack = new GameObject( go, true, "exit back" );
-		exitBack.LocalPosition = new Vector3( -5.2f * M, 0f, 8f );
+		exitBack.LocalPosition = new Vector3( -5.5f * M, 0f, 8f );
 		chair.ExitPoints = new[] { exitLeft, exitRight, exitBack };
 		drive.Seat = chair;
 		drive.GunnerSeat = chair;
@@ -202,7 +220,7 @@ internal sealed class BattleGearPrefab : ResourceLoader<FoxMount>
 	/// The railgun and the gatling, the main guns (primary, switched), and the missiles (secondary); all on the turret,
 	/// pitching where they're hung.
 	/// </summary>
-	void Guns( GameObject go, MgsvBattleGear gear, MgsvVehiclePose turret, GameObject barrel, Vector3 turretPivot,
+	void Guns( GameObject go, MgsvBattleGear gear, MgsvVehiclePose turret, GameObject barrel,
 		Dictionary<string, (GameObject Go, VehicleLoader.Rig Rig, Vector3 At)> pieces )
 	{
 		if ( Tables.Damage.TryGetValue( "ATK_BattleGear_RailGun", out var railRow ) )
@@ -211,10 +229,10 @@ internal sealed class BattleGearPrefab : ResourceLoader<FoxMount>
 			gun.Title = "BTG RAIL-GUN";
 			gun.Slot = 0;
 			gun.Pose = turret;
+			// Its muzzle: along the barrel's axis (the rig's trunnion bone pitches the barrel as the gun elevates)
 			gun.Mounted = barrel;
-			gun.MountOffset = ToEngine( BattleGearParts.BarrelPivot ) - turretPivot;
-			// Its muzzle: the barrel's tip, 4.56 m ahead of the model's middle
-			gun.MuzzleLength = 4.56f * M - ToEngine( BattleGearParts.BarrelPivot ).x;
+			gun.MountOffset = RailAxis;
+			gun.MuzzleLength = RailReach;
 			gun.Shell = true;
 			gun.RoundSpeed = 700f * M;
 			gun.RoundGravity = 0f;
@@ -224,7 +242,11 @@ internal sealed class BattleGearPrefab : ResourceLoader<FoxMount>
 			gun.MinElevation = -10f;
 			gun.MaxElevation = 25f;
 			gun.TurnSpeed = 40f;
-			gun.Interval = 4f;
+			gun.Interval = 1.5f;
+			gun.ChargeLevels = 3;
+			gun.ChargeSeconds = 1f;
+			gun.ChargeEvent = "sfx_e_btlg_rgun_ready";
+			gun.ChargeEffect = "fx_tpp_wepltbrgn01_m1";
 			gun.Recoil = 0.3f;
 			gun.RoundScale = 0.05f;
 			gun.MuzzleFlash = "fx_tpp_wepltbrgn01_m1";
@@ -232,10 +254,9 @@ internal sealed class BattleGearPrefab : ResourceLoader<FoxMount>
 			gun.BlastEffect = Effects.MgsvEffects.RocketBlast;
 			gun.Crosshair = "UI_rtcl_gndr";
 			gun.ShotEvent = "sfx_e_btlg_rgun_fire";
-			gun.ReloadEvent = "sfx_e_btlg_rgun_ready";
-			gun.ReloadDelay = 3f;
 			gun.BlastEvent = "sfx_e_btlg_rgun_hit_impact";
 			gear.Mains.Add( gun );
+			gear.Railgun = gun;
 		}
 		if ( pieces.TryGetValue( "gatling", out var gatling ) )
 		{
@@ -248,7 +269,8 @@ internal sealed class BattleGearPrefab : ResourceLoader<FoxMount>
 				gun.Pose = turret;
 				gun.Mounted = gatling.Go;
 				gun.MountOffset = gatling.At;
-				gun.MuzzleLength = gatling.Rig is not null && gatling.Rig.Points.TryGetValue( "CNP_mzf", out var mzf ) ? mzf.Position.x : 28f;
+				// It hangs from its yoke's top; its muzzle is CNP_MUZZLE_FLASH's reach, as on the helicopter's door
+				gun.MuzzleLength = gatling.Rig is not null && gatling.Rig.Points.TryGetValue( "CNP_MUZZLE_FLASH", out var mzf ) ? mzf.Position.x : 30f;
 				gun.Shell = false;
 				gun.RoundSpeed = WalkerPrefab.Number( bullet, 1 ) * M;
 				gun.RoundGravity = WalkerPrefab.Number( bullet, 3 ) * M;
@@ -260,8 +282,8 @@ internal sealed class BattleGearPrefab : ResourceLoader<FoxMount>
 				gun.Interval = 0.07f;
 				gun.Spread = 1.2f;
 				gun.MuzzleFlash = "fx_tpp_mzfgg01_s0FG";
-				gun.FireLoopEvent = "sfx_w_wkrg_mg_lp";
-				gun.FireStopEvent = "stop_sfx_w_wkrg_mg_lp";
+				gun.FireLoopEvent = "sfx_m_heli_minigun_fire";
+				gun.FireStopEvent = "stop_sfx_m_heli_minigun_fire";
 				gun.Crosshair = "UI_rtcl_mcn";
 				gear.Mains.Add( gun );
 			}
@@ -277,7 +299,7 @@ internal sealed class BattleGearPrefab : ResourceLoader<FoxMount>
 				gun.Pose = turret;
 				gun.Mounted = pod.Go;
 				gun.MountOffset = pod.At;
-				gun.MuzzleLength = pod.Rig is not null && pod.Rig.Points.TryGetValue( "CNP_MUZZLE_FLASH_A", out var tube ) ? tube.Position.x : 16f;
+				gun.MuzzleLength = 31f;
 				gun.Shell = true;
 				gun.RoundSpeed = MathF.Max( WalkerPrefab.Number( bullet, 1 ), WalkerPrefab.Number( bullet, 2 ) ) * M;
 				gun.RoundGravity = WalkerPrefab.Number( bullet, 3 ) * M;

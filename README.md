@@ -797,28 +797,39 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
     The breaths, snorts and whinnies its clips post outright come from its bank (`se_b_hrs`).
   - Life 3000, resistance 300 (ours; the files give none). Killed, it goes down without a blast and the rider is
     thrown off.
-- **Battle Gear** (`BattleGearParts`, `BattleGearLoader`, `BattleGearPrefab`, `MgsvBattleGear`): BATTLE GEAR on the
-  Entities page with the vehicles. The game builds it in Mother Base's hangar but never lets anyone drive it.
-  - Its model is the hangar's last build stage (`btg0_main4_obj`): one static mesh with no bones. `PropSplit` cuts it
-    by its loose pieces (welded by position). What stands wholly above the hull's top (1.9 m) is the turret, and of
-    that, what lies out on its right is the railgun. The turret turns about its ring and the railgun pitches about
-    its trunnion. The hull collides as five boxes (its middle and four leg pods) plus the turret's housing.
-  - How it drives is ours, after the game's description of it: a maglev machine floating on its pods (a stiff spring
-    over the ground), sliding a little sideways, turning tighter than a tank. It has two postures. Running (the
-    default) steers from the view's heading like the horse: 16 m/s, 24 with Run. Duck switches to firing: it
-    squats, faces where the view looks and moves on the stick in its own frame at 6 m/s. The turret follows the
-    view's aim on its own, quicker in firing posture. Wrecked, its lift dies and it drops onto its pods.
-  - Weapons: the primary trigger fires the main gun, switched with the weapon keys (next / previous, 1 / 2):
-    - the railgun, row `ATK_BattleGear_RailGun` (16000 lethal, 4500 to vehicles), a 3 m blast, one round every
-      4 s; it fires, hits and recharges with its bank's events (`se_e_btlg`: `sfx_e_btlg_rgun_fire`,
-      `sfx_e_btlg_rgun_hit_impact`, `sfx_e_btlg_rgun_ready`, also played on the switch to firing posture), with the
-      Sahelanthropus's railgun charge and round effects;
-    - the D-Walker's gatling (`mgm0_mgun0`, `BL_mgm0_mgun0` with `ATK_WalkerGear_MiniGun`) on the turret's left.
+- **Battle Gear** (`BattleGearParts`, `BattleGearPrefab`, `MgsvBattleGear`): BATTLE GEAR on the Entities page with
+  the vehicles. The game builds it in Mother Base's hangar but never lets anyone drive it.
+  - Its model is the rigged machine of the hangar's development cutscenes (`btg0_hang0_def`, 66 bones). No animation
+    outside those cutscenes moves it, so its two postures are posed here bone by bone:
+    - running: low on its four pods with the front legs folded forward, as the hangar's finished static model
+      (`btg0_main4_obj`) has it, fitted to that model piece by piece;
+    - standing: tall on four legs as the machine's concept art draws it, the front legs straight down, the rear legs
+      swung down and out onto their pods, and the turret raised on its neck.
 
-    The secondary trigger fires the D-Walker's missile pod (`mgm0_towm0`, `ATK_WalkerGear_Missile`) on the turret's
-    top. The guns' places on it are ours.
+    Changing posture takes 1.4 s. The body rises before the legs straighten and comes down after they fold. Each
+    piece moves about its own middle, because some leg bones sit far from their pieces. The turret turns on its ring
+    bone and the railgun pitches on its trunnion bone. It collides as six boxes (body, turret, four legs), one set per
+    posture.
+  - How it drives is ours, after the game's description of it: a maglev machine floating on its pods (a stiff spring
+    over the ground), sliding a little sideways, turning tighter than a tank. Running (the default) steers from the
+    view's heading like the horse: 16 m/s, 24 with Run. Duck switches to firing: it stands up, faces where the view
+    looks and moves on the stick in its own frame at 6 m/s. The turret follows the view's aim on its own, quicker
+    when standing. Wrecked, its lift dies and it settles onto its pods.
+  - Weapons: the primary trigger fires the main gun, switched with the weapon keys (next / previous, 1 / 2):
+    - the railgun, row `ATK_BattleGear_RailGun` (16000 lethal, 4500 to vehicles), with a 3 m blast. It charges like
+      REX's in MGS4: hold the trigger and it charges a level a second, up to three, then release to fire. The
+      shot's damage, impact and blast are 35 %, 65 % or all of the row's, by level. Each level posts
+      `sfx_e_btlg_rgun_ready` (louder each time) and the Sahelanthropus's railgun charge effect at the muzzle. Pips
+      under the crosshair show the level. It fires and hits with its bank's events (`sfx_e_btlg_rgun_fire`,
+      `sfx_e_btlg_rgun_hit_impact`). A soldier crewing it fires at full charge;
+    - a gatling: the Blackfoot's door minigun (`uth0_mgun0`, with its run-up loop) on the turret's left, firing the
+      D-Walker's gatling rows (`BL_mgm0_mgun0`, `ATK_WalkerGear_MiniGun`).
+
+    The secondary trigger fires the Blackfoot's 4-missile pod (`uth0_miss0`, `ATK_WalkerGear_Missile`) on the
+    turret's roof. The guns' places on it are ours.
   - Life 12000, resistance 4000, 9 t (ours). Not built: the POWER-ARM, the P-WAVE shield, and the bank's other three
-    events, which couldn't be named.
+    events, which couldn't be named. The M276 AA G-GUN (the bases' anti-air gatling) would suit it better than the
+    minigun, but its model isn't among the files the mount can name.
 
 ### Metal Gear Survive
 

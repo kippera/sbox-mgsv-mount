@@ -84,6 +84,22 @@ public sealed class MgsvVehicleGun : Component
 	[Property, Group( "Effects" )] public string FireLoopEvent { get; set; }
 	[Property, Group( "Effects" )] public string FireStopEvent { get; set; }
 
+	/// <summary>
+	/// A gun that charges (the Battle Gear's railgun, as Metal Gear REX's in MGS4): held, the trigger charges it a level
+	/// every <see cref="ChargeSeconds"/> up to <see cref="ChargeLevels"/>; let go, it fires at the level reached, its round's
+	/// damage, impact, blast and size that level's part of the full shot (<see cref="ChargePower"/>). Let go before the
+	/// first level, nothing fires. Each level reached posts <see cref="ChargeEvent"/> (louder each time) and shows
+	/// <see cref="ChargeEffect"/> at the muzzle. A soldier crewing it fires once it's fully charged. 0: fires on the pull.
+	/// </summary>
+	[Property, Group( "Charge" )] public int ChargeLevels { get; set; }
+	[Property, Group( "Charge" )] public float ChargeSeconds { get; set; } = 1f;
+	[Property, Group( "Charge" )] public List<float> ChargePower { get; set; } = new() { 0.35f, 0.65f, 1f };
+	[Property, Group( "Charge" )] public string ChargeEvent { get; set; }
+	[Property, Group( "Charge" )] public string ChargeEffect { get; set; }
+
+	/// <summary>Host: the charge level reached so far (0 none), for every machine's crosshair.</summary>
+	[Sync( SyncFlags.FromHost )] public int Charge { get; private set; }
+
 	/// <summary>Where it's turned (degrees from straight ahead, left positive) and elevated (up positive).</summary>
 	/// <summary>Switched away from (the Battle Gear carries more guns than triggers): it neither fires nor shows its crosshair.</summary>
 	[Sync( SyncFlags.FromHost )] public bool Stowed { get; set; }
@@ -93,6 +109,7 @@ public sealed class MgsvVehicleGun : Component
 	const float Metre = SoldierSettings.Metre;
 	TimeSince sinceShot, sinceTube;
 	int salvoLeft;
+	float charging;
 	bool aligned, outOfArc;
 	WwiseLoop turning, firing;
 	float lastYaw;
@@ -103,7 +120,7 @@ public sealed class MgsvVehicleGun : Component
 	protected override void OnStart()
 	{
 		sinceShot = Interval;
-		var effects = new[] { MuzzleFlash, TrailEffect, BlastEffect }.Where( n => !string.IsNullOrEmpty( n ) ).ToList();
+		var effects = new[] { MuzzleFlash, TrailEffect, BlastEffect, ChargeEffect }.Where( n => !string.IsNullOrEmpty( n ) ).ToList();
 		MgsvEffects.AllowBroadcast( effects );
 		MgsvEffects.Preload( effects );
 		if ( !string.IsNullOrEmpty( TurnEvent ) ) turning = new WwiseLoop( TurnEvent ) { Distance = 40f * Metre, MinDistance = 3f * Metre };
@@ -208,9 +225,29 @@ public sealed class MgsvVehicleGun : Component
 		Elevation = MathX.Approach( Elevation, wantElevation, TurnSpeed * 1.5f * dt );
 		aligned &= MathF.Abs( wantElevation - Elevation ) < 2f;
 		// A soldier at the guns fires only once it's on them, and within reach
+		if ( Stowed ) { charging = 0f; Charge = 0; }
+		if ( ChargeLevels > 0 && Charge > 0 && !drive.TriggerDown( Slot ) && !Stowed ) { Fire( drive, Charge ); return; }
 		if ( drive.CrewAiming && ( !aligned || aim.Distance( muzzle ) > MaxRange ) ) return;
 		if ( outOfArc || Stowed ) return;
 
+		if ( ChargeLevels > 0 )
+		{
+			if ( !drive.TriggerDown( Slot ) || sinceShot < Interval ) { charging = 0f; return; }
+			charging += dt;
+			int level = Math.Min( ChargeLevels, (int)( charging / MathF.Max( ChargeSeconds, 0.05f ) ) );
+			if ( level > Charge )
+			{
+				Charge = level;
+				Charged( level );
+				if ( !string.IsNullOrEmpty( ChargeEffect ) )
+				{
+					var at = Muzzle( out var way );
+					MgsvEffects.Broadcast( ChargeEffect, at, Rotation.LookAt( way ) );
+				}
+			}
+			if ( Charge == ChargeLevels && drive.CrewAiming ) Fire( drive, Charge );
+			return;
+		}
 		if ( salvoLeft > 0 && sinceTube >= SalvoGap ) Tube( drive );
 		else if ( salvoLeft == 0 && drive.TriggerDown( Slot ) && sinceShot >= Interval )
 		{
@@ -256,17 +293,34 @@ public sealed class MgsvVehicleGun : Component
 		return Pose.Point( MuzzlePoint ) ?? barrel.Position + direction * MuzzleLength;
 	}
 
-	/// <summary>Host: one shot where the barrel points.</summary>
-	void Fire( MgsvVehicleDrive drive )
+	/// <summary>Every machine: a charge level reached, louder each time.</summary>
+	[Rpc.Broadcast( NetFlags.HostOnly | NetFlags.Unreliable )]
+	void Charged( int level )
 	{
+		if ( !string.IsNullOrEmpty( ChargeEvent ) ) MgsvVehicleSounds.Play( ChargeEvent, Muzzle( out _ ), 0.4f + 0.6f * level / MathF.Max( ChargeLevels, 1 ), 60f );
+	}
+
+	/// <summary>Host: one shot where the barrel points; a charging gun's at the level it reached (1 up).</summary>
+	void Fire( MgsvVehicleDrive drive, int level = 0 )
+	{
+		float power = level > 0 && ChargePower.Count > 0 ? ChargePower[Math.Min( level, ChargePower.Count ) - 1] : 1f;
+		charging = 0f;
+		Charge = 0;
 		sinceShot = 0;
 		var muzzle = Muzzle( out var direction );
 		if ( Spread > 0f ) direction = ( Rotation.LookAt( direction ) * Rotation.From( Game.Random.Float( -Spread, Spread ), Game.Random.Float( -Spread, Spread ), 0f ) ).Forward;
 		if ( !string.IsNullOrEmpty( MuzzleFlash ) ) MgsvEffects.Broadcast( MuzzleFlash, muzzle, Rotation.LookAt( direction ) );
 		Shot( muzzle );
-		if ( Recoil > 0f && GetComponent<Rigidbody>() is { PhysicsBody: { } body } ) body.ApplyImpulseAt( muzzle, -direction * body.Mass * Recoil * Metre );
-		if ( Shell ) MgsvProjectile.Launch( this, muzzle, direction, GameObject.Root );
-		else Bullet( muzzle, direction, drive );
+		if ( Recoil > 0f && GetComponent<Rigidbody>() is { PhysicsBody: { } body } ) body.ApplyImpulseAt( muzzle, -direction * body.Mass * Recoil * power * Metre );
+		if ( Shell && MgsvProjectile.Launch( this, muzzle, direction, GameObject.Root ) is { } round && power != 1f )
+		{
+			round.BlastDamage *= power;
+			round.VehicleDamage *= power;
+			round.VehicleImpact *= power;
+			round.BlastRadius *= MathF.Sqrt( power );
+			round.WorldScale *= MathF.Sqrt( power );
+		}
+		else if ( !Shell ) Bullet( muzzle, direction, drive );
 	}
 
 	/// <summary>Every machine: a shot's sound (and the reload's after a cannon's), and the crosshair dims till the next.</summary>
@@ -335,6 +389,13 @@ public sealed class MgsvVehicleGun : Component
 		{
 			painter.Fill = Color.White.WithAlpha( opacity );
 			painter.Circle( at, Slot == 0 ? 6f : 3f );
+		}
+		// A charging gun's levels: a pip each under the crosshair, lit as it reaches them
+		for ( int i = 0; i < ChargeLevels; i++ )
+		{
+			float r = size.y * 0.006f;
+			painter.Fill = ( i < Charge ? new Color( 0.55f, 0.85f, 1f ) : Color.White.WithAlpha( 0.25f ) ).WithAlpha( i < Charge ? 1f : 0.25f * opacity );
+			painter.Circle( at + new Vector2( ( i - ( ChargeLevels - 1 ) * 0.5f ) * r * 3f, size.y * 0.035f ), r );
 		}
 	}
 

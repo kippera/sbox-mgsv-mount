@@ -233,30 +233,64 @@ public static class VehicleProbe
 					+ $"sounds [{string.Join( " ", clip.Sounds.Select( x => x.AnimEvent ?? x.WwiseEvent.ToString() ).Distinct() )}]" );
 			}
 		}
-		// Battle Gear: the hangar's finished model cut into hull, turret and railgun (BattleGearParts), the hull's boxes, its rows
-		if ( Read( BattleGearParts.Model ) is not { } btgBytes ) Fail( "battle gear: no model" );
+		// Battle Gear: its rig (BattleGearParts) posed in both postures and halfway, skinned by each vertex's heaviest bone;
+		// each posture stands on the ground (z 0) and the blend between them keeps the machine together; its rows.
+		// VEHICLES_BTG_DUMP=dir also writes the rig (bones, each vertex with its heaviest bone) as text.
+		if ( Read( BattleGearParts.Model ) is null ) Fail( "battle gear: no model" );
 		else
 		{
-			var whole = PropBuilder.Build( FmdlFile.Read( btgBytes, FmdlNames.CreateDefault() ) );
-			var parts = BattleGearParts.Split( whole );
-			int pieces = PropSplit.CountPieces( whole );
-			string[] partNames = { "hull", "turret", "railgun" };
-			for ( int i = 0; i < parts.Length; i++ )
+			var variations = new FormVariationLibrary( index, packages );
+			variations.EnsureLoaded();
+			var rigBuilder = new CharacterBuilder( packages, variations, FmdlNames.CreateDefault() );
+			var recipe = new CharacterRecipe { Id = "btg", Group = "Vehicles", Source = BattleGearParts.Model };
+			recipe.Models.Add( BattleGearParts.Model );
+			var rigged = rigBuilder.Build( recipe );
+			if ( rigged.Bones.Count != 66 ) Fail( $"battle gear: {rigged.Bones.Count} bones, not 66" );
+			if ( System.Numerics.Vector3.Distance( rigged.Bones[BattleGearParts.Body].Position, BattleGearParts.BodyBind ) > 0.1f
+				|| System.Numerics.Vector3.Distance( rigged.Bones[BattleGearParts.Turret].Position, BattleGearParts.TurretBind ) > 0.1f )
+				Fail( $"battle gear: its body and turret bones are at {rigged.Bones[BattleGearParts.Body].Position}, {rigged.Bones[BattleGearParts.Turret].Position}" );
+			var low = new float[3];
+			var high = new float[3];
+			for ( int k = 0; k < 3; k++ )
 			{
-				if ( parts[i].TriangleCount == 0 ) Fail( $"battle gear: its {partNames[i]} is empty" );
-				Console.WriteLine( $"{game}: vehicles: battle gear {partNames[i]}: {parts[i].TriangleCount} triangles in {parts[i].Batches.Count} batches, box {parts[i].Min} .. {parts[i].Max} (about its pivot)" );
+				float t = k * 0.5f;
+				var places = BattleGearPose( rigged, t );
+				low[k] = float.MaxValue;
+				high[k] = float.MinValue;
+				foreach ( var batch in rigged.Batches )
+				{
+					var ps = batch.Mesh.Positions;
+					for ( int i = 0; i < ps.Count; i++ )
+					{
+						var (rot, at) = places[batch.Bones[i * 4]];
+						var p = System.Numerics.Vector3.Transform( ps[i] - rigged.Bones[batch.Bones[i * 4]].Position, rot ) + at;
+						low[k] = MathF.Min( low[k], p.Z );
+						high[k] = MathF.Max( high[k], p.Z );
+					}
+				}
 			}
-			if ( parts.Sum( p => p.TriangleCount ) != whole.TriangleCount ) Fail( $"battle gear: parts have {parts.Sum( p => p.TriangleCount )} triangles of {whole.TriangleCount}" );
-			// The railgun reaches ahead well past the hull: about 4.7 m from its trunnion, and nothing of it behind 2 m
-			if ( parts[BattleGearParts.Barrel].TriangleCount > 0 && ( parts[BattleGearParts.Barrel].Max.X < 4f * 39.37f || parts[BattleGearParts.Barrel].Min.X < -2.2f * 39.37f ) )
-				Fail( $"battle gear: the railgun's box {parts[BattleGearParts.Barrel].Min} .. {parts[BattleGearParts.Barrel].Max} isn't the gun's" );
-			var boxes = BattleGearParts.HullBoxes( parts[BattleGearParts.Hull] );
-			if ( boxes.Count != 5 ) Fail( $"battle gear: {boxes.Count} hull boxes, not 5" );
-			Console.WriteLine( $"{game}: vehicles: battle gear: {whole.TriangleCount} triangles, {pieces} loose pieces; hull boxes {string.Join( "; ", boxes.Select( b => $"{b.Min} .. {b.Max}" ) )}" );
+			Console.WriteLine( $"{game}: vehicles: battle gear: {rigged.Bones.Count} bones, {BattleGearParts.Stances.Length} posed; running {low[0]:0.0} .. {high[0]:0.0} in, halfway {low[1]:0.0} .. {high[1]:0.0}, standing {low[2]:0.0} .. {high[2]:0.0}" );
+			if ( MathF.Abs( low[0] ) > 3f || MathF.Abs( low[2] ) > 3f ) Fail( $"battle gear: it doesn't stand on the ground (lowest {low[0]:0.0} running, {low[2]:0.0} standing)" );
+			if ( high[2] < high[0] + 50f ) Fail( $"battle gear: standing ({high[2]:0.0} in) isn't taller than running ({high[0]:0.0} in)" );
+			if ( low[1] < -40f || high[1] > high[2] + 20f ) Fail( $"battle gear: halfway it comes apart ({low[1]:0.0} .. {high[1]:0.0} in)" );
 			foreach ( var row in new[] { "ATK_BattleGear_RailGun", "ATK_WalkerGear_MiniGun", "ATK_WalkerGear_Missile" } )
 				if ( !tables.Damage.ContainsKey( row ) ) Fail( $"battle gear: no attack row {row}" );
 			foreach ( var row in new[] { "BL_mgm0_mgun0", "BL_mgm0_ammo0" } )
 				if ( tables.Row( "bullet", row ) is null ) Fail( $"battle gear: no bullet row {row}" );
+			if ( Environment.GetEnvironmentVariable( "VEHICLES_BTG_DUMP" ) is { } btgDir )
+			{
+				System.IO.Directory.CreateDirectory( btgDir );
+				using var w = new System.IO.StreamWriter( System.IO.Path.Combine( btgDir, "rig.txt" ) );
+				for ( int b = 0; b < rigged.Bones.Count; b++ ) w.WriteLine( $"b {b} {rigged.Bones[b].Parent} {rigged.Bones[b].Position.X} {rigged.Bones[b].Position.Y} {rigged.Bones[b].Position.Z}" );
+				int batchIndex = 0;
+				foreach ( var batch in rigged.Batches )
+				{
+					var ps = batch.Mesh.Positions;
+					for ( int i = 0; i < ps.Count; i++ ) w.WriteLine( $"v {batchIndex} {ps[i].X} {ps[i].Y} {ps[i].Z} {batch.Bones[i * 4]} {batch.Weights[i * 4]}" );
+					for ( int i = 0; i + 2 < batch.Mesh.Indices.Count; i += 3 ) w.WriteLine( $"f {batchIndex} {batch.Mesh.Indices[i]} {batch.Mesh.Indices[i + 1]} {batch.Mesh.Indices[i + 2]}" );
+					batchIndex++;
+				}
+			}
 		}
 		// VEHICLES_HORSE_CLIPS=file: every adsn clip path listed decoded on the D-Horse (hrs0), its pace and the sounds it posts
 		if ( Environment.GetEnvironmentVariable( "VEHICLES_HORSE_CLIPS" ) is { } horseFile && System.IO.File.Exists( horseFile ) && horses.FirstOrDefault() is { } anyHorse )
@@ -319,5 +353,26 @@ public static class VehicleProbe
 		foreach ( var row in new[] { "BL_mgm0_mgun0", "BL_mgm0_ammo0" } ) if ( tables.Row( "bullet", row ) is null ) Fail( $"walkers: no bullet row {row}" );
 		foreach ( var row in new[] { "ATK_mgm0_mgun0", "ATK_mgm0_ammo0", "ATK_WalkerGear_MiniGun", "ATK_WalkerGear_Missile" } ) if ( !tables.Damage.ContainsKey( row ) ) Fail( $"walkers: no attack row {row}" );
 		return failures;
+	}
+
+	/// <summary>Every bone's model-space turn and place, <paramref name="t"/> of the way from running to standing (as MgsvVehiclePose solves them).</summary>
+	static (System.Numerics.Quaternion Rot, System.Numerics.Vector3 At)[] BattleGearPose( CharacterGeometry rig, float t )
+	{
+		var asked = BattleGearParts.Stances.ToDictionary( s => s.Bone, s => s.At( t ) );
+		var places = new (System.Numerics.Quaternion, System.Numerics.Vector3)[rig.Bones.Count];
+		for ( int b = 0; b < rig.Bones.Count; b++ )
+		{
+			int parent = rig.Bones[b].Parent;
+			var local = parent >= 0 ? rig.Bones[b].Position - rig.Bones[parent].Position : rig.Bones[b].Position;
+			var turn = System.Numerics.Quaternion.Identity;
+			if ( asked.TryGetValue( b, out var a ) ) { turn = a.Turn; local += a.Shift; }
+			if ( parent < 0 ) places[b] = (turn, local);
+			else
+			{
+				var (pr, pa) = places[parent];
+				places[b] = (pr * turn, pa + System.Numerics.Vector3.Transform( local, pr ));
+			}
+		}
+		return places;
 	}
 }

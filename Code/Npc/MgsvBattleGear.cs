@@ -8,12 +8,14 @@ namespace FoxEngine.Npc;
 /// guns. The game built it but never let anyone drive it, so how it moves is ours, after what the game says of it: a
 /// maglev machine that runs on its four leg pods, nimble at speed and turning tighter than a tank, with two postures.
 /// <list type="bullet">
-/// <item>It floats: a stiff spring holds it <see cref="RideHeight"/> over the ground under it (lower when it squats to
-/// fire), and it slides a little sideways rather than gripping like tyres.</item>
-/// <item>Running (the default): the stick steers it from the view's heading as a horse is ridden, fast
-/// (<see cref="RunSpeed"/>, <see cref="DashSpeed"/> with Run); the turret keeps to the view on its own.</item>
-/// <item>Firing (Duck switches): it squats, faces where the view looks and moves on the stick in its own frame, slower,
-/// forward, back and sideways, the turret quicker.</item>
+/// <item>It floats: a stiff spring holds it <see cref="RideHeight"/> over the ground under it (on its feet when it
+/// stands to fire), and it slides a little sideways rather than gripping like tyres.</item>
+/// <item>Running (the default): low on its four pods (BattleGearParts' running pose), the stick steers it from the
+/// view's heading as a horse is ridden, fast (<see cref="RunSpeed"/>, <see cref="DashSpeed"/> with Run); the turret
+/// keeps to the view on its own.</item>
+/// <item>Firing (Duck switches): it stands up tall on its four legs over <see cref="StanceSeconds"/>, its turret raised
+/// on its neck, faces where the view looks and moves on the stick in its own frame, slower, forward, back and sideways,
+/// the turret quicker. Its collision is the posture it's nearer.</item>
 /// <item>Its turret turns to the view's aim (<see cref="TurretYaw"/>, every machine shows it); the guns on it pitch.
 /// The main gun is the railgun or the gatling, switched with the weapon keys (next / previous, 1 / 2); the missiles
 /// are on the secondary trigger.</item>
@@ -36,9 +38,22 @@ public sealed class MgsvBattleGear : Component
 	[Property, Group( "Drive" )] public float RideHeight { get; set; } = 10f;
 	[Property, Group( "Drive" )] public float SquatHeight { get; set; } = 3f;
 
-	/// <summary>The turret (turned about its ring) and how fast it turns, degrees a second, running and firing.</summary>
-	[Property, Group( "Turret" )] public GameObject Turret { get; set; }
-	[Property, Group( "Turret" )] public Vector3 TurretPivot { get; set; }
+	/// <summary>Seconds to stand up or settle back down.</summary>
+	[Property, Group( "Drive" )] public float StanceSeconds { get; set; } = 1.4f;
+
+	/// <summary>
+	/// Its rig, posed here; what rides its turret (the guns' frame, which this keeps on the turret bone) and its body (the
+	/// seat and lamps, kept at the body's height); the railgun, whose elevation pitches its trunnion bone; its collision
+	/// in each posture.
+	/// </summary>
+	[Property, Group( "Rig" )] public MgsvVehiclePose Rig { get; set; }
+	[Property, Group( "Rig" )] public GameObject Turret { get; set; }
+	[Property, Group( "Rig" )] public GameObject Hull { get; set; }
+	[Property, Group( "Rig" )] public MgsvVehicleGun Railgun { get; set; }
+	[Property, Group( "Rig" )] public List<Collider> RunningShape { get; set; } = new();
+	[Property, Group( "Rig" )] public List<Collider> StandingShape { get; set; } = new();
+
+	/// <summary>How fast the turret turns, degrees a second, running and firing.</summary>
 	[Property, Group( "Turret" )] public float TurretRate { get; set; } = 60f;
 	[Property, Group( "Turret" )] public float FireTurretRate { get; set; } = 110f;
 
@@ -58,6 +73,9 @@ public sealed class MgsvBattleGear : Component
 
 	float compression;
 	bool wasDuck;
+	/// <summary>Every machine: how far it's stood up (0 running, 1 standing), following <see cref="Firing"/>.</summary>
+	float stance;
+	string[] bones;
 
 	protected override void OnStart()
 	{
@@ -194,11 +212,28 @@ public sealed class MgsvBattleGear : Component
 			}
 		}
 
-		// Every machine: the turret where the host turned it
-		if ( Turret.IsValid() )
+		Pose();
+	}
+
+	/// <summary>Every machine: the rig in its posture (or on its way between them), the turret and railgun turned on it, what rides it.</summary>
+	void Pose()
+	{
+		if ( !Rig.IsValid() || Rig.Rig is not { } rig ) return;
+		bones ??= rig.Order.Select( b => b.Name ).ToArray();
+		if ( bones.Length <= BattleGearParts.Turret ) return;
+		stance = MathX.Approach( stance, Firing ? 1f : 0f, Time.Delta / MathF.Max( StanceSeconds, 0.01f ) );
+		float t = stance * stance * ( 3f - 2f * stance );
+		foreach ( var bone in BattleGearParts.Stances )
 		{
-			Turret.LocalPosition = TurretPivot;
-			Turret.LocalRotation = Rotation.FromYaw( TurretYaw );
+			var (turn, shift) = bone.At( t );
+			Rig.Turn( bones[bone.Bone], new Rotation( turn.X, turn.Y, turn.Z, turn.W ), new Vector3( shift.X, shift.Y, shift.Z ) );
 		}
+		Rig.Turn( bones[BattleGearParts.Turret], Rotation.FromYaw( TurretYaw ) );
+		if ( Railgun.IsValid() ) Rig.Turn( bones[BattleGearParts.Railgun], Rotation.FromPitch( -Railgun.Elevation ) );
+		if ( Turret.IsValid() ) Turret.WorldTransform = Rig.World( bones[BattleGearParts.Turret] );
+		if ( Hull.IsValid() ) Hull.LocalPosition = Rig.ModelSpace( bones[BattleGearParts.Body] ).Position - rig.Bones[bones[BattleGearParts.Body]];
+		bool standing = t > 0.5f;
+		foreach ( var box in RunningShape ) if ( box.IsValid() ) box.Enabled = !standing;
+		foreach ( var box in StandingShape ) if ( box.IsValid() ) box.Enabled = standing;
 	}
 }
