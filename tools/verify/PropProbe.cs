@@ -250,11 +250,24 @@ public static class PropProbe
 	/// <summary>Writes the model as OBJ (s&amp;box space; v as stored, 0 = top of the image) plus a .mtl naming each batch's colour texture DDS.</summary>
 	static void Export( PackagedFile file, PropGeometry geometry, PropPhysics physics, TextureLibrary library, string outDir )
 	{
-		Directory.CreateDirectory( outDir );
 		string stem = Path.GetFileNameWithoutExtension( file.Path );
+		Export( stem, file.Path, geometry, _ => file.Package, library, outDir );
+		var size = geometry.Max - geometry.Min;
+		Console.WriteLine( $"props: wrote {stem}.obj: {geometry.Batches.Count} batches, {size.X:0.#} x {size.Y:0.#} x {size.Z:0.#} in, "
+			+ $"{physics.Pieces.Count} collision piece(s){( physics.Sliced ? " (slabs)" : "" )}, {physics.Mass:0.#} kg" );
+	}
+
+	/// <summary>
+	/// Writes a geometry as <paramref name="stem"/>.obj and .mtl with each batch's colour as PNG (as the other overload),
+	/// looking up each batch's textures next to the package <paramref name="packageOf"/> gives for its index. Also used
+	/// by WeaponProbe for assembled weapons, whose parts come from different packages.
+	/// </summary>
+	internal static void Export( string stem, string label, PropGeometry geometry, Func<int, PackageInfo> packageOf, TextureLibrary library, string outDir )
+	{
+		Directory.CreateDirectory( outDir );
 		var obj = new StringBuilder();
 		var mtl = new StringBuilder();
-		obj.AppendLine( $"# {file.Path}" );
+		obj.AppendLine( $"# {label}" );
 		obj.AppendLine( $"mtllib {stem}.mtl" );
 		int baseIndex = 1;
 		var inv = CultureInfo.InvariantCulture;
@@ -284,7 +297,7 @@ public static class PropProbe
 
 			Rgba Decode( string role, FmdlTexture texture, FtexSource swapped )
 			{
-				var source = swapped ?? library.Find( texture, file.Package );
+				var source = swapped ?? library.Find( texture, packageOf( b ) );
 				if ( source == null ) { if ( texture != null ) mtl.AppendLine( $"# {role} texture not found" ); return null; }
 				mtl.AppendLine( $"# {role} {source} ({source.Origin})" );
 				try
@@ -316,9 +329,6 @@ public static class PropProbe
 		}
 		File.WriteAllText( Path.Combine( outDir, stem + ".obj" ), obj.ToString() );
 		File.WriteAllText( Path.Combine( outDir, stem + ".mtl" ), mtl.ToString() );
-		var size = geometry.Max - geometry.Min;
-		Console.WriteLine( $"props: wrote {stem}.obj: {geometry.Batches.Count} batches, {size.X:0.#} x {size.Y:0.#} x {size.Z:0.#} in, "
-			+ $"{physics.Pieces.Count} collision piece(s){( physics.Sliced ? " (slabs)" : "" )}, {physics.Mass:0.#} kg" );
 	}
 
 	/// <summary>

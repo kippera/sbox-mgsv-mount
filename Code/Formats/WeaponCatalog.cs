@@ -1,0 +1,323 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+
+namespace FoxEngine.Formats
+{
+	/// <summary>Where a weapon part goes: the slot of a gunBasic row, or the whole gun for an assembled model.</summary>
+	public enum WeaponSlot
+	{
+		/// <summary>A ready-assembled gun (an "assemble" .parts) or the receiver of a customised one: drawn at the origin, the grip.</summary>
+		Receiver,
+		Barrel,
+		Magazine,
+		Stock,
+
+		/// <summary>A muzzle device ("MZ_": flash hider, brake), on the barrel's CNP_MUZZLE_OPTION.</summary>
+		Muzzle,
+
+		/// <summary>A muzzle option ("MO_": suppressor), on the barrel's CNP_MUZZLE_OPTION.</summary>
+		MuzzleOption,
+
+		/// <summary>The first sight ("ST_"), on the receiver's rail.</summary>
+		Sight,
+
+		/// <summary>The second sight ("ST_"), on the barrel's rail.</summary>
+		Sight2,
+
+		/// <summary>An under-barrel grenade launcher, shotgun or grip ("UB_"/"UD_").</summary>
+		UnderBarrel,
+
+		/// <summary>A flashlight or laser ("LT_"/"LS_").</summary>
+		Option,
+	}
+
+	/// <summary>One part of a weapon recipe: its slot, its id in the tables and its files.</summary>
+	public sealed class WeaponPartRef
+	{
+		public WeaponSlot Slot;
+
+		/// <summary>The part id ("RC_30001"), or null for an assembled gun.</summary>
+		public string PartId;
+
+		/// <summary>The .parts (or, for a few equips, an .fmdl) and the package the game loads it from (either may be null).</summary>
+		public string Parts, Package;
+
+		/// <summary>The variations the game dresses the part with (see <see cref="ChimeraPartFiles"/>); null when none.</summary>
+		public string DefaultVariation, CamoVariation, CleanVariation;
+
+		public override string ToString() => $"{Slot} {PartId ?? ""} {Parts}";
+	}
+
+	/// <summary>
+	/// A weapon the mount lists: its title, group and the parts it is assembled from (<see cref="WeaponAssembly"/>).
+	/// </summary>
+	public sealed class WeaponRecipe
+	{
+		/// <summary>The resource path without extension, e.g. "weapons/assault_rifles/am_mrs_4".</summary>
+		public string Id;
+
+		/// <summary>The name the game shows ("AM MRS-4"), else one made from the file name.</summary>
+		public string Title;
+
+		/// <summary>The spawn menu group, e.g. "Assault rifles".</summary>
+		public string Group;
+
+		/// <summary>Where it comes from: the equip id ("EQP_WP_East_ar_010") or the R&amp;D weapon ("EQP_WP_30001"), or the .parts (GZ).</summary>
+		public string Source;
+
+		/// <summary>The gunBasic row it fires with (for the stats, stage 5c), or null.</summary>
+		public string WeaponId;
+
+		/// <summary>The equip type ("EQP_TYPE_Assault"), or null.</summary>
+		public string EquipType;
+
+		/// <summary>True for a gun built from customisation parts (the R&amp;D weapons); false for a ready-assembled model.</summary>
+		public bool Customised;
+
+		/// <summary>The R&amp;D grade (1-15) of a customised weapon; 0 otherwise.</summary>
+		public int Grade;
+
+		public readonly List<WeaponPartRef> Parts = new List<WeaponPartRef>();
+
+		public override string ToString() => $"{Id} \"{Title}\" ({Group}, {Source}, {Parts.Count} parts)";
+	}
+
+	/// <summary>
+	/// The weapons the mount lists on the spawn menu (stage 5a), read from the tables (<see cref="WeaponTables"/>):
+	/// <list type="bullet">
+	/// <item>every equip weapon of EquipIdTable.lua (the guns soldiers, buddies and the player pick up, the throwables and
+	/// placed weapons), one per model: an "assemble" .parts naming a ready-made model;</item>
+	/// <item>every R&amp;D weapon of EquipDevelopConstSetting.lua that is built from customisation parts (gunBasic rows of
+	/// receiver, barrel, magazine, ...), one per distinct look: grades and ammunition that only change the stats share one.</item>
+	/// </list>
+	/// Ground Zeroes has no tables: its ready-assembled weapons are found by path (<see cref="ForGroundZeroes"/>).
+	/// Titles are the game's own (tpp_weapon.*.lng2) where it names the weapon. Engine-neutral.
+	/// </summary>
+	public sealed class WeaponCatalog
+	{
+		public readonly List<WeaponRecipe> Recipes = new List<WeaponRecipe>();
+
+		/// <summary>What was skipped and why, for the log.</summary>
+		public readonly List<string> Problems = new List<string>();
+
+		/// <summary>The language table with the weapons' names.</summary>
+		public const string NamesPath = "/Assets/tpp/lang/ui/tpp_weapon.eng.lng2";
+
+		/// <summary>The folder ready-assembled weapons live in.</summary>
+		public const string AssembledFolder = "/Assets/tpp/parts/weapon/assemble/";
+
+		/// <summary>Spawn menu groups by equip type.</summary>
+		static readonly Dictionary<string, string> TypeGroups = new Dictionary<string, string>( StringComparer.Ordinal )
+		{
+			["EQP_TYPE_Handgun"] = "Handguns",
+			["EQP_TYPE_Submachinegun"] = "Submachine guns",
+			["EQP_TYPE_Assault"] = "Assault rifles",
+			["EQP_TYPE_Shotgun"] = "Shotguns",
+			["EQP_TYPE_Sniper"] = "Sniper rifles",
+			["EQP_TYPE_Machinegun"] = "Machine guns",
+			["EQP_TYPE_Missile"] = "Missiles",
+			["EQP_TYPE_GrenadeLauncher"] = "Grenade launchers",
+			["EQP_TYPE_Throwing"] = "Throwing",
+			["EQP_TYPE_Placed"] = "Placed",
+			["EQP_TYPE_AttackArm"] = "Arms",
+		};
+
+		/// <summary>Spawn menu groups by the weapon folder a model lives in ("/Assets/tpp/parts/weapon/asr/...").</summary>
+		static readonly Dictionary<string, string> FolderGroups = new Dictionary<string, string>( StringComparer.Ordinal )
+		{
+			["hag"] = "Handguns", ["sas"] = "Grenade launchers", ["smg"] = "Submachine guns", ["asr"] = "Assault rifles", ["shg"] = "Shotguns", ["snr"] = "Sniper rifles",
+			["mag"] = "Machine guns", ["mis"] = "Missiles", ["grl"] = "Grenade launchers", ["thr"] = "Throwing", ["put"] = "Placed",
+			["hew"] = "Heavy weapons", ["bld"] = "Blades", ["sld"] = "Shields",
+		};
+
+		/// <summary>The spawn menu group for a weapon folder ("asr"), or "Other".</summary>
+		public static string GroupOfFolder( string folder ) => folder != null && FolderGroups.TryGetValue( folder, out var group ) ? group : "Other";
+
+		/// <summary>The weapon folder of a .parts or .fmdl path: ".../weapon/assemble/asr/x.parts" → "asr", ".../weapon/hag/Scenes/x.fmdl" → "hag".</summary>
+		public static string FolderOf( string path )
+		{
+			if ( path == null ) return null;
+			var pieces = path.Split( '/' );
+			for ( int i = 0; i + 1 < pieces.Length; i++ )
+			{
+				if ( pieces[i] != "weapon" ) continue;
+				string next = pieces[i + 1];
+				return next == "assemble" && i + 2 < pieces.Length ? pieces[i + 2] : next;
+			}
+			return null;
+		}
+
+		/// <summary>
+		/// The Phantom Pain's weapons from <paramref name="tables"/>. <paramref name="names"/> turns a lang id into the
+		/// game's text (null when unknown; the function itself may be null). <paramref name="exists"/> says whether a game
+		/// file is there (a weapon whose parts are all missing is skipped).
+		/// </summary>
+		public static WeaponCatalog ForPhantomPain( WeaponTables tables, Func<string, string> names, Func<string, bool> exists )
+		{
+			var catalog = new WeaponCatalog();
+			var taken = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
+			string Name( string langId ) => langId == null ? null : names?.Invoke( langId );
+
+			// Ready-assembled weapons, one per model; the title from the first equip of it the R&D menu names
+			var byParts = new Dictionary<string, WeaponRecipe>( StringComparer.OrdinalIgnoreCase );
+			foreach ( var equip in tables.Equips )
+			{
+				if ( equip.Parts == null ) continue;
+				string title = tables.Develop.TryGetValue( equip.EquipId, out var develop ) ? Name( develop.NameId ) : null;
+				if ( byParts.TryGetValue( equip.Parts, out var known ) )
+				{
+					if ( known.Title == null && title != null ) { known.Title = title; known.Source = equip.EquipId; known.WeaponId = equip.WeaponId; }
+					continue;
+				}
+				if ( exists != null && !exists( equip.Parts ) ) { catalog.Problems.Add( $"{equip.EquipId}: {equip.Parts} not found" ); continue; }
+				var recipe = new WeaponRecipe
+				{
+					Title = title, Source = equip.EquipId, WeaponId = equip.WeaponId, EquipType = equip.Type,
+					Group = equip.Type != null && TypeGroups.TryGetValue( equip.Type, out var group ) ? group : GroupOfFolder( FolderOf( equip.Parts ) ),
+				};
+				recipe.Parts.Add( new WeaponPartRef { Slot = WeaponSlot.Receiver, Parts = equip.Parts, Package = equip.Package.Length > 0 ? equip.Package : null } );
+				byParts.Add( equip.Parts, recipe );
+				catalog.Recipes.Add( recipe );
+			}
+			foreach ( var recipe in catalog.Recipes ) recipe.Title ??= TitleFromEquip( recipe.Source, recipe.Parts[0].Parts );
+
+			// Customised weapons of the R&D menu, one per distinct look (grades that only change stats share it)
+			var byKey = new HashSet<string>( StringComparer.Ordinal );
+			foreach ( var develop in tables.DevelopOrder )
+			{
+				string weaponId = develop.EquipId.Substring( "EQP_".Length );
+				var gun = tables.Gun( weaponId );
+				if ( gun?.Receiver == null || !tables.PartFiles.ContainsKey( gun.Receiver ) ) continue;
+				// Weapons the equip table already lists with a ready-made model are there
+				if ( tables.Equips.Any( e => e.EquipId == develop.EquipId && e.Parts != null ) ) continue;
+
+				var recipe = new WeaponRecipe { Title = Name( develop.NameId ), Source = develop.EquipId, WeaponId = weaponId, Customised = true, Grade = gun.Grade };
+				AddPart( recipe, tables, WeaponSlot.Receiver, gun.Receiver );
+				AddPart( recipe, tables, WeaponSlot.Barrel, gun.Barrel );
+				AddPart( recipe, tables, WeaponSlot.Magazine, gun.Magazine );
+				AddPart( recipe, tables, WeaponSlot.Stock, gun.Stock );
+				AddPart( recipe, tables, WeaponSlot.Muzzle, gun.Muzzle );
+				AddPart( recipe, tables, WeaponSlot.MuzzleOption, gun.MuzzleOption );
+				AddPart( recipe, tables, WeaponSlot.Sight, gun.Sight1 );
+				AddPart( recipe, tables, WeaponSlot.Sight2, gun.Sight2 );
+				AddPart( recipe, tables, WeaponSlot.UnderBarrel, gun.UnderBarrel );
+				AddPart( recipe, tables, WeaponSlot.Option, gun.Option1 );
+				AddPart( recipe, tables, WeaponSlot.Option, gun.Option2 );
+				// Grades and ammunition that look the same share one: the key is the files drawn, not the part ids
+				if ( !byKey.Add( string.Join( "+", recipe.Parts.Select( p => p.Parts ) ) ) ) continue;
+				if ( exists != null && !exists( recipe.Parts[0].Parts ) ) { catalog.Problems.Add( $"{develop.EquipId}: receiver {recipe.Parts[0].Parts} not found" ); continue; }
+				recipe.Group = GroupOfFolder( FolderOf( recipe.Parts[0].Parts ) );
+				recipe.Title ??= weaponId;
+				catalog.Recipes.Add( recipe );
+			}
+
+			catalog.AssignIds( taken );
+			return catalog;
+		}
+
+		/// <summary>
+		/// Ground Zeroes' weapons: every ready-assembled .parts under <see cref="AssembledFolder"/> in
+		/// <paramref name="partsPaths"/> (the packages' .parts files), titled by file name.
+		/// </summary>
+		public static WeaponCatalog ForGroundZeroes( IEnumerable<string> partsPaths )
+		{
+			var catalog = new WeaponCatalog();
+			foreach ( var path in partsPaths.Where( p => p != null && p.StartsWith( AssembledFolder, StringComparison.OrdinalIgnoreCase ) )
+				.Distinct( StringComparer.OrdinalIgnoreCase ).OrderBy( p => p, StringComparer.Ordinal ) )
+			{
+				var recipe = new WeaponRecipe { Source = path, Group = GroupOfFolder( FolderOf( path ) ), Title = TitleFromEquip( null, path ) };
+				recipe.Parts.Add( new WeaponPartRef { Slot = WeaponSlot.Receiver, Parts = path } );
+				catalog.Recipes.Add( recipe );
+			}
+			catalog.AssignIds( new HashSet<string>( StringComparer.OrdinalIgnoreCase ) );
+			return catalog;
+		}
+
+		/// <summary>
+		/// <paramref name="count"/> of the game's paint colours, spread evenly over its list, as (material group name,
+		/// variation): named after their files ("camo c05" for wfv_camo_c05.fv2).
+		/// </summary>
+		public static List<(string Name, string Variation)> PaintChoices( WeaponTables tables, int count )
+		{
+			var paints = new List<(string Name, string Variation)>();
+			int total = tables.Paints.Count;
+			for ( int i = 0; i < count && total > 0; i++ )
+			{
+				string variation = tables.Paints[(int)( (long)i * total / count )].Variation;
+				string name = System.IO.Path.GetFileNameWithoutExtension( variation ).Replace( "wfv_", "" ).Replace( '_', ' ' );
+				if ( !paints.Any( p => p.Name == name ) ) paints.Add( (name, variation) );
+			}
+			return paints;
+		}
+
+		static void AddPart( WeaponRecipe recipe, WeaponTables tables, WeaponSlot slot, string id )
+		{
+			if ( id == null || !tables.PartFiles.TryGetValue( id, out var files ) || files.Parts == null ) return;
+			recipe.Parts.Add( new WeaponPartRef
+			{
+				Slot = slot, PartId = id, Parts = files.Parts, Package = files.Package,
+				DefaultVariation = files.DefaultVariation, CamoVariation = files.CamoVariation, CleanVariation = files.CleanVariation,
+			} );
+		}
+
+		/// <summary>
+		/// A title for a weapon the game doesn't name: "EQP_WP_East_ar_010" → "East ar 010 (ar01_main1_aw0)"; with no equip
+		/// id, the model's name ("ar00_main0_aw0").
+		/// </summary>
+		static string TitleFromEquip( string equipId, string parts )
+		{
+			string model = ModelName( parts );
+			if ( equipId == null ) return model;
+			string id = equipId.StartsWith( "EQP_WP_", StringComparison.Ordinal ) ? equipId.Substring( "EQP_WP_".Length ) : equipId;
+			return $"{id.Replace( '_', ' ' )} ({model})";
+		}
+
+		/// <summary>".../ar01_main1_aw0_v00.parts" → "ar01_main1_aw0".</summary>
+		static string ModelName( string parts )
+		{
+			string model = System.IO.Path.GetFileNameWithoutExtension( parts ?? "" );
+			return model.EndsWith( "_v00", StringComparison.Ordinal ) ? model.Substring( 0, model.Length - 4 ) : model;
+		}
+
+		/// <summary>
+		/// Titles told apart where the game uses one name for several looks: a customised weapon gets its grade ("SVG-76
+		/// grade 3"), a ready-assembled one its model ("AM D114 (hg00_main2_aw0)"), then any still shared a number. Then
+		/// each id: "weapons/&lt;group&gt;/&lt;title&gt;", unique across the catalogue.
+		/// </summary>
+		void AssignIds( HashSet<string> taken )
+		{
+			foreach ( var shared in Recipes.GroupBy( r => r.Title, StringComparer.OrdinalIgnoreCase ).Where( g => g.Count() > 1 ).ToList() )
+				foreach ( var recipe in shared )
+					recipe.Title = recipe.Customised && recipe.Grade > 0 ? $"{recipe.Title} grade {recipe.Grade}"
+						: recipe.Customised ? recipe.Title : $"{recipe.Title} ({ModelName( recipe.Parts[0].Parts )})";
+			foreach ( var shared in Recipes.GroupBy( r => r.Title, StringComparer.OrdinalIgnoreCase ).Where( g => g.Count() > 1 ).ToList() )
+			{
+				int n = 1;
+				foreach ( var recipe in shared ) recipe.Title = $"{recipe.Title} ({n++})";
+			}
+
+			foreach ( var recipe in Recipes )
+			{
+				string id = $"weapons/{Slug( recipe.Group )}/{Slug( recipe.Title )}";
+				string unique = id;
+				for ( int n = 2; !taken.Add( unique ); n++ ) unique = $"{id}_{n}";
+				recipe.Id = unique;
+			}
+		}
+
+		/// <summary>"AM MRS-4" → "am_mrs_4".</summary>
+		public static string Slug( string text )
+		{
+			var builder = new StringBuilder( text?.Length ?? 0 );
+			foreach ( char c in ( text ?? "" ).ToLowerInvariant() )
+			{
+				if ( c < 128 && char.IsLetterOrDigit( c ) ) builder.Append( c );
+				else if ( builder.Length > 0 && builder[builder.Length - 1] != '_' ) builder.Append( '_' );
+			}
+			string slug = builder.ToString().TrimEnd( '_' );
+			return slug.Length > 0 ? slug : "weapon";
+		}
+	}
+}

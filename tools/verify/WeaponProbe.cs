@@ -1,0 +1,226 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using FoxEngine.Formats;
+
+/// <summary>
+/// Weapons (stage 5). Enabled with WEAPONS=1 or one of the options:
+///   WEAPONS=1             read the weapon tables (WeaponTables), build the spawnable list (WeaponCatalog) and every
+///                         weapon in it (WeaponAssembly): counts per group, failures, parts not found, muzzles found
+///   WEAPONS_FIND=text     list package inner paths containing text (any type), with their package, and stop
+///   WEAPONS_LIST=text     one line per catalogue weapon whose id, title or source contains text ("/" lists all)
+///   WEAPONS_SHOW=text     the first catalogue weapon matching text: every part, where it is hung, its connection points
+///                         and the resulting attachments
+///   WEAPONS_GUNS=text     the gunBasic rows whose id contains text ("/" for all), each part with its .parts file
+///   WEAPONS_RENDER=a,b    write each catalogue weapon whose id or source contains one of the texts as OBJ + PNG into
+///   WEAPONS_OUT=dir       WEAPONS_OUT (as PROPS_RENDER: for viewing outside the project, never into it);
+///   WEAPONS_PAINT=n       with the n-th paint (material group) applied
+///   WEAPONS_PAINTS=n      offer n paints (default 12, as the mount)
+///   WEAPONS_HIDDEN=1      census of the mesh groups parts hide by default, with guessed names
+/// Returns the number of weapons that failed to build.
+/// </summary>
+public static class WeaponProbe
+{
+	static string Env( string name ) => Environment.GetEnvironmentVariable( name ) is { Length: > 0 } value ? value : null;
+
+	public static int Run( string game, FileIndex index, NameDictionary names )
+	{
+		if ( Env( "WEAPONS" ) != "1" && Env( "WEAPONS_FIND" ) == null && Env( "WEAPONS_LIST" ) == null && Env( "WEAPONS_SHOW" ) == null
+			&& Env( "WEAPONS_RENDER" ) == null && Env( "WEAPONS_GUNS" ) == null ) return 0;
+		paints = null;
+		var watch = Stopwatch.StartNew();
+		var packages = PackageScanner.Build( index, game == "gz" ? names : null, out _, ( n, body ) => Parallel.For( 0, n, body ) );
+		Console.WriteLine( $"{game}: weapons: package index {watch.ElapsedMilliseconds} ms" );
+
+		if ( Env( "WEAPONS_FIND" ) is { } find )
+		{
+			int shown = 0;
+			foreach ( var file in packages.Files )
+			{
+				if ( file.Path.IndexOf( find, StringComparison.OrdinalIgnoreCase ) < 0 ) continue;
+				Console.WriteLine( $"{game}: weapons: {file.Path}  {file.Size} bytes  [{file.Package.Label}]" );
+				if ( ++shown >= 400 ) break;
+			}
+			return 0;
+		}
+
+		byte[] Read( string path )
+		{
+			if ( packages.TryGet( path, out var packaged ) ) return packages.Read( packaged );
+			return index.TryGet( path, out var location ) ? location.Read() : null;
+		}
+
+		watch.Restart();
+		WeaponCatalog catalog;
+		if ( game == "gz" )
+		{
+			catalog = WeaponCatalog.ForGroundZeroes( packages.WithExtension( "parts" ).Select( f => f.Path ) );
+		}
+		else
+		{
+			var tables = WeaponTables.Read( Read );
+			Console.WriteLine( $"{game}: weapons: tables read in {watch.ElapsedMilliseconds} ms: {tables.Equips.Count} equip weapons, {tables.GunBasic.Count} gunBasic rows, "
+				+ $"{tables.PartFiles.Count} part files, {tables.Paints.Count} paints, {tables.Develop.Count} R&D weapons; part tables: "
+				+ string.Join( ", ", tables.PartRows.Select( p => $"{p.Key} {p.Value.Count}" ) ) );
+			foreach ( var problem in tables.Problems ) Console.WriteLine( $"{game}: weapons: table problem: {problem}" );
+			if ( Env( "WEAPONS_GUNS" ) is { } guns )
+				foreach ( var gun in tables.GunBasic.Values.Where( g => guns == "/" || g.WeaponId.Contains( guns ) ) )
+					Console.WriteLine( $"{game}: weapons: {gun.WeaponId} grade {gun.Grade}: " + string.Join( " ", gun.Parts.Where( p => p != null )
+						.Select( p => p + "=" + ( tables.PartFiles.TryGetValue( p, out var f ) ? Path.GetFileNameWithoutExtension( f.Parts ) : "-" ) ) ) );
+
+			LangFile lang = null;
+			var langData = Read( WeaponCatalog.NamesPath );
+			if ( langData != null ) lang = LangFile.Read( langData );
+			Console.WriteLine( $"{game}: weapons: names: {( lang == null ? "not found" : lang.Count + " entries" )}" );
+			catalog = WeaponCatalog.ForPhantomPain( tables, id => lang?.Get( id ), path => packages.TryGet( path, out _ ) );
+			paints = WeaponCatalog.PaintChoices( tables, int.TryParse( Env( "WEAPONS_PAINTS" ), out int count ) ? count : 12 );
+			Console.WriteLine( $"{game}: weapons: paints offered: {string.Join( ", ", paints.Select( p => p.Name ) )}" );
+		}
+		Console.WriteLine( $"{game}: weapons: catalogue in {watch.ElapsedMilliseconds} ms: {catalog.Recipes.Count} weapons ("
+			+ string.Join( ", ", catalog.Recipes.GroupBy( r => r.Group ).OrderBy( g => g.Key ).Select( g => $"{g.Key} {g.Count()}" ) ) + $"), {catalog.Recipes.Count( r => r.Customised )} customised" );
+		foreach ( var problem in catalog.Problems.Take( 20 ) ) Console.WriteLine( $"{game}: weapons: catalogue problem: {problem}" );
+
+		bool Matches( WeaponRecipe r, string text ) => text == "/" || r.Id.Contains( text, StringComparison.OrdinalIgnoreCase )
+			|| ( r.Title ?? "" ).Contains( text, StringComparison.OrdinalIgnoreCase ) || ( r.Source ?? "" ).Contains( text, StringComparison.OrdinalIgnoreCase )
+			|| ( r.WeaponId ?? "" ).Equals( text, StringComparison.OrdinalIgnoreCase );
+		if ( Env( "WEAPONS_LIST" ) is { } list )
+			foreach ( var recipe in catalog.Recipes.Where( r => Matches( r, list ) ) )
+				Console.WriteLine( $"{game}: weapons: {recipe.Id}  \"{recipe.Title}\"  {recipe.Source} {recipe.WeaponId}: "
+					+ string.Join( " + ", recipe.Parts.Select( p => Path.GetFileNameWithoutExtension( p.Parts ) ) ) );
+
+		FormVariationLibrary variations = game == "tpp" ? new FormVariationLibrary( index, packages ) : null;
+		FoxDataNames partsNames = null;
+		if ( game == "gz" ) { partsNames = new FoxDataNames(); partsNames.AddKnownPaths( index, packages ); }
+		var modelNames = FmdlNames.CreateDefault();
+		var library = new TextureLibrary( index, packages );
+		var renders = ( Env( "WEAPONS_RENDER" ) ?? "" ).Split( ',', StringSplitOptions.RemoveEmptyEntries );
+		string outDir = Env( "WEAPONS_OUT" );
+		int paintIndex = int.TryParse( Env( "WEAPONS_PAINT" ), out int n ) ? n : -1;
+
+		if ( Env( "WEAPONS_SHOW" ) is { } show )
+		{
+			var recipe = catalog.Recipes.FirstOrDefault( r => Matches( r, show ) );
+			if ( recipe == null ) Console.WriteLine( $"{game}: weapons: nothing matches \"{show}\"" );
+			else Show( game, WeaponAssembly.Build( recipe, packages, modelNames, variations, paints, partsNames ) );
+		}
+
+		if ( Env( "WEAPONS" ) != "1" && renders.Length == 0 ) return 0;
+		watch.Restart();
+		int failures = 0, problems = 0, noMuzzle = 0, painted = 0;
+		var counts = new ConcurrentDictionary<string, int>();
+		var results = new WeaponGeometry[catalog.Recipes.Count];
+		var errors = new string[catalog.Recipes.Count];
+		Parallel.For( 0, catalog.Recipes.Count, i =>
+		{
+			var recipe = catalog.Recipes[i];
+			if ( Env( "WEAPONS" ) != "1" && !renders.Any( r => Matches( recipe, r ) ) ) return;
+			try
+			{
+				results[i] = WeaponAssembly.Build( recipe, packages, modelNames, variations, paints, partsNames );
+				PropPhysics.Build( results[i].Geometry, recipe.Id );
+			}
+			catch ( Exception e )
+			{
+				errors[i] = $"{recipe.Id}: {e.GetType().Name}: {e.Message}";
+			}
+		} );
+		for ( int i = 0; i < results.Length; i++ )
+		{
+			if ( errors[i] != null ) { failures++; Console.WriteLine( $"{game}: weapons: ! {errors[i]}" ); continue; }
+			var weapon = results[i];
+			if ( weapon == null ) continue;
+			if ( weapon.Geometry.Batches.Count == 0 ) { failures++; Console.WriteLine( $"{game}: weapons: ! {weapon.Recipe.Id}: nothing drawn: {string.Join( "; ", weapon.Problems )}" ); continue; }
+			if ( weapon.Problems.Count > 0 )
+			{
+				problems++;
+				if ( problems <= 40 ) Console.WriteLine( $"{game}: weapons: {weapon.Recipe.Id}: {string.Join( "; ", weapon.Problems )}" );
+			}
+			if ( weapon.Muzzle?.ConnectPoint == null ) noMuzzle++;
+			if ( weapon.Paints.Count > 0 ) painted++;
+			foreach ( var effect in weapon.Effects ) counts.AddOrUpdate( $"{effect.Name} = {Path.GetFileNameWithoutExtension( effect.Effect )} at {effect.Point}", 1, ( _, c ) => c + 1 );
+
+			if ( outDir != null && renders.Any( r => Matches( weapon.Recipe, r ) ) )
+			{
+				var geometry = weapon.Geometry;
+				if ( paintIndex >= 0 && paintIndex < weapon.Paints.Count )
+				{
+					// Draw the paint: the group's swaps on copies of the surfaces
+					foreach ( var swap in weapon.Paints[paintIndex].Swaps )
+					{
+						var batch = geometry.Batches[swap.Batch];
+						var surface = batch.Surface.Copy();
+						surface.Overrides = surface.Overrides == null ? new Dictionary<string, FtexSource>() : new Dictionary<string, FtexSource>( surface.Overrides );
+						surface.Overrides[swap.Role] = swap.Source;
+						batch.Surface = surface;
+					}
+				}
+				string stem = Path.GetFileName( weapon.Recipe.Id ) + ( paintIndex >= 0 ? $"_p{paintIndex}" : "" );
+				PropProbe.Export( stem, weapon.Recipe.Id, geometry, b => weapon.BatchPackages[b], library, outDir );
+				File.WriteAllLines( Path.Combine( outDir, stem + ".points.txt" ), weapon.Points.Values.Select( p =>
+					string.Format( System.Globalization.CultureInfo.InvariantCulture, "{0} {1} {2} {3}", p.Name, p.Position.X, p.Position.Y, p.Position.Z ) ) );
+				Console.WriteLine( $"{game}: weapons: wrote {stem}.obj ({weapon.Recipe.Id})" );
+			}
+		}
+		if ( Env( "WEAPONS_HIDDEN" ) == "1" ) HiddenCensus( game, results );
+		Console.WriteLine( $"{game}: weapons: built {results.Count( r => r != null )} in {watch.ElapsedMilliseconds} ms: {failures} failed, {problems} with problems, "
+			+ $"{noMuzzle} without a muzzle point, {painted} with paints" );
+		foreach ( var pair in counts.OrderByDescending( p => p.Value ).Take( 30 ) ) Console.WriteLine( $"{game}: weapons: effect {pair.Value,4}  {pair.Key}" );
+		return failures;
+	}
+
+	static List<(string Name, string Variation)> paints;
+
+	/// <summary>
+	/// WEAPONS_HIDDEN=1: every mesh group a part's model hides by default, by name hash and slot: how many built weapons
+	/// have it, its box (Fox space), and how many of those also carry each other slot, to tell which part shows it.
+	/// </summary>
+	static void HiddenCensus( string game, WeaponGeometry[] results )
+	{
+		var stats = new Dictionary<string, (int Count, Dictionary<WeaponSlot, int> With, string Example)>();
+		foreach ( var weapon in results )
+		{
+			if ( weapon == null || !weapon.Recipe.Customised ) continue;
+			var slots = weapon.Pieces.Select( p => p.Part.Slot ).ToHashSet();
+			foreach ( var piece in weapon.Pieces )
+				foreach ( var group in piece.File.MeshGroups.Where( g => g.Invisible ) )
+				{
+					string key = $"{piece.Part.Slot} {group.NameHash:x12} {group.Name}";
+					if ( !stats.TryGetValue( key, out var entry ) ) entry = (0, new Dictionary<WeaponSlot, int>(), Path.GetFileNameWithoutExtension( piece.Model ));
+					entry.Count++;
+					foreach ( var slot in slots ) entry.With[slot] = entry.With.GetValueOrDefault( slot ) + 1;
+					stats[key] = entry;
+				}
+		}
+		// The names found for the hashes (by trying likely words with "MESH_" and "_IV" round them)
+		var known = new[] { "MESH_RAIL_IV", "MESH_RAIL_SHORT_IV", "MESH_RAIL_LONG_IV", "MESH_RAIL_OPTION_IV", "MESH_IRON_SIGHT_IV", "MESH_GRIP_IV", "MESH_AMMO_IV",
+			"MESH_HANDGUARD_IV", "MESH_DOT_IV", "MESH_SHIELD_IV", "MESH_OPEN_IV", "MESH_SELECTOR_IV" };
+		var targets = new HashSet<ulong>( stats.Keys.Select( k => Convert.ToUInt64( k.Split( ' ' )[1], 16 ) & 0xffffffffffffUL ) );
+		foreach ( var name in known )
+			Console.WriteLine( $"{game}: weapons: hidden name: {FmdlNames.Hash( name ) & 0xffffffffffffUL:x12} = {name}{( targets.Contains( FmdlNames.Hash( name ) & 0xffffffffffffUL ) ? "" : " (not seen)" )}" );
+		Console.WriteLine( $"{game}: weapons: hidden: root check {FmdlNames.Hash( "MESH_ROOT" ) & 0xffffffffffff:x12}" );
+		foreach ( var pair in stats.OrderBy( p => p.Key ) )
+			Console.WriteLine( $"{game}: weapons: hidden {pair.Key}: {pair.Value.Count} (e.g. {pair.Value.Example}); with "
+				+ string.Join( ", ", pair.Value.With.Where( w => w.Key != WeaponSlot.Receiver ).OrderBy( w => w.Key ).Select( w => $"{w.Key} {w.Value}" ) ) );
+	}
+
+	static void Show( string game, WeaponGeometry weapon )
+	{
+		var r = weapon.Recipe;
+		Console.WriteLine( $"{game}: weapons: {r.Id} \"{r.Title}\" ({r.Group}) {r.Source} {r.WeaponId}" );
+		foreach ( var piece in weapon.Pieces )
+		{
+			Console.WriteLine( $"{game}: weapons:   {piece}  at {piece.Position} turn {piece.Rotation}  [{piece.Package?.Label}] batches {piece.FirstBatch}-{piece.EndBatch}"
+				+ $"  variation {piece.Variation?.Variation?.Path ?? "-"} ({piece.Variation?.Textures.Count ?? 0} swaps)" );
+			foreach ( var point in piece.Points.Values ) Console.WriteLine( $"{game}: weapons:     {point.ConnectPoint} {point.Position}" );
+		}
+		foreach ( var point in weapon.Points.Values.OrderBy( p => p.Name ) ) Console.WriteLine( $"{game}: weapons:   point {point}" );
+		foreach ( var effect in weapon.Effects ) Console.WriteLine( $"{game}: weapons:   effect {effect} ({effect.Slot})" );
+		foreach ( var paint in weapon.Paints.Take( 5 ) ) Console.WriteLine( $"{game}: weapons:   paint {paint}" );
+		Console.WriteLine( $"{game}: weapons:   {weapon.Paints.Count} paints; size {weapon.Geometry.Max - weapon.Geometry.Min}, {weapon.Geometry.TriangleCount} triangles" );
+		foreach ( var problem in weapon.Problems ) Console.WriteLine( $"{game}: weapons:   problem: {problem}" );
+	}
+}

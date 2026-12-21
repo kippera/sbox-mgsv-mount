@@ -54,13 +54,20 @@ namespace FoxEngine.Formats
 		/// <see cref="FmdlMeshFlags.ShadowOnly"/> flag; shader "fox_3dndw_shadow" meshes all carry it) and neither its
 		/// group nor any parent group is invisible (broken parts, alternative heads, lights' glow, "_IV" groups).
 		/// </summary>
-		public bool IsVisibleByDefault( FmdlMesh mesh )
+		public bool IsVisibleByDefault( FmdlMesh mesh ) => IsVisible( mesh, null );
+
+		/// <summary>
+		/// As <see cref="IsVisibleByDefault"/>, but invisible groups named in <paramref name="shown"/> (name hashes, low 48
+		/// bits, as <see cref="FmdlNames.Hash"/> gives) count as visible: the ones the game shows when a part needs them,
+		/// e.g. a receiver's sight rail ("MESH_RAIL_SHORT_IV") once a sight is mounted. Null shows none.
+		/// </summary>
+		public bool IsVisible( FmdlMesh mesh, ICollection<ulong> shown )
 		{
 			if ( mesh.Has( FmdlMeshFlags.ShadowOnly ) ) return false;
 			int group = mesh.MeshGroup;
 			for ( int depth = 0; group >= 0 && group < MeshGroups.Count && depth < 64; depth++ )
 			{
-				if ( MeshGroups[group].Invisible ) return false;
+				if ( MeshGroups[group].Invisible && ( shown == null || !shown.Contains( MeshGroups[group].NameHash & 0xffffffffffffUL ) ) ) return false;
 				group = MeshGroups[group].Parent;
 			}
 			return true;

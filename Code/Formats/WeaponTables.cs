@@ -1,0 +1,285 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+namespace FoxEngine.Formats
+{
+	/// <summary>One row of EquipIdTable.lua: an equip id the game hands out (soldiers' guns, pickups, buddies' weapons).</summary>
+	public sealed class EquipWeaponRow
+	{
+		/// <summary>"EQP_WP_East_ar_010".</summary>
+		public string EquipId;
+
+		/// <summary>"EQP_TYPE_Assault".</summary>
+		public string Type;
+
+		/// <summary>The gunBasic row it fires with, "WP_East_ar_010"; null for none (shields).</summary>
+		public string WeaponId;
+
+		/// <summary>What it looks like: a .parts ("/Assets/tpp/parts/weapon/assemble/asr/ar01_main1_aw0_v00.parts") or, for a few, an .fmdl.</summary>
+		public string Parts;
+
+		/// <summary>The package the game loads it from ("" for none).</summary>
+		public string Package;
+
+		public override string ToString() => $"{EquipId} {Type} {WeaponId} {Parts}";
+	}
+
+	/// <summary>One gunBasic row of EquipParameters.lua: the parts a weapon is built from, each a part id or null for none.</summary>
+	public sealed class GunBasicRow
+	{
+		/// <summary>"WP_10101".</summary>
+		public string WeaponId;
+
+		public string Receiver, Barrel, Magazine, Stock, Muzzle, MuzzleOption, Sight1, Sight2, UnderBarrel, Option1, Option2;
+
+		/// <summary>The grade the R&amp;D menu shows (1-15).</summary>
+		public int Grade;
+
+		/// <summary>The part ids in the game's order, nulls included.</summary>
+		public string[] Parts => new[] { Receiver, Barrel, Magazine, Stock, Muzzle, MuzzleOption, Sight1, Sight2, UnderBarrel, Option1, Option2 };
+
+		/// <summary>The parts joined with "+", for telling apart rows that look the same.</summary>
+		public string PartsKey
+		{
+			get
+			{
+				var builder = new StringBuilder();
+				foreach ( var part in Parts ) builder.Append( part ?? "-" ).Append( '+' );
+				return builder.ToString();
+			}
+		}
+
+		public override string ToString() => $"{WeaponId}: {PartsKey} grade {Grade}";
+	}
+
+	/// <summary>
+	/// A customisation part's files, from ChimeraPartsPackageTable.lua's packageInfos: its .parts and package, and the
+	/// three variations the game dresses it with: camo-ready ("_cam": a base the paint layer shows on), clean ("_clv")
+	/// and default (under "/default/"), each with its package. Any may be null.
+	/// </summary>
+	public sealed class ChimeraPartFiles
+	{
+		public string Parts, Package, CamoVariation, CamoPackage, CleanVariation, CleanPackage, DefaultVariation, DefaultPackage;
+
+		public override string ToString() => Parts;
+	}
+
+	/// <summary>One weapon of the R&amp;D menu (EquipDevelopConstSetting.lua): its equip id and the lang ids of its name and description.</summary>
+	public sealed class WeaponDevelopRow
+	{
+		/// <summary>"EQP_WP_10101" or "EQP_WP_West_hg_010".</summary>
+		public string EquipId;
+
+		/// <summary>"name_wp_1000".</summary>
+		public string NameId;
+
+		/// <summary>"info_wp_1000".</summary>
+		public string InfoId;
+
+		/// <summary>The menu icon texture's path without extension, or null.</summary>
+		public string Icon;
+
+		/// <summary>The R&amp;D development group ("EQP_DEV_GROUP_WEAPON_010"): one per weapon line, every grade of it alike.</summary>
+		public string Group;
+	}
+
+	/// <summary>
+	/// The Phantom Pain's weapon tables, read from its Lua data scripts with <see cref="LuaData"/> (data only):
+	/// <list type="bullet">
+	/// <item><c>/Tpp/Scripts/Equip/EquipIdTable.lua</c>: every equip id with its type, weapon id, .parts and package
+	/// (<see cref="Equips"/>);</item>
+	/// <item><c>/Assets/tpp/level_asset/weapon/ParameterTables/parts/EquipParameters.lua</c> (ReloadEquipParameterTables2,
+	/// the full table with ids in every row; the older copy under /Tpp/Scripts/Equip lacks them): each weapon id's parts
+	/// (<see cref="GunBasic"/>), and the raw rows of every part table (<see cref="PartRows"/>) for the stats;</item>
+	/// <item><c>/Tpp/Scripts/Equip/ChimeraPartsPackageTable.lua</c>: each part id's files (<see cref="PartFiles"/>) and the
+	/// paint colours (<see cref="Paints"/>);</item>
+	/// <item><c>/Assets/tpp/motherbase/script/EquipDevelopConstSetting.lua</c>: the R&amp;D menu's weapons and their names
+	/// (<see cref="Develop"/>).</item>
+	/// </list>
+	/// Engine constants ("TppEquip.RC_10001") come through as their names without the "TppEquip." prefix; "*_None" and 0
+	/// become null. Ground Zeroes has none of these (its weapons are set up in code). Engine-neutral.
+	/// </summary>
+	public sealed class WeaponTables
+	{
+		public const string EquipIdPath = "/Tpp/Scripts/Equip/EquipIdTable.lua";
+		public const string ParametersPath = "/Assets/tpp/level_asset/weapon/ParameterTables/parts/EquipParameters.lua";
+		public const string ChimeraPath = "/Tpp/Scripts/Equip/ChimeraPartsPackageTable.lua";
+		public const string DevelopPath = "/Assets/tpp/motherbase/script/EquipDevelopConstSetting.lua";
+
+		public readonly List<EquipWeaponRow> Equips = new List<EquipWeaponRow>();
+		public readonly Dictionary<string, GunBasicRow> GunBasic = new Dictionary<string, GunBasicRow>( StringComparer.Ordinal );
+
+		/// <summary>Every part table's rows by the row's own id ("receiver" → "RC_10001" → its values, id first), for the stats.</summary>
+		public readonly Dictionary<string, Dictionary<string, object[]>> PartRows = new Dictionary<string, Dictionary<string, object[]>>( StringComparer.Ordinal );
+
+		/// <summary>Each part id's files; parts with no model of their own (barrels built into a receiver) are absent.</summary>
+		public readonly Dictionary<string, ChimeraPartFiles> PartFiles = new Dictionary<string, ChimeraPartFiles>( StringComparer.Ordinal );
+
+		/// <summary>The paint colours in the game's order: each a variation laying a pattern on every paintable weapon material, and its package.</summary>
+		public readonly List<(string Variation, string Package)> Paints = new List<(string, string)>();
+
+		/// <summary>The R&amp;D menu's weapons, by equip id.</summary>
+		public readonly Dictionary<string, WeaponDevelopRow> Develop = new Dictionary<string, WeaponDevelopRow>( StringComparer.Ordinal );
+
+		/// <summary>The R&amp;D menu's weapons in its own order.</summary>
+		public readonly List<WeaponDevelopRow> DevelopOrder = new List<WeaponDevelopRow>();
+
+		/// <summary>What couldn't be read, for the log.</summary>
+		public readonly List<string> Problems = new List<string>();
+
+		/// <summary>
+		/// Reads the tables through <paramref name="read"/> (a game file's bytes by path, null when absent). A table that is
+		/// missing or unreadable is noted in <see cref="Problems"/> and left empty.
+		/// </summary>
+		public static WeaponTables Read( Func<string, byte[]> read )
+		{
+			var tables = new WeaponTables();
+			tables.Run( read, EquipIdPath, "TppEquip.ReloadEquipIdTable", tables.ReadEquipIds );
+			tables.Run( read, ParametersPath, "TppEquip.ReloadEquipParameterTables2", tables.ReadParameters );
+			tables.Run( read, ChimeraPath, "TppEquip.ReloadChimeraPartsInfoTable", tables.ReadChimera );
+			tables.Run( read, DevelopPath, "TppMotherBaseManagement.RegCstDev", null, tables.ReadDevelop );
+			return tables;
+		}
+
+		void Run( Func<string, byte[]> read, string path, string function, Action<LuaTable> table, Action<LuaTable> eachCall = null )
+		{
+			byte[] data;
+			try
+			{
+				data = read( path );
+			}
+			catch ( Exception e )
+			{
+				Problems.Add( $"{path}: {e.Message}" );
+				return;
+			}
+			if ( data == null ) { Problems.Add( $"{path}: not found" ); return; }
+			try
+			{
+				var chunk = LuaData.Run( data, null, 50_000_000 );
+				bool any = false;
+				foreach ( var call in chunk.CallsTo( function ) )
+				{
+					if ( call.Table == null ) continue;
+					any = true;
+					if ( table != null ) { table( call.Table ); break; }
+					eachCall?.Invoke( call.Table );
+				}
+				if ( !any ) Problems.Add( $"{path}: no {function} call" );
+			}
+			catch ( Exception e ) when ( e is LuaDataException || e is InvalidCastException || e is IndexOutOfRangeException || e is ArgumentException )
+			{
+				Problems.Add( $"{path}: {e.Message}" );
+			}
+		}
+
+		/// <summary>An engine constant or value as text: "TppEquip.RC_10001" → "RC_10001"; "*_None", 0 and nil → null.</summary>
+		public static string Id( object value )
+		{
+			string text = value is LuaExternal external ? external.Name : value as string;
+			if ( text == null ) return null;
+			int dot = text.LastIndexOf( '.' );
+			if ( dot >= 0 && value is LuaExternal ) text = text.Substring( dot + 1 );
+			if ( text.Length == 0 || text.EndsWith( "_None", StringComparison.Ordinal ) || text.EndsWith( "_", StringComparison.Ordinal ) ) return null;
+			return text;
+		}
+
+		static string Text( object value ) => value as string is { Length: > 0 } text ? text : null;
+
+		static object At( LuaTable row, int index ) => index <= row.Length ? row.Array[index - 1] : null;
+
+		void ReadEquipIds( LuaTable table )
+		{
+			foreach ( var item in table.Array )
+			{
+				if ( !( item is LuaTable row ) || row.Length < 5 ) continue;
+				var equip = new EquipWeaponRow
+				{
+					EquipId = Id( At( row, 1 ) ), Type = Id( At( row, 2 ) ), WeaponId = Id( At( row, 3 ) ),
+					Parts = Text( At( row, 5 ) ), Package = Text( At( row, 6 ) ) ?? "",
+				};
+				if ( equip.EquipId != null && equip.EquipId.StartsWith( "EQP_WP_", StringComparison.Ordinal ) ) Equips.Add( equip );
+			}
+		}
+
+		void ReadParameters( LuaTable table )
+		{
+			foreach ( var pair in table.Pairs() )
+			{
+				if ( !( pair.Key is string name ) || !( pair.Value is LuaTable rows ) ) continue;
+				var byId = new Dictionary<string, object[]>( StringComparer.Ordinal );
+				foreach ( var item in rows.Array )
+				{
+					if ( !( item is LuaTable row ) || row.Length == 0 ) continue;
+					var values = new object[row.Length];
+					for ( int i = 0; i < row.Length; i++ ) values[i] = row.Array[i] is LuaExternal e ? Id( e ) ?? "" : row.Array[i];
+					if ( values[0] is string id && id.Length > 0 && !byId.ContainsKey( id ) ) byId.Add( id, values );
+				}
+				PartRows[name] = byId;
+				if ( name != "gunBasic" ) continue;
+				foreach ( var item in rows.Array )
+				{
+					// weaponId, receiver, barrel, ammo, stock, muzzle, muzzleOption, sight, sight, underBarrel, option, option, grade
+					if ( !( item is LuaTable row ) || row.Length < 13 ) continue;
+					var gun = new GunBasicRow
+					{
+						WeaponId = Id( At( row, 1 ) ), Receiver = Id( At( row, 2 ) ), Barrel = Id( At( row, 3 ) ), Magazine = Id( At( row, 4 ) ),
+						Stock = Id( At( row, 5 ) ), Muzzle = Id( At( row, 6 ) ), MuzzleOption = Id( At( row, 7 ) ), Sight1 = Id( At( row, 8 ) ),
+						Sight2 = Id( At( row, 9 ) ), UnderBarrel = Id( At( row, 10 ) ), Option1 = Id( At( row, 11 ) ), Option2 = Id( At( row, 12 ) ),
+						Grade = LuaData.Int( At( row, 13 ) ) ?? 0,
+					};
+					if ( gun.WeaponId != null && !GunBasic.ContainsKey( gun.WeaponId ) ) GunBasic.Add( gun.WeaponId, gun );
+				}
+			}
+		}
+
+		void ReadChimera( LuaTable table )
+		{
+			var infos = table.Get( "packageInfos" ) as LuaTable;
+			var colors = table.Get( "color" ) as LuaTable;
+			if ( colors != null )
+				foreach ( var item in colors.Array )
+					if ( item is LuaTable row && Text( At( row, 1 ) ) is { } variation ) Paints.Add( (variation, Text( At( row, 2 ) )) );
+			if ( infos == null ) { Problems.Add( $"{ChimeraPath}: no packageInfos" ); return; }
+
+			foreach ( var pair in table.Pairs() )
+			{
+				if ( !( pair.Key is string kind ) || kind == "packageInfos" || kind == "color" || !( pair.Value is LuaTable rows ) ) continue;
+				foreach ( var item in rows.Array )
+				{
+					if ( !( item is LuaTable row ) || row.Length < 2 ) continue;
+					string id = Id( At( row, 1 ) );
+					int index = LuaData.Int( At( row, 2 ) ) ?? 0;
+					if ( id == null || index < 1 || index > infos.Length || !( infos.Array[index - 1] is LuaTable info ) ) continue;
+					PartFiles[id] = new ChimeraPartFiles
+					{
+						Parts = Text( At( info, 1 ) ), Package = Text( At( info, 2 ) ),
+						CamoVariation = Text( At( info, 3 ) ), CamoPackage = Text( At( info, 4 ) ),
+						CleanVariation = Text( At( info, 5 ) ), CleanPackage = Text( At( info, 6 ) ),
+						DefaultVariation = Text( At( info, 7 ) ), DefaultPackage = Text( At( info, 8 ) ),
+					};
+				}
+			}
+		}
+
+		void ReadDevelop( LuaTable row )
+		{
+			string equip = Id( row.Get( "p01" ) );
+			if ( equip == null || !equip.StartsWith( "EQP_WP_", StringComparison.Ordinal ) || Develop.ContainsKey( equip ) ) return;
+			var develop = new WeaponDevelopRow
+			{
+				EquipId = equip, NameId = Text( row.Get( "p06" ) ), InfoId = Text( row.Get( "p07" ) ), Icon = Text( row.Get( "p08" ) ),
+				Group = Id( row.Get( "p09" ) ),
+			};
+			Develop.Add( equip, develop );
+			DevelopOrder.Add( develop );
+		}
+
+		/// <summary>The gunBasic row of a weapon id, or null.</summary>
+		public GunBasicRow Gun( string weaponId ) => weaponId != null && GunBasic.TryGetValue( weaponId, out var row ) ? row : null;
+
+		/// <summary>A part table's row by its id ("receiver", "RC_10001"), or null.</summary>
+		public object[] Row( string table, string id ) => id != null && PartRows.TryGetValue( table, out var rows ) && rows.TryGetValue( id, out var row ) ? row : null;
+	}
+}

@@ -158,12 +158,14 @@ public abstract class FoxMount : BaseGameMount
 		int people = RegisterCharacters( context, taken );
 		// The Phantom Pain's enemy UAV (stage 3e): a model of its own and an NPC entry
 		if ( Game == FoxGame.Tpp && UavPrefab.Register( context, Ident, taken ) is { } uav ) { prefabIcons.Add( uav ); people++; }
+		// The weapons (stage 5a): assembled from their parts, on the Props page under "weapons/"
+		int weapons = WeaponModels.Register( this, context, taken );
 		var iconTimer = System.Diagnostics.Stopwatch.StartNew();
 		int icons = CachePrefabIcons();
 		if ( icons > 0 ) Log.Info( $"{LogName}: cached {icons} NPC icons from their models' thumbnails in {iconTimer.ElapsedMilliseconds} ms" );
 
 		Log.Info( $"{LogName}: registered {models} models ({hidden} hidden from the spawn menu, {worn.Count} of them heads, faces and hair the people wear, {elsewhere} listed by another game's mount), "
-			+ $"{textures} textures and {people} people{( SharedCharacters > 0 ? $" ({SharedCharacters} more listed by another game's mount)" : "" )} in {timer.ElapsedMilliseconds} ms (character list {( reused ? "reopened" : "built" )} in {charactersMs} ms: {Characters})" );
+			+ $"{textures} textures, {weapons} weapons and {people} people{( SharedCharacters > 0 ? $" ({SharedCharacters} more listed by another game's mount)" : "" )} in {timer.ElapsedMilliseconds} ms (character list {( reused ? "reopened" : "built" )} in {charactersMs} ms: {Characters})" );
 		foreach ( var problem in Characters.Problems.Distinct().Take( 10 ) ) Log.Info( $"{LogName}: character list: {problem}" );
 	}
 

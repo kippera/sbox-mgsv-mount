@@ -11,8 +11,8 @@ Only what has been checked in s&box counts as supported; offline checks alone ar
 
 | Game | Ident | Maps | NPCs | Weapons | Vehicles | Models | Anims | Sounds | Materials |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| [Metal Gear Solid V: The Phantom Pain](https://store.steampowered.com/app/287700) | `mgsvtpp` | ❌ | ⚠️ | ❌ | ❌ | ✅ | ✅ | ❌ | ⚠️ |
-| [Metal Gear Solid V: Ground Zeroes](https://store.steampowered.com/app/311340) | `mgsvgz` | ❌ | ⚠️ | ❌ | ❌ | ✅ | ✅ | ❌ | ⚠️ |
+| [Metal Gear Solid V: The Phantom Pain](https://store.steampowered.com/app/287700) | `mgsvtpp` | ❌ | ⚠️ | ❔ | ❌ | ✅ | ✅ | ❌ | ⚠️ |
+| [Metal Gear Solid V: Ground Zeroes](https://store.steampowered.com/app/311340) | `mgsvgz` | ❌ | ⚠️ | ❔ | ❌ | ✅ | ✅ | ❌ | ⚠️ |
 | [Metal Gear Survive](https://store.steampowered.com/app/543900) | `mgsurvive` | ❌ | ❔ | ❌ | ❌ | ❔ | ❔ | ❔ | ❔ |
 
 Metal Gear Survive (stages S0 to S3c, 2026-12-20, not yet seen in s&box; see "How it works" and
@@ -38,6 +38,12 @@ for Survive and ❔ for the MGSV games too (built 2026-12-20, not yet heard in s
 attacks and hits now show the game's own particle effects (built 2026-12-20, offline only): hit splashes, the
 wanderers' dissolve, explosions, muzzle flashes, the Lord of Dust's and Gluttony's dust, REX's laser and the Siren
 camera's sight line, read from the game's .vfx files ("Particle effects" below).
+
+Weapons (stage 5a, built 2026-12-21, offline only, so ❔): every gun as one model on the Props page under
+`weapons/<group>/`, assembled from its parts at their connection points, with attachments (muzzle, ejection port, left
+hand, ...) and, for the R&D weapons, paint colours as material groups. They can't be fired yet: soldiers carrying
+them (5b) and player guns with the game's stats, sounds and effects (5c) come next. See "Weapons" below and
+`docs/STAGE5_WEAPONS_RESEARCH.md`.
 
 Models and Materials are static props (stage 1), checked in s&box on 2026-12-17 for both games. Materials are partial:
 "layer" materials on the second UV set (579 TPP and 107 GZ surfaces: rocks, cliffs, buildings, D-Dog's coat) are drawn
@@ -92,6 +98,8 @@ What the features above are built on:
 | `.ph` | Game ragdoll physics | ❌ | ❌ | Not read: ragdolls are fitted to the skin instead. |
 | `.mtar` | Motion archive | ❔ | ❔ | Every archive parses offline (TPP 390, GZ 13), both layouts: compact (TPP people and four-legged animals) and one FoxData clip each (GZ, TPP birds and faces). Clips are found by the hashed path of their `.gani`. |
 | `.gani` | Animation clip | ❔ | ❔ | Every clip's curves decode offline (TPP 8,074, GZ 3,904): 12-, 13- and 15-bit quaternions, 16- and 32-bit vectors, and their delta forms. Played at 60 fps (the files don't store a rate; walk and run pace fit 60). Root travel is removed so loops play in place. Motion points, events and face shader tracks are skipped. |
+| Weapon tables (`.lua`) | Weapons, their parts and stats | ❔ | ➖ | `EquipIdTable.lua`, `EquipParameters.lua` (the level_asset copy), `ChimeraPartsPackageTable.lua` and `EquipDevelopConstSetting.lua`, run by the data-only Lua reader (`WeaponTables`): 178 equip weapons, 499 gunBasic rows, 587 part files, 120 paints, 439 R&D weapons. GZ keeps its weapons in code. |
+| `.lng2` | Display text | ❔ | ➖ | `LangFile`: the weapons' names (`tpp_weapon.eng.lng2`, 678 entries). |
 | `.fox2`, `.lba`, `.htre`, `.tre2` | Map data | ❌ | ❌ | Stage 4 |
 | `.veh` / `.vdp` | Vehicle setup | ❌ | ❌ | Stage 6 |
 | `.vfx` | Particle effect | ❔ | ❌ | Survive only. Every effect parses offline (Survive 1068, TPP 1217) and plays headless; 13 are drawn on Survive's creatures with s&box particles. See "Particle effects" and `docs/SURVIVE_EFFECTS.md`. |
@@ -343,6 +351,45 @@ most. The UAV's clip carries no sound events. Console: `mgsv_soldier_sounds 0|1`
 
 Known: the rates at which each cone fills the meter, and which movement makes which noise, are our tuning (the game
 keeps them in C++).
+
+### Weapons
+
+Stage 5a (built 2026-12-21, offline only; research and the plan for 5b and 5c in `docs/STAGE5_WEAPONS_RESEARCH.md`).
+
+- **Which:** The Phantom Pain's are read from its tables (`WeaponCatalog`): 326 in all.
+  - Every ready-assembled gun of the equip table, one per model (85: soldiers', buddies' and pickup guns, missiles,
+    the shield).
+  - Every R&D weapon built from customisation parts, one per distinct look (241): grades and ammunition that only
+    change the stats share one.
+  - Ground Zeroes' 10 ready-assembled guns, found by path.
+  - Survive's weapons are not done yet.
+- **Where:** on the Props page under `weapons/<group>/` (assault rifles, handguns, submachine guns, shotguns, sniper
+  rifles, machine guns, grenade launchers, missiles).
+- **Names:** the game's own names (`tpp_weapon.eng.lng2`). A name the game gives several looks gets the R&D grade
+  ("SVG-76 grade 3") or the model ("SVG-76 (ar01_main1_aw0)"). Guns the game never names are named from their equip
+  id. GZ's are named by file.
+- **Assembly** (`WeaponAssembly`): each part's `.parts` names its model and connection points. The receiver sits at the
+  origin (the grip, where the right hand holds it). Each other part hangs by its origin on a point of a part before
+  it:
+  - barrel on CNP_BARREL, magazine on CNP_AMMO, stock on CNP_STOCK;
+  - muzzle device and suppressor on CNP_MUZZLE_OPTION;
+  - sights on CNP_SIGHT_RECEIVER and CNP_SIGHT_BARREL;
+  - launchers on CNP_UNDER_BARREL, grips on CNP_SYSTEM_GRIP, lights on CNP_SYSTEM_LIGHT, lasers on CNP_SYSTEM_LASER.
+
+  The receiver's hidden rails ("MESH_RAIL_SHORT_IV", "MESH_RAIL_LONG_IV", "MESH_RAIL_IV", "MESH_RAIL_OPTION_IV") are
+  shown under the sights, lights and grips mounted on them. Parts with nowhere to hang (a revolver's shells, a
+  launcher's drum) are left out. Each part wears its default finish. Checked in offline renders: the customised
+  SVG-76 matches its ready-assembled model; a few launchers' and a revolver's scopes sit slightly high.
+- **Attachments:** one per connection point, in model space, named without "CNP_" and in lower case:
+  - `muzzle`: where shots leave (the last muzzle flash point, a suppressor's over the barrel's);
+  - `muzzle_flash`, `eject`, `left_hand`, `flash_point`, `beam_point`, `rear_sight`, `front_sight`, `gun_stock`;
+  - `grip`: the origin.
+
+  The effects the game hangs on them (muzzle flash, ejection smoke, flashlight beam) are listed per weapon for the next
+  steps (`WeaponLoader.InfoOf`).
+- **Paint** (R&D weapons): 12 of the game's 120 paint colours, spread over its list, as material groups named after
+  their files: camouflage patterns ("camo c00", "camo c45", ...) and solid colours ("scol c05", "scol c15"). Each lays the pattern on the parts' camo-ready finish. "default" is the factory finish.
+- **Collision:** one hull of the solid surface, as props, with the weight from its volume.
 
 ### Metal Gear Survive
 
@@ -769,7 +816,10 @@ weapon and body part.
   as .wav/.ogg, `SOUNDS_TREE=event` prints an event's container tree, `SOUNDS_CLIPS=1` lists each clip's events);
   for effects `VFX=1` (every .vfx read and played headless, the node classes, textures, models and sound events found,
   and each effect the mount uses listed with its length, particle count, extent and what it leaves out;
-  `VFX_SHAPES=1` adds each shape's emitter, life, cells and material, `VFX_SIM=dir` writes per-frame particle CSVs).
+  `VFX_SHAPES=1` adds each shape's emitter, life, cells and material, `VFX_SIM=dir` writes per-frame particle CSVs);
+  for weapons `WEAPONS=1` (the tables read, the catalogue and every weapon assembled: problems, muzzles, effects;
+  `WEAPONS_LIST=text`, `WEAPONS_SHOW=text` for one weapon's parts and points, `WEAPONS_RENDER=a,b WEAPONS_OUT=dir`
+  exports renders with `WEAPONS_PAINT=n`, `WEAPONS_HIDDEN=1` lists the parts' hidden mesh groups).
 
 `GAME=survive` limits a run to Metal Gear Survive (it runs every probe The Phantom Pain does);
 `QARXML=<folder>` compares each QAR archive with GzsTool's XML listing of it (kapuragu/FoxQarXml, MIT, e.g. its
@@ -788,7 +838,8 @@ C# 9 with no s&box types: the same files compile in both places.
   schedules and the looking and listening they share (`FoxPerception`).
 - `Code/Resource/` holds the s&box loaders: models (`PropLoader`), people (`CharacterLoader`, `CharacterPrefab`,
   `CharacterRagdollSwitch`), animation baking (`AnimationBaker`), textures (`FtexLoader`), materials, the soldiers'
-  voices (`VoiceLoader`) and Survive's creature sounds (`CreatureSoundLoader`).
+  voices (`VoiceLoader`), Survive's creature sounds (`CreatureSoundLoader`) and the weapons (`WeaponModels`,
+  `WeaponLoader`).
 - `Assets/shaders/fox.shader` is the prop shader.
 - `Code/Mounts/Tpp`, `Code/Mounts/Gz`, `Code/Mounts/Survive` hold one `BaseGameMount` per game, as in Facepunch's SourceEngine mount project.
 - `Assets/dictionary/` holds community path dictionaries. The archives name files by hash only; see
@@ -808,7 +859,10 @@ backup exists, so mods don't leak into the mount. See `docs/STAGE0_RESEARCH.md`.
 2. Characters in their bind pose: skeletons, parts and form variations, bone-merged; ragdolls.
 3. Animation (`.mtar`/`.gani`), then NPCs.
 4. Maps: Ground Zeroes' Camp Omega first, then Mother Base, then the open world with block streaming.
-5. Weapons: models, ammo GameResources, stats from the game's Lua tables.
+5. Weapons (see `docs/STAGE5_WEAPONS_RESEARCH.md`):
+   - 5a: assembled weapon models with attachments and paints (built);
+   - 5b: soldiers hold their real gun, with its muzzle flash and the game's gunshots;
+   - 5c: player guns with the game's stats, ammo, sounds and effects.
 6. Vehicles: drivable jeeps, trucks and APCs from their vehicle setup files.
 
 Order since 2026-12-21: 5 (weapons), then 6 (vehicles), then 4 (maps) last.

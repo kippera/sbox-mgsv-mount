@@ -324,7 +324,10 @@ namespace FoxEngine.Formats
 			return applied;
 		}
 
-		public static PropGeometry Build( FmdlFile model )
+		public static PropGeometry Build( FmdlFile model ) => Build( model, null );
+
+		/// <summary>As <see cref="Build(FmdlFile)"/>, also drawing the hidden mesh groups named in <paramref name="shownGroups"/> (see <see cref="FmdlFile.IsVisible"/>).</summary>
+		public static PropGeometry Build( FmdlFile model, ICollection<ulong> shownGroups )
 		{
 			var geometry = new PropGeometry();
 			var batches = new Dictionary<string, PropBatch>();
@@ -334,7 +337,7 @@ namespace FoxEngine.Formats
 
 			foreach ( var mesh in model.Meshes )
 			{
-				if ( !model.IsVisibleByDefault( mesh ) || mesh.Positions == null || mesh.Indices == null || mesh.Indices.Length < 3 )
+				if ( !model.IsVisible( mesh, shownGroups ) || mesh.Positions == null || mesh.Indices == null || mesh.Indices.Length < 3 )
 				{
 					geometry.HiddenMeshes++;
 					continue;

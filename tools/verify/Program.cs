@@ -265,6 +265,7 @@ static class Program
 		failures += CensusProbe.Run( game, index, names );
 		failures += UavProbe.Run( game, index, names );
 		failures += VfxProbe.Run( game, index, names );
+		failures += WeaponProbe.Run( game, index, names );
 		if ( Env( "READALL" ) == "1" ) failures += ReadAll( game, index, names );
 		return failures;
 	}
