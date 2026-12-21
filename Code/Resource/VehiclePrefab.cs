@@ -156,7 +156,15 @@ internal sealed class VehiclePrefab( VehicleDef def, string modelPath ) : Resour
 		drive.ReverseSpeed = MathF.Min( 15f, stats.Item5 * 0.4f );
 		drive.Acceleration = Acceleration( def );
 		drive.SteerLock = def.Tracked ? 0f : 35f;
-		drive.Tyres = !def.Tracked && stats.Item4 <= 1f;
+		// Tyres and treads as the game has them: life, resistance, and how many flats slow it and stop it
+		(drive.TyreLife, drive.TyreResistance, drive.SlowAt, drive.StopAt) = def.Id switch
+		{
+			_ when def.Tracked => (4500f, 20400f, 1, 1),
+			_ when def.Id.EndsWith( "_lv", StringComparison.Ordinal ) => (1600f, 510f, 1, 2),
+			_ when def.Id.EndsWith( "_trc", StringComparison.Ordinal ) => (2000f, 1020f, 1, 2),
+			_ when def.Id.Contains( "_wav", StringComparison.Ordinal ) => (2800f, 7650f, 2, 4),
+			_ => (0f, 510f, 1, 2),
+		};
 		// The steering wheel turns on the axis its rim's top hand (CNP_CHAND) leans away from
 		if ( rig is not null && rig.Bones.ContainsKey( VehicleLoader.HandleBone ) )
 		{
@@ -401,6 +409,8 @@ internal sealed class VehiclePrefab( VehicleDef def, string modelPath ) : Resour
 				gun.BlastEffect = Effects.MgsvEffects.RocketBlast;
 				gun.Crosshair = "UI_rtcl_msil";
 				gun.RoundScale = 0.1f;
+				// The ZHUK RS-ZO's pod has its own sight in hud_bino
+				if ( def.Code == "sav" ) gun.Sight = "UI_wpscope_vehicle_sav0_wepn0";
 			}
 			else if ( cannon )
 			{

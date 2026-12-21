@@ -616,7 +616,9 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
       blast for the autocannons, the M2's flash for the HMG, and the RPG's flash, trail and blast for the rockets.
     - In first person an armed vehicle's driver looks through the primary gun's sight (the model's `CNP_FPSV`, else
       above the barrel), zoomed, under the game's vehicle reticle (`hud_bino`'s `UI_wpscope_vehicle_mbt0_a`,
-      `nbt0_a`, `sav0_b`, `wav0_b`, with `_common`'s brackets), and can look all round.
+      `nbt0_a`, `sav0_b`, `wav0_b`, with `_common`'s brackets), and can look all round. After the secondary trigger
+      it looks through the secondary gun's sight instead (the ZHUK RS-ZO's rocket pod has its own,
+      `UI_wpscope_vehicle_sav0_wepn0`).
   - **Sounds** (`MgsvVehicleSounds`): the vehicle bank (`vehicle_000_resident.sbp`) names them per body. The engine
     (`Play_sfx_c_<body>_engine`) starts when someone takes the wheel and dies (`_engine_kill`) when they leave or it's
     wrecked. Its event plays a start and three or four loops the game blends by engine speed; the bank's blend
@@ -627,15 +629,20 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
   - **Lights and exhaust** (`MgsvVehicleLights`): the flashlight key switches the headlights, a shadowed spot light at
     each `CNP_light_l0`/`r0` with the game's glow where the `.parts` names one, and the tail lamps (`CNP_light_l1`/`r1`),
     which brighten under braking. The exhaust smokes while the engine runs. A wreck's headlights break.
-  - **Tyres**: a round that hits a 4WD's or truck's wheel shoots its tyre flat: it rides on its rim, grips about half
-    as well and drags. (The APCs' tyres and the tanks' tracks can't be.)
+  - **Tyres and treads**: hits on a wheel wear its tyre down by the game's numbers (damage times impact over the
+    tyre's resistance, as for the body): 4WD tyres 1600 life at 510 resistance, trucks' 2000 at 1020, APCs' armoured
+    2800 at 7650; a tank's tread on one side takes its hits together, 4500 at 20400, so it takes explosives. A spent
+    tyre goes flat with a bang (`sfx_a_tire_hit`): it rides on its rim, grips about half as well and drags. As in the
+    game, one flat slows a 4WD or truck and two stop it, two or three slow an APC and four stop it, and one broken
+    tread stops a tank (its turret still turns).
   - The steering wheel turns with the steering, on the axis its rim's hand point leans away from.
   - **Crew** (`mgsv_vehicle_crew`): an armed vehicle comes with a soldier of its side at the guns (the east's
     vehicles Soviets, the west's PF). Seated, he keeps looking and listening as on foot (`MgsvSoldier.SeatedThink`);
     with no player driving, the guns swing to whom he has spotted and fire, in bursts for the machine guns, once
     they're on target and in reach. At 2 every vehicle also has a soldier at the wheel, who drives at whom he's spotted
-    (or where he's hunting them) over open ground and stops at a fighting distance; blocked, he backs off and tries
-    again. He doesn't route round buildings. A player who takes the wheel throws out any crew hostile to them; 0 spawns
+    (or where he's hunting them) along the navmesh's path, steering for a point a few metres ahead on it (round
+    buildings and walls; straight on where there's no path), and stops at a fighting distance; blocked, he backs off
+    and tries again. A soldier piloting a Walker Gear walks the same paths. A player who takes the wheel throws out any crew hostile to them; 0 spawns
     them empty.
 - **Helicopters** (`VehicleCatalog.Helicopters`, `HeliPrefab`, `MgsvHeliFlight`): the UTH-66 BLACKFOOT (the Diamond
   Dogs' Pequod, `uth0_main0_def.parts`) and the HP-48 KROKODIL (the enemy's, `sbh0_main0_ene_v00.parts`), on the

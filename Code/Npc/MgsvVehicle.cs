@@ -78,9 +78,9 @@ public sealed class MgsvVehicle : Component, Component.IDamageable
 	{
 		if ( !Networking.IsHost || Wrecked || damage.Damage <= 0f || damage.Tags.Has( VehicleRoundTag ) ) return;
 		bool explosion = damage.Tags.Has( "explosion" );
-		if ( !explosion && !damage.Tags.Has( "melee" ) ) GetComponent<MgsvVehicleDrive>()?.ShotAt( damage.Position );
 		float impact = explosion ? 5500f : damage.Tags.Has( "melee" ) ? 100f : 300f;
 		float game = damage.Damage * MathF.Max( SoldierSettings.DamageTaken, 1f );
+		if ( !damage.Tags.Has( "melee" ) ) GetComponent<MgsvVehicleDrive>()?.ShotAt( damage.Position, game, impact, blast: explosion );
 		float applied = game * MathF.Min( impact / MathF.Max( Resistance, 1f ), 1f );
 		if ( !explosion ) applied /= MathF.Max( ArmourFactor, 1f );
 		Health = MathF.Max( 0f, Health - applied );

@@ -75,8 +75,37 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 	[Sync( SyncFlags.FromHost )] public bool BrakeLights { get; private set; }
 	/// <summary>How hard the tyres slide sideways (0-1: the skid's loudness).</summary>
 	[Sync( SyncFlags.FromHost )] public float Slip { get; private set; }
-	/// <summary>The wheels shot flat (a bit each): they sit lower and grip less.</summary>
+	/// <summary>The wheels shot flat (a bit each; a tank's whole side when its tread breaks): they sit lower and grip less.</summary>
 	[Sync( SyncFlags.FromHost )] public int FlatTyres { get; private set; }
+
+	/// <summary>
+	/// Its tyres' (a tank's treads') life and resistance in the game's numbers: hits on a wheel wear it down as hits on the
+	/// body do (<see cref="MgsvVehicle.GameHit"/>), and it goes flat at nothing. Zero life: they can't be shot out.
+	/// </summary>
+	[Property, Group( "Tyres" )] public float TyreLife { get; set; }
+	[Property, Group( "Tyres" )] public float TyreResistance { get; set; } = 510f;
+	/// <summary>How many flat tyres (broken treads) slow it, and how many stop it, as the game has them.</summary>
+	[Property, Group( "Tyres" )] public int SlowAt { get; set; } = 1;
+	[Property, Group( "Tyres" )] public int StopAt { get; set; } = 2;
+	/// <summary>The sound of a tyre going.</summary>
+	[Property, Group( "Tyres" )] public string TyreEvent { get; set; } = "sfx_a_tire_hit";
+
+	/// <summary>How many tyres are flat, or treads broken (a tank's side counts once).</summary>
+	public int FlatCount
+	{
+		get
+		{
+			if ( !Tracked ) return System.Numerics.BitOperations.PopCount( (uint)FlatTyres );
+			int sides = 0;
+			foreach ( float side in new[] { 1f, -1f } )
+				for ( int i = 0; i < Wheels.Count; i++ )
+					if ( Wheels[i].Side == side && ( FlatTyres & ( 1 << i ) ) != 0 ) { sides++; break; }
+			return sides;
+		}
+	}
+
+	/// <summary>What its flat tyres leave it of its pace: all, slowed, or none (stopped).</summary>
+	public float Mobility => TyreLife <= 0f ? 1f : FlatCount >= StopAt ? 0f : FlatCount >= SlowAt ? 0.55f : 1f;
 
 	/// <summary>The steering wheel's bone, and the axis it turns on (model space, towards the dashboard).</summary>
 	[Property, Group( "Steering" )] public string SteeringWheel { get; set; }
@@ -153,6 +182,8 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 			// Left positive, as a yaw is (the move's y is left)
 			float throttle = Math.Clamp( move.x, -1f, 1f ), steer = Math.Clamp( move.y, -1f, 1f );
 			bool handbrake = Input.Down( "jump" ), boost = Input.Down( "run" );
+			if ( Input.Pressed( "attack1" ) ) sightSlot = 0;
+			else if ( Input.Pressed( "attack2" ) ) sightSlot = 1;
 			int fire = ( Input.Down( "attack1" ) ? 1 : 0 ) | ( Input.Down( "attack2" ) ? 2 : 0 ) | ( Input.Down( "reload" ) ? HornBit : 0 )
 				| ( Input.Down( "duck" ) ? DescendBit : 0 );
 			if ( Input.Pressed( "flashlight" ) )
@@ -249,7 +280,8 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 		var forward = rotation.Forward;
 		var velocity = physics.Velocity;
 		float forwardSpeed = velocity.Dot( forward );
-		float top = TopSpeed * Mph * ( inBoost ? 1.15f : 1f ), back = ReverseSpeed * Mph;
+		float mobility = Mobility;
+		float top = TopSpeed * Mph * ( inBoost ? 1.15f : 1f ) * MathF.Max( mobility, 0.05f ), back = ReverseSpeed * Mph * MathF.Max( mobility, 0.05f );
 		float speedShare = Math.Clamp( MathF.Abs( forwardSpeed ) / MathF.Max( top, 1f ), 0f, 1f );
 
 		// Steering eases in, less of it at speed
@@ -263,6 +295,8 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 		if ( drive > 0f && forwardSpeed > top ) drive = 0f;
 		if ( drive < 0f && forwardSpeed < -back ) drive = 0f;
 		Rev = MathX.Lerp( Rev, Math.Clamp( speedShare + MathF.Abs( drive ) * 0.15f, 0f, 1f ), dt * 4f );
+		// Its tyres shot out (or a tread broken): it goes nowhere under its own power
+		if ( mobility <= 0f ) drive = 0f;
 		float push = MathF.Abs( drive ) > 0f ? Acceleration * Metre * physics.Mass * Curve( Rev ) * drive : 0f;
 		BrakeLights = braking || driven && handbrake;
 		float slip = 0f;
@@ -276,7 +310,7 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 		{
 			var wheel = Wheels[i];
 			bool flat = ( FlatTyres & ( 1 << i ) ) != 0;
-			float radius = flat ? wheel.Radius * FlatRadius : wheel.Radius;
+			float radius = flat && !Tracked ? wheel.Radius * FlatRadius : wheel.Radius;
 			float travel = MathF.Max( wheel.Travel, 1f );
 			float stiffness = MathF.Max( wheel.Stiffness, 0.5f ) * 2f * weight / travel;
 			float rest = weight / stiffness;
@@ -315,7 +349,7 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 			{
 				// Each track drives its own way: turning slows one side and speeds the other
 				float turn = Steer * wheel.Side;
-				float pivot = Acceleration * Metre * physics.Mass * wheel.Drive * 0.8f;
+				float pivot = mobility > 0f ? Acceleration * Metre * physics.Mass * wheel.Drive * 0.8f : 0f;
 				lengthwise = lengthwise * ( 1f - MathF.Abs( turn ) * 0.5f ) - pivot * turn;
 			}
 			bool stopping = braking || parked || ( handbrake && wheel.Handbrake );
@@ -380,7 +414,10 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 			face = crewAiming ? AimPoint : goal;
 			if ( goal is { } point && ( point - WorldPosition ).WithZ( 0f ).Length > 25f * Metre )
 			{
-				var local = WorldTransform.PointToLocal( point );
+				// Along the navmesh's path; it faces the way it walks until it's in range
+				var next = Waypoint( point );
+				if ( !crewAiming ) face = next;
+				var local = WorldTransform.PointToLocal( next );
 				float bearing = MathF.Atan2( local.y, local.x ).RadianToDegree();
 				forward = MathF.Abs( bearing ) < 45f ? 1f : 0.2f;
 			}
@@ -430,24 +467,41 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 	const float FlatRadius = 0.72f;
 
 	/// <summary>
-	/// Host: a round hit here: a wheel it hit (within its radius of the hub) goes flat. Only an unarmoured wheeled
-	/// vehicle's: the jeeps' and the trucks' (the APCs run on armoured tyres in the game, the tanks on tracks).
+	/// Host: a hit at <paramref name="point"/> in the game's numbers (<paramref name="damage"/> times
+	/// <paramref name="impact"/> over the tyres' resistance): the wheel it hit (within its radius of the hub; a blast's
+	/// reaches further) wears down, and goes flat when it's spent. A tank's tread takes the hits on its side together and
+	/// breaks whole.
 	/// </summary>
-	public void ShotAt( Vector3 point )
+	public void ShotAt( Vector3 point, float damage, float impact, bool blast = false )
 	{
-		if ( !Networking.IsHost || Tracked || !Tyres ) return;
+		if ( !Networking.IsHost || TyreLife <= 0f || damage <= 0f ) return;
+		tyreDamage = tyreDamage.Length == Wheels.Count ? tyreDamage : new float[Wheels.Count];
+		float applied = damage * MathF.Min( impact / MathF.Max( TyreResistance, 1f ), 1f );
+		int hit = -1;
+		float nearest = float.MaxValue;
 		for ( int i = 0; i < Wheels.Count; i++ )
 		{
-			var wheel = Wheels[i];
-			var hub = WorldTransform.PointToWorld( wheel.Rest );
-			if ( hub.Distance( point ) > wheel.Radius * 1.25f ) continue;
-			FlatTyres |= 1 << i;
-			return;
+			var hub = WorldTransform.PointToWorld( Wheels[i].Rest );
+			float distance = hub.Distance( point );
+			if ( distance > Wheels[i].Radius * 1.25f + ( blast ? 1.5f * Metre : 0f ) || distance >= nearest ) continue;
+			nearest = distance;
+			hit = i;
 		}
+		if ( hit < 0 || ( FlatTyres & ( 1 << hit ) ) != 0 ) return;
+		// A tread: the hits count on the first wheel of its side
+		int slot = hit;
+		if ( Tracked ) for ( int i = 0; i < Wheels.Count; i++ ) if ( Wheels[i].Side == Wheels[hit].Side ) { slot = i; break; }
+		tyreDamage[slot] += applied;
+		if ( tyreDamage[slot] < TyreLife ) return;
+		if ( Tracked ) { for ( int i = 0; i < Wheels.Count; i++ ) if ( Wheels[i].Side == Wheels[hit].Side ) FlatTyres |= 1 << i; }
+		else FlatTyres |= 1 << hit;
+		Popped( WorldTransform.PointToWorld( Wheels[hit].Rest ) );
 	}
 
-	/// <summary>Its tyres can be shot flat.</summary>
-	[Property] public bool Tyres { get; set; }
+	float[] tyreDamage = Array.Empty<float>();
+
+	[Rpc.Broadcast( NetFlags.HostOnly | NetFlags.Unreliable )]
+	void Popped( Vector3 at ) => MgsvVehicleSounds.Play( TyreEvent, at, 1f, 60f );
 
 	// A soldier at the wheel
 
@@ -456,8 +510,9 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 
 	/// <summary>
 	/// Host: with no player driving, a soldier at the wheel who has spotted someone (or is hunting where they were) drives
-	/// at them, straight over open ground, and stops at a fighting distance (an armed vehicle's further off, so its guns
-	/// bear); blocked, he backs off turning away, then tries again. No route-finding: he doesn't drive round buildings.
+	/// at them along the navmesh's path (round buildings and walls, a few metres of it ahead at a time; straight at them
+	/// where there's no navmesh or no path), and stops at a fighting distance (an armed vehicle's further off, so its guns
+	/// bear); blocked, he backs off turning away, then tries again.
 	/// </summary>
 	bool CrewDrive()
 	{
@@ -475,7 +530,10 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 		var local = WorldTransform.PointToLocal( point );
 		float distance = local.WithZ( 0f ).Length;
 		float keep = ( Armed ? 45f : 15f ) * Metre;
-		float bearing = MathF.Atan2( local.y, local.x ).RadianToDegree();
+		// Steer for the path's next point some way ahead, the goal itself once it's in the open
+		var steerFor = distance > keep ? Waypoint( point ) : point;
+		var toward = WorldTransform.PointToLocal( steerFor );
+		float bearing = MathF.Atan2( toward.y, toward.x ).RadianToDegree();
 		if ( backingOff > 0f )
 		{
 			inThrottle = -0.6f;
@@ -502,6 +560,36 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 		inThrottle = MathF.Abs( bearing ) > 100f && !Tracked ? -0.5f : MathF.Abs( bearing ) > 60f ? 0.35f : 0.75f;
 		if ( inThrottle < 0f ) inSteer = -inSteer;
 		return true;
+	}
+
+	/// <summary>The crew driver's path (refreshed every second or when the goal moves), and how far along it he is.</summary>
+	List<Vector3> route;
+	Vector3 routeGoal;
+	TimeSince sinceRoute = 10f;
+
+	/// <summary>How far ahead on the path he steers for: further at speed, so he takes corners wide rather than late.</summary>
+	float Lookahead => 7f * Metre + MathF.Abs( Speed ) * 0.6f;
+
+	/// <summary>Host: where to steer to reach <paramref name="goal"/>: the first path point at least <see cref="Lookahead"/> off.</summary>
+	Vector3 Waypoint( Vector3 goal )
+	{
+		var navmesh = Scene.NavMesh;
+		if ( navmesh is null || !navmesh.IsEnabled ) return goal;
+		if ( route is null || sinceRoute > 1f || routeGoal.Distance( goal ) > 4f * Metre )
+		{
+			sinceRoute = 0;
+			routeGoal = goal;
+			var path = navmesh.CalculatePath( new Sandbox.Navigation.CalculatePathRequest { Start = WorldPosition, Target = goal } );
+			route = path.IsValid && path.Status != Sandbox.Navigation.NavMeshPathStatus.PathNotFound && path.Points.Count >= 2
+				? path.Points.Select( p => p.Position ).ToList() : null;
+		}
+		if ( route is null ) return goal;
+		// Drop the points behind or under it, then aim at the first one far enough off
+		float reach = Lookahead;
+		while ( route.Count > 1 && route[0].WithZ( 0f ).Distance( WorldPosition.WithZ( 0f ) ) < reach * 0.5f ) route.RemoveAt( 0 );
+		foreach ( var p in route )
+			if ( p.WithZ( 0f ).Distance( WorldPosition.WithZ( 0f ) ) >= reach ) return p;
+		return route[^1];
 	}
 
 	// A soldier manning the guns
@@ -559,7 +647,7 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 			var hard = WorldTransform.PointToWorld( wheel.Rest + Vector3.Up * travel * 0.5f );
 			var trace = Scene.Trace.Ray( hard, hard - up * ( travel * 1.5f + wheel.Radius ) ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "player", "ragdoll", "debris" ).Run();
 			// How far the wheel hangs below its rest place (negative: pushed up); a flat one sits low on its rim
-			float radius = ( FlatTyres & ( 1 << i ) ) != 0 ? wheel.Radius * FlatRadius : wheel.Radius;
+			float radius = ( FlatTyres & ( 1 << i ) ) != 0 && !Tracked ? wheel.Radius * FlatRadius : wheel.Radius;
 			float drop = trace.Hit ? trace.Distance - radius - travel * 0.5f : travel * 0.5f;
 			drop = Math.Clamp( drop, -travel * 0.6f, travel * 0.6f );
 			shown[i] = MathX.Lerp( shown[i], drop, MathF.Min( 1f, dt * 20f ) );
@@ -589,13 +677,13 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 			camActive = false;
 			// In first person, armed: the view is through the primary gun's sight, zoomed, under its reticle
 			if ( driver.IsValid() && !driver.IsProxy && Armed && ( flight.IsValid() || walker.IsValid() || gear.IsValid() ) ) DrawGunHud( camera );
-			else if ( driver.IsValid() && !driver.IsProxy && Armed && Primary is { } gun )
+			else if ( driver.IsValid() && !driver.IsProxy && Armed && ( Sighted ?? Primary ) is { } gun )
 			{
 				view.Position = gun.SightPosition();
 				view.FieldOfView *= 0.55f;
 				using var painter = camera.BeginHud();
 				var centre = Screen.Size * 0.5f;
-				if ( Sight is not null ) MgsvHud.DrawScope( painter, Sight, centre, frame: false );
+				if ( ( gun.Sight ?? Sight ) is { } sight ) MgsvHud.DrawScope( painter, sight, centre, frame: false );
 				MgsvHud.DrawScope( painter, CommonSight, centre, frame: false );
 				foreach ( var each in Components.GetAll<MgsvVehicleGun>() ) each.DrawHud( painter, camera );
 			}
@@ -624,6 +712,10 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 	const string CommonSight = "UI_wpscope_vehicle_common";
 
 	MgsvVehicleGun Primary => Components.GetAll<MgsvVehicleGun>().OrderBy( g => g.Slot ).FirstOrDefault();
+
+	/// <summary>This machine: the trigger last pulled (0 primary, 1 secondary); first person looks through that gun's sight.</summary>
+	int sightSlot;
+	MgsvVehicleGun Sighted => Components.GetAll<MgsvVehicleGun>().Where( g => g.Slot == sightSlot && !g.Stowed ).FirstOrDefault();
 
 	/// <summary>The driver's crosshairs: each gun's, where its barrel actually points (it swings round to the view's aim at the game's speed).</summary>
 	void DrawGunHud( CameraComponent camera )

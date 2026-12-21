@@ -68,6 +68,8 @@ public sealed class MgsvVehicleGun : Component
 	[Property, Group( "Effects" )] public string BlastEffect { get; set; }
 	/// <summary>Its crosshair (a .uif of hud_reticle: UI_rtcl_gndr ...).</summary>
 	[Property, Group( "Effects" )] public string Crosshair { get; set; }
+	/// <summary>Its own sight in first person (UI_wpscope_vehicle_*), when not the vehicle's (a rocket pod's).</summary>
+	[Property, Group( "Effects" )] public string Sight { get; set; }
 	/// <summary>The root of its gunshot sound (sfx_w_e_&lt;root&gt;_m_active), for a bullet gun.</summary>
 	[Property, Group( "Effects" )] public string ShotSound { get; set; }
 	/// <summary>Its own vehicle sounds (Wwise events of the vehicle bank): the shot, the reload after it, the turret turning and stopping.</summary>
@@ -295,7 +297,7 @@ public sealed class MgsvVehicleGun : Component
 		var shooter = drive.Seat?.GetOccupant()?.GameObject ?? GameObject.Root;
 		if ( trace.GameObject.GetComponentInParent<MgsvVehicle>() is { } vehicle )
 		{
-			vehicle.GetComponent<MgsvVehicleDrive>()?.ShotAt( trace.HitPosition );
+			vehicle.GetComponent<MgsvVehicleDrive>()?.ShotAt( trace.HitPosition, VehicleDamage, VehicleImpact );
 			vehicle.GameHit( VehicleDamage, VehicleImpact, bullet: true, shooter );
 			return;
 		}

@@ -134,8 +134,9 @@ public sealed class MgsvProjectile : Component
 				var bounds = vehicle.GameObject.GetBounds();
 				float distance = bounds.ClosestPoint( at ).Distance( at );
 				if ( distance > BlastRadius ) continue;
-				// Full in the middle, half at the edge
+				// Full in the middle, half at the edge; its tyres or treads too, near enough
 				vehicle.GameHit( VehicleDamage * ( 1f - 0.5f * distance / BlastRadius ), VehicleImpact, bullet: false, Attacker );
+				vehicle.GetComponent<MgsvVehicleDrive>()?.ShotAt( at, VehicleDamage * ( 1f - 0.5f * distance / BlastRadius ), VehicleImpact, blast: true );
 			}
 		if ( BlastDamage > 0f && BlastRadius > 0f )
 		{
