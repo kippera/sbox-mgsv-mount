@@ -384,11 +384,13 @@ internal sealed class SurviveSupportPrefab( SurviveWeapon weapon, string title, 
 			if ( ammoPath is not null && ( ResourceLibrary.Get<BaseAmmoResource>( ammoPath ) ?? GameResource.Load<BaseAmmoResource>( ammoPath ) ) is { } type )
 				item.PrimaryAmmoType = type;
 
-			// Its burst: the game's radius and damage (a Molotov: the whole of the burning it starts), over the sandbox's scale
+			// Its burst: the game's radius and damage (a Molotov: the whole of the burning it starts)
 			float radius = kind == SupportKind.Fire ? MathF.Max( weapon.Value1, 1f ) : MathF.Max( weapon.BlastNear, weapon.BlastFar );
 			float damage = kind == SupportKind.Fire ? weapon.BurnDamage : weapon.Attack?.Total ?? 0f;
 			item.BlastRadius = radius * SoldierSettings.Metre;
 			item.BlastDamage = SurviveHeldWeapon.SandboxDamage( damage );
+			item.GameBlastDamage = damage; // turned into the sandbox's at each throw, so survive_damage_taken applies to held items
+			item.DamageScale = GameDamageScale.Survive;
 			item.NonLethal = false;
 
 			if ( model is { IsError: false } )
