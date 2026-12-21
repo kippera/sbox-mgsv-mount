@@ -781,10 +781,11 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
     4.0, canter 6.3, gallop 14.5 m/s).
   - Riding is ours (the game's is in the executable). The stick steers where the view looks: the horse turns that way,
     more slowly the faster it goes, and on the spot from a stand. It canters by default, walks with Duck and gallops
-    with Run. Jump clears about a metre at a trot or faster, Reload rears it with a whinny, and secondary fire
-    (standing) drops dung. Its legs are a spring like the walker's; its body collides as a box round what is above its
-    knees. The rider sits on the saddle, riding the horse's
-    back as the clips move it, with a free orbit camera.
+    with Run. Jump clears about a metre at a trot or faster, and Walk (Alt) drops dung (standing). The rider keeps
+    their weapon out and shoots from the saddle, as in the game; empty-handed, Reload rears it with a whinny and
+    secondary fire drops dung too. Its legs are a spring like the walker's; its body collides as a box round what is
+    above its knees. The rider sits on the saddle, riding the horse's back as the clips move it, with a free orbit
+    camera.
   - Sounds as the game's animal script sets them up (`SoundTppAnimal.lua`): hooves `sfx_m_Anml_Foot_Grd_*` (hind) and
     `sfx_m_Anml_Arm_Grd_*` (fore) through `anml_type_switch` `hrs_sdl` and `anml_foot_switch` (the ground's symbol and
     gait: `SOILA_Tr`, `ROCKAW_Gp`, the `_jp` landing), and the saddle's `sfx_m_Anml_Rtl_Suit` (`anml_suit_switch`).

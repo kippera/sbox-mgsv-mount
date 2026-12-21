@@ -187,7 +187,10 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 			if ( Input.Pressed( "attack1" ) ) sightSlot = 0;
 			else if ( Input.Pressed( "attack2" ) ) sightSlot = 1;
 			int fire = ( Input.Down( "attack1" ) ? 1 : 0 ) | ( Input.Down( "attack2" ) ? 2 : 0 ) | ( Input.Down( "reload" ) ? HornBit : 0 )
-				| ( Input.Down( "duck" ) ? DescendBit : 0 );
+				| ( Input.Down( "duck" ) ? DescendBit : 0 ) | ( Input.Down( "walk" ) ? DungBit : 0 );
+			// D-Horse's rider with a weapon out: the triggers and Reload are the weapon's, not the horse's
+			if ( horse.IsValid() && ( driver.GetComponent<BaseInventoryComponent>() ?? driver.GetComponentInParent<BaseInventoryComponent>() ) is { ActiveItem: { } held } && held.IsValid() )
+				fire &= ~( 1 | 2 | HornBit );
 			if ( Input.Pressed( "flashlight" ) )
 			{
 				if ( Networking.IsHost ) SwitchLights();
@@ -213,7 +216,7 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 		return trace.Hit ? trace.HitPosition : to;
 	}
 
-	const int HornBit = 4, DescendBit = 8;
+	const int HornBit = 4, DescendBit = 8, DungBit = 16;
 
 	[Rpc.Host]
 	void AskLights()
@@ -446,7 +449,7 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 	{
 		bool ridden = Driver.IsValid() && sinceInput < 0.5f && !Disabled;
 		horse.Ride( physics, dt, ridden, Disabled, ridden ? inThrottle : 0f, ridden ? inSteer : 0f, ridden ? AimPoint : null,
-			ridden && inBoost, ridden && ( triggers & DescendBit ) != 0, ridden && inHandbrake, ridden && ( triggers & HornBit ) != 0, ridden && ( triggers & 2 ) != 0 );
+			ridden && inBoost, ridden && ( triggers & DescendBit ) != 0, ridden && inHandbrake, ridden && ( triggers & HornBit ) != 0, ridden && ( triggers & ( 2 | DungBit ) ) != 0 );
 		Running = false;
 		Rev = 0f;
 		Throttle = inThrottle;

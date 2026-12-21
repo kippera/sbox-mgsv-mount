@@ -105,8 +105,8 @@ internal sealed class HorsePrefab( VehicleDef def, string modelPath ) : Resource
 
 		// The saddle: on the back above the waist, riding it as the clips move it
 		var chair = go.AddComponent<BaseChair>();
-		// Hands on the controls: the player's own weapon is put away (the game has no shooting from a seat)
-		chair.AllowWeapons = false;
+		// The rider keeps their weapon out and shoots from the saddle, as in the game
+		chair.AllowWeapons = true;
 		var sit = new GameObject( go, true, "saddle" );
 		const string Waist = "SKL_000_WAIST";
 		var seat = new Vector3( 3f, 0f, 9f );
