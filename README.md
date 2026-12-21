@@ -489,8 +489,11 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
     by length, the reload lengthened by as much as that clip is longer (at most twice). Snake's
     clips play their own sounds (`PlayerArms.Sounds`: the clips' `sd` motion events, Wwise events mostly in
     `common_bank_01`: the magazine out and in, the slide let go, the bolt worked) in step with the arms, at the gun
-    (console `mgsv_gun_handling_volume`). Not covered: the bolt-action rifles' and shell-by-shell shotguns' reloads
-    have no gun clip of their length and leave the parts still.
+    (console `mgsv_gun_handling_volume`). A reload piece with no gun clip of its length takes the nearest within 15%
+    that no other clip of Snake's has the length of, stretched (sg01, sg02); a reload in pieces takes, for each, the
+    gun clip doing its part (`GunMotion.RoleOf`: from rest to open, open to open, open back nearer rest), stretched:
+    the Wu revolvers' cylinder swings out, turns and swings back. Not covered: sg03 has no gun clips; the bolt-action
+    rifles' ordinary reload (a magazine swap) moves only the magazine.
   - **Reload:** a length per kind (the game's come from animations not played here), over its reload speed.
   The gun shows in the right hand (`hold_r`) and, in first person, in front of the camera at the hip; the secondary
   button raises it to the eye (a scoped gun zooms by its scope). Each shot plays its MuzzleFlash at its muzzle point and

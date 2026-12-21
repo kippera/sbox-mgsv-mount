@@ -448,6 +448,28 @@ public static class WeaponProbe
 			}
 			GunMotion.Clips( rig, row, picks, read, out var matched );
 			line += $"; baked: {matched}";
+			// WEAPONS_GUNMOTION_CLIPS=1: each gun clip's bones and how far each turns (degrees) or slides (inches), sampled every 6 frames
+			if ( Env( "WEAPONS_GUNMOTION_CLIPS" ) == "1" )
+				foreach ( var gc in clips )
+				{
+					Console.WriteLine( $"    clip {gc.PathHash:x16} {gc.FrameCount} frames, {gc.Units.Count} units" );
+					foreach ( var unit in gc.Units )
+						foreach ( var curve in unit.Curves )
+						{
+							if ( curve == null || curve.KeyCount == 0 ) continue;
+							var samples = new List<string>();
+							for ( int f = 0; f < gc.FrameCount; f += 6 )
+							{
+								if ( curve.IsRotation )
+								{
+									var q = curve.SampleRotation( f );
+									samples.Add( $"{2 * MathF.Acos( Math.Clamp( MathF.Abs( q.W ), 0f, 1f ) ) * 180f / MathF.PI:0}" );
+								}
+								else samples.Add( $"{curve.SampleVector( f ).Length() * 39.37f:0.0}" );
+							}
+							Console.WriteLine( $"      {unit.NameHash:x8} {( curve.IsRotation ? "turn" : "slide" )}: {string.Join( " ", samples )}" );
+						}
+				}
 			if ( rig.Bones.Count > 255 ) { line += " TOO MANY BONES"; failures++; }
 			Console.WriteLine( line );
 			if ( Env( "WEAPONS_GUNMOTION_OUT" ) is { } outDir && picks != null )

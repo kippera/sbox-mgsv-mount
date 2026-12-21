@@ -340,9 +340,15 @@ namespace FoxEngine.Formats
 				}
 				matched += $", last shot {row.LastShot.Length} moves, held open {row.Empty.Length}";
 			}
-			if ( picks != null && BakeReload( rig, row, picks, picks.Reload, archive, frameRate, reloadHand, reloadShift, "reload", ref matched ) is { } reload )
+			// Clips of other lengths only for pieces with none of their own, and never one that's another's exactly
+			var claimed = new HashSet<GaniClip>();
+			if ( fireClip != null ) claimed.Add( fireClip );
+			if ( picks != null )
+				foreach ( var name in picks.Reload.Concat( picks.ReloadEmpty ) )
+					if ( Matching( archive, picks.Frames( name ) ) is { } exact ) claimed.Add( exact );
+			if ( picks != null && BakeReload( rig, row, picks, picks.Reload, archive, claimed, frameRate, reloadHand, reloadShift, "reload", ref matched ) is { } reload )
 				result["reload"] = reload;
-			if ( picks != null && BakeReload( rig, row, picks, picks.ReloadEmpty, archive, frameRate, emptyHand, emptyShift, "empty reload", ref matched ) is { } emptyReload )
+			if ( picks != null && BakeReload( rig, row, picks, picks.ReloadEmpty, archive, claimed, frameRate, emptyHand, emptyShift, "empty reload", ref matched ) is { } emptyReload )
 				result[ReloadEmpty] = emptyReload;
 			return result;
 		}
@@ -351,14 +357,19 @@ namespace FoxEngine.Formats
 		/// A reload of Snake's (<paramref name="names"/>, the pieces in a row) for the gun: the gun clips of the same lengths,
 		/// moved by the left hand where it holds the gun, the magazine out in the left hand. Null when there's none.
 		/// </summary>
-		static BoneTransform[][] BakeReload( GunRig rig, GunMotionRow row, PlayerArmPicks picks, IReadOnlyList<string> names, List<GaniClip> archive, float frameRate,
+		static BoneTransform[][] BakeReload( GunRig rig, GunMotionRow row, PlayerArmPicks picks, IReadOnlyList<string> names, List<GaniClip> archive, HashSet<GaniClip> claimed, float frameRate,
 			BoneTransform[] hand, BoneTransform[] shift, string label, ref string matched )
 		{
 			if ( names == null || names.Count == 0 ) return null;
-			var pieces = names.Select( n => { int k = picks.Frames( n ); return (Matching( archive, k ), k); } ).Where( p => p.k > 0 ).ToList();
+			var pieces = names.Select( ( n, i ) =>
+			{
+				int k = picks.Frames( n );
+				return (Matching( archive, k ) ?? Near( archive, k, claimed ) ?? ( names.Count >= 2 ? ByRole( archive, i == 0 ? ClipRole.Start : i == names.Count - 1 ? ClipRole.End : ClipRole.Round, k, claimed ) : null ), k);
+			} ).Where( p => p.k > 0 ).ToList();
 			if ( pieces.Count == 0 ) return null;
 			var reload = Bake( rig, pieces.Sum( p => p.k ), frameRate, row.Ready, pieces );
-			matched += $", {label} {pieces.Count( p => p.Item1 != null )}/{pieces.Count} gun clips";
+			int stretched = pieces.Count( p => p.Item1 != null && p.Item1.FrameCount != p.k );
+			matched += $", {label} {pieces.Count( p => p.Item1 != null )}/{pieces.Count} gun clips{( stretched > 0 ? $" ({stretched} stretched)" : "" )}";
 			if ( Shift( reload, shift ) is > 0 and var held ) matched += $" (in the left hand {held} frames)";
 			// The magazine out in the left hand, from where the hand takes it to where it puts it back
 			int start = 0, carried = 0;
@@ -458,6 +469,54 @@ namespace FoxEngine.Formats
 		/// <summary>The gun clip as long as Snake's (<paramref name="frames"/>), the first such; null when none is.</summary>
 		public static GaniClip Matching( IEnumerable<GaniClip> clips, int frames ) => frames <= 0 ? null : clips.FirstOrDefault( c => c.FrameCount == frames );
 
+		/// <summary>What a gun clip does from rest: opens (a revolver's cylinder swung out), works while open (a round), closes, or all of it.</summary>
+		public enum ClipRole { Start, Round, End, Whole }
+
+		/// <summary>
+		/// A clip's role from how far the gun is from rest on its first and last frames (every part's turn in degrees and
+		/// slide in twentieths of an inch, summed): at rest then away, a start; away then nearer rest (a revolver's crane
+		/// swung back, its cylinder left a chamber on), an end; away and no nearer, a round; at rest at both, the whole.
+		/// </summary>
+		public static ClipRole RoleOf( GaniClip clip )
+		{
+			float Away( int frame )
+			{
+				float sum = 0f;
+				foreach ( var unit in clip.Units )
+					foreach ( var curve in unit.Curves )
+					{
+						if ( curve == null || curve.KeyCount == 0 ) continue;
+						sum += curve.IsRotation ? 2f * MathF.Acos( Math.Clamp( MathF.Abs( curve.SampleRotation( frame ).W ), 0f, 1f ) ) * 180f / MathF.PI
+							: curve.SampleVector( frame ).Length() * 39.37f * 20f;
+					}
+				return sum;
+			}
+			float first = Away( 0 ), last = Away( Math.Max( clip.FrameCount - 1, 0 ) );
+			const float rest = 10f;
+			if ( first < rest ) return last < rest ? ClipRole.Whole : ClipRole.Start;
+			return last < first - rest ? ClipRole.End : ClipRole.Round;
+		}
+
+		/// <summary>
+		/// For a piece of Snake's reload in pieces that no gun clip matches by length: the gun clip doing that piece's part
+		/// (<see cref="RoleOf"/>), the nearest in length, stretched to fit (hg06's own clips are longer than the pieces it
+		/// borrows from hg02). Null when none does.
+		/// </summary>
+		public static GaniClip ByRole( IEnumerable<GaniClip> clips, ClipRole role, int frames, ICollection<GaniClip> claimed )
+			=> clips.Where( c => !claimed.Contains( c ) && c.FrameCount > 1 && RoleOf( c ) == role ).OrderBy( c => Math.Abs( c.FrameCount - frames ) ).FirstOrDefault();
+
+		/// <summary>
+		/// The gun clip nearest <paramref name="frames"/> long, within 15%, that no other clip of Snake's matches exactly
+		/// (<paramref name="claimed"/>: a bolt rifle's shot isn't its reload); stretched to fit. Null when none is.
+		/// </summary>
+		public static GaniClip Near( IEnumerable<GaniClip> clips, int frames, ICollection<GaniClip> claimed )
+		{
+			if ( frames <= 0 ) return null;
+			// (nor one as long as another's: the archives hold each clip once per stance)
+			return clips.Where( c => !claimed.Any( k => k.FrameCount == c.FrameCount ) && Math.Abs( c.FrameCount - frames ) <= frames * 0.15f )
+				.OrderBy( c => Math.Abs( c.FrameCount - frames ) ).FirstOrDefault();
+		}
+
 		/// <summary>
 		/// <paramref name="frames"/> frames of the gun at rest holding <paramref name="poses"/>, the clips laid one after another
 		/// from frame 0 (a null clip leaves its stretch at rest), and <paramref name="moves"/> from frame 0, at
@@ -488,7 +547,9 @@ namespace FoxEngine.Formats
 					int start = 0;
 					foreach ( var (clip, length) in clips )
 					{
-						if ( f >= start && f < start + length && clip != null ) Sample( rig, clip, f - start, clipOffset, clipTurn );
+						// A clip of another length is stretched over its stretch
+						int at = clip == null || clip.FrameCount == length ? f - start : (int)MathF.Round( ( f - start ) * ( clip.FrameCount - 1 ) / (float)Math.Max( length - 1, 1 ) );
+						if ( f >= start && f < start + length && clip != null ) Sample( rig, clip, at, clipOffset, clipTurn );
 						start += length;
 					}
 				}
