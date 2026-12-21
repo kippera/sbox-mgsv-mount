@@ -117,6 +117,12 @@ read at that angle rather than over the particle's life (TPP's UAV flash: 0, 1, 
 flame shows side on and fades seen down the barrel). **Inferred** from those curves. Headless (the probe) the camera
 counts as side on.
 
+An FxPlaneRotShapeNode with property 1 = 7 and property 2 "Direction" (the muzzle flashes' fire streak,
+fx_mzffls02_iy: node 79 in fx_tpp_mzfgg01_s0FG and mzfM2, 189 in mzf00, 108 in mzfasr10m) is a streak along the way its
+particle moves: its texture's top at the pivot, its length ahead, turned about its length to face the camera
+(VfxShape.AlongMotion). Drawn as a plain plane it hung under every muzzle. **Inferred**; the other mode-7 planes
+without "Direction" stay plain planes.
+
 ## Left out
 
 Passed through (their first input, or zero): FxCameraCorrectionVectorNode (it pulls toward the camera),

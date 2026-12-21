@@ -98,6 +98,12 @@ namespace FoxEngine.Formats
 		/// middle). A sight line or beam has its pivot at one end (0.5, 1).
 		/// </summary>
 		public float PivotX = 0.5f, PivotY = 0.5f;
+		/// <summary>
+		/// Planes: a streak along the way the particle moves (FxPlaneRotShapeNode property 1 = 7, property 2 "Direction":
+		/// the muzzle flashes' fire streaks), its texture's top at the pivot and its length ahead, turned about its length to
+		/// face the camera. Inferred: drawn as a plain plane it hung under the muzzle.
+		/// </summary>
+		public bool AlongMotion;
 		/// <summary>Why the shape is left out or approximated, or null.</summary>
 		public string Note;
 
@@ -241,7 +247,7 @@ namespace FoxEngine.Formats
 				case "FxPlaneRotShapeNode":
 					shape.Kind = node.TypeName == "FxPlaneRotShapeNode" ? VfxShapeKind.Plane : VfxShapeKind.Sprite;
 					shape.Position = Input( i, 3 ); shape.Scale = Input( i, 4 ); shape.Rotation = Input( i, 5 ); shape.Uv = Input( i, 6 ); shape.Colour = Input( i, 7 );
-					if ( shape.Kind == VfxShapeKind.Plane ) { shape.PivotX = node.Float( 6, 0, 0.5f ); shape.PivotY = node.Float( 7, 0, 0.5f ); }
+					if ( shape.Kind == VfxShapeKind.Plane ) { shape.PivotX = node.Float( 6, 0, 0.5f ); shape.PivotY = node.Float( 7, 0, 0.5f ); shape.AlongMotion = node.String( 2 ) == "Direction"; }
 					break;
 				case "FxSpriteShapeNode":
 				case "FxPlaneShapeNode":

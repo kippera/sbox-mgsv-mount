@@ -69,6 +69,8 @@ public sealed class FoxEffect : Component
 	sealed class Handle
 	{
 		public Transform Origin;
+		/// <summary>An along-motion plane's last place and way (Fox axes, metres), its way kept while it stands still.</summary>
+		public Vector3? LastAt, Way;
 		public Particle Particle;
 		public ParticleEffect Owner;
 	}
@@ -222,12 +224,22 @@ public sealed class FoxEffect : Component
 		// A plane is placed by its pivot: its middle is off the particle's position by the pivot's offset, turned
 		var rotation = FoxRotation( p.Rotation );
 		float width = 0f, height = 0f;
+		var way = new Vector3( 0f, 0f, 1f ); // Fox axes: the effect's forward
 		if ( shape.Kind == VfxShapeKind.Plane )
 		{
 			width = Math.Clamp( MathF.Abs( Finite( p.Size.X ) ), 0f, MaxPlane );
 			float tall = Finite( p.Size.Y );
 			height = tall != 0 ? Math.Clamp( MathF.Abs( tall ), 0f, MaxPlane ) : width;
-			at += FoxTurn( new Vector3( ( 0.5f - shape.PivotX ) * width, ( shape.PivotY - 0.5f ) * height, 0f ), p.Rotation );
+			if ( shape.AlongMotion )
+			{
+				// Its way: how it moved since the last frame; still, the way it last moved, else out from the effect's middle
+				if ( handle.LastAt is { } last && ( at - last ).Length > 1e-4f ) handle.Way = ( at - last ).Normal;
+				else if ( handle.Way is null && at.Length > 1e-4f ) handle.Way = at.Normal;
+				handle.LastAt = at;
+				way = handle.Way ?? way;
+				at += way * ( ( 0.5f - shape.PivotY ) * height );
+			}
+			else at += FoxTurn( new Vector3( ( 0.5f - shape.PivotX ) * width, ( shape.PivotY - 0.5f ) * height, 0f ), p.Rotation );
 		}
 		var position = handle.Origin.PointToWorld( FromFox( at ) * SoldierMetre );
 
@@ -264,7 +276,16 @@ public sealed class FoxEffect : Component
 			case VfxShapeKind.Plane:
 				// s&box draws a particle-aligned quad facing its rotation's forward, its size's X across and Y up it
 				particle.Size = new Vector3( width, height, width ) * SoldierMetre;
-				particle.Angles = ( handle.Origin.Rotation * rotation ).Angles();
+				if ( shape.AlongMotion )
+				{
+					// Its length along its way, its face turned about it to the camera; the texture's top back at the pivot
+					var axis = handle.Origin.Rotation * FromFox( way );
+					var toCamera = ( Scene.Camera?.WorldPosition ?? position ) - position;
+					var face = toCamera - axis * Vector3.Dot( toCamera, axis );
+					if ( face.IsNearZeroLength ) face = handle.Origin.Rotation.Up;
+					particle.Angles = Rotation.LookAt( face.Normal, -axis ).Angles();
+				}
+				else particle.Angles = ( handle.Origin.Rotation * rotation ).Angles();
 				particle.Color = colour * brightness;
 				particle.Alpha = alpha;
 				return;
