@@ -690,7 +690,9 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
       it looks through the secondary gun's sight instead (the ZHUK RS-ZO's rocket pod has its own,
       `UI_wpscope_vehicle_sav0_wepn0`).
     - A walker or the Battle Gear turns its body to face the view, so its first-person view keeps its own heading
-      as the third-person camera does, rather than turning with the seat (where it chased itself round).
+      as the third-person camera does, rather than turning with the seat (where it chased itself round). So does a
+      driver whose seat rides the turret (the ZHUKs' hatch on the turret, the tanks' cupola): the turret turns to
+      follow the view, and a view turning with it chased it round.
   - **Sounds** (`MgsvVehicleSounds`): the vehicle bank (`vehicle_000_resident.sbp`) names them per body. The engine
     (`Play_sfx_c_<body>_engine`) starts when someone takes the wheel and dies (`_engine_kill`) when they leave or it's
     wrecked. Its event plays a start and three or four loops the game blends by engine speed; the bank's blend
@@ -768,8 +770,10 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
     play through an animation graph built from the same clips (`VehicleGraphLoader`), fading 0.3 s from gait to
     gait.
   - Put together from the pieces its level files list: the Walker Gear with its front and side shields
-    (`mgm1_shed0`, `mgm0_sids0/1`), the D-Walker with its head (`mgm1_head0`) and third arm (`mgm1_rarm0`). Both carry
-    the gatling (`mgm0_mgun0`) in the right hand and the missile pod (`mgm0_towm0`) in the left (`CNP_awp_r`/`_l`).
+    (`mgm1_shed0`, `mgm0_sids0/1`), the D-Walker with its head (`mgm1_head0`) and third arm (`mgm1_rarm0`). The
+    Walker Gear carries the gatling (`mgm0_mgun0`) in its right hand and the missile pod (`mgm0_towm0`) in its left
+    (`CNP_awp_r`/`_l`). The D-Walker carries one weapon, as the game's `TppWalkerGear2` hangs it: a weapon post
+    (`mgm0_attc0`) on its left hip (`CNP_HP_L_A`) and the gatling on the post's `CNP_WP`, 0.18-0.66 m out to its left.
     Each piece rides its bone as the clips move it.
   - Walking is ours (the game's is in the executable), paced by the clips' own root travel: it jogs at 5.7 m/s,
     steps at 1.8 m/s and rolls flat out at 16.8 m/s. Its legs are a stiff spring that holds its feet on the ground, so

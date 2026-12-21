@@ -174,6 +174,9 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 	/// <summary>The vehicle's guns (turrets, cannons, machine guns): the camera aims them freely.</summary>
 	public bool Armed => Components.GetAll<MgsvVehicleGun>().Any();
 
+	/// <summary>The driver's seat rides a turning bone (the ZHUK's turret hatch, a tank's cupola): his seated view turns with it.</summary>
+	bool SeatRides => Seat.IsValid() && GetComponent<MgsvVehiclePose>() is { } pose && pose.Riders.Contains( Seat.GameObject );
+
 	protected override void OnUpdate()
 	{
 		// The driver's machine reads the controls and sends them on, with what the view is on
@@ -688,12 +691,16 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 			camActive = false;
 			// A walker or the Battle Gear turns its hull to face the view; seen from a seat that turns with the hull, the view
 			// would chase itself round for ever. So first person keeps its own heading, as third person does.
-			if ( driver.IsValid() && !driver.IsProxy && ( walker.IsValid() || gear.IsValid() ) )
+			// ... and so would a driver's seat on a turret that turns to follow the view (the ZHUK's, a tank's cupola)
+			if ( driver.IsValid() && !driver.IsProxy && ( walker.IsValid() || gear.IsValid() || SeatRides ) )
 			{
 				if ( !eyeActive ) { eyeLook = view.Rotation.Angles().WithRoll( 0f ); eyeActive = true; }
 				var turn = Input.AnalogLook;
 				eyeLook = new Angles( ( eyeLook.pitch + turn.pitch ).Clamp( -70f, 80f ), MathX.DeltaDegrees( 0f, eyeLook.yaw + turn.yaw ), 0f );
 				view.Rotation = eyeLook.ToRotation();
+				// The seated facing kept to the view (it's taken from the chair, which turned): where his head looks to others,
+				// and the way out he's facing
+				if ( Seat.IsValid() ) driver.EyeAngles = ( Seat.WorldRotation.Inverse * view.Rotation ).Angles().WithRoll( 0f );
 			}
 			else eyeActive = false;
 			// In first person, armed: the view is through the primary gun's sight, zoomed, under its reticle

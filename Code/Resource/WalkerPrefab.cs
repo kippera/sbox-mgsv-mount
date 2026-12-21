@@ -11,11 +11,13 @@ namespace FoxEngine.Resource;
 /// <list type="bullet">
 /// <item>Put together from the pieces their level files list (walkergear_main_enemy.fox2, buddy_wg2_00.fox2): the
 /// Walker Gear with its front and side shields (mgm1_shed0, mgm0_sids0/1), the D-Walker with its head (mgm1_head0) and
-/// its third arm (mgm1_rarm0). Both carry the gatling (mgm0_mgun0) in their right hand and the missile pod (mgm0_towm0)
-/// in their left (CNP_awp_r / _l). Every piece rides its bone as the clips move it.</item>
+/// its third arm (mgm1_rarm0). The Walker Gear carries the gatling (mgm0_mgun0) in its right hand and the missile pod
+/// (mgm0_towm0) in its left (CNP_awp_r / _l); the D-Walker its gatling on a weapon post (mgm0_attc0) on its left hip
+/// (CNP_HP_L_A, the gun at the post's CNP_WP), as the game's TppWalkerGear2 hangs it. Every piece rides its bone as the
+/// clips move it.</item>
 /// <item>The guns are the game's rows: the gatling BL_mgm0_mgun0 with ATK_mgm0_mgun0 (the enemy's) or
-/// ATK_WalkerGear_MiniGun (the D-Walker's), and the missiles BL_mgm0_ammo0 with ATK_mgm0_ammo0 or
-/// ATK_WalkerGear_Missile and their 7.5 m blast. Their sounds are the walker bank's (se_b_mgm): sfx_w_wkrg_mg_lp and its
+/// ATK_WalkerGear_MiniGun (the D-Walker's), and the Walker Gear's missiles BL_mgm0_ammo0 with ATK_mgm0_ammo0 and their
+/// 7.5 m blast. Their sounds are the walker bank's (se_b_mgm): sfx_w_wkrg_mg_lp and its
 /// stop.</item>
 /// <item>Life 6000, as the game's missions set it (s10070's WALKERGEAR_LIFE); the resistance is ours.</item>
 /// </list>
@@ -45,8 +47,10 @@ internal sealed class WalkerPrefab( VehicleDef def, string modelPath ) : Resourc
 		{
 			("head", "mgm1_head0_def", false, "CNP_HEAD"),
 			("arm", "mgm1_rarm0_def", false, "CNP_HP_R_A"),
-			("gatling", "mgm0_mgun0_def", true, "CNP_awp_r"),
-			("missiles", "mgm0_towm0_def", true, "CNP_awp_l"),
+			// As the game's TppWalkerGear2 hangs it: a weapon post (mgm0_attc0) on its left hip, the gun on the post's
+			// CNP_WP. It carries the one weapon (the enemy's front hands, CNP_awp_r / _l, put it across its middle)
+			("post", "mgm0_attc0_def", true, "CNP_HP_L_A"),
+			("gatling", "mgm0_mgun0_def", true, "post:CNP_WP"),
 		},
 	};
 
@@ -155,10 +159,25 @@ internal sealed class WalkerPrefab( VehicleDef def, string modelPath ) : Resourc
 
 		// The pieces, riding their bones
 		var mounts = new Dictionary<string, (GameObject Go, VehicleLoader.Rig Rig, Model Model)>();
+		var placed = new Dictionary<string, (string Bone, Vector3 Offset)>();
 		foreach ( var (id, _, _, at) in Pieces[def.Id] )
 		{
 			var (pieceModel, pieceRig) = Piece( id );
-			if ( pieceModel is null || rig is null || !rig.PointBones.TryGetValue( at, out var on ) ) continue;
+			if ( pieceModel is null || rig is null ) continue;
+			(string Bone, Vector3 Offset) on;
+			int split = at.IndexOf( ':' );
+			if ( split > 0 )
+			{
+				// "piece:POINT": a point of a piece hung before it, which rides its body bone unmoved: so this one rides the
+				// same bone, further on (the piece's points stand where its build lifted it: back down by that)
+				string hostId = at.Substring( 0, split ), point = at.Substring( split + 1 );
+				if ( !placed.TryGetValue( hostId, out var host ) || !mounts.TryGetValue( hostId, out var hosted )
+					|| hosted.Rig is null || !hosted.Rig.Points.TryGetValue( point, out var sub ) ) continue;
+				on = (host.Bone, host.Offset + sub.Position - Vector3.Up * hosted.Rig.GroundOffset);
+			}
+			else if ( rig.PointBones.TryGetValue( at, out var bodyPoint ) ) on = bodyPoint;
+			else continue;
+			placed[id] = on;
 			var holder = new GameObject( go, true, id );
 			walker.Pieces.Add( holder );
 			walker.PieceBones.Add( on.Bone );
@@ -251,7 +270,10 @@ internal sealed class WalkerPrefab( VehicleDef def, string modelPath ) : Resourc
 		drive.GunnerSeat = chair;
 	}
 
-	/// <summary>The gatling in the right hand (primary) and the missile pod in the left (secondary), each pitching on its hand.</summary>
+	/// <summary>
+	/// The gatling (primary) and, on the Walker Gear, the missile pod (secondary): in its right and left hands, or on the
+	/// D-Walker's hip post; each pitching where it hangs.
+	/// </summary>
 	void Guns( GameObject go, Dictionary<string, (GameObject Go, VehicleLoader.Rig Rig, Model Model)> mounts )
 	{
 		if ( mounts.TryGetValue( "gatling", out var gatling ) && mounts.TryGetValue( "gatling model", out var gatlingLook ) )

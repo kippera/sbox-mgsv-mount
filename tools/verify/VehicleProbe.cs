@@ -370,10 +370,39 @@ public static class VehicleProbe
 				if ( cnp == null ) { Console.WriteLine( $"{game}: vehicles: points {pointFile}: not found" ); continue; }
 				foreach ( var point in cnp.Points ) Console.WriteLine( $"{game}: vehicles: points {System.IO.Path.GetFileName( pointFile )} {point}" );
 			}
-		foreach ( var piece in new[] { "mgm0_mgun0_def", "mgm0_towm0_def", "mgm1_shed0_def", "mgm0_sids0_def", "mgm0_sids1_def", "mgm1_head0_def", "mgm1_rarm0_def" } )
+		foreach ( var piece in new[] { "mgm0_mgun0_def", "mgm0_towm0_def", "mgm1_shed0_def", "mgm0_sids0_def", "mgm0_sids1_def", "mgm1_head0_def", "mgm1_rarm0_def", "mgm0_attc0_def" } )
 		{
 			string file = "/Assets/tpp/mecha/mgm/Scenes/" + piece;
 			if ( Read( file + ".fmdl" ) is null ) Fail( $"walkers: piece {piece} not found" );
+		}
+		// The D-Walker's gatling as WalkerPrefab hangs it: on the weapon post's CNP_WP, the post on the body's CNP_HP_L_A.
+		// It must lie wholly on the walker's left (Fox +x), clear of its middle
+		{
+			const string mgm = "/Assets/tpp/mecha/mgm/Scenes/";
+			System.Numerics.Vector3? Place( string model, string point )
+			{
+				var data = Read( mgm + model + ".fmdl" );
+				var cnpData = Read( mgm + model + ".fcnp" );
+				if ( data is null || cnpData is null ) return null;
+				var fmdl = FmdlFile.Read( data, FmdlNames.CreateDefault() );
+				var found = ConnectPointFile.Read( cnpData ).Find( point );
+				if ( found is null ) return null;
+				ulong parentHash = FmdlNames.Hash( found.Parent ?? "" ) & 0xFFFFFFFFFFFFUL;
+				var bone = fmdl.Bones.FirstOrDefault( b => string.Equals( b.Name, found.Parent, StringComparison.OrdinalIgnoreCase ) || ( b.NameHash & 0xFFFFFFFFFFFFUL ) == parentHash );
+				return bone is null ? null : new System.Numerics.Vector3( bone.WorldPosition.X, bone.WorldPosition.Y, bone.WorldPosition.Z ) + found.Translation;
+			}
+			var hip = Place( "mgm1_main0_def", "CNP_HP_L_A" );
+			var wp = Place( "mgm0_attc0_def", "CNP_WP" );
+			var gunData = Read( mgm + "mgm0_mgun0_def.fmdl" );
+			var gunBox = gunData is null ? null : FmdlFile.Read( gunData, FmdlNames.CreateDefault() ).Bounds;
+			if ( hip is null || wp is null || gunBox is null ) Fail( $"d-walker: not found:{( hip is null ? " hip point" : "" )}{( wp is null ? " post point" : "" )}{( gunBox is null ? " gun bounds" : "" )}" );
+			else
+			{
+				var at = hip.Value + wp.Value;
+				float from = at.X + gunBox.Min.X, to = at.X + gunBox.Max.X;
+				Console.WriteLine( $"{game}: vehicles: d-walker gatling at {at} (Fox m), across {from:0.00} .. {to:0.00} m (left +)" );
+				if ( from < 0.05f ) Fail( $"d-walker: the gatling reaches {from:0.00} m across, into the walker's middle" );
+			}
 		}
 		foreach ( var row in new[] { "BL_mgm0_mgun0", "BL_mgm0_ammo0" } ) if ( tables.Row( "bullet", row ) is null ) Fail( $"walkers: no bullet row {row}" );
 		foreach ( var row in new[] { "ATK_mgm0_mgun0", "ATK_mgm0_ammo0", "ATK_WalkerGear_MiniGun", "ATK_WalkerGear_Missile" } ) if ( !tables.Damage.ContainsKey( row ) ) Fail( $"walkers: no attack row {row}" );
