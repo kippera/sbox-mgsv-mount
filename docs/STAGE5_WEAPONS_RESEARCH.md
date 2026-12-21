@@ -317,6 +317,22 @@ event to the engine's networked shots. Column findings beyond the table above:
 - Player fire events exist as `sfx_w_p_<root>_m_active` for rifles, MGs, SMGs, shotguns, snipers and launchers, and
   `sfx_w_p_<root>_active` for handguns and missiles.
 
+First person (built 2026-12-21): the game has one first-person-only clip (`snapar00_0_s_gl00_0_rld_fps`); its first
+person shows the player's full-body clips with the camera at the eyes. Findings:
+
+- Per gun family an archive `/Assets/tpp/motion/mtar/player2/Receiver/pl_rcvr_<family>.mtar` (ar00-ar03, gl00/02/03/04,
+  hg00-hg11, mg01-03, ms00-03, sg01-04, sm00-02, sr00-05, a few `_v0n` variants), all named by the mtar dictionary.
+  The family is the receiver model's code (`hg00` of `hg00_main0_def`).
+- `fre` is fire: `_s_fre` one shot (35 frames for rifles), `_s_fre1`/`_s_fre2` a shot and a shot that works the bolt
+  or pump, `_s_fre_max` full auto, `_s_fre_rld` the reload (180 frames for rifles), `_s_fre_emp_rld` from empty,
+  `_rld_st`/`_lp`/`_ed` or `_rld_1`..`_4` a reload a round at a time. `_c_` crouched, `_q_` and `_p_` other stances.
+- Every shot and reload starts in the same aim pose. Some families borrow: ar03 and sr00 shoot with ar00's clip, sr03
+  and sg04 with ar01's, hg10 with hg00's, ms01's archive holds ms04's clips.
+- In that pose a rifle's grip is 2.5-5 in ahead of the eyes, 3 in right and 7.5 in below; a handgun's 16 in ahead.
+- `player2_resident.mtar` (1285 clips) holds the stances, walks and aim sweeps (`snapasr_s_fre_pose_25`: 25 frames,
+  pitch by yaw).
+- Probes: `MOTION_LIST`, `MOTION_AIM`; `WEAPONS_ARMS=<family>|1` (with `WEAPONS_ARMS_OUT`, `WEAPONS_ARMS_FRAME`).
+
 The plan as written:
 
 

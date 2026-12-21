@@ -1,0 +1,359 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace FoxEngine.Formats
+{
+	// Inside the namespace: under s&box a file-level using loses to Sandbox's global Vector3
+	using System.Numerics;
+
+	/// <summary>The player's clips for one gun family, decoded for Snake (<see cref="PlayerArms.Clips"/>).</summary>
+	public sealed class PlayerArmClips
+	{
+		/// <summary>The family's archive ("/Assets/tpp/motion/mtar/player2/Receiver/pl_rcvr_ar00.mtar").</summary>
+		public string Archive;
+
+		/// <summary>A shot (the recoil, and the bolt or pump of a gun that cycles by hand); its first frame is the aim.</summary>
+		public AnimationClip Fire;
+
+		/// <summary>The reload, one clip or the game's pieces of one played in a row; null when the family has none.</summary>
+		public AnimationClip Reload;
+
+		public IEnumerable<AnimationClip> All => new[] { Fire, Reload }.Where( c => c != null );
+	}
+
+	/// <summary>
+	/// Snake's own arms for first person (stage 5c): The Phantom Pain's first-person aim shows the player's full-body
+	/// clips with the camera at his eyes, so the view keeps only his arms and hands (<see cref="KeepArms"/>) and plays his
+	/// clips for the gun held, each placed so his eyes are at the origin looking down +X along the barrel
+	/// (<see cref="ViewPlace"/>). The clips are each gun family's own: the receiver's model code names a player archive,
+	/// /Assets/tpp/motion/mtar/player2/Receiver/pl_rcvr_&lt;family&gt;.mtar (ar00, hg01, sr02 ...), holding its shot
+	/// (snap&lt;family&gt;_s_fre: the recoil; _s_fre2 also works a bolt or pump) and its reload (_s_fre_rld, or the game's
+	/// pieces of one: start, a round at a time, end). A few families borrow another's clips, as their archives do.
+	/// </summary>
+	public static class PlayerArms
+	{
+		public const string Body = "/Assets/tpp/chara/sna/Scenes/sna0_main0_def.fmdl";
+		public const string BionicArm = "/Assets/tpp/chara/sna/Scenes/sna0_arm0_cov.fmdl";
+		public const string Rig = "/Assets/tpp/rig/frig/human_finger.frig";
+		const string Archives = "/Assets/tpp/motion/mtar/player2/Receiver/pl_rcvr_";
+		const string Clips_ = "/Assets/tpp/motion/SI_game/fani/bodies/snap/";
+
+		public const string RightHand = "SKL_023_RHAND";
+		static readonly string[] ArmRoots = { "SKL_011_LUARM", "SKL_021_RUARM" };
+		static readonly string[] Forearms = { "SKL_012_LFARM", "SKL_022_RFARM" };
+		static readonly string[] Eyes = { "SKL_430_EYEL", "SKL_431_EYER" };
+
+		/// <summary>
+		/// The gun's place on the right hand: the soldiers' grip (SoldierArms.HandOffset and HandRotation, measured on the
+		/// same skeleton): 3.15 in along the hand, barrel along the hand's -Y, top along its +X.
+		/// </summary>
+		public static readonly BoneTransform GunInHand = new BoneTransform( new Vector3( 0, -3.15f, 0 ), Quaternion.Normalize( Quaternion.CreateFromRotationMatrix( new Matrix4x4(
+			0, -1, 0, 0,
+			0, 0, -1, 0,
+			1, 0, 0, 0,
+			0, 0, 0, 1 ) ) ) );
+
+		/// <summary>Where the eyes are from the head bone in Snake's bind pose (s&amp;box inches), when the eye bones are missing.</summary>
+		static readonly Vector3 EyeFromHead = new Vector3( 4.17f, 0, 3.43f );
+
+		/// <summary>Families whose archives hold another family's clips for some moves, tried after their own.</summary>
+		static readonly Dictionary<string, string> Borrowed = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase )
+		{
+			["ar03"] = "ar00", ["sr00"] = "ar00", ["sr03"] = "ar01", ["sg04"] = "ar01", ["hg10"] = "hg00", ["ms01"] = "ms04",
+		};
+
+		/// <summary>Snake's body and bionic arm: no head (the view never shows it).</summary>
+		public static CharacterRecipe Recipe()
+		{
+			var recipe = new CharacterRecipe { Id = "player/snake_arms", Title = "Snake's arms", Group = "Player" };
+			recipe.Models.Add( Body );
+			recipe.Models.Add( BionicArm );
+			return recipe;
+		}
+
+		/// <summary>The gun family of a weapon: its receiver model's code ("hg00" of hg00_main0_def.parts); null when none.</summary>
+		public static string Family( WeaponRecipe weapon )
+		{
+			var receiver = weapon?.Parts.FirstOrDefault( p => p.Slot == WeaponSlot.Receiver )?.Parts;
+			if ( string.IsNullOrEmpty( receiver ) ) return null;
+			string name = System.IO.Path.GetFileNameWithoutExtension( receiver );
+			int cut = name.IndexOf( '_' );
+			string code = cut > 0 ? name.Substring( 0, cut ) : name;
+			return code.Length == 4 && char.IsLetter( code[0] ) && char.IsLetter( code[1] ) && char.IsDigit( code[2] ) && char.IsDigit( code[3] ) ? code.ToLowerInvariant() : null;
+		}
+
+		/// <summary>The family's archive, as the game names it (sg03's is sg03_v00); null when it has none.</summary>
+		public static string ArchiveFor( string family, Func<string, bool> exists )
+		{
+			if ( family == null ) return null;
+			foreach ( var path in new[] { $"{Archives}{family}.mtar", $"{Archives}{family}_v00.mtar" } )
+				if ( exists( path ) ) return path;
+			return null;
+		}
+
+		static string ClipPath( string name )
+		{
+			int cut = name.IndexOf( '_' );
+			return Clips_ + ( cut > 0 ? name.Substring( 0, cut ) : name ) + "/" + name;
+		}
+
+		/// <summary>
+		/// The family's shot and reload decoded for <paramref name="geometry"/> (Snake), named "fire" and "reload"; null when
+		/// it has no archive or no shot. <paramref name="cocking"/> picks the shot that also works the bolt or pump.
+		/// </summary>
+		public static PlayerArmClips Clips( string family, bool cocking, Func<string, byte[]> read, CharacterGeometry geometry, List<string> problems )
+		{
+			string path = ArchiveFor( family, p => read( p ) != null );
+			if ( path == null ) return null;
+			var archive = MtarFile.Read( read( path ) );
+			var rig = FoxRig.Read( read( Rig ) ?? throw new System.IO.InvalidDataException( $"rig {Rig} missing" ) );
+			var prefixes = new List<string> { "snap" + family };
+			if ( Borrowed.TryGetValue( family, out var other ) ) prefixes.Add( "snap" + other );
+
+			int Find( string name ) => archive.IndexOf( MtarFile.HashClipPath( ClipPath( name ), false ), false );
+			string First( params string[] patterns )
+			{
+				foreach ( var pattern in patterns )
+					foreach ( var prefix in prefixes )
+						if ( Find( prefix + pattern ) >= 0 ) return prefix + pattern;
+				return null;
+			}
+			AnimationClip Decode( string name, string role )
+			{
+				var clip = MotionDecoder.Decode( archive.ReadClip( Find( name ) ), rig, geometry, path + "#" + name );
+				if ( clip == null ) { problems?.Add( $"{name} drives none of Snake's bones" ); return null; }
+				clip.Name = role;
+				clip.Looping = false;
+				return clip;
+			}
+
+			var result = new PlayerArmClips { Archive = path };
+			string fire = ( cocking ? First( "_s_fre2", "_1_s_fre2" ) : null )
+				?? First( "_s_fre", "_aw1_s_fre", "_aw0_s_fre", "_1_s_fre", "_s_fre1", "_1_s_fre1", "_s_fre2" );
+			if ( fire == null ) { problems?.Add( $"{family}: no shot in {path}" ); return null; }
+			result.Fire = Decode( fire, "fire" );
+			if ( result.Fire == null ) return null;
+
+			string reload = First( "_s_fre_rld", "_aw0_s_fre_rld", "_s_fre_emp_rld", "_1_s_fre_emp_rld", "_s_fre_rld_mag" );
+			if ( reload != null ) result.Reload = Decode( reload, "reload" );
+			else
+			{
+				// The game's reload in pieces: a start, a round at a time, an end
+				foreach ( var pieces in new[] { new[] { "_s_fre_rld_st", "_s_fre_rld_lp", "_s_fre_rld_ed" }, new[] { "_s_fre_rld_1", "_s_fre_rld_2", "_s_fre_rld_3", "_s_fre_rld_4" }, new[] { "_s_fre_rld_lp" }, new[] { "_s_fre_rld_2" } } )
+				{
+					var names = pieces.Select( p => First( p ) ).Where( n => n != null ).ToList();
+					if ( names.Count == 0 ) continue;
+					var decoded = names.Select( n => Decode( n, "reload" ) ).Where( c => c != null ).ToList();
+					if ( decoded.Count == 0 ) continue;
+					result.Reload = decoded[0];
+					for ( int i = 1; i < decoded.Count; i++ ) result.Reload = Append( result.Reload, decoded[i] );
+					result.Reload.Source = path + "#" + string.Join( "+", names );
+					break;
+				}
+				// A variant's own reload (sm02's), after the pieces: sg03's is one shell of its variant
+				if ( result.Reload == null && First( "_1_s_fre_rld" ) is { } variant ) result.Reload = Decode( variant, "reload" );
+			}
+			return result;
+		}
+
+		/// <summary>One clip after another, as one: each bone's samples in a row (a bone one clip leaves still keeps its last place).</summary>
+		public static AnimationClip Append( AnimationClip first, AnimationClip second )
+		{
+			var result = new AnimationClip { Name = first.Name, Source = first.Source, FrameRate = first.FrameRate, FrameCount = first.FrameCount + second.FrameCount };
+			foreach ( var hash in first.Tracks.Keys.Union( second.Tracks.Keys ) )
+			{
+				first.Tracks.TryGetValue( hash, out var a );
+				second.Tracks.TryGetValue( hash, out var b );
+				var track = new AnimationTrack { BoneHash = hash, BoneName = a?.BoneName ?? b?.BoneName };
+				track.Rotations = Join( a?.Rotations, first.FrameCount, b?.Rotations, second.FrameCount );
+				track.Positions = Join( a?.Positions, first.FrameCount, b?.Positions, second.FrameCount );
+				result.Tracks[hash] = track;
+			}
+			return result;
+		}
+
+		static T[] Join<T>( T[] a, int aFrames, T[] b, int bFrames )
+		{
+			if ( ( a == null || a.Length == 0 ) && ( b == null || b.Length == 0 ) ) return null;
+			var result = new T[aFrames + bFrames];
+			for ( int f = 0; f < aFrames; f++ ) result[f] = a is { Length: > 0 } ? a[Math.Min( f, a.Length - 1 )] : b[0];
+			for ( int f = 0; f < bFrames; f++ ) result[aFrames + f] = b is { Length: > 0 } ? b[Math.Min( f, b.Length - 1 )] : a[a.Length - 1];
+			return result;
+		}
+
+		/// <summary>The bones of the arms: both upper arms and everything below them (hands, fingers, the bionic arm's own).</summary>
+		public static bool[] ArmBones( CharacterGeometry geometry )
+		{
+			var arm = new bool[geometry.Bones.Count];
+			foreach ( var name in ArmRoots )
+			{
+				int root = geometry.FindBone( name );
+				if ( root >= 0 ) arm[root] = true;
+			}
+			// Parents come before children
+			for ( int b = 0; b < arm.Length; b++ )
+				if ( geometry.Bones[b].Parent >= 0 && arm[geometry.Bones[b].Parent] ) arm[b] = true;
+			return arm;
+		}
+
+		/// <summary>
+		/// How much of each upper arm stays, from the elbow up: the view is moved forward of the eyes (the hands sit in view,
+		/// not under the chin), which brings the shoulders up to the camera, so they go.
+		/// </summary>
+		const float UpperArmKept = 0.55f;
+
+		/// <summary>
+		/// Drops every triangle that isn't mostly forearm and hand, or the lower part of an upper arm
+		/// (<see cref="UpperArmKept"/>), and every mesh left without one. Returns the triangles kept.
+		/// </summary>
+		public static int KeepArms( CharacterGeometry geometry )
+		{
+			var arm = ArmBones( geometry );
+			// The upper arms, shoulder to elbow (bind positions), and every bone that moves with one but not with the forearm (twist helpers)
+			var upperBones = new int[geometry.Bones.Count];
+			for ( int b = 0; b < upperBones.Length; b++ ) upperBones[b] = -1;
+			var uppers = new List<(int Bone, Vector3 Shoulder, Vector3 Elbow)>();
+			for ( int side = 0; side < ArmRoots.Length; side++ )
+			{
+				int upper = geometry.FindBone( ArmRoots[side] ), elbow = geometry.FindBone( Forearms[side] );
+				if ( upper < 0 || elbow < 0 ) continue;
+				uppers.Add( (upper, geometry.Bones[upper].Position, geometry.Bones[elbow].Position) );
+				upperBones[upper] = uppers.Count - 1;
+			}
+			for ( int b = 0; b < upperBones.Length; b++ )
+			{
+				int parent = geometry.Bones[b].Parent;
+				if ( upperBones[b] < 0 && parent >= 0 && upperBones[parent] >= 0 && !Forearms.Contains( geometry.Bones[b].Name ) ) upperBones[b] = upperBones[parent];
+			}
+			int kept = 0;
+			foreach ( var batch in geometry.Batches )
+			{
+				var indices = batch.Mesh.Indices;
+				var keep = new List<int>( indices.Count );
+				for ( int t = 0; t + 2 < indices.Count; t += 3 )
+				{
+					if ( !OnArm( batch, indices[t], arm, upperBones, uppers ) || !OnArm( batch, indices[t + 1], arm, upperBones, uppers ) || !OnArm( batch, indices[t + 2], arm, upperBones, uppers ) ) continue;
+					keep.Add( indices[t] );
+					keep.Add( indices[t + 1] );
+					keep.Add( indices[t + 2] );
+				}
+				indices.Clear();
+				indices.AddRange( keep );
+				kept += keep.Count / 3;
+			}
+			geometry.Batches.RemoveAll( b => b.Mesh.Indices.Count == 0 );
+			return kept;
+		}
+
+		static bool OnArm( CharacterBatch batch, int vertex, bool[] arm, int[] upperBones, List<(int Bone, Vector3 Shoulder, Vector3 Elbow)> uppers )
+		{
+			float on = 0, upper = 0;
+			for ( int k = 0; k < 4; k++ )
+			{
+				int bone = batch.Bones[vertex * 4 + k];
+				if ( bone < 0 || bone >= arm.Length || !arm[bone] ) continue;
+				float weight = batch.Weights[vertex * 4 + k];
+				on += weight;
+				if ( upperBones[bone] >= 0 ) upper += weight;
+			}
+			if ( on < 0.5f ) return false;
+			if ( on - upper >= 0.5f ) return true;
+			// Mostly upper arm: only its lower part, toward the elbow
+			var at = batch.Mesh.Positions[vertex];
+			foreach ( var u in uppers )
+			{
+				var along = u.Elbow - u.Shoulder;
+				float t = Vector3.Dot( at - u.Shoulder, along ) / Math.Max( along.LengthSquared(), 1e-6f );
+				if ( t >= 1 - UpperArmKept && Vector3.Distance( at, u.Shoulder + along * Math.Clamp( t, 0, 1 ) ) < along.Length() ) return true;
+			}
+			return false;
+		}
+
+		/// <summary>
+		/// Where to put <paramref name="clip"/> (applied to every root bone, s&amp;box space) so its first frame has the eyes at
+		/// the origin and the barrel along +X, the body upright. <paramref name="gunInHand"/> is the gun's place on the right
+		/// hand (the soldiers' grip); <paramref name="gun"/> is then where the gun is at that frame.
+		/// </summary>
+		public static BoneTransform ViewPlace( CharacterGeometry geometry, AnimationClip clip, BoneTransform gunInHand, out BoneTransform gun )
+		{
+			var model = new CharacterPose( geometry, clip, CharacterPose.RootMotion.Keep ).Model( 0 );
+			int hand = geometry.FindBone( RightHand );
+			var held = hand >= 0 ? model[hand].Then( gunInHand ) : BoneTransform.Identity;
+			var eye = Eye( geometry, model );
+
+			var forward = Vector3.Normalize( held.ApplyDirection( Vector3.UnitX ) );
+			var up = Vector3.UnitZ - forward * Vector3.Dot( Vector3.UnitZ, forward );
+			up = up.LengthSquared() < 1e-6f ? Vector3.UnitZ : Vector3.Normalize( up );
+			var left = Vector3.Cross( up, forward );
+			// Row-vector matrices: each row is where an axis goes
+			var view = Quaternion.Normalize( Quaternion.CreateFromRotationMatrix( new Matrix4x4(
+				forward.X, forward.Y, forward.Z, 0,
+				left.X, left.Y, left.Z, 0,
+				up.X, up.Y, up.Z, 0,
+				0, 0, 0, 1 ) ) );
+
+			var place = Inverse( new BoneTransform( eye, view ) );
+			gun = place.Then( held );
+			return place;
+		}
+
+		/// <summary>
+		/// Where the gun rests in view (forward, left, up from the eyes; inches): ahead of the eyes and a little right and
+		/// below, so the hands and gun sit in the picture rather than under the chin as the game's camera-at-the-eyes has
+		/// them. The arms move with it (<see cref="ViewShift"/>).
+		/// </summary>
+		public static readonly Vector3 RestingGrip = new Vector3( 13f, -2.5f, -5.5f );
+
+		/// <summary>How far to move the whole view so a gun resting at <paramref name="gun"/> (from <see cref="ViewPlace"/>) rests at <see cref="RestingGrip"/>; never back.</summary>
+		public static BoneTransform ViewShift( BoneTransform gun )
+			=> new BoneTransform( new Vector3( Math.Max( RestingGrip.X - gun.Position.X, 0 ), RestingGrip.Y - gun.Position.Y, RestingGrip.Z - gun.Position.Z ), Quaternion.Identity );
+
+		/// <summary>
+		/// Bones a clip doesn't drive that should move like one it does: the bionic arm's fingers (its own bones, which the
+		/// player's clips don't name) curl as the left hand's fingers do, each with the nearest finger at the same depth.
+		/// </summary>
+		public static Dictionary<int, int> Twins( CharacterGeometry geometry )
+		{
+			var twins = new Dictionary<int, int>();
+			int hand = geometry.FindBone( "SKL_013_LHAND" );
+			if ( hand < 0 ) return twins;
+			int bodyPiece = geometry.Bones[hand].Piece;
+			var bodyRoots = Enumerable.Range( 0, geometry.Bones.Count ).Where( b => geometry.Bones[b].Parent == hand && geometry.Bones[b].Piece == bodyPiece && HasChild( geometry, b ) ).ToList();
+			if ( bodyRoots.Count == 0 ) return twins;
+			foreach ( int root in Enumerable.Range( 0, geometry.Bones.Count ).Where( b => geometry.Bones[b].Parent == hand && geometry.Bones[b].Piece != bodyPiece ) )
+			{
+				int twin = bodyRoots.OrderBy( b => Vector3.DistanceSquared( geometry.Bones[b].Position, geometry.Bones[root].Position ) ).First();
+				for ( int own = root; own >= 0 && twin >= 0; own = FirstChild( geometry, own ), twin = FirstChild( geometry, twin ) ) twins[own] = twin;
+			}
+			return twins;
+		}
+
+		static bool HasChild( CharacterGeometry geometry, int bone ) => FirstChild( geometry, bone ) >= 0;
+		static int FirstChild( CharacterGeometry geometry, int bone ) => geometry.Bones.FindIndex( b => b.Parent == bone );
+
+		/// <summary>One frame of a placed clip as local transforms (s&amp;box space): the roots moved by <paramref name="place"/>, the twins copied.</summary>
+		public static void Frame( CharacterPose pose, int frame, BoneTransform place, Dictionary<int, int> twins, BoneTransform[] locals )
+		{
+			pose.Local( frame, locals );
+			var bones = pose.Geometry.Bones;
+			for ( int b = 0; b < locals.Length; b++ ) if ( bones[b].Parent < 0 ) locals[b] = place.Then( locals[b] );
+			foreach ( var pair in twins ) locals[pair.Key].Rotation = locals[pair.Value].Rotation;
+		}
+
+		/// <summary>Between the eyes, in a model pose (s&amp;box space).</summary>
+		public static Vector3 Eye( CharacterGeometry geometry, BoneTransform[] model )
+		{
+			int left = geometry.FindBone( Eyes[0] ), right = geometry.FindBone( Eyes[1] );
+			if ( left >= 0 && right >= 0 ) return ( model[left].Position + model[right].Position ) / 2;
+			int head = geometry.FindBone( "SKL_004_HEAD" );
+			return head >= 0 ? model[head].Apply( EyeFromHead ) : Vector3.Zero;
+		}
+
+		public static BoneTransform Inverse( BoneTransform t )
+		{
+			var turn = Quaternion.Conjugate( t.Rotation );
+			return new BoneTransform( -Vector3.Transform( t.Position, turn ), turn );
+		}
+	}
+}

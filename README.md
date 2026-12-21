@@ -45,7 +45,8 @@ hand, ...) and, for the R&D weapons, paint colours as material groups. MGSV sold
 right hand (5b, built 2026-12-21; the gun in the hand seen in s&box), firing from its muzzle with its own flash and gunshot.
 Player guns (5c, built 2026-12-21, not yet seen in s&box): every TPP gun with stats is a weapon on the spawn menu's
 Weapons page, with the game's rate, trigger, magazine, carried rounds, spread and damage, its own fire sound and flash.
-See "Weapons" below and
+In first person Snake's own arms hold it, playing the game's aim, shot and reload for its gun family (not yet seen in
+s&box). See "Weapons" below and
 `docs/STAGE5_WEAPONS_RESEARCH.md`.
 
 Models and Materials are static props (stage 1), checked in s&box on 2026-12-17 for both games. Materials are partial:
@@ -434,6 +435,19 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
     (5 m, the hand grenade's blast).
   - **Spread:** the game's least and most, degrees, blooming with each shot and settling in the time its recovery
     rate takes.
+  - **First person** (`PlayerArms`, `PlayerArmsLoader`; built 2026-12-21, not yet seen in s&box): Snake's arms and
+    hands (his body and bionic arm cut down to the forearms, hands and lower upper arms) hold the gun, playing the
+    game's own player clips for its family. The receiver model's code names the archive
+    (`/Assets/tpp/motion/mtar/player2/Receiver/pl_rcvr_<family>.mtar`: ar00, hg01, sr02 ...), which holds the shot
+    (`snap<family>_s_fre`; bolt and pump guns take `_s_fre2`, which also works the action) and the reload (`_s_fre_rld`,
+    `_s_fre_emp_rld`, or the game's pieces of one in a row). The game's first person is these full-body clips with
+    the camera at his eyes: each clip is placed so his eyes are at the camera and the barrel points at the crosshair,
+    then moved forward so the hands sit in view (`PlayerArms.RestingGrip`). The aim (the shot's first frame) holds
+    still, a shot plays its recoil (hurried to the rate), a reload plays over the gun's reload time; raised to the
+    eye the arms move so the gun is under the eye. 36 families have clips; the rest (traps, shields, a few odd guns)
+    show the gun alone at the hip. One model per family, `player/arms_<family>.vmdl`, built the first time a gun of
+    that family is held. The bionic arm's fingers curl as the left hand's do. Not covered: the gun's own parts (slide,
+    bolt, magazine) don't move, the reload sounds aren't played.
   - **Reload:** a length per kind (the game's come from animations not played here), over its reload speed.
   The gun shows in the right hand (`hold_r`) and, in first person, in front of the camera at the hip; the secondary
   button raises it to the eye (a scoped gun zooms by its scope). Each shot plays its MuzzleFlash at its muzzle point and
@@ -868,7 +882,7 @@ weapon and body part.
   `VFX_SHAPES=1` adds each shape's emitter, life, cells and material, `VFX_SIM=dir` writes per-frame particle CSVs);
   for weapons `WEAPONS=1` (the tables read, the catalogue and every weapon assembled: problems, muzzles, effects;
   `WEAPONS_LIST=text`, `WEAPONS_SHOW=text` for one weapon's parts and points, `WEAPONS_RENDER=a,b WEAPONS_OUT=dir`
-  exports renders with `WEAPONS_PAINT=n`, `WEAPONS_HIDDEN=1` lists the parts' hidden mesh groups, `WEAPONS_PHYSICS=1` each one's collision, `WEAPONS_STATS=<id>` a gun's stat rows).
+  exports renders with `WEAPONS_PAINT=n`, `WEAPONS_HIDDEN=1` lists the parts' hidden mesh groups, `WEAPONS_PHYSICS=1` each one's collision, `WEAPONS_STATS=<id>` a gun's stat rows, `WEAPONS_ARMS=<family>|1` the first-person arms: clips picked, where the gun rests, an OBJ from the eye with `WEAPONS_ARMS_OUT`).
 
 `GAME=survive` limits a run to Metal Gear Survive (it runs every probe The Phantom Pain does);
 `QARXML=<folder>` compares each QAR archive with GzsTool's XML listing of it (kapuragu/FoxQarXml, MIT, e.g. its

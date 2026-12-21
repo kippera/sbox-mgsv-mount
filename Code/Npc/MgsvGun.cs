@@ -16,6 +16,9 @@ public sealed class MgsvGun : BaseCombatWeapon
 	/// <summary>The gun's model (a mount:// weapon model, 5a).</summary>
 	[Property, Group( "MGSV" )] public string ModelPath { get; set; }
 
+	/// <summary>Snake's arms for its family in first person (<see cref="Resource.PlayerArmsLoader"/>); none: the gun alone.</summary>
+	[Property, Group( "MGSV" )] public string ArmsPath { get; set; }
+
 	/// <summary>Its fire sound root ("ar00").</summary>
 	[Property, Group( "MGSV" )] public string SoundRoot { get; set; }
 
@@ -49,6 +52,12 @@ public sealed class MgsvGun : BaseCombatWeapon
 	float raise;
 	GameObject viewGun;
 
+	/// <summary>Snake's arms in view (null without them), the gun on their right hand, and where it rests in them.</summary>
+	GameObject viewRig;
+	SkinnedModelRenderer arms;
+	global::Transform restingGun;
+	bool wasReloading;
+
 	protected override void OnAwake()
 	{
 		base.OnAwake();
@@ -68,26 +77,91 @@ public sealed class MgsvGun : BaseCombatWeapon
 		if ( IsProxy ) return;
 		Aiming = IsHeld && Input.Down( "attack2" ) && !IsReloading;
 		raise = MathX.Approach( raise, Aiming ? 1f : 0f, Time.Delta * 6f );
-		if ( viewGun.IsValid() )
+		float t = raise * raise * ( 3f - 2f * raise );
+		// Through a scope there is only the scope's view
+		bool scoped = ScopeZoom > 1f && raise > 0.95f;
+		if ( arms.IsValid() )
 		{
-			float t = raise * raise * ( 3f - 2f * raise );
-			viewGun.LocalPosition = Vector3.Lerp( HipOffset, EyeOffset, t );
-			// Through a scope there is only the scope's view
-			viewGun.Enabled = !( ScopeZoom > 1f && raise > 0.95f );
+			// Raised: the arms move so the gun goes from where it rests to under the eye, its barrel on the crosshair
+			var aim = new global::Transform( new Vector3( MathF.Max( restingGun.Position.x, 4f ), 0f, EyeOffset.z ) );
+			var turn = aim.Rotation * restingGun.Rotation.Inverse;
+			var shift = aim.Position - turn * restingGun.Position;
+			viewRig.LocalPosition = Vector3.Lerp( Vector3.Zero, shift, t );
+			viewRig.LocalRotation = Rotation.Slerp( Rotation.Identity, turn, t );
+			viewRig.Enabled = !scoped;
+			UpdateArms();
 		}
+		else if ( viewGun.IsValid() )
+		{
+			viewGun.LocalPosition = Vector3.Lerp( HipOffset, EyeOffset, t );
+			viewGun.Enabled = !scoped;
+		}
+	}
+
+	/// <summary>The arms' clip: the reload as it starts (fitted to its time), back to the aim when a shot or reload ends.</summary>
+	void UpdateArms()
+	{
+		if ( IsReloading && !wasReloading ) PlayArms( Resource.PlayerArmsLoader.Reload, ReloadTime );
+		wasReloading = IsReloading;
+		if ( arms.Sequence.Name != Resource.PlayerArmsLoader.Idle && ( arms.Sequence.IsFinished || !IsReloading && arms.Sequence.Name == Resource.PlayerArmsLoader.Reload ) )
+		{
+			arms.Sequence.Name = Resource.PlayerArmsLoader.Idle;
+			arms.Sequence.Looping = true;
+			arms.PlaybackRate = 1f;
+		}
+	}
+
+	/// <summary>Plays one of the arms' clips from its start: a reload over <paramref name="seconds"/>, a shot within them.</summary>
+	void PlayArms( string clip, float seconds )
+	{
+		if ( !arms.IsValid() || arms.Model is not { } model || !Enumerable.Range( 0, model.AnimationCount ).Any( i => model.GetAnimationName( i ) == clip ) ) return;
+		arms.Sequence.Name = clip;
+		arms.Sequence.Looping = false;
+		arms.Sequence.Time = 0f;
+		float length = arms.Sequence.Duration;
+		// A reload takes the gun's reload time exactly; a shot is hurried only when the next comes sooner
+		bool fit = seconds > 0f && length > 0f && ( clip == Resource.PlayerArmsLoader.Reload || length > seconds );
+		arms.PlaybackRate = fit ? length / seconds : 1f;
+	}
+
+	/// <summary>The gun stays in the right hand as the arms move (the soldiers' grip, on the same skeleton).</summary>
+	protected override void OnPreRender()
+	{
+		base.OnPreRender();
+		if ( !arms.IsValid() || !viewGun.IsValid() || !arms.TryGetBoneTransformLocal( Formats.PlayerArms.RightHand, out var hand ) ) return;
+		viewGun.LocalTransform = hand.ToWorld( new global::Transform( SoldierArms.HandOffset, SoldierArms.HandRotation ) );
 	}
 
 	Model GunModel => !string.IsNullOrEmpty( ModelPath ) && Model.Load( ModelPath ) is { IsError: false } model ? model : null;
 
-	/// <summary>No arms rig: the gun itself in front of the camera, at the hip or raised to the eye.</summary>
+	/// <summary>
+	/// In front of the camera: Snake's arms holding the gun, playing the game's clips for its family (his eyes at the
+	/// camera); without them, the gun itself at the hip or raised to the eye.
+	/// </summary>
 	protected override void CreateViewModel()
 	{
 		if ( ViewModel.IsValid() || IsProxy || Holder is not PlayerController || GunModel is not { } model ) return;
 		var go = new GameObject( GameObject, false, "MGSV view model" );
 		go.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked | GameObjectFlags.Absolute;
 		go.Tags.Add( "firstperson", "viewmodel" );
-		viewGun = new GameObject( go, true, "gun" );
-		viewGun.LocalPosition = HipOffset;
+		if ( !string.IsNullOrEmpty( ArmsPath ) && Model.Load( ArmsPath ) is { IsError: false, AnimationCount: > 0 } armsModel
+			&& Resource.PlayerArmsLoader.TryGetRestingGun( ArmsPath, out restingGun ) )
+		{
+			viewRig = new GameObject( go, true, "arms" );
+			arms = viewRig.AddComponent<SkinnedModelRenderer>();
+			arms.Model = armsModel;
+			arms.UseAnimGraph = false;
+			arms.RenderType = ModelRenderer.ShadowRenderType.Off;
+			arms.Sequence.Name = Resource.PlayerArmsLoader.Idle;
+			arms.Sequence.Looping = true;
+			viewGun = new GameObject( viewRig, true, "gun" );
+			viewGun.LocalTransform = restingGun;
+		}
+		else
+		{
+			viewGun = new GameObject( go, true, "gun" );
+			viewGun.LocalPosition = HipOffset;
+		}
 		var renderer = viewGun.AddComponent<ModelRenderer>();
 		renderer.Model = model;
 		renderer.RenderType = ModelRenderer.ShadowRenderType.Off;
@@ -128,6 +202,7 @@ public sealed class MgsvGun : BaseCombatWeapon
 		var direction = ( shot.HitPosition - muzzle.Position ).Normal;
 		if ( direction.IsNearZeroLength ) direction = muzzle.Rotation.Forward;
 		if ( Flash is not null ) MgsvEffects.Play( Flash, muzzle.Position, Rotation.LookAt( direction ) );
+		if ( arms.IsValid() ) PlayArms( Resource.PlayerArmsLoader.Fire, PrimaryDelay );
 		SoldierArms.PlayShot( SoundRoot, muzzle.Position, player: true, volume: Volume );
 	}
 

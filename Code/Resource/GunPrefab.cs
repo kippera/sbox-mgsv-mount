@@ -10,7 +10,7 @@ namespace FoxEngine.Resource;
 /// hand and lying in the world, its muzzle point and flash, and its ammunition (one shared reserve per bullet type,
 /// <see cref="AmmoLoader"/>).
 /// </summary>
-internal sealed class GunPrefab( WeaponRecipe recipe, GunStats stats, string modelPath, string ammoPath ) : ResourceLoader<FoxMount>
+internal sealed class GunPrefab( WeaponRecipe recipe, GunStats stats, string modelPath, string ammoPath, string armsPath ) : ResourceLoader<FoxMount>
 {
 	/// <summary>Where a shot reaches (the game's effective ranges are for its aim assist; rounds fly on).</summary>
 	const float RangeMetres = 400f;
@@ -26,9 +26,12 @@ internal sealed class GunPrefab( WeaponRecipe recipe, GunStats stats, string mod
 	{
 		int count = 0;
 		var ammo = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
-		foreach ( var recipe in recipes )
+		var guns = recipes.Where( r => r.WeaponId is not null ).Select( r => (Recipe: r, Stats: GunStats.For( tables, r.WeaponId )) )
+			.Where( g => g.Stats is { Rpm: > 0f } ).ToList();
+		// Snake's arms in first person, one model per gun family the game has his clips for
+		var arms = PlayerArmsLoader.Register( host, context, taken, guns.Select( g => (PlayerArms.Family( g.Recipe ), g.Stats.Trigger == GunTrigger.Cocking) ) );
+		foreach ( var (recipe, stats) in guns )
 		{
-			if ( recipe.WeaponId is null || GunStats.For( tables, recipe.WeaponId ) is not { Rpm: > 0f } stats ) continue;
 			// One ammo type per bullet (a launcher without one: per kind)
 			string bullet = stats.Bullet ?? stats.EquipType ?? "rounds";
 			if ( !ammo.TryGetValue( bullet, out var ammoPath ) )
@@ -41,7 +44,8 @@ internal sealed class GunPrefab( WeaponRecipe recipe, GunStats stats, string mod
 			}
 			string path = "entities/" + recipe.Id;
 			if ( !taken.Add( path + ".prefab" ) ) continue;
-			var loader = new GunPrefab( recipe, stats, $"mount://{host.Ident}/{recipe.Id}.vmdl", ammoPath );
+			var loader = new GunPrefab( recipe, stats, $"mount://{host.Ident}/{recipe.Id}.vmdl", ammoPath,
+				PlayerArms.Family( recipe ) is { } family && arms.TryGetValue( family, out var armsPath ) ? armsPath : null );
 			loader.Tags.Add( "weapon" );
 			context.Add( ResourceType.PrefabFile, path, loader );
 			count++;
@@ -74,6 +78,7 @@ internal sealed class GunPrefab( WeaponRecipe recipe, GunStats stats, string mod
 
 			var gun = go.AddComponent<MgsvGun>();
 			gun.ModelPath = modelPath;
+			gun.ArmsPath = armsPath;
 			gun.SoundRoot = stats.SoundRoot;
 			gun.DisplayName = title;
 			if ( info?.Points.TryGetValue( "muzzle", out var muzzle ) == true ) gun.MuzzlePoint = muzzle.Position;

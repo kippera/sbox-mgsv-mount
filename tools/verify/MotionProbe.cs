@@ -22,6 +22,8 @@ using FoxEngine.Formats;
 ///   MOTION_DUMP=mtar#clip print one clip: raw first keys per unit, decoded first frames of the main bones, and a hand
 ///                         check of frame 0 (head and feet in the character's space against the bind pose). mtar is part
 ///                         of the archive path; clip is an index, part of a known name, or the path hash in hex
+///   MOTION_AIM=1          with MOTION_DUMP: each frame's barrel direction (the right hand's Fox -X), hands and head
+///   MOTION_LIST=text      list every clip of the filtered archives whose name contains text ("1": all), with its frames
 ///   MOTION_FRAMES=n       frames to print with MOTION_DUMP (default 3)
 ///   MOTION_RECENTRE=1     decode with MotionDecodeOptions.RecentreRoot (keep the root over its bind position)
 ///   MOTION_JUMPY=1        list every looping clip where a decoded bone turns over 30 degrees in one frame
@@ -263,6 +265,18 @@ public static class MotionProbe
 		if ( Env( "MOTION_IDLES" ) is { } idles ) ListIdles( game, archives, int.TryParse( idles, out int top ) ? top : 10, clipNames );
 		if ( Env( "MOTION_MOVES" ) is { } moves ) ListIdles( game, archives, int.TryParse( moves, out int top ) ? top : 10, clipNames, true );
 		if ( Env( "MOTION_DUMP" ) is { } dump ) failures += Dump( game, archives, skeletons, clipNames, dump );
+		if ( Env( "MOTION_LIST" ) is { } listed )
+			foreach ( var archive in archives.Where( a => a.File != null ) )
+				for ( int c = 0; c < archive.File.Entries.Count; c++ )
+				{
+					var hash = archive.File.Entries[c].PathHash;
+					clipNames.TryGetValue( MtarFile.ClipKey( hash, game == "gz" ), out var name );
+					if ( listed != "1" && ( name ?? "" ).IndexOf( listed, StringComparison.OrdinalIgnoreCase ) < 0 ) continue;
+					GaniClip clip = null;
+					try { clip = archive.File.ReadClip( c ); } catch ( Exception ) { }
+					Console.WriteLine( $"{game}: motion: list {System.IO.Path.GetFileName( archive.Path )}#{c} {name?.Substring( name.LastIndexOf( '/' ) + 1 ) ?? hash.ToString( "x16" )}: "
+						+ ( clip == null ? "unreadable" : $"{clip.FrameCount} frames{( clip.Looping ? ", looping" : "" )}" ) );
+				}
 
 		Console.WriteLine( $"{game}: motion: {( failures == 0 ? "OK" : failures + " FAILURES" )} ({watch.ElapsedMilliseconds} ms)" );
 		return failures;
@@ -598,6 +612,19 @@ public static class MotionProbe
 			var forearmTwist = Vector3.Transform( Vector3.UnitY, worldTurn[a] );
 			var handUp = Vector3.Transform( Vector3.UnitY, worldTurn[b] );
 			Console.WriteLine( $"    check wrist {hand}: forearm {Show( forearmDirection )}, hand {Show( handDirection )}, bend {Math.Acos( Math.Clamp( Vector3.Dot( forearmDirection, handDirection ), -1, 1 ) ) * 180 / Math.PI:0} deg; forearm up {Show( forearmTwist )}, hand up {Show( handUp )}" );
+		}
+		// MOTION_AIM=1: per frame, where a gun in the right hand points (the hand's Fox -X) and where the hands and head are
+		if ( Env( "MOTION_AIM" ) == "1" )
+		{
+			int rh = bones.FindIndex( x => x.Name == "SKL_023_RHAND" ), lh = bones.FindIndex( x => x.Name == "SKL_013_LHAND" ), hd = bones.FindIndex( x => x.Name == "SKL_004_HEAD" );
+			for ( int k = 0; k < decoded.FrameCount && rh >= 0 && hd >= 0; k++ )
+			{
+				var at = Pose( bones, decoded, k );
+				var turn = PoseRotations( bones, decoded, k );
+				var barrel = Vector3.Transform( -Vector3.UnitX, turn[rh] );
+				double yaw = Math.Atan2( barrel.X, barrel.Z ) * 180 / Math.PI, pitch = Math.Asin( Math.Clamp( barrel.Y, -1f, 1f ) ) * 180 / Math.PI;
+				Console.WriteLine( $"    aim frame {k}: barrel {Show( barrel )} (yaw {yaw:0}, pitch {pitch:0}), right hand {Show( at[rh] )}, left hand {Show( at[lh] )}, head {Show( at[hd] )}" );
+			}
 		}
 		// Where the right hand's own axes point (Fox space; the character faces +Z, up is +Y): which one a gun at
 		// CNP_RIGHT_HAND has to lie along

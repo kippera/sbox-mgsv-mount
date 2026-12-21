@@ -31,10 +31,78 @@ public static class WeaponProbe
 {
 	static string Env( string name ) => Environment.GetEnvironmentVariable( name ) is { Length: > 0 } value ? value : null;
 
+	/// <summary>
+	/// WEAPONS_ARMS=family|1: first-person arms (PlayerArms) per gun family: its archive, the shot and reload picked and
+	/// their lengths, how many triangles of Snake are arm, and where the gun sits from the eyes once placed (the barrel
+	/// must point along +X). Families no gun uses are skipped; failures count.
+	/// </summary>
+	static int Arms( string game, WeaponCatalog catalog, WeaponTables tables, PackageIndex packages, FormVariationLibrary variations, Func<string, byte[]> read, string only )
+	{
+		var builder = new CharacterBuilder( packages, variations, FmdlNames.CreateDefault() );
+		var geometry = builder.Build( PlayerArms.Recipe() );
+		int before = geometry.TriangleCount, kept = PlayerArms.KeepArms( geometry );
+		var twins = PlayerArms.Twins( geometry );
+		Console.WriteLine( $"{game}: weapons: arms: Snake {before} triangles, {kept} kept as arms in {geometry.Batches.Count} meshes; {geometry.Bones.Count} bones; "
+			+ $"{twins.Count} bionic finger bones follow the left hand's; problems: {string.Join( "; ", geometry.Problems.Take( 4 ) )}" );
+		int failures = kept < 500 ? 1 : 0;
+		var families = catalog.Recipes.GroupBy( r => PlayerArms.Family( r ) ?? "-" ).OrderBy( g => g.Key ).ToList();
+		foreach ( var family in families )
+		{
+			if ( only != "1" && family.Key != only ) continue;
+			bool cocking = family.Any( r => r.WeaponId != null && GunStats.For( tables, r.WeaponId ) is { Trigger: GunTrigger.Cocking } );
+			var problems = new List<string>();
+			PlayerArmClips clips = null;
+			try { clips = family.Key == "-" ? null : PlayerArms.Clips( family.Key, cocking, read, geometry, problems ); }
+			catch ( Exception e ) { problems.Add( e.GetType().Name + ": " + e.Message ); failures++; }
+			string line = $"{game}: weapons: arms {family.Key} ({family.Count()} guns{( cocking ? ", cocking" : "" )}): ";
+			if ( clips == null ) { Console.WriteLine( line + "no clips " + string.Join( "; ", problems ) ); continue; }
+			foreach ( var clip in clips.All )
+			{
+				var place = PlayerArms.ViewPlace( geometry, clip, PlayerArms.GunInHand, out var gun );
+				var barrel = gun.ApplyDirection( System.Numerics.Vector3.UnitX );
+				if ( barrel.X < 0.999f ) failures++;
+				line += $"{clip.Name} {clip.Source.Substring( clip.Source.IndexOf( '#' ) + 1 )} {clip.FrameCount} frames, gun at {gun.Position.X:0.0} {gun.Position.Y:0.0} {gun.Position.Z:0.0} in, barrel {barrel.X:0.000}; ";
+			}
+			Console.WriteLine( line + string.Join( "; ", problems ) );
+			// WEAPONS_ARMS_OUT=dir: the arms at a clip's frame (WEAPONS_ARMS_FRAME=clip:frame, default the shot's first) and
+			// the family's first gun in the hand, as one untextured OBJ in view space (eyes at the origin, looking down +X)
+			if ( Env( "WEAPONS_ARMS_OUT" ) is { } outDir && only != "1" )
+			{
+				var at = ( Env( "WEAPONS_ARMS_FRAME" ) ?? "fire:0" ).Split( ':' );
+				var clip = at[0] == "reload" && clips.Reload != null ? clips.Reload : clips.Fire;
+				int frame = at.Length > 1 && int.TryParse( at[1], out int f ) ? f : 0;
+				PlayerArms.ViewPlace( geometry, clips.Fire, PlayerArms.GunInHand, out var resting );
+				var place = PlayerArms.ViewShift( resting ).Then( PlayerArms.ViewPlace( geometry, clip, PlayerArms.GunInHand, out _ ) );
+				var pose = new CharacterPose( geometry, clip, CharacterPose.RootMotion.Keep );
+				var locals = new BoneTransform[geometry.Bones.Count];
+				PlayerArms.Frame( pose, frame, place, PlayerArms.Twins( geometry ), locals );
+				var model = CharacterPose.ToModel( geometry, locals );
+				var (skin, _) = CharacterPose.Skin( geometry, model );
+				var sb = new System.Text.StringBuilder();
+				int based = 1;
+				void Add( IList<System.Numerics.Vector3> points, IList<int> indices, Func<System.Numerics.Vector3, System.Numerics.Vector3> move )
+				{
+					foreach ( var v in points ) { var w = move( v ); sb.Append( $"v {w.X:0.###} {w.Y:0.###} {w.Z:0.###}\n" ); }
+					for ( int t = 0; t + 2 < indices.Count; t += 3 ) sb.Append( $"f {indices[t] + based} {indices[t + 1] + based} {indices[t + 2] + based}\n" );
+					based += points.Count;
+				}
+				for ( int b = 0; b < geometry.Batches.Count; b++ ) Add( skin[b], geometry.Batches[b].Mesh.Indices, v => v );
+				var weapon = WeaponAssembly.Build( family.First(), packages, FmdlNames.CreateDefault(), variations, null, null );
+				var hand = model[geometry.FindBone( PlayerArms.RightHand )].Then( PlayerArms.GunInHand );
+				foreach ( var batch in weapon.Geometry.Batches ) Add( batch.Positions, batch.Indices, hand.Apply );
+				Directory.CreateDirectory( outDir );
+				File.WriteAllText( Path.Combine( outDir, $"arms_{family.Key}.obj" ), sb.ToString() );
+				Console.WriteLine( $"{game}: weapons: arms {family.Key}: wrote {Path.Combine( outDir, $"arms_{family.Key}.obj" )} ({clip.Name} frame {frame}, gun {family.First().Id})" );
+			}
+		}
+		Console.WriteLine( $"{game}: weapons: arms {( failures == 0 ? "OK" : failures + " FAILURES" )}" );
+		return failures;
+	}
+
 	public static int Run( string game, FileIndex index, NameDictionary names )
 	{
 		if ( Env( "WEAPONS" ) != "1" && Env( "WEAPONS_FIND" ) == null && Env( "WEAPONS_LIST" ) == null && Env( "WEAPONS_SHOW" ) == null
-			&& Env( "WEAPONS_RENDER" ) == null && Env( "WEAPONS_GUNS" ) == null && Env( "WEAPONS_STATS" ) == null ) return 0;
+			&& Env( "WEAPONS_RENDER" ) == null && Env( "WEAPONS_GUNS" ) == null && Env( "WEAPONS_STATS" ) == null && Env( "WEAPONS_ARMS" ) == null ) return 0;
 		paints = null;
 		var watch = Stopwatch.StartNew();
 		var packages = PackageScanner.Build( index, game == "gz" ? names : null, out _, ( n, body ) => Parallel.For( 0, n, body ) );
@@ -134,6 +202,7 @@ public static class WeaponProbe
 					+ $"  sound {tables?.FireSoundRoot( recipe.WeaponId ) ?? "-"}" );
 
 		FormVariationLibrary variations = game == "tpp" ? new FormVariationLibrary( index, packages ) : null;
+		if ( Env( "WEAPONS_ARMS" ) is { } armsOf && game == "tpp" ) return Arms( game, catalog, tables, packages, variations, Read, armsOf );
 		FoxDataNames partsNames = null;
 		if ( game == "gz" ) { partsNames = new FoxDataNames(); partsNames.AddKnownPaths( index, packages ); }
 		var modelNames = FmdlNames.CreateDefault();
