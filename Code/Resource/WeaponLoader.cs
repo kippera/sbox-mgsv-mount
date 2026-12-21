@@ -123,8 +123,11 @@ internal sealed class WeaponLoader( WeaponRecipe recipe, IReadOnlyList<(string N
 		var result = builder.Create();
 		if ( weapon.Paints.Count > 0 && result.MaterialGroupCount != weapon.Paints.Count + 1 )
 			Log.Warning( $"{Host.LogName}: {recipe.Id}: {result.MaterialGroupCount} material groups, not {weapon.Paints.Count + 1} (default and the paints)" );
-		if ( result.BoneCount > 0 || ( physics.Pieces.Count > 0 && ( result.Physics?.Parts?.Count ?? 0 ) == 0 ) )
-			Log.Warning( $"{Host.LogName}: {recipe.Id}: {result.BoneCount} bones, {result.Physics?.Parts?.Count ?? 0} physics parts: it may spawn without collision" );
+		int parts = result.Physics?.Parts?.Count ?? 0;
+		int hulls = result.Physics?.Parts?.Sum( p => p.Hulls.Count() ) ?? 0;
+		if ( result.BoneCount > 0 || ( physics.Pieces.Count > 0 && hulls == 0 ) )
+			Log.Warning( $"{Host.LogName}: {recipe.Id}: {result.BoneCount} bones, {parts} physics parts, {hulls} hulls "
+				+ $"(of {physics.Pieces.Count}, {string.Join( ",", physics.Pieces.Select( p => p.Count ) )} points): it may spawn without collision" );
 		foreach ( var problem in weapon.Problems.Concat( problems ).Distinct().Take( 8 ) ) Log.Warning( $"{Host.LogName}: {recipe.Id}: {problem}" );
 		if ( timer.ElapsedMilliseconds > 500 )
 			Log.Info( $"{Host.LogName}: weapon {recipe.Id} took {timer.ElapsedMilliseconds} ms (assembly {parseMs} ms): {weapon.Pieces.Count} parts, "
