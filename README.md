@@ -45,8 +45,9 @@ hand, ...) and, for the R&D weapons, paint colours as material groups. MGSV sold
 right hand (5b, built 2026-12-21; the gun in the hand seen in s&box), firing from its muzzle with its own flash and gunshot.
 Player guns (5c, built 2026-12-21, not yet seen in s&box): every TPP gun with stats is a weapon on the spawn menu's
 Weapons page, with the game's rate, trigger, magazine, carried rounds, spread and damage, its own fire sound and flash.
-In first person Snake's own arms hold it, playing the game's aim, shot and reload for its gun family (not yet seen in
-s&box). See "Weapons" below and
+In first person Snake's own arms hold it, playing the game's aim, shot and reload for its gun family, and the gun's own
+parts move with them: the slide or bolt cycling on each shot, the game's gun clip on a reload (not yet seen in s&box).
+See "Weapons" below and
 `docs/STAGE5_WEAPONS_RESEARCH.md`.
 
 Models and Materials are static props (stage 1), checked in s&box on 2026-12-17 for both games. Materials are partial:
@@ -451,8 +452,19 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
     (`PlayerArms.GripNudge`). Handguns rest out in front (`PlayerArms.RestingGrip`); every other gun closer and to the
     right, held to the shoulder (`PlayerArms.LongGunGrip`). The bionic arm's fingers curl as the left hand's do. On top of the clips the view sways:
     breathing at rest, a bob walking and running, a lag behind the look, a lift in the air and a dip on landing, nearly
-    still when raised to the eye (`mgsv_gun_sway`, 0 to turn it off). Not covered: the gun's own parts (slide,
-    bolt, magazine) don't move, the reload sounds aren't played.
+    still when raised to the eye (`mgsv_gun_sway`, 0 to turn it off). The muzzle flash points where he looks.
+  - **Moving parts in first person** (`GunMotion`, `GunViewLoader`; built 2026-12-21, not yet seen in s&box): the gun
+    in view is its own model, `player/<weapon id>.vmdl`, built with its parts' bones (slide, bolt, charging handle,
+    hammer, cylinder; each vertex on the bone leading it), playing the arms' clip of the same name at the same speed.
+    A shot plays the receiver's procedural moves from `EquipMotionDataForChimera.lua` (by the gunBasic row's receiver
+    id: the slide or bolt back and forward, the hammer re-cocked, a revolver's cylinder turned 60°), over the gun
+    clip as long as Snake's shot when there is one (a bolt-action rifle's bolt worked). A reload plays, piece by
+    piece, the gun clip as long as Snake's (the archive from `EquipMotionData.lua` for a ready-assembled weapon, else
+    the receiver's: `/Assets/tpp/motion/mtar/equip/chimera/{assemble,receiver}/`; the clips are unnamed, so they are
+    matched by length, which pairs them exactly where checked: hg00 105, ar01 180, mg01 280 frames). At rest the
+    receiver's ready pose holds (a cocked hammer). Not covered: the magazine stays in the gun (the game moves it with
+    the hand), the slide doesn't lock back on the last shot, the bolt-action rifles' and shell-by-shell shotguns'
+    reloads have no gun clip of their length and leave the parts still, the reload sounds aren't played.
   - **Reload:** a length per kind (the game's come from animations not played here), over its reload speed.
   The gun shows in the right hand (`hold_r`) and, in first person, in front of the camera at the hip; the secondary
   button raises it to the eye (a scoped gun zooms by its scope). Each shot plays its MuzzleFlash at its muzzle point and
@@ -922,7 +934,7 @@ weapon and body part.
   `VFX_SHAPES=1` adds each shape's emitter, life, cells and material, `VFX_SIM=dir` writes per-frame particle CSVs);
   for weapons `WEAPONS=1` (the tables read, the catalogue and every weapon assembled: problems, muzzles, effects;
   `WEAPONS_LIST=text`, `WEAPONS_SHOW=text` for one weapon's parts and points, `WEAPONS_RENDER=a,b WEAPONS_OUT=dir`
-  exports renders with `WEAPONS_PAINT=n`, `WEAPONS_HIDDEN=1` lists the parts' hidden mesh groups, `WEAPONS_PHYSICS=1` each one's collision, `WEAPONS_STATS=<id>` a gun's stat rows, `WEAPONS_ARMS=<family>|1` the first-person arms: clips picked, where the gun rests, an OBJ from the eye with `WEAPONS_ARMS_OUT`).
+  exports renders with `WEAPONS_PAINT=n`, `WEAPONS_HIDDEN=1` lists the parts' hidden mesh groups, `WEAPONS_PHYSICS=1` each one's collision, `WEAPONS_STATS=<id>` a gun's stat rows, `WEAPONS_ARMS=<family>|1` the first-person arms: clips picked, where the gun rests, an OBJ from the eye with `WEAPONS_ARMS_OUT`; `WEAPONS_GUNBONES=<family>` each part's bones and the gun clips' curves; `WEAPONS_GUNMOTION=<family>|1` the moving parts: rig, receiver moves, clips matched, OBJs posed at `WEAPONS_GUNMOTION_FRAMES` with `WEAPONS_GUNMOTION_OUT`).
 
 `GAME=survive` limits a run to Metal Gear Survive (it runs every probe The Phantom Pain does);
 `QARXML=<folder>` compares each QAR archive with GzsTool's XML listing of it (kapuragu/FoxQarXml, MIT, e.g. its

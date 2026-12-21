@@ -7,6 +7,23 @@ namespace FoxEngine.Formats
 	// Inside the namespace: under s&box a file-level using loses to Sandbox's global Vector3
 	using System.Numerics;
 
+	/// <summary>The clips a gun family's arms play, by name (<see cref="PlayerArms.Pick"/>), and their archive.</summary>
+	public sealed class PlayerArmPicks
+	{
+		public string Archive;
+		public MtarFile File;
+		public string Fire;
+
+		/// <summary>The reload as the pieces it plays in, one after another (most have one).</summary>
+		public readonly List<string> Reload = new List<string>();
+
+		/// <summary>A clip's index in <see cref="File"/>, or -1.</summary>
+		public int Find( string name ) => File.IndexOf( MtarFile.HashClipPath( PlayerArms.ClipPath( name ), false ), false );
+
+		/// <summary>A clip's length in frames (as decoded: frames 0 to the count less one).</summary>
+		public int Frames( string name ) => Find( name ) is int index and >= 0 ? File.ReadClip( index ).FrameCount : 0;
+	}
+
 	/// <summary>The player's clips for one gun family, decoded for Snake (<see cref="PlayerArms.Clips"/>).</summary>
 	public sealed class PlayerArmClips
 	{
@@ -92,7 +109,7 @@ namespace FoxEngine.Formats
 			return null;
 		}
 
-		static string ClipPath( string name )
+		public static string ClipPath( string name )
 		{
 			int cut = name.IndexOf( '_' );
 			return Clips_ + ( cut > 0 ? name.Substring( 0, cut ) : name ) + "/" + name;
@@ -102,12 +119,15 @@ namespace FoxEngine.Formats
 		/// The family's shot and reload decoded for <paramref name="geometry"/> (Snake), named "fire" and "reload"; null when
 		/// it has no archive or no shot. <paramref name="cocking"/> picks the shot that also works the bolt or pump.
 		/// </summary>
-		public static PlayerArmClips Clips( string family, bool cocking, Func<string, byte[]> read, CharacterGeometry geometry, List<string> problems )
+		/// <summary>
+		/// The clips a family plays, by name, from its archive (<see cref="ArchiveFor"/>): the shot, and the reload as the
+		/// pieces it is played in (one for most). Null when there's no archive or no shot.
+		/// </summary>
+		public static PlayerArmPicks Pick( string family, bool cocking, Func<string, byte[]> read )
 		{
 			string path = ArchiveFor( family, p => read( p ) != null );
 			if ( path == null ) return null;
 			var archive = MtarFile.Read( read( path ) );
-			var rig = FoxRig.Read( read( Rig ) ?? throw new System.IO.InvalidDataException( $"rig {Rig} missing" ) );
 			var prefixes = new List<string> { "snap" + family };
 			if ( Borrowed.TryGetValue( family, out var other ) ) prefixes.Add( "snap" + other );
 
@@ -119,24 +139,13 @@ namespace FoxEngine.Formats
 						if ( Find( prefix + pattern ) >= 0 ) return prefix + pattern;
 				return null;
 			}
-			AnimationClip Decode( string name, string role )
-			{
-				var clip = MotionDecoder.Decode( archive.ReadClip( Find( name ) ), rig, geometry, path + "#" + name );
-				if ( clip == null ) { problems?.Add( $"{name} drives none of Snake's bones" ); return null; }
-				clip.Name = role;
-				clip.Looping = false;
-				return clip;
-			}
 
-			var result = new PlayerArmClips { Archive = path };
-			string fire = ( cocking ? First( "_s_fre2", "_1_s_fre2" ) : null )
+			var picks = new PlayerArmPicks { Archive = path, File = archive };
+			picks.Fire = ( cocking ? First( "_s_fre2", "_1_s_fre2" ) : null )
 				?? First( "_s_fre", "_aw1_s_fre", "_aw0_s_fre", "_1_s_fre", "_s_fre1", "_1_s_fre1", "_s_fre2" );
-			if ( fire == null ) { problems?.Add( $"{family}: no shot in {path}" ); return null; }
-			result.Fire = Decode( fire, "fire" );
-			if ( result.Fire == null ) return null;
-
+			if ( picks.Fire == null ) return null;
 			string reload = First( "_s_fre_rld", "_aw0_s_fre_rld", "_s_fre_emp_rld", "_1_s_fre_emp_rld", "_s_fre_rld_mag" );
-			if ( reload != null ) result.Reload = Decode( reload, "reload" );
+			if ( reload != null ) picks.Reload.Add( reload );
 			else
 			{
 				// The game's reload in pieces: a start, a round at a time, an end
@@ -144,15 +153,42 @@ namespace FoxEngine.Formats
 				{
 					var names = pieces.Select( p => First( p ) ).Where( n => n != null ).ToList();
 					if ( names.Count == 0 ) continue;
-					var decoded = names.Select( n => Decode( n, "reload" ) ).Where( c => c != null ).ToList();
-					if ( decoded.Count == 0 ) continue;
-					result.Reload = decoded[0];
-					for ( int i = 1; i < decoded.Count; i++ ) result.Reload = Append( result.Reload, decoded[i] );
-					result.Reload.Source = path + "#" + string.Join( "+", names );
+					picks.Reload.AddRange( names );
 					break;
 				}
 				// A variant's own reload (sm02's), after the pieces: sg03's is one shell of its variant
-				if ( result.Reload == null && First( "_1_s_fre_rld" ) is { } variant ) result.Reload = Decode( variant, "reload" );
+				if ( picks.Reload.Count == 0 && First( "_1_s_fre_rld" ) is { } variant ) picks.Reload.Add( variant );
+			}
+			return picks;
+		}
+
+		/// <summary>
+		/// The family's clips (<see cref="Pick"/>) decoded for Snake (<paramref name="geometry"/>): the shot and the reload,
+		/// its pieces one after another. Null when there's no archive or no shot.
+		/// </summary>
+		public static PlayerArmClips Clips( string family, bool cocking, Func<string, byte[]> read, CharacterGeometry geometry, List<string> problems )
+		{
+			var picks = Pick( family, cocking, read );
+			if ( picks == null ) { problems?.Add( $"{family}: no archive or no shot" ); return null; }
+			var rig = FoxRig.Read( read( Rig ) ?? throw new System.IO.InvalidDataException( $"rig {Rig} missing" ) );
+			AnimationClip Decode( string name, string role )
+			{
+				var clip = MotionDecoder.Decode( picks.File.ReadClip( picks.Find( name ) ), rig, geometry, picks.Archive + "#" + name );
+				if ( clip == null ) { problems?.Add( $"{name} drives none of Snake's bones" ); return null; }
+				clip.Name = role;
+				clip.Looping = false;
+				return clip;
+			}
+
+			var result = new PlayerArmClips { Archive = picks.Archive };
+			result.Fire = Decode( picks.Fire, "fire" );
+			if ( result.Fire == null ) return null;
+			var decoded = picks.Reload.Select( n => Decode( n, "reload" ) ).Where( c => c != null ).ToList();
+			if ( decoded.Count > 0 )
+			{
+				result.Reload = decoded[0];
+				for ( int i = 1; i < decoded.Count; i++ ) result.Reload = Append( result.Reload, decoded[i] );
+				result.Reload.Source = picks.Archive + "#" + string.Join( "+", picks.Reload );
 			}
 			return result;
 		}

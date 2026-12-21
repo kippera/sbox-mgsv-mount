@@ -19,6 +19,9 @@ public sealed class MgsvGun : BaseCombatWeapon
 	/// <summary>Snake's arms for its family in first person (<see cref="Resource.PlayerArmsLoader"/>); none: the gun alone.</summary>
 	[Property, Group( "MGSV" )] public string ArmsPath { get; set; }
 
+	/// <summary>The gun in first person with its moving parts (<see cref="Resource.GunViewLoader"/>); none: <see cref="ModelPath"/>, still.</summary>
+	[Property, Group( "MGSV" )] public string ViewModelPath { get; set; }
+
 	/// <summary>Its fire sound root ("ar00").</summary>
 	[Property, Group( "MGSV" )] public string SoundRoot { get; set; }
 
@@ -57,6 +60,9 @@ public sealed class MgsvGun : BaseCombatWeapon
 	SkinnedModelRenderer arms;
 	global::Transform restingGun, gunInHand;
 	bool wasReloading;
+
+	/// <summary>The gun in view when its parts move: it plays the arms' clip of the same name, at their speed.</summary>
+	SkinnedModelRenderer gunParts;
 
 	protected override void OnAwake()
 	{
@@ -98,6 +104,7 @@ public sealed class MgsvGun : BaseCombatWeapon
 			viewGun.LocalPosition = Vector3.Lerp( HipOffset, EyeOffset, t ) + sway.Position;
 			viewGun.LocalRotation = sway.Rotation;
 			viewGun.Enabled = !scoped;
+			if ( gunParts.IsValid() && gunParts.Sequence.Name != Resource.PlayerArmsLoader.Idle && gunParts.Sequence.IsFinished ) PlayParts( Resource.PlayerArmsLoader.Idle, 1f );
 		}
 	}
 
@@ -172,7 +179,18 @@ public sealed class MgsvGun : BaseCombatWeapon
 			arms.Sequence.Name = Resource.PlayerArmsLoader.Idle;
 			arms.Sequence.Looping = true;
 			arms.PlaybackRate = 1f;
+			PlayParts( Resource.PlayerArmsLoader.Idle, 1f );
 		}
+	}
+
+	/// <summary>The gun's parts play <paramref name="clip"/> from its start (idle loops), in step with the arms.</summary>
+	void PlayParts( string clip, float rate )
+	{
+		if ( !gunParts.IsValid() || gunParts.Model is not { } model || !Enumerable.Range( 0, model.AnimationCount ).Any( i => model.GetAnimationName( i ) == clip ) ) return;
+		gunParts.Sequence.Name = clip;
+		gunParts.Sequence.Looping = clip == Resource.PlayerArmsLoader.Idle;
+		gunParts.Sequence.Time = 0f;
+		gunParts.PlaybackRate = rate;
 	}
 
 	/// <summary>Plays one of the arms' clips from its start: a reload over <paramref name="seconds"/>, a shot within them.</summary>
@@ -186,6 +204,7 @@ public sealed class MgsvGun : BaseCombatWeapon
 		// A reload takes the gun's reload time exactly; a shot is hurried only when the next comes sooner
 		bool fit = seconds > 0f && length > 0f && ( clip == Resource.PlayerArmsLoader.Reload || length > seconds );
 		arms.PlaybackRate = fit ? length / seconds : 1f;
+		PlayParts( clip, arms.PlaybackRate );
 	}
 
 	/// <summary>The gun stays in the right hand as the arms move (the soldiers' grip, centred in Snake's fist).</summary>
@@ -245,9 +264,21 @@ public sealed class MgsvGun : BaseCombatWeapon
 			viewGun = new GameObject( go, true, "gun" );
 			viewGun.LocalPosition = HipOffset;
 		}
-		var renderer = viewGun.AddComponent<ModelRenderer>();
-		renderer.Model = model;
-		renderer.RenderType = ModelRenderer.ShadowRenderType.Off;
+		if ( !string.IsNullOrEmpty( ViewModelPath ) && Model.Load( ViewModelPath ) is { IsError: false, AnimationCount: > 0 } moving )
+		{
+			gunParts = viewGun.AddComponent<SkinnedModelRenderer>();
+			gunParts.Model = moving;
+			gunParts.UseAnimGraph = false;
+			gunParts.RenderType = ModelRenderer.ShadowRenderType.Off;
+			gunParts.Sequence.Name = Resource.PlayerArmsLoader.Idle;
+			gunParts.Sequence.Looping = true;
+		}
+		else
+		{
+			var renderer = viewGun.AddComponent<ModelRenderer>();
+			renderer.Model = model;
+			renderer.RenderType = ModelRenderer.ShadowRenderType.Off;
+		}
 		go.Enabled = true;
 		ViewModel = go;
 	}
@@ -288,6 +319,7 @@ public sealed class MgsvGun : BaseCombatWeapon
 		if ( direction.IsNearZeroLength ) direction = muzzle.Rotation.Forward;
 		if ( Flash is not null ) MgsvEffects.Play( Flash, muzzle.Position, Rotation.LookAt( direction ) );
 		if ( arms.IsValid() ) PlayArms( Resource.PlayerArmsLoader.Fire, PrimaryDelay );
+		else PlayParts( Resource.PlayerArmsLoader.Fire, 1f );
 		SoldierArms.PlayShot( SoundRoot, muzzle.Position, player: true, volume: Volume );
 	}
 

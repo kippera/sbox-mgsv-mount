@@ -230,6 +230,16 @@ point, from the list `WeaponGeometry.Effects` gives.
   decoded offline (`MOTION_FILTER=equip/chimera`). They move the gun's own bones (slide, bolt, magazine, hammer) and
   have no `.frig`. `EquipMotionData.lua` and `EquipMotionDataForChimera.lua` map weapons to them. Their `motions`
   tables also hold procedural moves on firing, e.g. SKL_001_SLIDE Z −0.033 m and back over 0.1 s.
+  - The units of a gun clip are its parts' bones by StrCode32 of their names (SKL_001_SLIDE), each a turn and an offset
+    from rest in the part's space (bones carry positions only). The clip names are hashes no known path gives; a gun
+    clip plays alongside Snake's clip of the same frame count (hg00 105, ar01 180, mg01 280, sr02's bolt-worked shot 82).
+  - `EquipMotionDataForChimera.lua` (`ReloadEquipMotionData2`): lists `motions` ({bone, AXIS_<X|Y|Z>_<TRANS|ROT>,
+    MOVE_ROUND|MOVE_ONEWAY, delay, seconds, amount}), `poses` ({bone, axis, amount}) and `mtars`, and `assignments` per
+    receiver id: {receiver, shot ×2, last shot ×2, ready pose ×2, empty pose ×2, archive, two flags}, 1-based, 0 none.
+    Read as: a shot runs each move from rest to the amount (and back for ROUND); the last shot's slide stays back (ONEWAY);
+    hg00 holds its hammer cocked (−62°) when ready and its slide back (−0.033 m) when empty.
+  - `EquipMotionData.lua` (`ReloadEquipMotionData`, `MotionDataTable`): the ready-assembled weapons' archives by equip id
+    (the `assemble/<family>_asm.mtar`).
 - **Characters:** firing, reloading and aiming poses are in the people's own motion archives (soldier `sne`/`snp`
   sets). The soldiers' aim poses are baked as `aim_idle` today.
 - **No viewmodel animations:** TPP and GZ are third-person games and have no first-person arms or viewmodel clips. A

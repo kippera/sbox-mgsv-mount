@@ -156,10 +156,159 @@ public static class WeaponProbe
 		return failures;
 	}
 
+	/// <summary>
+	/// WEAPONS_GUNBONES=family (or a recipe id): each part's bones of the family's first gun (name, StrCode32, parent, where,
+	/// vertices led by it), and every clip of the family's gun archives: frames, and per unit the bone and its curves' range.
+	/// </summary>
+	static int GunBones( string game, WeaponCatalog catalog, PackageIndex packages, FormVariationLibrary variations, Func<string, byte[]> read, string only )
+	{
+		var recipe = catalog.Recipes.FirstOrDefault( r => r.Id == only ) ?? catalog.Recipes.FirstOrDefault( r => PlayerArms.Family( r ) == only );
+		if ( recipe == null ) { Console.WriteLine( $"{game}: weapons: gun bones: no gun {only}" ); return 1; }
+		string family = PlayerArms.Family( recipe );
+		var weapon = WeaponAssembly.Build( recipe, packages, FmdlNames.CreateDefault(), variations, null, null );
+		Console.WriteLine( $"{game}: weapons: gun bones {recipe.Id} ({family}): {weapon.Pieces.Count} parts" );
+		var byCode = new Dictionary<uint, string>();
+		foreach ( var piece in weapon.Pieces )
+		{
+			var model = piece.File;
+			var led = new int[model.Bones.Count];
+			foreach ( var mesh in model.Meshes )
+			{
+				if ( mesh.BoneIndices == null || mesh.BoneWeights == null ) { if ( model.Bones.Count > 0 ) led[0] += mesh.VertexCount; continue; }
+				for ( int v = 0; v < mesh.VertexCount; v++ )
+				{
+					int best = 0;
+					for ( int k = 1; k < 4; k++ ) if ( mesh.BoneWeights[v * 4 + k] > mesh.BoneWeights[v * 4 + best] ) best = k;
+					int bone = mesh.BoneIndices[v * 4 + best];
+					if ( bone < led.Length ) led[bone]++;
+				}
+			}
+			Console.WriteLine( $"  {piece} at {piece.Position} turn {piece.Rotation}: {Path.GetFileName( piece.Model )}, {model.Bones.Count} bones, {model.Meshes.Count} meshes" );
+			for ( int b = 0; b < model.Bones.Count; b++ )
+			{
+				var bone = model.Bones[b];
+				byCode[(uint)bone.NameHash] = bone.Name;
+				Console.WriteLine( $"    bone {b} {bone.Name} {(uint)bone.NameHash:x8} parent {bone.Parent} at ({bone.WorldPosition.X:0.000}, {bone.WorldPosition.Y:0.000}, {bone.WorldPosition.Z:0.000}) leads {led[b]} vertices" );
+			}
+		}
+		foreach ( var path in new[] { $"/Assets/tpp/motion/mtar/equip/chimera/receiver/{family}_default.mtar", $"/Assets/tpp/motion/mtar/equip/chimera/assemble/{family}_asm.mtar" } )
+		{
+			byte[] data;
+			try { data = read( path ); } catch { data = null; }
+			if ( data == null ) { Console.WriteLine( $"  {path}: none" ); continue; }
+			var mtar = MtarFile.Read( data );
+			for ( int c = 0; c < mtar.Entries.Count; c++ )
+			{
+				var clip = mtar.ReadClip( c );
+				Console.WriteLine( $"  {Path.GetFileName( path )}#{c} {clip.PathHash:x16}: {clip.FrameCount} frames" );
+				foreach ( var unit in clip.Units )
+				{
+					string name = byCode.TryGetValue( unit.NameHash, out var n ) ? n : "?";
+					var parts = new List<string>();
+					foreach ( var curve in unit.Curves )
+					{
+						if ( curve == null ) { parts.Add( "-" ); continue; }
+						if ( curve.IsRotation )
+						{
+							float most = 0; var at = System.Numerics.Quaternion.Identity;
+							for ( int k = 0; k < curve.KeyCount; k++ ) { var q = curve.RotationKey( k ); float a = 2 * MathF.Acos( Math.Min( 1f, Math.Abs( q.W ) ) ) * 180 / MathF.PI; if ( a > most ) { most = a; at = q; } }
+							parts.Add( $"rot {curve.KeyCount} keys, most {most:0.0} deg at ({at.X:0.00},{at.Y:0.00},{at.Z:0.00},{at.W:0.00})" );
+						}
+						else
+						{
+							var lo = new System.Numerics.Vector3( float.MaxValue ); var hi = new System.Numerics.Vector3( float.MinValue );
+							for ( int k = 0; k < curve.KeyCount; k++ ) { var v = curve.VectorKey( k ); lo = System.Numerics.Vector3.Min( lo, v ); hi = System.Numerics.Vector3.Max( hi, v ); }
+							parts.Add( $"vec {curve.KeyCount} keys, {lo} .. {hi}" );
+						}
+					}
+					Console.WriteLine( $"    {unit.NameHash:x8} {name} {unit.Flags}: {string.Join( "; ", parts )}" );
+				}
+			}
+		}
+		return 0;
+	}
+
+	/// <summary>
+	/// WEAPONS_GUNMOTION=family|recipe id|1: a gun's own motion in first person (GunMotion) for the family's first gun (1: each
+	/// family's): its rig, its receiver's moves, and the gun clips matched to Snake's shot and reload. With
+	/// WEAPONS_GUNMOTION_OUT=dir, OBJs of the gun posed at frames of WEAPONS_GUNMOTION_FRAMES (fire:n,reload:n,...).
+	/// </summary>
+	static int GunMotionOf( string game, WeaponCatalog catalog, WeaponTables tables, PackageIndex packages, FormVariationLibrary variations, Func<string, byte[]> read, string only )
+	{
+		var motions = GunMotionTable.Read( read );
+		Console.WriteLine( $"{game}: weapons: gun motion: {motions.ByReceiver.Count} receivers, {motions.ArchiveByEquip.Count} equips with an archive; problems: {string.Join( "; ", motions.Problems )}" );
+		var recipes = only == "1"
+			? catalog.Recipes.Where( r => r.WeaponId != null ).GroupBy( r => PlayerArms.Family( r ) ?? "-" ).OrderBy( g => g.Key ).Select( g => g.First() ).ToList()
+			: catalog.Recipes.Where( r => r.Id == only || ( r.WeaponId != null && PlayerArms.Family( r ) == only ) ).Take( 1 ).ToList();
+		int failures = 0;
+		foreach ( var recipe in recipes )
+		{
+			string family = PlayerArms.Family( recipe );
+			bool cocking = GunStats.For( tables, recipe.WeaponId ) is { Trigger: GunTrigger.Cocking };
+			var row = motions.For( recipe.Source, tables.Gun( recipe.WeaponId )?.Receiver );
+			var weapon = WeaponAssembly.Build( recipe, packages, FmdlNames.CreateDefault(), variations, null, null, withBones: true );
+			var rig = GunRig.Build( weapon );
+			var clips = GunMotion.Archive( row.Archives, read );
+			var picks = family == null ? null : PlayerArms.Pick( family, cocking, read );
+			string line = $"{game}: weapons: gun motion {recipe.Id} ({family}, receiver {tables.Gun( recipe.WeaponId )?.Receiver}): {rig.Bones.Count} bones "
+				+ $"({string.Join( ", ", rig.Bones.Where( b => b.Code != 0 ).Select( b => b.Name.Substring( b.Name.IndexOf( '_' ) + 1 ) ) )}); "
+				+ $"archive {System.IO.Path.GetFileName( row.Archive ?? "-" )} ({clips.Count} clips: {string.Join( ",", clips.Select( c => c.FrameCount ) )}); "
+				+ $"shot [{string.Join( "; ", row.Shot.Select( m => m.ToString() ) )}] last [{string.Join( "; ", row.LastShot.Select( m => m.ToString() ) )}] "
+				+ $"ready [{string.Join( "; ", row.Ready.Select( m => m.ToString() ) )}] empty [{string.Join( "; ", row.Empty.Select( m => m.ToString() ) )}]";
+			int driven = 0;
+			foreach ( var m in row.Shot.Concat( row.Ready ) ) if ( rig.Named( m.Code ).Any() ) driven++;
+			line += $"; {driven}/{row.Shot.Length + row.Ready.Length} moves find their bone";
+			if ( picks != null )
+			{
+				int fire = picks.Frames( picks.Fire );
+				line += $"; Snake's shot {fire} frames: {( GunMotion.Matching( clips, fire ) is { } c ? "gun clip " + c.PathHash.ToString( "x" ) : "no gun clip" )}";
+				line += "; reload " + string.Join( " + ", picks.Reload.Select( n => { int k = picks.Frames( n ); return $"{k} frames: " + ( GunMotion.Matching( clips, k ) is { } m ? "gun clip" : "none" ); } ) );
+			}
+			GunMotion.Clips( rig, row, picks, read, out var matched );
+			line += $"; baked: {matched}";
+			if ( rig.Bones.Count > 255 ) { line += " TOO MANY BONES"; failures++; }
+			Console.WriteLine( line );
+			if ( Env( "WEAPONS_GUNMOTION_OUT" ) is { } outDir && picks != null )
+			{
+				Directory.CreateDirectory( outDir );
+				foreach ( var spec in ( Env( "WEAPONS_GUNMOTION_FRAMES" ) ?? "fire:0,fire:3,reload:0,reload:60" ).Split( ',' ) )
+				{
+					var kv = spec.Split( ':' );
+					int at = int.Parse( kv[1] );
+					var baked = GunMotion.Clips( rig, row, picks, read, out _ )[kv[0]];
+					var locals = baked[Math.Clamp( at, 0, baked.Length - 1 )];
+					var model = new BoneTransform[rig.Bones.Count];
+					for ( int b = 0; b < model.Length; b++ ) model[b] = rig.Bones[b].Parent >= 0 ? model[rig.Bones[b].Parent].Then( locals[b] ) : locals[b];
+					// Bind inverse: vertices are in the gun's space at rest
+					var sb = new System.Text.StringBuilder();
+					int based = 1;
+					for ( int batch = 0; batch < weapon.Geometry.Batches.Count; batch++ )
+					{
+						var g = weapon.Geometry.Batches[batch];
+						var bones = rig.VertexBones[batch];
+						for ( int v = 0; v < g.Positions.Count; v++ )
+						{
+							var bone = rig.Bones[bones[v]];
+							var rest = System.Numerics.Vector3.Transform( g.Positions[v] - bone.Position, System.Numerics.Quaternion.Inverse( bone.Rotation ) );
+							var p = model[bones[v]].Apply( rest );
+							sb.Append( $"v {p.X:0.###} {p.Y:0.###} {p.Z:0.###}\n" );
+						}
+						for ( int t = 0; t + 2 < g.Indices.Count; t += 3 ) sb.Append( $"f {g.Indices[t] + based} {g.Indices[t + 1] + based} {g.Indices[t + 2] + based}\n" );
+						based += g.Positions.Count;
+					}
+					string file = Path.Combine( outDir, $"gun_{family}_{kv[0]}_{at}.obj" );
+					File.WriteAllText( file, sb.ToString() );
+					Console.WriteLine( $"{game}: weapons: gun motion: wrote {file} ({baked.Length} frames)" );
+				}
+			}
+		}
+		return failures;
+	}
+
 	public static int Run( string game, FileIndex index, NameDictionary names )
 	{
 		if ( Env( "WEAPONS" ) != "1" && Env( "WEAPONS_FIND" ) == null && Env( "WEAPONS_LIST" ) == null && Env( "WEAPONS_SHOW" ) == null
-			&& Env( "WEAPONS_RENDER" ) == null && Env( "WEAPONS_GUNS" ) == null && Env( "WEAPONS_STATS" ) == null && Env( "WEAPONS_ARMS" ) == null ) return 0;
+			&& Env( "WEAPONS_RENDER" ) == null && Env( "WEAPONS_GUNS" ) == null && Env( "WEAPONS_STATS" ) == null && Env( "WEAPONS_ARMS" ) == null && Env( "WEAPONS_GUNBONES" ) == null && Env( "WEAPONS_GUNMOTION" ) == null ) return 0;
 		paints = null;
 		var watch = Stopwatch.StartNew();
 		var packages = PackageScanner.Build( index, game == "gz" ? names : null, out _, ( n, body ) => Parallel.For( 0, n, body ) );
@@ -260,6 +409,8 @@ public static class WeaponProbe
 
 		FormVariationLibrary variations = game == "tpp" ? new FormVariationLibrary( index, packages ) : null;
 		if ( Env( "WEAPONS_ARMS" ) is { } armsOf && game == "tpp" ) return Arms( game, catalog, tables, packages, variations, Read, armsOf );
+		if ( Env( "WEAPONS_GUNBONES" ) is { } bonesOf && game == "tpp" ) return GunBones( game, catalog, packages, variations, Read, bonesOf );
+		if ( Env( "WEAPONS_GUNMOTION" ) is { } motionOf && game == "tpp" ) return GunMotionOf( game, catalog, tables, packages, variations, Read, motionOf );
 		FoxDataNames partsNames = null;
 		if ( game == "gz" ) { partsNames = new FoxDataNames(); partsNames.AddKnownPaths( index, packages ); }
 		var modelNames = FmdlNames.CreateDefault();

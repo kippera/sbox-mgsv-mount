@@ -101,6 +101,9 @@ namespace FoxEngine.Formats
 		/// <summary>What went wrong (parts missing, points not found); the weapon is still built from what was found.</summary>
 		public readonly List<string> Problems = new List<string>();
 
+		/// <summary>Built keeping each vertex's bone in its part (<see cref="PropBatch.Bones"/>), for a gun whose parts move (<see cref="GunRig"/>).</summary>
+		public bool WithBones;
+
 		public WeaponPoint Muzzle => Points.TryGetValue( "muzzle", out var point ) ? point : null;
 	}
 
@@ -182,9 +185,9 @@ namespace FoxEngine.Formats
 		/// <see cref="WeaponGeometry.Problems"/>.
 		/// </summary>
 		public static WeaponGeometry Build( WeaponRecipe recipe, PackageIndex packages, FmdlNames names, FormVariationLibrary variations = null,
-			IReadOnlyList<(string Name, string Variation)> paints = null, FoxDataNames partsNames = null )
+			IReadOnlyList<(string Name, string Variation)> paints = null, FoxDataNames partsNames = null, bool withBones = false )
 		{
-			var weapon = new WeaponGeometry { Recipe = recipe };
+			var weapon = new WeaponGeometry { Recipe = recipe, WithBones = withBones };
 			foreach ( var part in recipe.Parts )
 			{
 				try
@@ -260,7 +263,7 @@ namespace FoxEngine.Formats
 			}
 
 			// Its geometry, dressed and placed
-			var geometry = PropBuilder.Build( model, ShownGroups( weapon.Recipe ) );
+			var geometry = PropBuilder.Build( model, ShownGroups( weapon.Recipe ), weapon.WithBones );
 			if ( variations != null )
 			{
 				piece.Variation = part.DefaultVariation != null

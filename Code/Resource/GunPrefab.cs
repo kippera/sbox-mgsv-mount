@@ -10,7 +10,7 @@ namespace FoxEngine.Resource;
 /// hand and lying in the world, its muzzle point and flash, and its ammunition (one shared reserve per bullet type,
 /// <see cref="AmmoLoader"/>).
 /// </summary>
-internal sealed class GunPrefab( WeaponRecipe recipe, GunStats stats, string modelPath, string ammoPath, string armsPath ) : ResourceLoader<FoxMount>
+internal sealed class GunPrefab( WeaponRecipe recipe, GunStats stats, string modelPath, string ammoPath, string armsPath, string viewPath ) : ResourceLoader<FoxMount>
 {
 	/// <summary>Where a shot reaches (the game's effective ranges are for its aim assist; rounds fly on).</summary>
 	const float RangeMetres = 400f;
@@ -30,6 +30,13 @@ internal sealed class GunPrefab( WeaponRecipe recipe, GunStats stats, string mod
 			.Where( g => g.Stats is { Rpm: > 0f } ).ToList();
 		// Snake's arms in first person, one model per gun family the game has his clips for
 		var arms = PlayerArmsLoader.Register( host, context, taken, guns.Select( g => (PlayerArms.Family( g.Recipe ), g.Stats.Trigger == GunTrigger.Cocking) ) );
+		// Each gun in view with its moving parts, playing the clips its family's arms play (the same shot: by the family's majority)
+		var cockingFamilies = guns.GroupBy( g => PlayerArms.Family( g.Recipe ) ?? "-", StringComparer.OrdinalIgnoreCase )
+			.Where( g => g.Count( x => x.Stats.Trigger == GunTrigger.Cocking ) * 2 > g.Count() ).Select( g => g.Key ).ToHashSet( StringComparer.OrdinalIgnoreCase );
+		GunMotionTable motions = null;
+		try { motions = GunMotionTable.Read( path => Read( host, path ) ); }
+		catch ( Exception e ) when ( e is InvalidDataException or ArgumentException ) { Log.Warning( e, $"{host.LogName}: couldn't read the gun motion tables; first-person guns don't move" ); }
+		foreach ( var problem in motions?.Problems ?? new List<string>() ) Log.Info( $"{host.LogName}: gun motion tables: {problem}" );
 		foreach ( var (recipe, stats) in guns )
 		{
 			// One ammo type per bullet (a launcher without one: per kind)
@@ -44,13 +51,28 @@ internal sealed class GunPrefab( WeaponRecipe recipe, GunStats stats, string mod
 			}
 			string path = "entities/" + recipe.Id;
 			if ( !taken.Add( path + ".prefab" ) ) continue;
+			string family = PlayerArms.Family( recipe );
+			string viewPath = null;
+			if ( motions is not null && taken.Add( GunViewLoader.PathFor( recipe ) ) )
+			{
+				var motion = motions.For( recipe.Source, tables.Gun( recipe.WeaponId )?.Receiver );
+				context.Add( ResourceType.Model, GunViewLoader.PathFor( recipe ),
+					new GunViewLoader( recipe, family, family is not null && cockingFamilies.Contains( family ), motion ) { Flags = ResourceFlags.DeveloperOnly } );
+				viewPath = $"mount://{host.Ident}/{GunViewLoader.PathFor( recipe )}";
+			}
 			var loader = new GunPrefab( recipe, stats, $"mount://{host.Ident}/{recipe.Id}.vmdl", ammoPath,
-				PlayerArms.Family( recipe ) is { } family && arms.TryGetValue( family, out var armsPath ) ? armsPath : null );
+				family is not null && arms.TryGetValue( family, out var armsPath ) ? armsPath : null, viewPath );
 			loader.Tags.Add( "weapon" );
 			context.Add( ResourceType.PrefabFile, path, loader );
 			count++;
 		}
 		return count;
+	}
+
+	static byte[] Read( FoxMount host, string path )
+	{
+		if ( host.Packages is { } packages && packages.TryGet( path, out var packaged ) ) return packages.Read( packaged );
+		return host.Files is { } files && files.TryGet( path, out var location ) ? location.Read() : null;
 	}
 
 	/// <summary>"BL_Rf556x45mm" → "MGSV 556x45mm rounds" (the kind prefix dropped).</summary>
@@ -79,6 +101,7 @@ internal sealed class GunPrefab( WeaponRecipe recipe, GunStats stats, string mod
 			var gun = go.AddComponent<MgsvGun>();
 			gun.ModelPath = modelPath;
 			gun.ArmsPath = armsPath;
+			gun.ViewModelPath = viewPath;
 			gun.SoundRoot = stats.SoundRoot;
 			gun.DisplayName = title;
 			if ( info?.Points.TryGetValue( "muzzle", out var muzzle ) == true ) gun.MuzzlePoint = muzzle.Position;

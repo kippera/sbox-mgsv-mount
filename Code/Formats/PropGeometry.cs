@@ -265,6 +265,12 @@ namespace FoxEngine.Formats
 		/// </summary>
 		public readonly List<Vector2> Uvs2 = new List<Vector2>();
 		public readonly List<int> Indices = new List<int>();
+
+		/// <summary>
+		/// Each vertex's leading bone (the model's bone index, the one weighing most; 0 for an unskinned mesh), when built with
+		/// bones (<see cref="PropBuilder.Build(FmdlFile, ICollection{ulong}, bool)"/>); null otherwise.
+		/// </summary>
+		public List<int> Bones;
 	}
 
 	/// <summary>A model ready to become an s&amp;box prop: its drawn batches and the solid surface collision is built from.</summary>
@@ -326,8 +332,21 @@ namespace FoxEngine.Formats
 
 		public static PropGeometry Build( FmdlFile model ) => Build( model, null );
 
+		/// <summary>The bone weighing most on a vertex (model bone index), 0 when the mesh isn't skinned.</summary>
+		static int LeadingBone( FmdlMesh mesh, int vertex )
+		{
+			if ( mesh.BoneIndices == null || mesh.BoneWeights == null || mesh.BoneIndices.Length < vertex * 4 + 4 || mesh.BoneWeights.Length < vertex * 4 + 4 ) return 0;
+			int best = 0;
+			for ( int k = 1; k < 4; k++ )
+				if ( mesh.BoneWeights[vertex * 4 + k] > mesh.BoneWeights[vertex * 4 + best] ) best = k;
+			return mesh.BoneIndices[vertex * 4 + best];
+		}
+
 		/// <summary>As <see cref="Build(FmdlFile)"/>, also drawing the hidden mesh groups named in <paramref name="shownGroups"/> (see <see cref="FmdlFile.IsVisible"/>).</summary>
-		public static PropGeometry Build( FmdlFile model, ICollection<ulong> shownGroups )
+		public static PropGeometry Build( FmdlFile model, ICollection<ulong> shownGroups ) => Build( model, shownGroups, false );
+
+		/// <summary>As <see cref="Build(FmdlFile, ICollection{ulong})"/>; with <paramref name="withBones"/> each batch also keeps its vertices' leading bones (<see cref="PropBatch.Bones"/>).</summary>
+		public static PropGeometry Build( FmdlFile model, ICollection<ulong> shownGroups, bool withBones )
 		{
 			var geometry = new PropGeometry();
 			var batches = new Dictionary<string, PropBatch>();
@@ -361,7 +380,7 @@ namespace FoxEngine.Formats
 				PropBatch batch;
 				if ( !batches.TryGetValue( surface.Key, out batch ) )
 				{
-					batch = new PropBatch { Surface = surface };
+					batch = new PropBatch { Surface = surface, Bones = withBones ? new List<int>() : null };
 					batches.Add( surface.Key, batch );
 					geometry.Batches.Add( batch );
 				}
@@ -379,6 +398,7 @@ namespace FoxEngine.Formats
 					batch.Normals.Add( length > 1e-6f ? normal / length : Vector3.UnitZ );
 					batch.Uvs.Add( FiniteUv( uvs, i ) );
 					if ( surface.LayerNeedsSecondUv ) batch.Uvs2.Add( FiniteUv( uvs2, i ) );
+					batch.Bones?.Add( LeadingBone( mesh, i ) );
 					min = Vector3.Min( min, position );
 					max = Vector3.Max( max, position );
 				}
