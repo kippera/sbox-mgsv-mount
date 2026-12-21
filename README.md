@@ -235,7 +235,10 @@ each reloads after 30 rounds. One who sees you keeps you pinned; the rest, after
 cover, take turns bounding to cover nearer you (one runs while his partner covers) until `mgsv_ai_bound_stop` metres
 (10) off, a lone soldier too; after losing sight one keeps suppressing where you were for a few seconds. Out of sight
 they turn and aim at where you were last seen, never where you are behind cover (`mgsv_ai_debug 1` draws each spotting
-soldier's sight line: green while he sees you, red to where he last did). If you stay in one place for 20 s, one goes round
+soldier's sight line: green while he sees you, red to where he last did). They don't bunch: when several go to check
+one spot, the nearest walks up to it while the others stop `mgsv_ai_watch_distance` metres (8) short and cover him,
+and on checks, hunts and searches each takes his own point at least `mgsv_ai_spread` metres (4) from where the others
+are and are heading, on his own side where he can. If you stay in one place for 20 s, one goes round
 your side (the game's behind-around: 20 m out, 90° off). Now and then one throws a grenade (the game's odds and waits;
 a placeholder ball and blast). While searching quietly (evasion) they move in pairs, the follower covering his sector,
 and the leader uses the game's hand signals: sending a pair with a point, calling one back, a raised fist when someone

@@ -159,9 +159,26 @@ public sealed class SoldierCheckSchedule : BaseSchedule
 	{
 		if ( Npc is not MgsvSoldier soldier ) return;
 		if ( Startle ) AddTask( new SoldierNoticeTask { Point = Point } );
-		if ( soldier.WorldPosition.WithZ( 0 ).Distance( Point.WithZ( 0 ) ) > 80f )
-			AddTask( new MoveToTask( Point, 60f ) { Speed = Urgent ? soldier.RunSpeed : soldier.CautionSpeed } );
-		AddTask( new SoldierLookAroundTask { Duration = Game.Random.Float( 5f, 7f ) } );
+		float speed = Urgent ? soldier.RunSpeed : soldier.CautionSpeed;
+		if ( SoldierSpread.SomeoneElseChecks( soldier, Point ) )
+		{
+			// Someone nearer is going to look: he covers him from a few metres short, spread from the others
+			float metre = SoldierSettings.Metre;
+			var away = ( soldier.WorldPosition - Point ).WithZ( 0 );
+			float stand = SoldierSettings.WatchDistance * metre;
+			var spot = away.Length > stand + 2f * metre ? Point + away.Normal * stand : soldier.WorldPosition;
+			spot = SoldierSpread.Near( soldier, spot, 3f );
+			if ( soldier.WorldPosition.WithZ( 0 ).Distance( spot.WithZ( 0 ) ) > 60f )
+				AddTask( new MoveToTask( spot, 40f ) { Speed = speed } );
+			AddTask( new SoldierWatchTask { Point = Point, Duration = Game.Random.Float( 6f, 8f ) } );
+		}
+		else
+		{
+			var spot = SoldierSpread.Near( soldier, Point, 3f );
+			if ( soldier.WorldPosition.WithZ( 0 ).Distance( spot.WithZ( 0 ) ) > 80f )
+				AddTask( new MoveToTask( spot, 60f ) { Speed = speed } );
+			AddTask( new SoldierLookAroundTask { Duration = Game.Random.Float( 5f, 7f ) } );
+		}
 		AddTask( new SoldierStandDownTask() );
 	}
 
@@ -204,8 +221,8 @@ public sealed class SoldierHuntSchedule : BaseSchedule
 	protected override void OnStart()
 	{
 		if ( Npc is not MgsvSoldier soldier || soldier.LastKnown is not { } where ) return;
-		// Not all to the exact spot: each takes a point a few metres around it
-		var point = SoldierSearchSchedule.Around( soldier, where, 3f );
+		// Not all to the exact spot: each takes his own point round it, apart from the others
+		var point = SoldierSpread.Near( soldier, where, 4f );
 		if ( soldier.WorldPosition.WithZ( 0 ).Distance( point.WithZ( 0 ) ) > 60f )
 			AddTask( new MoveToTask( point, 40f ) { Speed = soldier.RunSpeed } );
 		AddTask( new SoldierLookAroundTask { Duration = Game.Random.Float( 2.5f, 4f ) } );
@@ -224,7 +241,7 @@ public sealed class SoldierSearchSchedule : BaseSchedule
 	protected override void OnStart()
 	{
 		if ( Npc is not MgsvSoldier soldier || soldier.LastKnown is not { } where ) return;
-		var point = Around( soldier, where, 15f );
+		var point = SoldierSpread.Near( soldier, Around( soldier, where, 15f ), 4f );
 		AddTask( new MoveToTask( point, 40f ) { Speed = soldier.CautionSpeed } );
 		AddTask( new SoldierLookAroundTask { Duration = Game.Random.Float( 4f, 6f ) } );
 	}
@@ -283,6 +300,29 @@ public sealed class SoldierNoticeTask : BaseTask
 		// The soldier's own clock (the same on the graph and with clips by name), with a margin for the first frame
 		bool done = started > 0.2f && !soldier.ActionPlaying || started > MgsvSoldier.ActionSeconds + 0.5f;
 		return done ? TaskResult.Success : TaskResult.Running;
+	}
+}
+
+/// <summary>Covers a squadmate checking a spot: stands facing it, rifle ready, for a few seconds.</summary>
+public sealed class SoldierWatchTask : BaseTask
+{
+	public Vector3 Point { get; set; }
+	public float Duration { get; set; } = 6f;
+
+	TimeSince started;
+
+	protected override void OnStart()
+	{
+		started = 0;
+		Npc.Movement?.Stop();
+		if ( Npc is MgsvSoldier soldier ) soldier.Checking = true;
+	}
+
+	protected override TaskResult OnUpdate()
+	{
+		if ( Npc is not MgsvSoldier soldier ) return TaskResult.Failed;
+		soldier.TurnToward( Point );
+		return started >= Duration ? TaskResult.Success : TaskResult.Running;
 	}
 }
 

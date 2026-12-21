@@ -113,7 +113,7 @@ public sealed class SquadSearchSchedule : SquadSchedule
 		SquadSchedules.Rise( soldier );
 		if ( soldier.OrderPoint is { } point )
 		{
-			AddTask( new MoveToTask( point, 40f ) { Speed = soldier.CautionSpeed } );
+			AddTask( new MoveToTask( SoldierSpread.Near( soldier, point, 3f ), 40f ) { Speed = soldier.CautionSpeed } );
 			AddTask( new SoldierLookAroundTask { Duration = Game.Random.Float( 4f, 6f ) } );
 			AddTask( new SquadReachedTask() );
 		}

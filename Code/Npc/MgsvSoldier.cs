@@ -40,6 +40,9 @@ public sealed partial class MgsvSoldier : BaseNpc
 	/// <summary>Points he walks in order, round and round, pausing at each. Empty: he wanders round his post.</summary>
 	[Property, Group( "Patrol" )] public List<GameObject> PatrolRoute { get; set; } = new();
 
+	/// <summary>Where he is heading on a check, hunt or search, so others pick other spots (<see cref="SoldierSpread"/>); cleared with each new schedule.</summary>
+	internal Vector3? Goal { get; set; }
+
 	/// <summary>True when he patrols rather than stands guard (host, decided once).</summary>
 	internal bool Patrols { get; private set; }
 
@@ -101,6 +104,7 @@ public sealed partial class MgsvSoldier : BaseNpc
 
 	protected override BaseSchedule SelectSchedule()
 	{
+		Goal = null;
 		// Hit, or down: nothing else till he is back on his feet
 		if ( Reacting ) return GetSchedule<SoldierReactSchedule>();
 		// In a squad, the squad's orders come first; with none, he fights, hunts and searches on his own as before
