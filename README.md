@@ -42,7 +42,7 @@ camera's sight line, read from the game's .vfx files ("Particle effects" below).
 Weapons (stage 5a, built 2026-12-21, offline only, so ❔): every gun as one model on the Props page under
 `weapons/<group>/`, assembled from its parts at their connection points, with named points (muzzle, ejection port, left
 hand, ...) and, for the R&D weapons, paint colours as material groups. MGSV soldiers carry their game's gun in the
-right hand (5b, built 2026-12-21, not yet seen in s&box), firing from its muzzle with its own flash and gunshot.
+right hand (5b, built 2026-12-21; the gun in the hand seen in s&box), firing from its muzzle with its own flash and gunshot.
 Player guns with the game's stats, sounds and effects (5c) come next. See "Weapons" below and
 `docs/STAGE5_WEAPONS_RESEARCH.md`.
 
@@ -397,7 +397,8 @@ Stages 5a and 5b (built 2026-12-21, not yet seen in s&box beyond the 5a models; 
   (`SafeHulls`): s&box's hull builder silently drops some (the Burkov's came out with only its trace mesh and fell
   through the floor); a dropped one is replaced by the points welded to a 1/8 in grid, then the extremes in 26
   directions, then the box round it, and the log says which.
-- **Soldiers' guns** (stage 5b, built 2026-12-21, not yet seen in s&box; `SoldierArms`, `MgsvSoldier.Gun.cs`): each
+- **Soldiers' guns** (stage 5b, built 2026-12-21; the gun lying right in his hand through his animations seen in
+  s&box, the flash, gunshot and drop not yet confirmed; `SoldierArms`, `MgsvSoldier.Gun.cs`): each
   MGSV soldier carries the ready-assembled gun the game gives his side and role (TppEnemy.lua's normal tier): Soviets
   Eastern guns, the PF Western ones, the Skulls and Diamond Dogs their own; "_mcg" bodies a machine gun, "_snp" a
   sniper rifle, every other body the side's rifle. It sits at CNP_RIGHT_HAND on his hand bone (0.08 m along
