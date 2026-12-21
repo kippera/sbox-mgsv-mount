@@ -126,7 +126,7 @@ public static class WeaponProbe
 				var restAt = PlayerArms.RestingGripFor( family.Key );
 				if ( Env( "WEAPONS_ARMS_REST" ) is { } rest && rest.Split( ',' ) is { Length: 3 } r3 )
 					restAt = new System.Numerics.Vector3( float.Parse( r3[0], System.Globalization.CultureInfo.InvariantCulture ), float.Parse( r3[1], System.Globalization.CultureInfo.InvariantCulture ), float.Parse( r3[2], System.Globalization.CultureInfo.InvariantCulture ) );
-				var place = PlayerArms.ViewShift( resting, restAt ).Then( PlayerArms.ViewPlace( geometry, clip, centred, out _ ) );
+				var place = PlayerArms.ViewShift( resting, restAt ).Then( PlayerArms.ClipPlace( geometry, family.Key, clip, clips.Fire, centred ) );
 				var pose = new CharacterPose( geometry, clip, CharacterPose.RootMotion.Keep );
 				var locals = new BoneTransform[geometry.Bones.Count];
 				PlayerArms.Frame( pose, frame, place, PlayerArms.Twins( geometry ), locals );
@@ -210,6 +210,81 @@ public static class WeaponProbe
 	/// WEAPONS_GUNBONES=family (or a recipe id): each part's bones of the family's first gun (name, StrCode32, parent, where,
 	/// vertices led by it), and every clip of the family's gun archives: frames, and per unit the bone and its curves' range.
 	/// </summary>
+	/// <summary>
+	/// WEAPONS_ARMSCLIPS=family: every clip in Snake's archive for the family, its length, and the name it has where a
+	/// guess (any family's prefix with the known endings, WEAPONS_ARMSCLIPS_NAMES=a,b more) hashes to it.
+	/// </summary>
+	static int ArmsClips( string game, PackageIndex packages, FormVariationLibrary variations, Func<string, byte[]> read, string family )
+	{
+		string path = PlayerArms.ArchiveFor( family, p => read( p ) != null );
+		if ( path == null ) { Console.WriteLine( $"{game}: weapons: arms clips {family}: no archive" ); return 1; }
+		var archive = MtarFile.Read( read( path ) );
+		var families = new List<string>();
+		foreach ( var kind in new[] { "am", "ar", "gl", "hg", "mg", "ms", "pt", "sd", "sg", "sm", "sr", "ss", "tr" } )
+			for ( int n = 0; n < 21; n++ ) families.Add( $"{kind}{n:00}" );
+		var bodies = new[] { "", "_1", "_2", "_aw0", "_aw1", "_aw2", "_main0", "_main1" };
+		var endings = new List<string> { "_s_fre", "_s_fre1", "_s_fre2", "_s_fre3", "_s_fre_rld", "_s_fre_emp_rld", "_s_fre_rld_mag", "_s_fre_rld_st", "_s_fre_rld_lp",
+			"_s_fre_rld_ed", "_s_fre_rld_1", "_s_fre_rld_2", "_s_fre_rld_3", "_s_fre_rld_4", "_s_fre_rld_5", "_s_fre_rld_6", "_s_fre_rld_cyl", "_s_fre_rld_emp",
+			"_s_fre_rld_st1", "_s_fre_rld_lp1", "_s_fre_rld_ed1", "_s_fre_rld_spd", "_s_fre_rld_one", "_s_fre_rld_all", "_s_fre_emp_rld_st", "_s_fre_emp_rld_lp",
+			"_s_fre_emp_rld_ed", "_s_fre_rld_lp2", "_s_fre_rld_lp3", "_s_fre_rld_lp4", "_s_fre_rld_lp5", "_s_fre_rld_lp6", "_s_fre_rld_s", "_s_fre_rld_e",
+			"_s_fre_rld_l", "_s_fre_cock", "_s_fre_ckg", "_s_rld", "_s_idl", "_s_rdy", "_s_hld", "_s_aim", "_s_fre_trn", "_s_fre_rot", "_s_fre_spn" };
+		endings.AddRange( ( Env( "WEAPONS_ARMSCLIPS_NAMES" ) ?? "" ).Split( ',', StringSplitOptions.RemoveEmptyEntries ) );
+		var known = new Dictionary<ulong, string>();
+		foreach ( var f in families )
+			foreach ( var body in bodies )
+				foreach ( var ending in endings )
+				{
+					string name = "snap" + f + body + ending;
+					known.TryAdd( MtarFile.ClipKey( MtarFile.HashClipPath( PlayerArms.ClipPath( name ), false ), false ), name );
+				}
+		Console.WriteLine( $"{game}: weapons: arms clips {family}: {path}, {archive.Entries.Count} clips" );
+		for ( int i = 0; i < archive.Entries.Count; i++ )
+		{
+			var key = MtarFile.ClipKey( archive.Entries[i].PathHash, false );
+			int frames;
+			try { frames = archive.ReadClip( i ).FrameCount; } catch ( Exception ) { frames = -1; }
+			Console.WriteLine( $"    [{i}] {archive.Entries[i].PathHash:x16} {frames} frames {( known.TryGetValue( key, out var name ) ? name : "?" )}" );
+			try
+			{
+				foreach ( var unit in MotionEvents.Read( archive.Data, archive.Entries[i].EventsOffset ) )
+					Console.WriteLine( $"        {unit.Name:x8} at {string.Join( ",", unit.Sections.Select( x => x.Start ) )}" );
+			}
+			catch ( Exception e ) { Console.WriteLine( $"        events: {e.Message}" ); }
+		}
+		// WEAPONS_ARMSCLIPS_JOIN=1: how far apart the hands are from one clip's last frame to each clip's first (inches), to put pieces in order
+		if ( Env( "WEAPONS_ARMSCLIPS_JOIN" ) == "1" )
+		{
+			var geometry = new CharacterBuilder( packages, variations, FmdlNames.CreateDefault() ).Build( PlayerArms.Recipe() );
+			var rig = FoxRig.Read( read( PlayerArms.Rig ) );
+			int left = geometry.FindBone( PlayerArms.LeftHand ), right = geometry.FindBone( PlayerArms.RightHand );
+			var ends = new List<(System.Numerics.Vector3 L, System.Numerics.Vector3 R)>[archive.Entries.Count];
+			var first = new (System.Numerics.Vector3 L, System.Numerics.Vector3 R)[archive.Entries.Count];
+			var last = new (System.Numerics.Vector3 L, System.Numerics.Vector3 R)[archive.Entries.Count];
+			var ok = new bool[archive.Entries.Count];
+			for ( int i = 0; i < archive.Entries.Count; i++ )
+			{
+				var clip = MotionDecoder.Decode( archive.ReadClip( i ), rig, geometry, path + "#" + i );
+				if ( clip == null ) continue;
+				var pose = new CharacterPose( geometry, clip, CharacterPose.RootMotion.Keep );
+				var m0 = pose.Model( 0 );
+				var m1 = pose.Model( pose.FrameCount - 1 );
+				first[i] = (m0[left].Position - m0[right].Position, m0[right].Position);
+				last[i] = (m1[left].Position - m1[right].Position, m1[right].Position);
+				ok[i] = true;
+			}
+			Console.WriteLine( "    join: row = from the end of, column = to the start of: left hand from the right | right hand" );
+			for ( int i = 0; i < ok.Length; i++ )
+			{
+				if ( !ok[i] ) continue;
+				var line = $"    [{i}]";
+				for ( int j = 0; j < ok.Length; j++ )
+					line += ok[j] ? $" {System.Numerics.Vector3.Distance( last[i].L, first[j].L ),5:0.0}|{System.Numerics.Vector3.Distance( last[i].R, first[j].R ),-5:0.0}" : "   -  ";
+				Console.WriteLine( line );
+			}
+		}
+		return 0;
+	}
+
 	/// <summary>WEAPONS_BELT=1|text: every weapon with both ammo-belt points (bandolier_body, bandolier_ammo): where they are and which way they face.</summary>
 	static int Belts( string game, WeaponCatalog catalog, PackageIndex packages, string only )
 	{
@@ -421,7 +496,7 @@ public static class WeaponProbe
 	public static int Run( string game, FileIndex index, NameDictionary names )
 	{
 		if ( Env( "WEAPONS" ) != "1" && Env( "WEAPONS_FIND" ) == null && Env( "WEAPONS_LIST" ) == null && Env( "WEAPONS_SHOW" ) == null
-			&& Env( "WEAPONS_RENDER" ) == null && Env( "WEAPONS_GUNS" ) == null && Env( "WEAPONS_STATS" ) == null && Env( "WEAPONS_ARMS" ) == null && Env( "WEAPONS_GUNBONES" ) == null && Env( "WEAPONS_GUNMOTION" ) == null && Env( "WEAPONS_ARMSEVENTS" ) == null && Env( "WEAPONS_BELT" ) == null ) return 0;
+			&& Env( "WEAPONS_RENDER" ) == null && Env( "WEAPONS_GUNS" ) == null && Env( "WEAPONS_STATS" ) == null && Env( "WEAPONS_ARMS" ) == null && Env( "WEAPONS_GUNBONES" ) == null && Env( "WEAPONS_GUNMOTION" ) == null && Env( "WEAPONS_ARMSEVENTS" ) == null && Env( "WEAPONS_BELT" ) == null && Env( "WEAPONS_ARMSCLIPS" ) == null ) return 0;
 		paints = null;
 		var watch = Stopwatch.StartNew();
 		var packages = PackageScanner.Build( index, game == "gz" ? names : null, out _, ( n, body ) => Parallel.For( 0, n, body ) );
@@ -523,6 +598,7 @@ public static class WeaponProbe
 
 		FormVariationLibrary variations = game == "tpp" ? new FormVariationLibrary( index, packages ) : null;
 		if ( Env( "WEAPONS_ARMS" ) is { } armsOf && game == "tpp" ) return Arms( game, catalog, tables, packages, variations, Read, armsOf );
+		if ( Env( "WEAPONS_ARMSCLIPS" ) is { } clipsOf ) return ArmsClips( game, packages, variations, Read, clipsOf );
 		if ( Env( "WEAPONS_BELT" ) is { } beltOf ) return Belts( game, catalog, packages, beltOf );
 		if ( Env( "WEAPONS_GUNBONES" ) is { } bonesOf && game == "tpp" ) return GunBones( game, catalog, packages, variations, Read, bonesOf );
 		if ( Env( "WEAPONS_ARMSEVENTS" ) is { } eventsOf && game == "tpp" ) return ArmsEvents( game, eventsOf, Read );

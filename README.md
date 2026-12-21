@@ -446,7 +446,10 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
     the camera at his eyes: each clip is placed so his eyes are at the camera and the barrel points at the crosshair,
     then moved forward so the hands sit in view (`PlayerArms.RestingGrip`). The aim (the shot's first frame) holds
     still, a shot plays its recoil (hurried to the rate), a reload plays over the gun's reload time; raised to the
-    eye the arms move so the gun is under the eye. 36 families have clips; the rest (traps, shields, a few odd guns)
+    eye the arms move so the gun is under the eye. The Wu revolvers (hg06) have only their shot named: their reload is
+    a start, one round and an end found among clips they share with hg02 by their events and where each pose meets the
+    next (`PlayerArms.UnnamedReloads`), placed by the gun rather than the eyes (its stance is moved) so it starts and
+    ends at the aim; the revolver's own parts stay still through it. 36 families have clips; the rest (traps, shields, a few odd guns)
     show the gun alone at the hip. One model per family, `player/arms_<family>.vmdl`, built the first time a gun of
     that family is held. The gun sits on the game's right-hand point (CNP_RIGHT_HAND), moved about an inch left so its
     grip runs through the middle of Snake's fist (measured per family), then 1.5 in forward and 1 in up in the hand

@@ -250,6 +250,12 @@ point, from the list `WeaponGeometry.Effects` gives.
   - A ready-assembled model draws its magazine in mesh group `…41b84e943dfc` (low 48 bits of the name's StrCode64; the
     name isn't known): ar01_main1_aw0, mg01_main0_aw1, sm01_main0_aw0, sr02_main2_aw0, hg08_main0_aw0. A customised gun's
     magazine is its own part (WeaponSlot.Magazine, on the receiver's `ammo` point).
+- **Unnamed player clips:** `pl_rcvr_hg06.mtar` names only `snaphg06_s_fre`; its 8 other clips have the very hashes
+  of 8 in `pl_rcvr_hg02.mtar`, so their names carry no family (no `snap<family>...` guess hashes to them). By their
+  events and joins they are two reloads (start with event `107b3aaa` at frame 0, an 18-frame round with `76f3ad2b`,
+  an end; hashes fc52593dc2b4789d, fc52d7357da28339, fc51a0b94a4774a5 and fc53bc8b215a51c9, fc52fd8e71c377d1,
+  fc51c4db14b3bc1a) and two 40-frame holds, each set in a stance of its own, neither the aim's: the first holds the
+  gun as the aim does (left hand within 3 in), with the body moved about 13 in.
 - **Ammunition belts:** no machine gun's `.parts` names one. Every machine gun (27 weapons; nothing else) has
   CNP_BANDOLIER_AMMO on the box (its −Y up, its +X forward) and CNP_BANDOLIER_BODY at the feed tray (unturned: −Y
   across to the right). `/Assets/tpp/weapon/bul/Scenes/bu11_main0_def.fmdl` (col_common_tpp.fpk) is a 12-round belt on

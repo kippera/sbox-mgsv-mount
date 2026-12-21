@@ -17,8 +17,16 @@ namespace FoxEngine.Formats
 		/// <summary>The reload as the pieces it plays in, one after another (most have one).</summary>
 		public readonly List<string> Reload = new List<string>();
 
-		/// <summary>A clip's index in <see cref="File"/>, or -1.</summary>
-		public int Find( string name ) => File.IndexOf( MtarFile.HashClipPath( PlayerArms.ClipPath( name ), false ), false );
+		/// <summary>A clip's index in <see cref="File"/>, or -1. A name "#&lt;hex&gt;" is a clip known only by its path hash (<see cref="PlayerArms.UnnamedReloads"/>).</summary>
+		public int Find( string name )
+		{
+			if ( name.StartsWith( '#' ) )
+			{
+				if ( !ulong.TryParse( name.AsSpan( 1 ), System.Globalization.NumberStyles.HexNumber, null, out ulong hash ) ) return -1;
+				return File.Entries.FindIndex( e => e.PathHash == hash );
+			}
+			return File.IndexOf( MtarFile.HashClipPath( PlayerArms.ClipPath( name ), false ), false );
+		}
 
 		/// <summary>
 		/// Where a clip's left hand takes the magazine out and puts it back (<see cref="PlayerArms.MagazineEvent"/>'s first and
@@ -126,6 +134,19 @@ namespace FoxEngine.Formats
 		static readonly Vector3 EyeFromHead = new Vector3( 4.17f, 0, 3.43f );
 
 		/// <summary>Families whose archives hold another family's clips for some moves, tried after their own.</summary>
+		/// <summary>
+		/// Reloads in clips no known name hashes to, by path hash: start, one round, end. The Wu revolvers (hg06) have
+		/// only their shot named; the rest of their archive is clips shared with hg02's (the same hashes in both, so their
+		/// names don't carry the family), two sets of start, round and end, each in a stance of its own. This set holds
+		/// the gun as the aim does (the left hand within 3 in of it, against 18 in for the other); its stance is moved,
+		/// which the per-clip placement at the eyes takes out. Pieces told apart by their events (the start's 107b3aaa at
+		/// frame 0, as hg02's named start has) and put in order by where one's last pose meets the next's first.
+		/// </summary>
+		public static readonly Dictionary<string, ulong[]> UnnamedReloads = new Dictionary<string, ulong[]>( StringComparer.OrdinalIgnoreCase )
+		{
+			["hg06"] = new[] { 0xfc52593dc2b4789dUL, 0xfc52d7357da28339UL, 0xfc51a0b94a4774a5UL },
+		};
+
 		static readonly Dictionary<string, string> Borrowed = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase )
 		{
 			["ar03"] = "ar00", ["sr00"] = "ar00", ["sr03"] = "ar01", ["sg04"] = "ar01", ["hg10"] = "hg00", ["ms01"] = "ms04",
@@ -209,6 +230,9 @@ namespace FoxEngine.Formats
 				}
 				// A variant's own reload (sm02's), after the pieces: sg03's is one shell of its variant
 				if ( picks.Reload.Count == 0 && First( "_1_s_fre_rld" ) is { } variant ) picks.Reload.Add( variant );
+				if ( picks.Reload.Count == 0 && UnnamedReloads.TryGetValue( family, out var hashes ) )
+					foreach ( ulong hash in hashes )
+						if ( picks.Find( $"#{hash:x16}" ) >= 0 ) picks.Reload.Add( $"#{hash:x16}" );
 			}
 			return picks;
 		}
@@ -480,6 +504,21 @@ namespace FoxEngine.Formats
 			var place = Inverse( new BoneTransform( eye, view ) );
 			gun = place.Then( held );
 			return place;
+		}
+
+		/// <summary>
+		/// Where to put a clip of <paramref name="family"/> (as <see cref="ViewPlace"/>): by its eyes, as a rule; a reload
+		/// from <see cref="UnnamedReloads"/> (a stance of its own) by its gun instead, its first frame's gun where
+		/// <paramref name="aim"/>'s is, so it starts and ends without a jump.
+		/// </summary>
+		public static BoneTransform ClipPlace( CharacterGeometry geometry, string family, AnimationClip clip, AnimationClip aim, BoneTransform gunInHand )
+		{
+			var place = ViewPlace( geometry, clip, gunInHand, out _ );
+			if ( clip == aim || clip.Name != "reload" || family is null || !UnnamedReloads.ContainsKey( family ) ) return place;
+			ViewPlace( geometry, aim, gunInHand, out var aimed );
+			var model = new CharacterPose( geometry, clip, CharacterPose.RootMotion.Keep ).Model( 0 );
+			int hand = geometry.FindBone( RightHand );
+			return hand < 0 ? place : aimed.Then( Inverse( model[hand].Then( gunInHand ) ) );
 		}
 
 		/// <summary>

@@ -150,7 +150,7 @@ internal sealed class PlayerArmsLoader( string family, bool cocking ) : Resource
 		foreach ( var clip in new[] { idle, clips.Fire, clips.Reload } )
 		{
 			if ( clip is null ) continue;
-			var place = shift.Then( PlayerArms.ViewPlace( geometry, clip, grip, out _ ) );
+			var place = shift.Then( PlayerArms.ClipPlace( geometry, family, clip, idle, grip ) );
 			Bake( builder, geometry, clip, place, twins );
 			placed.Add( $"{clip.Name} = {clip.Source.Substring( clip.Source.IndexOf( '#' ) + 1 )} ({clip.FrameCount} frames)" );
 		}
