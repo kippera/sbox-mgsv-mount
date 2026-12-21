@@ -483,7 +483,10 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
     stays with the left hand (`PlayerArms.GunShift`: placed by each hand, the left's wins where the two part and it
     keeps the gun nearer the aim), baked into the gun's shot as a move of the whole gun. The shot that empties the
     magazine plays the receiver's last-shot moves and holds the action open (`EquipMotionDataForChimera.lua`'s
-    lastshot and empty rows, clips `lastshot` and `empty`: a pistol's slide stays back) until the reload. Snake's
+    lastshot and empty rows, clips `lastshot` and `empty`: a pistol's slide stays back) until the reload. A reload
+    from an empty magazine plays the family's own empty reload where it has one apart (`_s_fre_emp_rld`: hg01, the
+    bolt-action rifles sr01, sr02, sr04 working the bolt with the rifle in the left hand, sr05), its gun clip matched
+    by length, the reload lengthened by as much as that clip is longer (at most twice). Snake's
     clips play their own sounds (`PlayerArms.Sounds`: the clips' `sd` motion events, Wwise events mostly in
     `common_bank_01`: the magazine out and in, the slide let go, the bolt worked) in step with the arms, at the gun
     (console `mgsv_gun_handling_volume`). Not covered: the bolt-action rifles' and shell-by-shell shotguns' reloads

@@ -61,7 +61,8 @@ public static class WeaponProbe
 			{
 				var fireSounds = PlayerArms.Sounds( soundPicks, new[] { soundPicks.Fire } );
 				var reloadSounds = PlayerArms.Sounds( soundPicks, soundPicks.Reload );
-				Console.WriteLine( $"{game}: weapons: arms {family.Key}: sounds fire {fireSounds.Length}, reload {reloadSounds.Length}: {string.Join( ",", fireSounds.Concat( reloadSounds ).Select( x => x.Event ).Distinct() )}" );
+				var emptySounds = PlayerArms.Sounds( soundPicks, soundPicks.ReloadEmpty );
+				Console.WriteLine( $"{game}: weapons: arms {family.Key}: sounds fire {fireSounds.Length}, reload {reloadSounds.Length}, empty reload {emptySounds.Length}: {string.Join( ",", fireSounds.Concat( reloadSounds ).Concat( emptySounds ).Select( x => x.Event ).Distinct() )}" );
 			}
 			if ( Env( "WEAPONS_ARMS_GRIP" ) == "1" )
 			{
@@ -119,7 +120,7 @@ public static class WeaponProbe
 			if ( Env( "WEAPONS_ARMS_OUT" ) is { } outDir && only != "1" )
 			{
 				var at = ( Env( "WEAPONS_ARMS_FRAME" ) ?? "fire:0" ).Split( ':' );
-				var clip = at[0] == "reload" && clips.Reload != null ? clips.Reload : clips.Fire;
+				var clip = at[0] == "reload" && clips.Reload != null ? clips.Reload : at[0] == "empty" && clips.ReloadEmpty != null ? clips.ReloadEmpty : clips.Fire;
 				int frame = at.Length > 1 && int.TryParse( at[1], out int f ) ? f : 0;
 				// WEAPONS_ARMS_NUDGE=forward,left,up: try another GripNudge (inches)
 				var nudge = PlayerArms.GripNudge;
@@ -159,15 +160,17 @@ public static class WeaponProbe
 				var reloadHand = clips.Reload != null && PlayerArms.HandsMagazineOut( family.Key ) ? PlayerArms.HandInGun( geometry, clips.Reload, grip ) : null;
 				var fireShift = Env( "WEAPONS_ARMS_NOSHIFT" ) == "1" || !cocking ? null : PlayerArms.GunShift( geometry, clips.Fire, grip, out _ );
 				BoneTransform[] reloadShift = null;
-				var baked = GunMotion.Clips( rig, row, PlayerArms.Pick( family.Key, cocking, read ), read, out var matched, reloadHand: reloadHand, fireShift: fireShift, reloadShift: reloadShift );
-				var gunFrames = baked[clip == clips.Reload && baked.ContainsKey( "reload" ) ? "reload" : "fire"];
+				var emptyHand = clips.ReloadEmpty != null && PlayerArms.HandsMagazineOut( family.Key ) ? PlayerArms.HandInGun( geometry, clips.ReloadEmpty, grip ) : null;
+				var emptyShift = Env( "WEAPONS_ARMS_NOSHIFT" ) == "1" || !cocking || clips.ReloadEmpty == null ? null : PlayerArms.GunShift( geometry, clips.ReloadEmpty, grip, out _ );
+				var baked = GunMotion.Clips( rig, row, PlayerArms.Pick( family.Key, cocking, read ), read, out var matched, reloadHand: reloadHand, fireShift: fireShift, reloadShift: reloadShift, emptyHand: emptyHand, emptyShift: emptyShift );
+				var gunFrames = baked[clip == clips.Reload && baked.ContainsKey( "reload" ) ? "reload" : clip == clips.ReloadEmpty && baked.ContainsKey( GunMotion.ReloadEmpty ) ? GunMotion.ReloadEmpty : "fire"];
 				var posed = PosedGun( weapon, rig, gunFrames[Math.Clamp( frame, 0, gunFrames.Length - 1 )] );
 				var gunTo = view.Then( hand );
 				for ( int b = 0; b < weapon.Geometry.Batches.Count; b++ ) Add( posed[b], weapon.Geometry.Batches[b].Indices, gunTo.Apply );
 				Console.WriteLine( $"{game}: weapons: arms {family.Key}: gun {gunRecipe.Id}: {matched}; magazine bones {rig.Magazines.Count}" );
 				// WEAPONS_ARMS_SHIFT=1: how much the left hand holds the gun, each clip (one digit a frame, 0-9)
 				if ( Env( "WEAPONS_ARMS_SHIFT" ) == "1" )
-					foreach ( var shifted in new[] { clips.Fire, clips.Reload } )
+					foreach ( var shifted in new[] { clips.Fire, clips.Reload, clips.ReloadEmpty } )
 					{
 						if ( shifted == null ) continue;
 						var moves = PlayerArms.GunShift( geometry, shifted, grip, out var held );

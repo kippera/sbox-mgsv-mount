@@ -32,21 +32,25 @@ internal sealed class PlayerArmsLoader( string family, bool cocking ) : Resource
 	static readonly Dictionary<string, (Transform Resting, Transform InHand)> restingGuns = new( StringComparer.OrdinalIgnoreCase );
 
 	/// <summary>Snake's left hand in the gun's space on each frame of a family's reload, once its arms are built: where the magazine goes.</summary>
-	static readonly Dictionary<string, BoneTransform[]> reloadHands = new( StringComparer.OrdinalIgnoreCase );
+	static readonly Dictionary<string, BoneTransform[]> reloadHands = new( StringComparer.OrdinalIgnoreCase ), emptyHands = new( StringComparer.OrdinalIgnoreCase );
 
 	/// <summary>How the gun moves off the right hand (the left holding it) through a family's shot and reload, once its arms are built.</summary>
-	static readonly Dictionary<string, (BoneTransform[] Fire, BoneTransform[] Reload)> gunShifts = new( StringComparer.OrdinalIgnoreCase );
+	static readonly Dictionary<string, (BoneTransform[] Fire, BoneTransform[] Reload, BoneTransform[] ReloadEmpty)> gunShifts = new( StringComparer.OrdinalIgnoreCase );
 
-	/// <summary>The gun's moves off the right hand in the family's shot and reload (<see cref="PlayerArms.GunShift"/>; null where it stays on it).</summary>
-	public static (BoneTransform[] Fire, BoneTransform[] Reload) GunShifts( string family )
+	/// <summary>The gun's moves off the right hand in the family's shot and reloads (<see cref="PlayerArms.GunShift"/>; null where it stays on it).</summary>
+	public static (BoneTransform[] Fire, BoneTransform[] Reload, BoneTransform[] ReloadEmpty) GunShifts( string family )
 	{
-		lock ( gunShifts ) return family is not null && gunShifts.TryGetValue( family, out var shifts ) ? shifts : (null, null);
+		lock ( gunShifts ) return family is not null && gunShifts.TryGetValue( family, out var shifts ) ? shifts : (null, null, null);
 	}
 
-	/// <summary>The left hand's place in the gun's space through the family's reload (<see cref="PlayerArms.HandInGun"/>), or null before its arms are built.</summary>
-	public static BoneTransform[] ReloadHand( string family )
+	/// <summary>
+	/// The left hand's place in the gun's space through the family's reload (<see cref="PlayerArms.HandInGun"/>; its reload
+	/// from empty with <paramref name="empty"/>), or null before its arms are built.
+	/// </summary>
+	public static BoneTransform[] ReloadHand( string family, bool empty = false )
 	{
-		lock ( reloadHands ) return family is not null && reloadHands.TryGetValue( family, out var hand ) ? hand : null;
+		var hands = empty ? emptyHands : reloadHands;
+		lock ( hands ) return family is not null && hands.TryGetValue( family, out var hand ) ? hand : null;
 	}
 
 	/// <summary>
@@ -60,6 +64,15 @@ internal sealed class PlayerArmsLoader( string family, bool cocking ) : Resource
 	public static (float Seconds, uint Event)[] SoundsOf( string modelPath, string clip )
 	{
 		lock ( clipSounds ) return modelPath is not null && clipSounds.TryGetValue( modelPath, out var byClip ) && byClip.TryGetValue( clip, out var sounds ) ? sounds : Array.Empty<(float, uint)>();
+	}
+
+	/// <summary>The lengths of a loaded arms model's clips (seconds at their own speed), by model path and clip name.</summary>
+	static readonly Dictionary<string, Dictionary<string, float>> clipLengths = new( StringComparer.OrdinalIgnoreCase );
+
+	/// <summary>How long one of a loaded arms model's clips runs at its own speed, in seconds; 0 when it has no such clip.</summary>
+	public static float LengthOf( string modelPath, string clip )
+	{
+		lock ( clipLengths ) return modelPath is not null && clipLengths.TryGetValue( modelPath, out var byClip ) && byClip.TryGetValue( clip, out var seconds ) ? seconds : 0f;
 	}
 
 	public static bool TryGetGun( string modelPath, out Transform resting, out Transform inHand )
@@ -173,13 +186,21 @@ internal sealed class PlayerArmsLoader( string family, bool cocking ) : Resource
 			{
 				[Fire] = PlayerArms.Sounds( picks, new[] { picks.Fire } ),
 				[Reload] = PlayerArms.Sounds( picks, picks.Reload ),
+				[GunMotion.ReloadEmpty] = PlayerArms.Sounds( picks, picks.ReloadEmpty ),
 			};
 			lock ( clipSounds ) clipSounds[$"mount://{Host.Ident}/{PathFor( family )}"] = byClip;
 		}
-		lock ( gunShifts ) gunShifts[family] = (fireShift, null);
+		// The reload from empty works the bolt too
+		var emptyShift = cocking && clips.ReloadEmpty is not null ? PlayerArms.GunShift( geometry, clips.ReloadEmpty, grip, out _ ) : null;
+		lock ( gunShifts ) gunShifts[family] = (fireShift, null, emptyShift);
 		if ( clips.Reload is not null && PlayerArms.HandsMagazineOut( family ) && PlayerArms.HandInGun( geometry, clips.Reload, grip ) is { } hand )
 			lock ( reloadHands ) reloadHands[family] = hand;
-		foreach ( var clip in new[] { idle, clips.Fire, clips.Reload } )
+		if ( clips.ReloadEmpty is not null && PlayerArms.HandsMagazineOut( family ) && PlayerArms.HandInGun( geometry, clips.ReloadEmpty, grip ) is { } emptyHand )
+			lock ( emptyHands ) emptyHands[family] = emptyHand;
+		var lengths = new Dictionary<string, float>( StringComparer.Ordinal );
+		foreach ( var clip in clips.All ) lengths[clip.Name] = clip.FrameCount / 60f;
+		lock ( clipLengths ) clipLengths[$"mount://{Host.Ident}/{PathFor( family )}"] = lengths;
+		foreach ( var clip in new[] { idle, clips.Fire, clips.Reload, clips.ReloadEmpty } )
 		{
 			if ( clip is null ) continue;
 			var place = shift.Then( PlayerArms.ClipPlace( geometry, family, clip, idle, grip ) );

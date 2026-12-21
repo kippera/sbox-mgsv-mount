@@ -17,6 +17,9 @@ namespace FoxEngine.Formats
 		/// <summary>The reload as the pieces it plays in, one after another (most have one).</summary>
 		public readonly List<string> Reload = new List<string>();
 
+		/// <summary>The reload from an empty magazine when the family has one apart from <see cref="Reload"/> (<c>_s_fre_emp_rld</c>); else empty.</summary>
+		public readonly List<string> ReloadEmpty = new List<string>();
+
 		/// <summary>A clip's index in <see cref="File"/>, or -1. A name "#&lt;hex&gt;" is a clip known only by its path hash (<see cref="PlayerArms.UnnamedReloads"/>).</summary>
 		public int Find( string name )
 		{
@@ -61,7 +64,10 @@ namespace FoxEngine.Formats
 		/// <summary>The reload, one clip or the game's pieces of one played in a row; null when the family has none.</summary>
 		public AnimationClip Reload;
 
-		public IEnumerable<AnimationClip> All => new[] { Fire, Reload }.Where( c => c != null );
+		/// <summary>The reload from an empty magazine, when the family has its own (the slide let go, the bolt worked); else null.</summary>
+		public AnimationClip ReloadEmpty;
+
+		public IEnumerable<AnimationClip> All => new[] { Fire, Reload, ReloadEmpty }.Where( c => c != null );
 	}
 
 	/// <summary>
@@ -217,7 +223,11 @@ namespace FoxEngine.Formats
 				?? First( "_s_fre", "_aw1_s_fre", "_aw0_s_fre", "_1_s_fre", "_s_fre1", "_1_s_fre1", "_s_fre2" );
 			if ( picks.Fire == null ) return null;
 			string reload = First( "_s_fre_rld", "_aw0_s_fre_rld", "_s_fre_emp_rld", "_1_s_fre_emp_rld", "_s_fre_rld_mag" );
-			if ( reload != null ) picks.Reload.Add( reload );
+			if ( reload != null )
+			{
+				picks.Reload.Add( reload );
+				if ( First( "_s_fre_emp_rld", "_1_s_fre_emp_rld" ) is { } empty && empty != reload ) picks.ReloadEmpty.Add( empty );
+			}
 			else
 			{
 				// The game's reload in pieces: a start, a round at a time, an end
@@ -265,6 +275,7 @@ namespace FoxEngine.Formats
 				for ( int i = 1; i < decoded.Count; i++ ) result.Reload = Append( result.Reload, decoded[i] );
 				result.Reload.Source = picks.Archive + "#" + string.Join( "+", picks.Reload );
 			}
+			if ( picks.ReloadEmpty.Count > 0 ) result.ReloadEmpty = Decode( picks.ReloadEmpty[0], GunMotion.ReloadEmpty );
 			return result;
 		}
 

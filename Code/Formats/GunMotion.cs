@@ -311,7 +311,8 @@ namespace FoxEngine.Formats
 		/// <paramref name="matched"/> names what each took from the game's clips.
 		/// </summary>
 		public static Dictionary<string, BoneTransform[][]> Clips( GunRig rig, GunMotionRow row, PlayerArmPicks picks, Func<string, byte[]> read,
-			out string matched, float frameRate = 60, BoneTransform[] reloadHand = null, BoneTransform[] fireShift = null, BoneTransform[] reloadShift = null )
+			out string matched, float frameRate = 60, BoneTransform[] reloadHand = null, BoneTransform[] fireShift = null, BoneTransform[] reloadShift = null,
+			BoneTransform[] emptyHand = null, BoneTransform[] emptyShift = null )
 		{
 			var archive = Archive( row.Archives, read );
 			var result = new Dictionary<string, BoneTransform[][]>( StringComparer.Ordinal );
@@ -339,28 +340,37 @@ namespace FoxEngine.Formats
 				}
 				matched += $", last shot {row.LastShot.Length} moves, held open {row.Empty.Length}";
 			}
-			if ( picks != null && picks.Reload.Count > 0 )
-			{
-				var pieces = picks.Reload.Select( n => { int k = picks.Frames( n ); return (Matching( archive, k ), k); } ).Where( p => p.k > 0 ).ToList();
-				if ( pieces.Count > 0 )
-				{
-					var reload = Bake( rig, pieces.Sum( p => p.k ), frameRate, row.Ready, pieces );
-					matched += $", reload {pieces.Count( p => p.Item1 != null )}/{pieces.Count} gun clips";
-					if ( Shift( reload, reloadShift ) is > 0 and var heldReload ) matched += $" (in the left hand {heldReload} frames)";
-					// The magazine out in the left hand, from where the hand takes it to where it puts it back
-					int start = 0, carried = 0;
-					foreach ( var name in picks.Reload )
-					{
-						int length = picks.Frames( name );
-						if ( length <= 0 ) continue;
-						if ( picks.MagazineFrames( name ) is { } window ) carried += InHand( rig, reload, reloadHand, reloadShift, start + window.Out, start + window.In, start + length );
-						start += length;
-					}
-					if ( rig.Magazines.Count > 0 ) matched += carried > 0 ? $", magazine in the hand {carried} frames" : ", magazine stays in";
-					result["reload"] = reload;
-				}
-			}
+			if ( picks != null && BakeReload( rig, row, picks, picks.Reload, archive, frameRate, reloadHand, reloadShift, "reload", ref matched ) is { } reload )
+				result["reload"] = reload;
+			if ( picks != null && BakeReload( rig, row, picks, picks.ReloadEmpty, archive, frameRate, emptyHand, emptyShift, "empty reload", ref matched ) is { } emptyReload )
+				result[ReloadEmpty] = emptyReload;
 			return result;
+		}
+
+		/// <summary>
+		/// A reload of Snake's (<paramref name="names"/>, the pieces in a row) for the gun: the gun clips of the same lengths,
+		/// moved by the left hand where it holds the gun, the magazine out in the left hand. Null when there's none.
+		/// </summary>
+		static BoneTransform[][] BakeReload( GunRig rig, GunMotionRow row, PlayerArmPicks picks, IReadOnlyList<string> names, List<GaniClip> archive, float frameRate,
+			BoneTransform[] hand, BoneTransform[] shift, string label, ref string matched )
+		{
+			if ( names == null || names.Count == 0 ) return null;
+			var pieces = names.Select( n => { int k = picks.Frames( n ); return (Matching( archive, k ), k); } ).Where( p => p.k > 0 ).ToList();
+			if ( pieces.Count == 0 ) return null;
+			var reload = Bake( rig, pieces.Sum( p => p.k ), frameRate, row.Ready, pieces );
+			matched += $", {label} {pieces.Count( p => p.Item1 != null )}/{pieces.Count} gun clips";
+			if ( Shift( reload, shift ) is > 0 and var held ) matched += $" (in the left hand {held} frames)";
+			// The magazine out in the left hand, from where the hand takes it to where it puts it back
+			int start = 0, carried = 0;
+			foreach ( var name in names )
+			{
+				int length = picks.Frames( name );
+				if ( length <= 0 ) continue;
+				if ( picks.MagazineFrames( name ) is { } window ) carried += InHand( rig, reload, hand, shift, start + window.Out, start + window.In, start + length );
+				start += length;
+			}
+			if ( rig.Magazines.Count > 0 ) matched += carried > 0 ? $", magazine in the hand {carried} frames" : ", magazine stays in";
+			return reload;
 		}
 
 		/// <summary>
@@ -381,6 +391,9 @@ namespace FoxEngine.Formats
 
 		/// <summary>The clips for the last round: the shot that leaves the action open, and the action held open (looping).</summary>
 		public const string LastShot = "lastshot", Empty = "empty";
+
+		/// <summary>The reload from an empty magazine (Snake's <c>_emp_rld</c>: the slide let go, the bolt worked), where the family has its own.</summary>
+		public const string ReloadEmpty = "reload_empty";
 
 		/// <summary>Frames over which the magazine eases from the hand into the gun as it goes back in.</summary>
 		const int SeatFrames = 6;

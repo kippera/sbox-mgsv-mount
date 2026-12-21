@@ -49,7 +49,8 @@ internal sealed class GunViewLoader( WeaponRecipe recipe, string family, bool co
 			// The arms are built first (the gun is put in their hand): their reload's left hand carries the magazine
 			// ... and the gun stays with the left hand while the right works the action
 			var shifts = PlayerArmsLoader.GunShifts( family );
-			clips = GunMotion.Clips( rig, motion, picks, Read, out matched, reloadHand: PlayerArmsLoader.ReloadHand( family ), fireShift: shifts.Fire, reloadShift: shifts.Reload );
+			clips = GunMotion.Clips( rig, motion, picks, Read, out matched, reloadHand: PlayerArmsLoader.ReloadHand( family ), fireShift: shifts.Fire, reloadShift: shifts.Reload,
+				emptyHand: PlayerArmsLoader.ReloadHand( family, empty: true ), emptyShift: shifts.ReloadEmpty );
 		}
 		catch ( Exception e )
 		{
@@ -92,7 +93,7 @@ internal sealed class GunViewLoader( WeaponRecipe recipe, string family, bool co
 		}
 
 		// Idle first, so it's what plays by default
-		foreach ( var name in new[] { PlayerArmsLoader.Idle, PlayerArmsLoader.Fire, PlayerArmsLoader.Reload, GunMotion.LastShot, GunMotion.Empty } )
+		foreach ( var name in new[] { PlayerArmsLoader.Idle, PlayerArmsLoader.Fire, PlayerArmsLoader.Reload, GunMotion.LastShot, GunMotion.Empty, GunMotion.ReloadEmpty } )
 		{
 			if ( !clips.TryGetValue( name, out var frames ) ) continue;
 			var animation = builder.AddAnimation( name, 60 ).WithLooping( name == PlayerArmsLoader.Idle || name == GunMotion.Empty );

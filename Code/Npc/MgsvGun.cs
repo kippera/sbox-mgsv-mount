@@ -80,6 +80,8 @@ public sealed class MgsvGun : BaseCombatWeapon
 	{
 		base.OnUpdate();
 		if ( Dropped.IsValid() && Dropped.Enabled == IsHeld ) Dropped.Enabled = !IsHeld;
+		// Between reloads: the next one is the longer reload from empty when the magazine is
+		if ( !IsReloading && StatReloadTime > 0f ) ReloadTime = Clip1 == 0 ? StatReloadTime * EmptyReloadScale : StatReloadTime;
 		if ( IsProxy ) return;
 		Aiming = IsHeld && Input.Down( "attack2" ) && !IsReloading;
 		raise = MathX.Approach( raise, Aiming ? 1f : 0f, Time.Delta * 6f );
@@ -191,17 +193,46 @@ public sealed class MgsvGun : BaseCombatWeapon
 	/// <summary>The arms' clip: the reload as it starts (fitted to its time), back to the aim when a shot or reload ends.</summary>
 	void UpdateArms()
 	{
-		if ( IsReloading && !wasReloading ) PlayArms( Resource.PlayerArmsLoader.Reload, ReloadTime );
+		// From an empty magazine, the family's own reload where it has one (the slide let go, the bolt worked), a little longer
+		if ( IsReloading && !wasReloading )
+		{
+			if ( wasEmpty && HasArms( Formats.GunMotion.ReloadEmpty ) ) PlayArms( Formats.GunMotion.ReloadEmpty, ReloadTime );
+			else PlayArms( Resource.PlayerArmsLoader.Reload, ReloadTime );
+		}
+		if ( !IsReloading ) wasEmpty = Clip1 == 0;
 		// A reload cut short is silent from there on
-		if ( wasReloading && !IsReloading && arms.Sequence.Name == Resource.PlayerArmsLoader.Reload ) clipSounds = Array.Empty<(float, uint)>();
+		if ( wasReloading && !IsReloading && IsReloadClip( arms.Sequence.Name ) ) clipSounds = Array.Empty<(float, uint)>();
 		wasReloading = IsReloading;
 		UpdateClipSounds();
-		if ( arms.Sequence.Name != Resource.PlayerArmsLoader.Idle && ( arms.Sequence.IsFinished || !IsReloading && arms.Sequence.Name == Resource.PlayerArmsLoader.Reload ) )
+		if ( arms.Sequence.Name != Resource.PlayerArmsLoader.Idle && ( arms.Sequence.IsFinished || !IsReloading && IsReloadClip( arms.Sequence.Name ) ) )
 		{
 			arms.Sequence.Name = Resource.PlayerArmsLoader.Idle;
 			arms.Sequence.Looping = true;
 			arms.PlaybackRate = 1f;
 			PlayParts( RestClip, 1f );
+		}
+	}
+
+	bool wasEmpty;
+
+	static bool IsReloadClip( string clip ) => clip == Resource.PlayerArmsLoader.Reload || clip == Formats.GunMotion.ReloadEmpty;
+
+	bool HasArms( string clip ) => arms.IsValid() && arms.Model is { } model && Enumerable.Range( 0, model.AnimationCount ).Any( i => model.GetAnimationName( i ) == clip );
+
+	/// <summary>The gun's reload time from its stats (<see cref="BaseCombatWeapon.ReloadTime"/> is this, or longer from empty).</summary>
+	[Property] public float StatReloadTime { get; set; }
+
+	/// <summary>
+	/// How much longer the reload from an empty magazine takes: as much as the game's clip for it is longer than the
+	/// ordinary reload (the slide let go, the bolt worked, not hurried); 1 until the arms are loaded on this machine.
+	/// </summary>
+	float EmptyReloadScale
+	{
+		get
+		{
+			float normal = Resource.PlayerArmsLoader.LengthOf( ArmsPath, Resource.PlayerArmsLoader.Reload );
+			float empty = Resource.PlayerArmsLoader.LengthOf( ArmsPath, Formats.GunMotion.ReloadEmpty );
+			return normal > 0f && empty > 0f ? Math.Clamp( empty / normal, 1f, 2f ) : 1f;
 		}
 	}
 
@@ -237,7 +268,7 @@ public sealed class MgsvGun : BaseCombatWeapon
 		arms.Sequence.Time = 0f;
 		float length = arms.Sequence.Duration;
 		// A reload takes the gun's reload time exactly; a shot is hurried only when the next comes sooner
-		bool fit = seconds > 0f && length > 0f && ( clip == Resource.PlayerArmsLoader.Reload || length > seconds );
+		bool fit = seconds > 0f && length > 0f && ( IsReloadClip( clip ) || length > seconds );
 		arms.PlaybackRate = fit ? length / seconds : 1f;
 		PlayParts( PartsClip( clip ), arms.PlaybackRate );
 		clipSounds = Resource.PlayerArmsLoader.SoundsOf( ArmsPath, clip );

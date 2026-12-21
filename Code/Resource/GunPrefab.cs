@@ -124,6 +124,7 @@ internal sealed class GunPrefab( WeaponRecipe recipe, GunStats stats, string mod
 			gun.ClipMaxSize = Math.Max( stats.Clip, 1 );
 			gun.StartingAmmo = gun.ClipMaxSize + Math.Max( stats.Reserve, 0 );
 			gun.ReloadTime = ReloadSeconds( stats.EquipType ) / Math.Clamp( stats.ReloadSpeed, 0.25f, 4f );
+			gun.StatReloadTime = gun.ReloadTime;
 			if ( ammoPath is not null && ( ResourceLibrary.Get<BaseAmmoResource>( ammoPath ) ?? GameResource.Load<BaseAmmoResource>( ammoPath ) ) is { } type )
 				gun.PrimaryAmmoType = type;
 
