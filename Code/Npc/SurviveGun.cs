@@ -10,8 +10,10 @@ namespace FoxEngine.Npc;
 /// engine's networked shots through hitboxes (weak points count); a grenade launcher's or missile launcher's shell
 /// and the slingshot's stone fly as <see cref="SurviveProjectile"/>s. It plays the game's player fire sound
 /// (sfx_w_p_&lt;code&gt;_active) and the weapon's own muzzle flash, and the secondary button raises it to the eye (a
-/// sniper rifle zooms). Its own model in view, with no arms (the MGSV gun's machinery is The Phantom Pain's: its
-/// sounds, flashes, arms and HUD come from that mount).
+/// sniper rifle zooms). In first person the survivor's arms hold it, playing the player gun clips Survive ships for its
+/// family (The Phantom Pain's, the slingshot's own: the aim, the shot, the reload fitted to the reload time), raised
+/// to the eye by moving the arms; its moving parts and magazine stay still. Without arms its own model shows alone.
+/// (The MGSV gun's machinery is The Phantom Pain's: its sounds, flashes and HUD come from that mount.)
 /// </summary>
 [Title( "Survive Gun" ), Category( "Metal Gear Survive" ), Icon( "gps_fixed" )]
 public sealed class SurviveGun : SurviveHeldWeapon
@@ -86,6 +88,53 @@ public sealed class SurviveGun : SurviveHeldWeapon
 	protected override bool WantsSecondaryAttack() => false;
 
 	protected override void ResetAction() => raise = 0f;
+
+	// With arms: the gun on the right hand as the clips have it; raised, the arms move it from rest to under the eye
+
+	bool armsFire, armsReloading, armsEmpty;
+
+	private protected override bool PlaceInHand( Resource.SurviveArmsLoader.Info info, Model model, out global::Transform inHand, out bool left )
+	{
+		left = false;
+		inHand = info.GunInHand;
+		return info.Lengths.ContainsKey( SurviveArms.Names.Idle ) && info.RestingGun.Rotation.Forward.x > 0.5f;
+	}
+
+	protected override global::Transform ArmsShift()
+	{
+		float t = raise * raise * ( 3f - 2f * raise );
+		var resting = armsInfo?.RestingGun ?? global::Transform.Zero;
+		var aim = new global::Transform( new Vector3( MathF.Max( resting.Position.x, 4f ), 0f, EyeOffset.z ) );
+		var turn = aim.Rotation * resting.Rotation.Inverse;
+		var shift = aim.Position - turn * resting.Position;
+		float since = TimeSinceShoot;
+		float kick = since < 0.12f ? 1f - since / 0.12f : 0f;
+		return new global::Transform( Vector3.Lerp( Vector3.Zero, shift, t ) + new Vector3( -1.2f * kick, 0f, 0.2f * kick ),
+			Rotation.Slerp( Rotation.Identity, turn, t ) * Rotation.From( -1.5f * kick, 0f, 0f ) );
+	}
+
+	/// <summary>The arms' clip: the shot as it's fired (hurried when the next comes sooner), the reload (from empty, its own) fitted to the reload time.</summary>
+	protected override void UpdateArms()
+	{
+		if ( IsReloading && !armsReloading )
+		{
+			string clip = armsEmpty && HasArmsClip( GunMotion.ReloadEmpty ) ? GunMotion.ReloadEmpty : Resource.PlayerArmsLoader.Reload;
+			float length = ArmsLength( clip );
+			PlayArms( clip, length > 0f && ReloadTime > 0f ? length / ReloadTime : 1f );
+		}
+		if ( !IsReloading ) armsEmpty = Clip1 == 0;
+		bool reloadClip = ArmsClip is Resource.PlayerArmsLoader.Reload or GunMotion.ReloadEmpty;
+		if ( armsReloading && !IsReloading && reloadClip ) PlayArms( SurviveArms.Names.Idle, looping: true );
+		armsReloading = IsReloading;
+		if ( armsFire && !IsReloading )
+		{
+			float length = ArmsLength( Resource.PlayerArmsLoader.Fire );
+			float next = MathF.Max( PrimaryDelay, 0.03f );
+			PlayArms( Resource.PlayerArmsLoader.Fire, length > next ? length / next : 1f );
+		}
+		armsFire = false;
+		base.UpdateArms();
+	}
 
 	/// <summary>
 	/// Every machine: its round's burst may be broadcast here (the host sends it by name; each machine plays only the
@@ -187,6 +236,7 @@ public sealed class SurviveGun : SurviveHeldWeapon
 		if ( !string.IsNullOrEmpty( BackFire ) && Shown is { } shown )
 			SurviveEffects.Play( BackFire, shown.WorldTransform.PointToWorld( BackFirePoint ), Rotation.LookAt( -direction ) );
 		SurviveWeaponSounds.Play( fireSound, muzzle.Position, Volume );
+		armsFire = true;
 	}
 
 	/// <summary>Raised to the eye: a little closer; a sniper rifle through its zoom.</summary>

@@ -7,7 +7,10 @@ namespace FoxEngine.Npc;
 /// draw clip); let go, the arrow flies (<see cref="SurviveProjectile"/>, drawn with the game's arrow model) at the
 /// arrow's shell speed and falls at its gravity, and hits for the bow's attack × the arrow's share of it. A bow let go
 /// before full draw sends the arrow slower and weaker (our choice: the game's partial draw isn't in its tables). The
-/// next arrow can be drawn after the release clip. Arrows come from a shared reserve (ammo/survive_arrows.ammo).
+/// next arrow can be drawn after the release clip. Arrows come from a shared reserve (ammo/survive_arrows.ammo). In
+/// first person the survivor's arms play the bow's clips in step with the draw (drawn over the draw's time, held at
+/// full draw, the release, the recovery), the bow in the left hand turned along the arrow, the nocked arrow and the
+/// string's nock following the right hand back; without arms the bow is drawn on its own.
 /// </summary>
 [Title( "Survive Bow" ), Category( "Metal Gear Survive" ), Icon( "north_east" )]
 public sealed class SurviveBow : SurviveHeldWeapon
@@ -15,6 +18,9 @@ public sealed class SurviveBow : SurviveHeldWeapon
 	/// <summary>The arrow's model (a mount:// model built from the shell's .parts), and where its nock sits on the string.</summary>
 	[Property, Group( "Survive" )] public string ArrowModel { get; set; }
 	[Property, Group( "Survive" )] public Vector3 StringPoint { get; set; }
+
+	/// <summary>The bow's model with its string's bone (first person with arms: the nock drawn back by the hand); none: the plain model, the string still.</summary>
+	[Property, Group( "Survive" )] public string StringModel { get; set; }
 
 	/// <summary>The effect at the string as it's loosed (the bow's "Attack": a puff).</summary>
 	[Property, Group( "Survive" )] public string ReleaseEffect { get; set; }
@@ -24,6 +30,13 @@ public sealed class SurviveBow : SurviveHeldWeapon
 
 	/// <summary>How far back the string comes at full draw, engine units (inferred from the model's size).</summary>
 	const float StringPull = 9f;
+
+	/// <summary>With arms: the most the nock follows the hand back (a full draw is about 23 in), and how far off the arrow's line the hand may be (inches).</summary>
+	const float MostDraw = 26f, StringReach = 6f;
+
+	SkinnedModelRenderer stringRenderer;
+	BoneCollection.Bone stringBone;
+	bool armsRelease;
 
 	bool drawing, drawnFull;
 	TimeSince drawTime;
@@ -148,6 +161,7 @@ public sealed class SurviveBow : SurviveHeldWeapon
 		ResolveSounds();
 		SurviveWeaponSounds.Play( fireSound, PointOnShown( StringPoint ), 0.9f );
 		PlayOnWeapon( ReleaseEffect, StringPoint );
+		armsRelease = true;
 	}
 
 	protected override void OnShootImpact( in ShotEffect shot ) { }
@@ -159,7 +173,90 @@ public sealed class SurviveBow : SurviveHeldWeapon
 		view.FieldOfView = MathX.Lerp( view.FieldOfView, view.FieldOfView / 1.2f, draw );
 	}
 
-	// In view: the bow upright in the left hand; drawing brings it to the middle with the arrow pulled back to the eye
+	// In view with arms: the bow on the left hand by its grip, turned along the arrow as the full draw holds it
+
+	private protected override bool PlaceInHand( Resource.SurviveArmsLoader.Info info, Model model, out global::Transform inHand, out bool left )
+	{
+		left = true;
+		var point = Resource.WeaponLoader.InfoOf( model )?.Points.TryGetValue( "left_hand", out var p ) == true ? p.Position : GripPoint;
+		inHand = info.BowGrip.ToWorld( new global::Transform( -point ) );
+		return true;
+	}
+
+	/// <summary>The bow with its string's bone, when that model builds and has the bone.</summary>
+	protected override bool CreateHeldRenderer( GameObject weapon )
+	{
+		stringRenderer = null;
+		stringBone = null;
+		if ( string.IsNullOrEmpty( StringModel ) || Model.Load( StringModel ) is not { IsError: false } model ) return false;
+		var bone = model.Bones?.AllBones?.FirstOrDefault( b => b.Name.EndsWith( SurviveArms.StringBone, StringComparison.OrdinalIgnoreCase ) );
+		if ( bone is null ) return false;
+		stringRenderer = weapon.AddComponent<SkinnedModelRenderer>();
+		stringRenderer.Model = model;
+		stringRenderer.UseAnimGraph = false;
+		stringRenderer.RenderType = ModelRenderer.ShadowRenderType.Off;
+		stringBone = bone;
+		return true;
+	}
+
+	/// <summary>
+	/// The arms' clip for the draw: drawn over the draw's time (as <see cref="draw"/> grows), held at full draw, the
+	/// release as the arrow goes and its recovery, the idle otherwise (and when let go too soon).
+	/// </summary>
+	protected override void UpdateArms()
+	{
+		string now = ArmsClip;
+		if ( armsRelease )
+		{
+			armsRelease = false;
+			PlayArms( SurviveArms.Names.BowRelease );
+			return;
+		}
+		if ( drawing )
+		{
+			if ( now != SurviveArms.Names.BowDraw && now != SurviveArms.Names.BowHold )
+			{
+				float length = ArmsLength( SurviveArms.Names.BowDraw );
+				PlayArms( SurviveArms.Names.BowDraw, length > 0f ? length / MathF.Max( DrawSeconds, 0.05f ) : 1f );
+			}
+			else if ( now == SurviveArms.Names.BowDraw && ArmsClipDone ) PlayArms( SurviveArms.Names.BowHold, looping: true );
+			return;
+		}
+		if ( now == SurviveArms.Names.BowDraw || now == SurviveArms.Names.BowHold )
+		{
+			PlayArms( SurviveArms.Names.Idle, looping: true );
+			return;
+		}
+		if ( now == SurviveArms.Names.BowRelease && ArmsClipDone )
+		{
+			if ( !PlayArms( SurviveArms.Names.BowRecover ) ) PlayArms( SurviveArms.Names.Idle, looping: true );
+			return;
+		}
+		base.UpdateArms();
+	}
+
+	/// <summary>With arms: the nock (and the arrow on it) follows the right hand back along the arrow while drawing.</summary>
+	protected override void OnWeaponPlaced()
+	{
+		var nock = StringPoint;
+		if ( TryGetArmsBone( PlayerArms.RightHand, out var hand ) && armsInfo is not null )
+		{
+			// The right hand's point in the bow's own space
+			var grip = hand.ToWorld( armsInfo.RightPoint ).Position;
+			var inBow = Inverse( viewWeapon.LocalTransform ).PointToWorld( grip );
+			var at = SurviveArms.Nock( new System.Numerics.Vector3( StringPoint.x, StringPoint.y, StringPoint.z ), new System.Numerics.Vector3( inBow.x, inBow.y, inBow.z ), MostDraw, StringReach );
+			nock = new Vector3( at.X, at.Y, at.Z );
+		}
+		if ( viewArrow.IsValid() )
+		{
+			viewArrow.Enabled = drawing || ArmsClip == SurviveArms.Names.BowHold;
+			viewArrow.LocalPosition = nock;
+		}
+		if ( stringRenderer.IsValid() && stringBone is not null && TryGetModelSpace( stringRenderer, stringBone.Name, out var place ) )
+			stringRenderer.SetBoneTransform( stringBone, place.WithPosition( nock ) );
+	}
+
+	// In view without arms: the bow upright in the left hand; drawing brings it to the middle with the arrow pulled back to the eye
 
 	protected override global::Transform RestPose => new( new Vector3( 20f, -5f, -7f ), Rotation.From( 0f, 0f, -12f ) );
 

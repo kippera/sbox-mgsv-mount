@@ -324,4 +324,44 @@ clips checked, 0 failures.
 
 Not used yet: durability (the table's rates are there), weapon level and level-difference rates, special arrows and
 ammunition, the step, dash, roll and falling attacks, the element swing switch, the hammer's and Jet Axe's back-blast
-effects, the player's clips on first-person arms.
+effects, (first-person arms: see below).
+
+### First-person arms (S5, 2026-12-21)
+
+Survive has no first-person clips: its player is a third-person avatar. The mount builds first-person arms from it:
+- **Body**: the base skeleton (`bsm0_main0_def.fmdl` / `bsf0`), the bare arm (`arm90` / `arf90`) and the first outfit's
+  arm piece (`arm0` / `arf0`), cut down to the arms with Snake's rule (`PlayerArms.KeepArms`; the rigs share bone
+  names); clips decoded with `/Assets/ssd/rig/frig/human_finger.frig`. 6960 of 7446 triangles kept (male), 127 bones.
+- **Hand points**: the male base's `bsm0_main0_def.fcnp` has `CNP_RIGHT_HAND` on `SKL_023_RHAND` and `CNP_LEFT_HAND` on
+  `SKL_013_LHAND`, 8 cm along the hand, unturned (the female base has no `.fcnp`; the male one is used for both,
+  inferred). A melee weapon goes on the right hand at that point less its own `right_hand` point: a two-handed
+  weapon's `left_hand` point is then 2.2 in (bats, axes), 5.9-6.5 in (hammers) and 6.0 in (spears) from the left hand
+  through the idle, which supports the rule; the Jet Axe (bl18) is the exception at 19.7 in, one-handed blades
+  ignore their `left_hand` point.
+- **Melee and bow clips**: the class's `SsdPlayer_layers.mtar` clips (`SurviveWeaponClips`) on the whole avatar. The view
+  takes out the root's travel on the floor, puts the camera at the idle's eyes (`SKL_430/431_EYE`) plus 30% of the
+  eyes' move from there (inferred, chosen by eye), and keeps its turn steady (level, along the body's +X; the bow's
+  along the arrow, from the right hand to the left at full draw's first frame). The idles hold the weapon at the
+  shoulder or hip, 18-26 in behind the eyes, so the arms are pulled into view: the weapon hand to a resting place
+  and turned about it, fully at rest and fading out as the hand moves 8 to 32 in away, so blows keep their own reach.
+  Resting places (forward, left, up in inches; roll, pitch, yaw in degrees; chosen from offline renders, inferred):
+  one-handed (18, -10, -10; -25, 0, -25), two-handed and hammer (18, -8, -12 and 17, -8, -9; -20, 20, -30), spear
+  (18, -9, -8.5; -20, -20, -15), bow's left hand (18, 7, -7), each with the hand showing at the bottom of a 90° view
+  on part of the idle at least (the hammer's and spear's first places, 13 and 12 in down, left the weapon floating
+  with no hand in view). The bow's idle is the ready clip's last frame held.
+- **Bow**: its model stands upright with the arrow along +X (`ammo` -8.8 in behind the grip, `muzzle` ahead), so the
+  game's hand rule with the point's stored turn would lay it on its side: the bow is turned to the arrow's line
+  instead (inferred). Its string's nock is the bone `SKL_002_STRING_B` (at `ammo`); the nock and the arrow follow the
+  right hand's point back along the arrow (up to 26 in, while the hand is within 6 in of the line; our choice). At
+  full draw the hand is 22-23 in back.
+- **Guns**: Survive ships The Phantom Pain's player gun archives at the same paths (`pl_rcvr_<family>.mtar`) and the
+  slingshot's own (`/Assets/ssd/motion/mtar/player/equip/receiver/pl_rcvr_hg20.mtar`, whose clips carry hg01's names);
+  they go through `PlayerArms` unchanged with the survivor's body. A gun's family is its sound code (the receiver's
+  model code). Every family the guns use has its clips (ar00, ar01, gl00, hg00, hg02, hg06, hg08, hg10, hg20, ms00-03,
+  sg01-03, sm00, sm01, sr00, sr01, sr03, sr04).
+
+`SURVIVE_ARMS=1 GAME=survive` builds both bodies' arms for every melee class, the bow and every gun family offline:
+every clip decodes and drives the arms, each weapon sits on the hand, the off hand is on a two-handed weapon's grip,
+the weapon and the hand holding it are in view at rest, the weapon in the half second up to each first blow's hit,
+the bow's arrow points ahead and its nock is drawn, and every gun clip keeps the barrel along the view (0 failures).
+`SURVIVE_ARMS_OUT` writes the frames as OBJs for checking by eye.

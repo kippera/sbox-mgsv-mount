@@ -10,8 +10,10 @@ namespace FoxEngine.Npc;
 /// charges, and letting go once charged brings down the charged strike (STRONG_1 on its clip). A blow's damage is the
 /// weapon's attack row × (1 + the move's damage rate), reaching as far as the arm and weapon and the move's length,
 /// and it lands on Survive's creatures through their hitboxes (a head or crystal multiplies it as for bullets). It
-/// plays the game's swing, hit and charge sounds and the weapon's own swing effect; first person shows the weapon
-/// swung on its own (the game's arms and clips aren't shown yet).
+/// plays the game's swing, hit and charge sounds and the weapon's own swing effect. In first person the survivor's arms
+/// play the class's clips for each of these (the combo blow's own clip at the move's speed, so the blade crosses the
+/// view as the blow lands; the charge's start and hold; the charged strike; the draw on taking it out); without arms the
+/// weapon swings on its own.
 /// </summary>
 [Title( "Survive Melee Weapon" ), Category( "Metal Gear Survive" ), Icon( "hardware" )]
 public sealed class SurviveMelee : SurviveHeldWeapon
@@ -45,6 +47,9 @@ public sealed class SurviveMelee : SurviveHeldWeapon
 	// The swing as everyone sees it in view: its shape, when it strikes, ends and recovers (seconds from its start)
 	int shape;
 	float windEnd, strikeEnd, recoverEnd;
+
+	// The swing the arms last started (each swing has its own number), so a new one plays its clip from the start
+	int swingNumber, armsSwing;
 
 	uint swingSound, hitSound, chargeSound;
 
@@ -97,6 +102,7 @@ public sealed class SurviveMelee : SurviveHeldWeapon
 		strong = isStrong;
 		rate = RateOf( m );
 		swingTime = 0;
+		swingNumber++;
 		struck = false;
 		swinging = true;
 		Shape( isStrong ? 3 : comboStep, c, rate );
@@ -215,7 +221,48 @@ public sealed class SurviveMelee : SurviveHeldWeapon
 		SurviveWeaponSounds.Play( body ? hitSound : Data?.SfxRecoil ?? 0, shot.HitPosition );
 	}
 
-	// In view: at rest raised in the right hand; a swing winds up, cuts across and comes back; the charge draws back
+	/// <summary>
+	/// The arms' clip for what the weapon is doing: a new swing plays its clip (the combo step's, the charged strike's)
+	/// from the start at the swing's rate, so its hit frames come as the blow lands, and the arms go back to the idle
+	/// as the swing recovers; a charge plays its start, then holds; a charge let go too soon, its cancel.
+	/// </summary>
+	protected override void UpdateArms()
+	{
+		string now = ArmsClip;
+		bool chargeClip = now is SurviveArms.Names.ChargeStart or SurviveArms.Names.ChargeLoop or SurviveArms.Names.ChargeHold;
+		if ( swinging )
+		{
+			if ( armsSwing != swingNumber )
+			{
+				armsSwing = swingNumber;
+				string clipName = strong ? SurviveArms.Names.Charged : $"combo{Math.Clamp( comboStep, 0, 2 ) + 1}";
+				if ( !PlayArms( clipName, rate ) && strong ) PlayArms( SurviveArms.Names.Combo1, rate );
+			}
+			return;
+		}
+		if ( charging )
+		{
+			float strongRate = RateOf( Data?.Move( "STRONG_1" ) );
+			if ( !chargeClip ) PlayArms( SurviveArms.Names.ChargeStart, strongRate );
+			else if ( now == SurviveArms.Names.ChargeStart && ArmsClipDone && !PlayArms( SurviveArms.Names.ChargeHold, 1f, looping: true ) )
+				PlayArms( SurviveArms.Names.ChargeLoop, 1f, looping: true );
+			return;
+		}
+		if ( chargeClip )
+		{
+			if ( !PlayArms( SurviveArms.Names.ChargeCancel ) ) PlayArms( SurviveArms.Names.Idle, looping: true );
+			return;
+		}
+		// A swing's clip runs on past its recovery (to a stance with the arms down): back to the idle there
+		if ( now is SurviveArms.Names.Combo1 or SurviveArms.Names.Combo2 or SurviveArms.Names.Combo3 or SurviveArms.Names.Charged )
+		{
+			PlayArms( SurviveArms.Names.Idle, looping: true );
+			return;
+		}
+		base.UpdateArms();
+	}
+
+	// In view without arms: at rest raised in the right hand; a swing winds up, cuts across and comes back; the charge draws back
 
 	protected override global::Transform RestPose => Data?.Class switch
 	{

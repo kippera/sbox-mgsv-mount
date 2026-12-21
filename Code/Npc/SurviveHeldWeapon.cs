@@ -4,9 +4,11 @@ using FoxEngine.Formats;
 namespace FoxEngine.Npc;
 
 /// <summary>
-/// What Survive's player weapons share (stage S5): the weapon's own model in the hand and, in first person, in front of
-/// the camera on its own (no arms: Survive's player clips aren't baked onto arms yet), placed by each kind
-/// (<see cref="RestPose"/>) and moved by it (<see cref="Motion"/>: a swing, a draw, a recoil) on top of a light sway;
+/// What Survive's player weapons share (stage S5): the weapon's own model in the hand and, in first person, held by the
+/// survivor's arms playing the game's clips for its kind (<see cref="Resource.SurviveArmsLoader"/>; survive_arms picks
+/// whose, or none), the weapon on the hand by the game's connection points; without arms, the weapon alone in front of
+/// the camera, placed by each kind (<see cref="RestPose"/>) and moved by it (<see cref="Motion"/>: a swing, a draw, a
+/// recoil). Either way on top of a light sway;
 /// its game row (<see cref="Data"/>, by <see cref="WeaponId"/>); its sounds from Survive's banks
 /// (<see cref="SurviveWeaponSounds"/>) and its effects from Survive's (<see cref="SurviveEffects"/>); and the
 /// conversion of the game's damage to the sandbox's (<see cref="SandboxDamage"/>).
@@ -27,6 +29,23 @@ public abstract class SurviveHeldWeapon : BaseCombatWeapon
 	/// <summary>The effect that stays on while it's held (the Flame Blade's flame), and where on the model.</summary>
 	[Property, Group( "Survive" )] public string HeldEffect { get; set; }
 	[Property, Group( "Survive" )] public Vector3 HeldEffectPoint { get; set; }
+
+	/// <summary>The survivor's arms for the weapon's kind in first person (<see cref="Resource.SurviveArmsLoader"/>), male and female; none: the weapon alone.</summary>
+	[Property, Group( "Survive" )] public string ArmsPath { get; set; }
+	[Property, Group( "Survive" )] public string ArmsPathFemale { get; set; }
+
+	[ConVar( "survive_arms", Help = "Whose arms hold the MGS Survive player weapons in first person: male, female or none (the weapon alone)" )]
+	public static string ArmsChoice { get; set; } = "male";
+
+	/// <summary>The arms model survive_arms picks for this weapon (null: none).</summary>
+	protected string ChosenArmsPath => ( ArmsChoice ?? "" ).Trim().ToLowerInvariant() switch
+	{
+		"" or "none" or "off" or "0" => null,
+		"female" or "f" or "woman" => NullIfEmpty( ArmsPathFemale ),
+		_ => NullIfEmpty( ArmsPath ),
+	};
+
+	static string NullIfEmpty( string s ) => string.IsNullOrEmpty( s ) ? null : s;
 
 	/// <summary>The model as it lies in the world, shown only while nobody holds it.</summary>
 	[Property, Group( "Survive" )] public GameObject Dropped { get; set; }
@@ -58,6 +77,7 @@ public abstract class SurviveHeldWeapon : BaseCombatWeapon
 	{
 		base.OnEquipped();
 		ResetAction();
+		armsDraw = true;
 		SurviveWeaponSounds.Play( Data?.SfxHoldStart ?? 0, WorldPosition, 0.6f );
 	}
 
@@ -123,7 +143,28 @@ public abstract class SurviveHeldWeapon : BaseCombatWeapon
 		// The banks load in the background: its sounds are readied once they're there
 		if ( !soundsReady && !Application.IsDedicatedServer ) soundsReady = SurviveWeaponSounds.Prepare( Sounds );
 		UpdateHeldEffect();
-		if ( viewWeapon.IsValid() )
+		// survive_arms changed: the view model again, with the arms now chosen
+		if ( ViewModel.IsValid() && !IsProxy && armsPathUsed != ChosenArmsPath )
+		{
+			DestroyViewModel();
+			CreateViewModel();
+		}
+		if ( viewRig.IsValid() && viewArms.IsValid() )
+		{
+			// The arms play the kind's clips; the whole view moves with the sway and the kind's own shift (a gun raised)
+			var sway = Sway();
+			var shift = ArmsShift();
+			viewRig.LocalPosition = shift.Position + sway.Position;
+			viewRig.LocalRotation = sway.Rotation * shift.Rotation;
+			viewRig.Enabled = ViewVisible;
+			if ( armsDraw && IsHeld )
+			{
+				armsDraw = false;
+				PlayArms( SurviveArms.Names.Draw );
+			}
+			UpdateArms();
+		}
+		else if ( viewWeapon.IsValid() )
 		{
 			var sway = Sway();
 			var motion = Motion();
@@ -167,9 +208,20 @@ public abstract class SurviveHeldWeapon : BaseCombatWeapon
 		base.OnDisabled();
 	}
 
-	// The view model: the weapon alone, in front of the camera
+	// The view model: the survivor's arms holding the weapon, or the weapon alone, in front of the camera
 
 	protected GameObject viewWeapon;
+
+	/// <summary>The arms in view (null without them) and what they hold the weapon by; the weapon rides their hand.</summary>
+	protected GameObject viewRig;
+	protected SkinnedModelRenderer viewArms;
+	private protected Resource.SurviveArmsLoader.Info armsInfo;
+	global::Transform weaponInHand;
+	bool weaponOnLeft, armsDraw;
+	string armsPathUsed;
+
+	/// <summary>Whether the arms hold the weapon in view (else it shows alone).</summary>
+	protected bool HasArms => viewArms.IsValid();
 
 	protected Model WeaponModel3D => !string.IsNullOrEmpty( ModelPath ) && Model.Load( ModelPath ) is { IsError: false } model ? model : null;
 
@@ -179,13 +231,131 @@ public abstract class SurviveHeldWeapon : BaseCombatWeapon
 		var go = new GameObject( GameObject, false, "Survive view model" );
 		go.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked | GameObjectFlags.Absolute;
 		go.Tags.Add( "firstperson", "viewmodel" );
-		viewWeapon = new GameObject( go, true, "weapon" );
-		var renderer = viewWeapon.AddComponent<ModelRenderer>();
-		renderer.Model = model;
-		renderer.RenderType = ModelRenderer.ShadowRenderType.Off;
+		armsPathUsed = ChosenArmsPath;
+		bool withArms = CreateArms( go, model );
+		viewWeapon = new GameObject( withArms ? viewRig : go, true, "weapon" );
+		if ( !withArms || !CreateHeldRenderer( viewWeapon ) )
+		{
+			var renderer = viewWeapon.AddComponent<ModelRenderer>();
+			renderer.Model = model;
+			renderer.RenderType = ModelRenderer.ShadowRenderType.Off;
+		}
+		if ( withArms ) viewWeapon.LocalTransform = weaponInHand;
 		OnViewModelCreated( viewWeapon );
 		go.Enabled = true;
 		ViewModel = go;
+	}
+
+	/// <summary>
+	/// The chosen arms under the view model, when their model builds and the weapon can ride their hand; false (none
+	/// made) otherwise, and the weapon shows alone.
+	/// </summary>
+	bool CreateArms( GameObject parent, Model model )
+	{
+		viewRig = null;
+		viewArms = null;
+		armsInfo = null;
+		if ( armsPathUsed is not { } path ) return false;
+		if ( Model.Load( path ) is not { IsError: false, AnimationCount: > 0 } armsModel ) return false;
+		if ( Resource.SurviveArmsLoader.InfoOf( path ) is not { } info || !PlaceInHand( info, model, out weaponInHand, out weaponOnLeft ) ) return false;
+		armsInfo = info;
+		viewRig = new GameObject( parent, true, "arms" );
+		viewArms = viewRig.AddComponent<SkinnedModelRenderer>();
+		viewArms.Model = armsModel;
+		viewArms.UseAnimGraph = false;
+		viewArms.RenderType = ModelRenderer.ShadowRenderType.Off;
+		viewArms.Sequence.Name = SurviveArms.Names.Idle;
+		viewArms.Sequence.Looping = true;
+		viewArms.Sequence.Blending = true;
+		return true;
+	}
+
+	/// <summary>
+	/// Where the weapon sits on the hand bone (its space), and whether that's the left: by default the right, the body's
+	/// CNP_RIGHT_HAND less the weapon's own right_hand point (the game's rule; <see cref="SurviveArms.WeaponOnHand"/>).
+	/// </summary>
+	private protected virtual bool PlaceInHand( Resource.SurviveArmsLoader.Info info, Model model, out global::Transform inHand, out bool left )
+	{
+		left = false;
+		var point = Resource.WeaponLoader.InfoOf( model )?.Points.TryGetValue( "right_hand", out var p ) == true ? p : new global::Transform( GripPoint );
+		inHand = info.RightPoint.ToWorld( Inverse( point ) );
+		return true;
+	}
+
+	/// <summary>A renderer of the kind's own for the weapon held by the arms (a bow's string); false: the plain model.</summary>
+	protected virtual bool CreateHeldRenderer( GameObject weapon ) => false;
+
+	/// <summary>The kind's shift of the whole view with arms (a gun raised to the eye), on top of the sway.</summary>
+	protected virtual global::Transform ArmsShift() => global::Transform.Zero;
+
+	/// <summary>Picks the arms' clip for what the weapon is doing; by default back to the idle once a clip ends.</summary>
+	protected virtual void UpdateArms()
+	{
+		if ( ArmsClip != SurviveArms.Names.Idle && ArmsClipDone ) PlayArms( SurviveArms.Names.Idle, looping: true );
+	}
+
+	/// <summary>The arms' clip now playing (null without arms).</summary>
+	protected string ArmsClip => viewArms.IsValid() ? viewArms.Sequence.Name : null;
+
+	/// <summary>Whether the arms' clip now playing has run to its end (a looping one never does).</summary>
+	protected bool ArmsClipDone => viewArms.IsValid() && !viewArms.Sequence.Looping && viewArms.Sequence.IsFinished;
+
+	/// <summary>Whether the arms have a clip of this name.</summary>
+	protected bool HasArmsClip( string clip ) => armsInfo is not null && clip is not null && armsInfo.Lengths.ContainsKey( clip );
+
+	/// <summary>A clip's length at its own speed, seconds (0 when the arms have none such).</summary>
+	protected float ArmsLength( string clip ) => armsInfo is not null && clip is not null && armsInfo.Lengths.TryGetValue( clip, out var seconds ) ? seconds : 0f;
+
+	/// <summary>Plays one of the arms' clips from its start at <paramref name="rate"/> (no such clip: nothing changes).</summary>
+	protected bool PlayArms( string clip, float rate = 1f, bool looping = false )
+	{
+		if ( !viewArms.IsValid() || !HasArmsClip( clip ) ) return false;
+		viewArms.Sequence.Name = clip;
+		viewArms.Sequence.Looping = looping;
+		viewArms.Sequence.Time = 0f;
+		viewArms.PlaybackRate = float.IsFinite( rate ) ? Math.Clamp( rate, 0.05f, 20f ) : 1f;
+		return true;
+	}
+
+	/// <summary>The weapon stays on the hand as the arms move.</summary>
+	protected override void OnPreRender()
+	{
+		base.OnPreRender();
+		if ( !viewArms.IsValid() || !viewWeapon.IsValid() || !TryGetArmsBone( weaponOnLeft ? PlayerArms.LeftHand : PlayerArms.RightHand, out var hand ) ) return;
+		viewWeapon.LocalTransform = hand.ToWorld( weaponInHand );
+		OnWeaponPlaced();
+	}
+
+	/// <summary>After the weapon is put on the hand this frame (a bow's string drawn by the other hand).</summary>
+	protected virtual void OnWeaponPlaced() { }
+
+	/// <summary>
+	/// A bone of the arms in their model's own space this frame: its pose relative to its parent composed up the chain
+	/// (not its world transform, which is a frame behind the view's placement).
+	/// </summary>
+	protected bool TryGetArmsBone( string name, out global::Transform place ) => TryGetModelSpace( viewArms, name, out place );
+
+	/// <summary>A bone of a skinned renderer in its model's space this frame, from its local poses up the chain.</summary>
+	protected static bool TryGetModelSpace( SkinnedModelRenderer renderer, string name, out global::Transform place )
+	{
+		place = global::Transform.Zero;
+		var bone = renderer.IsValid() ? renderer.Model?.Bones?.GetBone( name ) : null;
+		if ( bone is null ) return false;
+		bool first = true;
+		for ( ; bone is not null; bone = bone.Parent )
+		{
+			if ( !renderer.TryGetBoneTransformLocal( bone.Name, out var local ) ) return false;
+			place = first ? local : local.ToWorld( place );
+			first = false;
+		}
+		return true;
+	}
+
+	/// <summary>A transform's inverse (unscaled).</summary>
+	protected static global::Transform Inverse( global::Transform t )
+	{
+		var turn = t.Rotation.Inverse;
+		return new global::Transform( turn * -t.Position, turn );
 	}
 
 	/// <summary>Adds the kind's own pieces to the view model (a bow's nocked arrow).</summary>

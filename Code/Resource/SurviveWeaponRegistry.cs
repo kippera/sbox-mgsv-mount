@@ -39,6 +39,8 @@ internal static class SurviveWeaponRegistry
 
 		int models = 0, prefabs = 0;
 		var counts = new Dictionary<string, int>();
+		// The survivor's arms in first person, by melee or bow kind and by gun family (built on first use)
+		var arms = SurviveArmsLoader.Register( host, context, taken, SurviveWeapons.All.Where( w => !w.IsSupport ) );
 		foreach ( var weapon in SurviveWeapons.All )
 		{
 			string title = TitleOf( weapon );
@@ -76,9 +78,22 @@ internal static class SurviveWeaponRegistry
 			if ( weapon.IsSupport && SurviveSupportPrefab.KindOf( weapon ) is null ) continue;
 			string prefab = "entities/" + id;
 			if ( !taken.Add( prefab + ".prefab" ) ) continue;
+			string armsKey = SurviveArms.GunFamily( weapon ) ?? SurviveArms.KindOf( weapon.Class )?.ToString();
+			var (armsMale, armsFemale) = armsKey is not null && arms.TryGetValue( armsKey, out var armsPaths ) ? armsPaths : (null, null);
+			// A bow in first person: its string's bone (the model with its bones, as the MGSV guns' view models), drawn by the hand
+			string bowView = null;
+			if ( weapon.Class == SurviveWeaponClass.Bow && ( armsMale ?? armsFemale ) is not null )
+			{
+				string viewPath = $"player/survive_bow_{WeaponCatalog.Slug( weapon.Id )}.vmdl";
+				if ( taken.Add( viewPath ) )
+				{
+					context.Add( ResourceType.Model, viewPath, new GunViewLoader( recipe, null, false, new GunMotionRow() ) { Flags = ResourceFlags.DeveloperOnly } );
+					bowView = $"mount://{host.Ident}/{viewPath}";
+				}
+			}
 			ResourceLoader<FoxMount> loader = weapon.IsSupport
 				? new SurviveSupportPrefab( weapon, title, group, modelPath, ammoPath )
-				: new SurviveWeaponPrefab( weapon, title, group, modelPath, ammoPath, roundModel );
+				: new SurviveWeaponPrefab( weapon, title, group, modelPath, ammoPath, roundModel ) { ArmsMale = armsMale, ArmsFemale = armsFemale, BowViewModel = bowView };
 			loader.Tags.Add( "weapon" );
 			context.Add( ResourceType.PrefabFile, prefab, loader );
 			prefabs++;
@@ -152,6 +167,13 @@ internal static class SurviveWeaponRegistry
 /// </summary>
 internal sealed class SurviveWeaponPrefab( SurviveWeapon weapon, string title, string group, string modelPath, string ammoPath, string roundModel ) : ResourceLoader<FoxMount>
 {
+	/// <summary>The survivor's arms for the weapon's kind in first person (<see cref="SurviveArmsLoader"/>), male and female; null: none.</summary>
+	public string ArmsMale { get; init; }
+	public string ArmsFemale { get; init; }
+
+	/// <summary>A bow's model with its string's bone, for first person with the arms (null: none).</summary>
+	public string BowViewModel { get; init; }
+
 	/// <summary>Pellets of a shotgun shot (as the MGSV shotguns; inferred).</summary>
 	const int ShotgunPellets = 8;
 
@@ -204,6 +226,7 @@ internal sealed class SurviveWeaponPrefab( SurviveWeapon weapon, string title, s
 				bow.StringPoint = Point( "ammo", Point( "right_hand", new Vector3( bounds.Mins.x, 0f, 0f ) ) );
 				bow.ReleaseEffect = Effect( "Attack" );
 				bow.ArrowModel = roundModel;
+				bow.StringModel = BowViewModel;
 				bow.HoldType = "holditem";
 				bow.PreferredSlot = 4;
 				bow.UsesAmmo = true;
@@ -287,6 +310,8 @@ internal sealed class SurviveWeaponPrefab( SurviveWeapon weapon, string title, s
 				held = gun;
 			}
 			held.ModelPath = modelPath;
+			held.ArmsPath = ArmsMale;
+			held.ArmsPathFemale = ArmsFemale;
 			held.WeaponId = weapon.Id;
 			held.DisplayName = title;
 			held.HoldBone = "hold_r";

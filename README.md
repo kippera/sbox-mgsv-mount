@@ -1033,11 +1033,28 @@ when the mount loads (86 named; the rest, mostly the launchers and submachine gu
   and net mine, and the decoys.
 - **Damage**: the game's numbers over `survive_damage_taken`, which Survive's creatures multiply back, so a blow takes
   the game's life points off a wanderer (before weak points and defence).
-- **First person**: the weapon alone in front of the camera (no arms), swung, drawn and kicked by its own procedural
-  motion timed from the game's clips, with a light sway.
+- **First person** (`SurviveArmsLoader`, `SurviveArms`; built 2026-12-21, not yet seen in s&box): the survivor's own
+  arms hold the weapon: the avatar's base body, bare arm and first outfit's sleeve, cut down to the arms as Snake's are
+  (`survive_arms` picks male, the default, female, or none for the weapon alone). Each melee class and the bow play
+  their own full-body clips from `SsdPlayer_layers.mtar` in view: the idle, the draw on taking it out, the combo's
+  three blows (each from its start at the move's speed, so the blade crosses the view as the blow lands), the
+  charge's start and hold, its cancel and the charged strike; the bow's draw over the draw time, its hold at full
+  draw, its release and recovery. The camera sits at the eyes with its turn steady and keeps 30% of the head's travel,
+  so a swing reads as the arms moving; at rest the arms are drawn into view low on the right (the game's idles carry
+  the weapon at the shoulder, out of a first-person view) and swing out to their own reach. The weapon rides the
+  right hand by the game's rule (the body's `CNP_RIGHT_HAND` less the weapon's own `right_hand` point), which puts a
+  two-handed weapon's grip within 2-7 in of the left hand; the bow rides the left hand turned along the arrow, and the
+  nocked arrow and the string's nock (its bone, the bow's model built with its bones) follow the right hand back.
+  Guns play the player gun clips Survive ships again from The Phantom Pain (the slingshot its own) through Snake's
+  arms pipeline: the aim, the shot and the reload fitted to the reload time, raised to the eye by moving the arms.
+  Each arms model is built the first time a weapon of its kind or gun family is taken out; if it can't be, the weapon
+  shows alone, swung, drawn and kicked by its own procedural motion timed from the game's clips. A light sway either way.
 
-Known gaps (player weapons): no first-person arms and no third-person swing clips (the player's Survive clips aren't
-baked onto arms yet), and the body's hold is the sandbox's nearest; one combo and the charged strike (no dash, step, roll or
+Known gaps (player weapons): first person: the guns' moving parts and magazines stay still, the holster clip isn't
+played (switching is instant), the two-handed and one-handed charge holds carry the weapon behind the head (a forearm
+or nothing shows), a hammer's low blows leave the view as they land, the Jet Axe's left hand is 20 in from its grip,
+throwables show no arms, and only the first outfit's sleeve is worn; no third-person swing clips (the body's hold is
+the sandbox's nearest); one combo and the charged strike (no dash, step, roll or
 falling attacks, no element switch in the swing sound); weapon durability and level are in the table but not used;
 special arrows and ammunition aren't selectable; the throwables' bursts play The Phantom Pain's effects (unseen with
 the Survive mount alone), the lures don't lure the wanderers, the net mine and shock decoy don't stun; no scope
