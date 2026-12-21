@@ -103,12 +103,15 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 	Rigidbody body;
 	/// <summary>A helicopter's flight (it has no wheels): the controls fly it instead.</summary>
 	MgsvHeliFlight flight;
+	/// <summary>A walker's legs (it has no wheels either): the controls walk it.</summary>
+	MgsvWalker walker;
 	Vector3 lastPosition;
 
 	protected override void OnStart()
 	{
 		body = GetComponent<Rigidbody>();
 		flight = GetComponent<MgsvHeliFlight>();
+		walker = GetComponent<MgsvWalker>();
 		compression = new float[Wheels.Count];
 		roll = new float[Wheels.Count];
 		shown = new float[Wheels.Count];
@@ -201,12 +204,17 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 
 	protected override void OnFixedUpdate()
 	{
-		if ( !Networking.IsHost || !body.IsValid() || body.PhysicsBody is not { } physics || Wheels.Count == 0 && flight is null ) return;
+		if ( !Networking.IsHost || !body.IsValid() || body.PhysicsBody is not { } physics || Wheels.Count == 0 && flight is null && walker is null ) return;
 		float dt = Time.Delta;
 		if ( dt <= 0f ) return;
 		if ( flight.IsValid() )
 		{
 			Fly( physics, dt );
+			return;
+		}
+		if ( walker.IsValid() )
+		{
+			Walk( physics, dt );
 			return;
 		}
 
@@ -327,6 +335,46 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 		Rev = flight.Work;
 		Throttle = piloted ? inThrottle : 0f;
 		Steer = piloted ? inSteer : 0f;
+		Horn = false;
+		BrakeLights = false;
+		Slip = 0f;
+	}
+
+	/// <summary>
+	/// Host: a walker's step. The pilot's stick walks it where the view looks (Run rolls, Duck steps slowly); a soldier
+	/// at the controls faces whom he's spotted and closes to a fighting distance, the guns as on the other vehicles.
+	/// </summary>
+	void Walk( PhysicsBody physics, float dt )
+	{
+		CrewAim();
+		bool piloted = Driver.IsValid() && sinceInput < 0.5f && !Disabled;
+		var soldier = !Driver.IsValid() && Seat.IsValid() && !Disabled ? Seat.GetOccupant<MgsvSoldier>() : null;
+		float forward = 0f, side = 0f;
+		Vector3? face = null;
+		if ( piloted )
+		{
+			forward = inThrottle;
+			side = inSteer;
+			face = AimPoint;
+		}
+		else if ( soldier is not null )
+		{
+			Vector3? goal = soldier.Awareness == SoldierAwareness.Spotted && soldier.SpottedTarget.IsValid() ? soldier.TargetPoint
+				: soldier.Phase == SoldierPhase.Alert ? soldier.LastKnown : null;
+			face = crewAiming ? AimPoint : goal;
+			if ( goal is { } point && ( point - WorldPosition ).WithZ( 0f ).Length > 25f * Metre )
+			{
+				var local = WorldTransform.PointToLocal( point );
+				float bearing = MathF.Atan2( local.y, local.x ).RadianToDegree();
+				forward = MathF.Abs( bearing ) < 45f ? 1f : 0.2f;
+			}
+		}
+		bool someone = piloted || soldier is not null || Driver.IsValid() && !Disabled;
+		walker.Walk( physics, dt, someone, Disabled, forward, side, face, piloted && inBoost, piloted && ( triggers & DescendBit ) != 0 );
+		Running = Seat.IsValid() && Seat.IsOccupied && !Disabled;
+		Rev = Math.Clamp( physics.Velocity.WithZ( 0f ).Length / ( walker.RollSpeed * Metre ), 0f, 1f );
+		Throttle = forward;
+		Steer = side;
 		Horn = false;
 		BrakeLights = false;
 		Slip = 0f;
@@ -494,7 +542,7 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 		{
 			camActive = false;
 			// In first person, armed: the view is through the primary gun's sight, zoomed, under its reticle
-			if ( driver.IsValid() && !driver.IsProxy && Armed && flight.IsValid() ) DrawGunHud( camera );
+			if ( driver.IsValid() && !driver.IsProxy && Armed && ( flight.IsValid() || walker.IsValid() ) ) DrawGunHud( camera );
 			else if ( driver.IsValid() && !driver.IsProxy && Armed && Primary is { } gun )
 			{
 				view.Position = gun.SightPosition();

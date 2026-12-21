@@ -671,6 +671,32 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
     the banks name no outside engine event that could be found. The minigun plays its fire loop and run-down
     (`sfx_m_heli_minigun_fire`, `stop_sfx_m_heli_minigun_fire`); the chain gun plays the soldiers' heavy machine gun
     shot.
+- **Walkers** (`VehicleCatalog.Walkers`, `WalkerPrefab`, `MgsvWalker`): the WALKER GEAR (the enemy's,
+  TppCommonWalkerGear2) and the D-WALKER (Snake's buddy, TppWalkerGear2), both `mgm1_main0_def` on its own rig
+  (`tpp_walkergear.frig`), on the Entities page with the vehicles.
+  - The model carries the game's own clips (`walkergear2_layers.mtar`, the dictionary names them `wkrg_*`): its
+    idle, the weapon-ready step and jog in four directions (`rdywlk_*`, `rdyrun_*`) and the roll on its feet's wheels
+    (`rol_mov_lp`, `rol_mov_high_lp`, `rol_idl_lp`), baked in place (`MotionCatalog` set `tpp_walkergear`).
+  - Put together from the pieces its level files list: the Walker Gear with its front and side shields
+    (`mgm1_shed0`, `mgm0_sids0/1`), the D-Walker with its head (`mgm1_head0`) and third arm (`mgm1_rarm0`). Both carry
+    the gatling (`mgm0_mgun0`) in the right hand and the missile pod (`mgm0_towm0`) in the left (`CNP_awp_r`/`_l`).
+    Each piece rides its bone as the clips move it.
+  - Walking is ours (the game's is in the executable), paced by the clips' own root travel: it jogs at 5.7 m/s,
+    steps at 1.8 m/s and rolls flat out at 16.8 m/s. Its legs are a stiff spring that holds its feet on the ground, so
+    it steps up kerbs and climbs slopes. Its body collides as what is above its knees, kept upright. Every machine
+    plays the clip for the gait the host picks, at the rate that keeps its feet with the ground.
+  - Controls: it faces where the pilot looks and moves on the stick from there (forward, back, sideways). Duck
+    steps slowly, Run drops it onto its wheels and rolls it ahead, turning less sharply. Primary fires the gatling
+    and secondary a salvo of four missiles. The flashlight key switches its headlights.
+  - The guns, from the game's rows: the gatling `BL_mgm0_mgun0` with `ATK_mgm0_mgun0` (the enemy's) or
+    `ATK_WalkerGear_MiniGun` (the D-Walker's), and the missiles `BL_mgm0_ammo0` with `ATK_mgm0_ammo0` or
+    `ATK_WalkerGear_Missile` and their 7.5 m blast. Each pitches on its hand; the walker turns to aim.
+  - Life 6000, as the game's missions set it (s10070's `WALKERGEAR_LIFE`); the resistance (2500) is ours. Wrecked,
+    its legs give and it falls over. The enemy's comes with a Soviet pilot (`mgsv_vehicle_crew`), who faces whom he's
+    spotted, closes to 25 m and fires; the D-Walker comes empty.
+  - Sounds from its bank (`se_b_mgm`), named by hashing guesses: the gatling's loop and stop (`sfx_w_wkrg_mg_lp`,
+    `stop_sfx_w_wkrg_mg_lp`), and its landing thump (`sfx_e_wkrg_landing`), also played softly at each footfall its
+    clips mark (`FOOT_GROUND_L`/`_R`). No engine or roller event could be named.
 
 ### Metal Gear Survive
 

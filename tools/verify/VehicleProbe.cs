@@ -32,6 +32,13 @@ public static class VehicleProbe
 		// VEHICLES_ROWS=a,b: these ids' bullet, blast and attack rows (helicopter weapons, which no .veh names)
 		foreach ( var id in ( Environment.GetEnvironmentVariable( "VEHICLES_ROWS" ) ?? "" ).Split( ',', StringSplitOptions.RemoveEmptyEntries ) )
 			Console.WriteLine( $"{game}: vehicles: rows {id}: bullet {Row( tables.Row( "bullet", id ) )} | blast {Row( tables.Blasts.TryGetValue( id, out var bl ) ? bl : null )} | attack {Row( tables.Damage.TryGetValue( id, out var at ) ? at : null )}" );
+		// VEHICLES_ROWFIND=a,b: every bullet, blast and attack id containing one of the texts (case ignored)
+		foreach ( var text in ( Environment.GetEnvironmentVariable( "VEHICLES_ROWFIND" ) ?? "" ).Split( ',', StringSplitOptions.RemoveEmptyEntries ) )
+		{
+			bool Has( string id ) => id.Contains( text, StringComparison.OrdinalIgnoreCase );
+			var bullets = tables.PartRows.TryGetValue( "bullet", out var b ) ? b.Keys.Where( Has ) : Enumerable.Empty<string>();
+			Console.WriteLine( $"{game}: vehicles: rows with {text}: bullet {string.Join( " ", bullets )} | blast {string.Join( " ", tables.Blasts.Keys.Where( Has ) )} | attack {string.Join( " ", tables.Damage.Keys.Where( Has ) )}" );
+		}
 		// VEHICLES_MODEL=a.fmdl[|b.fcnp];...: a model's bones (named from VEHICLES_NAMES=a,b and SKL_nnn_WORD guesses for
 		// VEHICLES_WORDS=w1,w2) and its connection points, for bodies no .veh describes (the helicopters)
 		foreach ( var spec in ( Environment.GetEnvironmentVariable( "VEHICLES_MODEL" ) ?? "" ).Split( ';', StringSplitOptions.RemoveEmptyEntries ) )
@@ -147,6 +154,58 @@ public static class VehicleProbe
 		}
 		foreach ( var row in new[] { "BL_HeliChainGun", "BL_uth0_ammo1" } ) if ( tables.Row( "bullet", row ) is null ) Fail( $"helicopters: no bullet row {row}" );
 		foreach ( var row in new[] { "ATK_HeliMiniGun", "ATK_HeliChainGun", "ATK_uth0_ammo1" } ) if ( !tables.Damage.ContainsKey( row ) ) Fail( $"helicopters: no attack row {row}" );
+
+		// The walkers: their body on its rig, its clips decoded for it (every loop moving its bones), each loop's pace and
+		// the sounds its motion events post; their pieces and weapon rows
+		var walkers = VehicleCatalog.Walkers( Read );
+		if ( walkers.Count != 2 ) Fail( $"walkers: {walkers.Count} of 2" );
+		if ( walkers.FirstOrDefault() is { } walker )
+		{
+			foreach ( var problem in walker.Problems ) Fail( $"{walker.Id}: {problem}" );
+			if ( walker.GameRig == null ) Fail( $"{walker.Id}: no game rig" );
+			var variations = new FormVariationLibrary( index, packages );
+			variations.EnsureLoaded();
+			var builder = new CharacterBuilder( packages, variations, FmdlNames.CreateDefault() );
+			var recipe = new CharacterRecipe { Id = walker.Id, Group = "Vehicles", Source = walker.PartsFile, Rig = walker.GameRig };
+			recipe.Models.Add( walker.ModelFile );
+			var geometry = builder.Build( recipe );
+			var problems = new List<string>();
+			var library = new MotionLibrary( Read, FoxGame.Tpp );
+			var clips = library.ClipsFor( recipe, geometry, problems );
+			foreach ( var problem in problems ) Fail( $"{walker.Id}: {problem}" );
+			if ( clips.Count < 12 ) Fail( $"{walker.Id}: {clips.Count} clips of 12" );
+			Console.WriteLine( $"{game}: vehicles: walker {walker.Id}: {geometry.Bones.Count} bones, rig {walker.GameRig}, ground offset {geometry.GroundOffset:0.0} in" );
+			foreach ( var clip in clips )
+			{
+				var pose = new CharacterPose( geometry, clip, CharacterPose.RootMotion.InPlace );
+				float speed = MotionLibrary.GroundSpeed( geometry, clip, out var way );
+				if ( pose.MatchedBones < 10 ) Fail( $"{walker.Id}: {clip.Name} moves {pose.MatchedBones} bones" );
+				var sounds = clip.Sounds.Select( x => x.AnimEvent ?? x.WwiseEvent.ToString() ).Distinct();
+				Console.WriteLine( $"{game}: vehicles: walker clip {clip.Name} ({clip.Source.Substring( clip.Source.LastIndexOf( '#' ) + 1 )}): {clip.FrameCount} frames at {clip.FrameRate}, "
+					+ $"{pose.MatchedBones} bones, {speed:0.00} m/s toward ({way.X:0.00}, {way.Z:0.00}), sounds {clip.Sounds.Count} [{string.Join( " ", sounds )}]" );
+			}
+			// VEHICLES_WALKER_CLIPS=file: every clip path listed (the dictionary's wkrg_* lines) decoded on the walker, with the sounds it posts
+			if ( Environment.GetEnvironmentVariable( "VEHICLES_WALKER_CLIPS" ) is { } clipFile && System.IO.File.Exists( clipFile ) )
+				foreach ( var path in System.IO.File.ReadLines( clipFile ).Where( l => l.Contains( "/wkrg/" ) ) )
+				{
+					var reference = new MotionClipRef { Role = path.Substring( path.LastIndexOf( '/' ) + 1 ), Mtar = "/Assets/tpp/motion/mtar/walkergear2/walkergear2_layers.mtar", Clip = path.Trim() };
+					try
+					{
+						var clip = library.Load( reference, walker.GameRig, geometry, true );
+						if ( clip == null ) continue;
+						float speed = MotionLibrary.GroundSpeed( geometry, clip, out var way );
+						Console.WriteLine( $"{game}: vehicles: walker any {reference.Role}: {clip.FrameCount} frames, {speed:0.00} m/s ({way.X:0.0}, {way.Z:0.0}), sounds [{string.Join( " ", clip.Sounds.Select( x => $"{x.Frame}:{x.AnimEvent ?? x.WwiseEvent.ToString()}" ) )}]" );
+					}
+					catch ( Exception e ) { Console.WriteLine( $"{game}: vehicles: walker any {reference.Role}: {e.Message}" ); }
+				}
+		}
+		foreach ( var piece in new[] { "mgm0_mgun0_def", "mgm0_towm0_def", "mgm1_shed0_def", "mgm0_sids0_def", "mgm0_sids1_def", "mgm1_head0_def", "mgm1_rarm0_def" } )
+		{
+			string file = "/Assets/tpp/mecha/mgm/Scenes/" + piece;
+			if ( Read( file + ".fmdl" ) is null ) Fail( $"walkers: piece {piece} not found" );
+		}
+		foreach ( var row in new[] { "BL_mgm0_mgun0", "BL_mgm0_ammo0" } ) if ( tables.Row( "bullet", row ) is null ) Fail( $"walkers: no bullet row {row}" );
+		foreach ( var row in new[] { "ATK_mgm0_mgun0", "ATK_mgm0_ammo0", "ATK_WalkerGear_MiniGun", "ATK_WalkerGear_Missile" } ) if ( !tables.Damage.ContainsKey( row ) ) Fail( $"walkers: no attack row {row}" );
 		return failures;
 	}
 }

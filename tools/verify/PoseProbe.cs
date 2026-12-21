@@ -17,6 +17,7 @@ using FoxEngine.Formats;
 ///                         checks the synthetic clips' known answers (which way the arm, shin and face point)
 ///   POSE_RECIPE=id        the catalogue recipe (exact id, else the first whose id ends with or contains it);
 ///                         default sna0_main0_def (Snake; GZ uss0_main0_def, a US soldier)
+///                         or a model path ending .fmdl that no recipe builds, on the rig POSE_RIG names (a vehicle)
 ///   POSE_CLIP=a,b         clips to apply: synthetic names (bind, arm_up, arm_down, knee, head, combo, wave, lift; "all",
 ///                         the default, is every one), or "&lt;mtar path&gt;#&lt;clip&gt;" once a decoder is hooked in through
 ///                         <see cref="ClipLoader"/>
@@ -134,6 +135,12 @@ public static class PoseProbe
 		}
 		var key = Env( "POSE_RECIPE" ) ?? ( game == "gz" ? "uss0_main0_def" : game == "survive" ? "survivor_m" : "sna0_main0_def" );
 		var recipe = Find( catalog.Recipes, key );
+		// A model no catalogue entry builds (a vehicle: the walkers' mgm1_main0_def), on POSE_RIG's rig
+		if ( recipe == null && key.EndsWith( ".fmdl", StringComparison.OrdinalIgnoreCase ) )
+		{
+			recipe = new CharacterRecipe { Id = System.IO.Path.GetFileNameWithoutExtension( key ), Group = "Vehicles", Source = key, Rig = Env( "POSE_RIG" ) };
+			recipe.Models.Add( key );
+		}
 		if ( recipe == null )
 		{
 			Console.WriteLine( $"{game}: pose: ! no recipe matches '{key}'" );

@@ -40,6 +40,11 @@ internal sealed class VehicleLoader( VehicleDef def ) : ResourceLoader<FoxMount>
 		/// <summary>The bones parents first: name, parent (null at the root), bind place.</summary>
 		public readonly List<(string Name, string Parent, Vector3 Bind)> Order = new();
 		public float GroundOffset;
+		/// <summary>A walker's baked loops: how fast each one's feet cross the ground (s&amp;box units a second), by name.</summary>
+		public readonly Dictionary<string, float> ClipSpeeds = new( StringComparer.OrdinalIgnoreCase );
+		/// <summary>A walker's baked loops: their length (seconds) and the sounds their motion events post (seconds in, the anim event or Wwise event).</summary>
+		public readonly Dictionary<string, float> ClipLengths = new( StringComparer.OrdinalIgnoreCase );
+		public readonly Dictionary<string, List<(float At, string AnimEvent, uint Event)>> ClipSounds = new( StringComparer.OrdinalIgnoreCase );
 	}
 
 	static readonly Dictionary<string, Rig> rigs = new( StringComparer.OrdinalIgnoreCase );
@@ -114,6 +119,24 @@ internal sealed class VehicleLoader( VehicleDef def ) : ResourceLoader<FoxMount>
 
 		var problems = new List<string>();
 		var bounds = new BBox( ToEngine( geometry.Min ), ToEngine( geometry.Max ) );
+		// A walker: its rig's clips (MotionCatalog), baked in place; it moves itself at each one's pace
+		List<AnimationClip> clips = null;
+		if ( def.GameRig is not null )
+		{
+			recipe.Rig = def.GameRig;
+			try { clips = Host.Motions.ClipsFor( recipe, geometry, problems ); }
+			catch ( Exception e ) { Log.Warning( e, $"{Host.LogName}: vehicle {def.Id}: couldn't decode its animations" ); }
+			if ( clips is { Count: > 0 } )
+			{
+				bounds = AnimationBaker.Bounds( geometry, clips, bounds );
+				foreach ( var clip in clips )
+				{
+					rig.ClipSpeeds[clip.Name] = MotionLibrary.GroundSpeed( geometry, clip, out _ ) * Npc.SoldierSettings.Metre;
+					rig.ClipLengths[clip.Name] = clip.Duration;
+					rig.ClipSounds[clip.Name] = clip.Sounds.Select( x => (x.Frame / 60f, x.AnimEvent, x.WwiseEvent) ).ToList();
+				}
+			}
+		}
 		var meshMaterials = new Material[geometry.Batches.Count];
 		for ( int b = 0; b < geometry.Batches.Count; b++ )
 		{
@@ -161,6 +184,10 @@ internal sealed class VehicleLoader( VehicleDef def ) : ResourceLoader<FoxMount>
 			}
 		}
 
+		int baked = clips is { Count: > 0 } ? AnimationBaker.Add( builder, geometry, clips, problems, CharacterPose.RootMotion.InPlace ) : 0;
+		// Its footfalls and the like, posted by the clips' motion events (CreatureSounds)
+		if ( baked > 0 ) CreatureSoundLoader.Remember( Path, clips );
+
 		// Collision: the game's boxes, its mass; bullets on the exact surface
 		builder.WithSurface( "metal" );
 		builder.WithMass( def.Mass > 0 ? def.Mass : 1000f );
@@ -173,6 +200,13 @@ internal sealed class VehicleLoader( VehicleDef def ) : ResourceLoader<FoxMount>
 			builder.AddCollisionBox( new Vector3( MathF.Abs( size.x ), MathF.Abs( size.y ), MathF.Abs( size.z ) ) * 0.5f, centre, new Rotation( axis.X, axis.Y, axis.Z, box.Rotation.W ) );
 		}
 		if ( def.Rotors.Count > 0 ) RotorlessHulls( builder, geometry, names, def.Rotors );
+		// A walker stands on its legs (MgsvWalker holds it up): it collides as what is above its knees
+		else if ( def.GameRig is not null && geometry.SolidPoints.Count >= 4 )
+		{
+			float knees = geometry.Min.Z + ( geometry.Max.Z - geometry.Min.Z ) * 0.45f;
+			var upper = geometry.SolidPoints.Where( p => p.Z >= knees ).ToList();
+			if ( upper.Count >= 8 && ConvexHull.Build( upper ) is { Points.Count: >= 4 } body ) builder.AddCollisionHull( body.Points.Select( ToEngine ).ToList() );
+		}
 		else if ( def.Boxes.Count == 0 && geometry.SolidPoints.Count >= 4 && ConvexHull.Build( geometry.SolidPoints ) is { Points.Count: >= 4 } hull )
 			builder.AddCollisionHull( hull.Points.Select( ToEngine ).ToList() );
 		if ( geometry.SolidIndices.Count > 0 ) builder.AddTraceMesh( geometry.SolidPoints.Select( ToEngine ).ToList(), geometry.SolidIndices );
@@ -181,7 +215,8 @@ internal sealed class VehicleLoader( VehicleDef def ) : ResourceLoader<FoxMount>
 		var result = builder.Create();
 		foreach ( var problem in problems.Distinct().Take( 8 ) ) Log.Warning( $"{Host.LogName}: vehicle {def.Id}: {problem}" );
 		Log.Info( $"{Host.LogName}: vehicle {def.Id} built in {timer.ElapsedMilliseconds} ms: {count} bones, {def.Wheels.Count} wheels, "
-			+ $"{geometry.Batches.Count} meshes, {rig.Points.Count} points, {def.Boxes.Count} boxes, {def.Mass:0} kg" );
+			+ $"{geometry.Batches.Count} meshes, {rig.Points.Count} points, {def.Boxes.Count} boxes, {def.Mass:0} kg"
+			+ ( baked > 0 ? $", {baked} animations ({string.Join( ", ", clips.Select( c => $"{c.Name} = {c.Source.Substring( c.Source.LastIndexOf( '#' ) + 1 )}" ) )})" : "" ) );
 		return result;
 	}
 

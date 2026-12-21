@@ -77,7 +77,7 @@ internal sealed class VehiclePrefab( VehicleDef def, string modelPath ) : Resour
 			context.Add( ResourceType.PrefabFile, prefab, loader );
 			count++;
 		}
-		return count + HeliPrefab.Register( mount, context, taken );
+		return count + HeliPrefab.Register( mount, context, taken ) + WalkerPrefab.Register( mount, context, taken );
 	}
 
 	/// <summary>The game's weapon tables (bullet, blast and attack rows for the guns); null: guns without numbers aren't fitted.</summary>

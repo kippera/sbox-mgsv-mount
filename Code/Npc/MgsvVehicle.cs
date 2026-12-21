@@ -126,7 +126,8 @@ public sealed class MgsvVehicle : Component, Component.IDamageable
 			crewed = true;
 			var drive = GetComponent<MgsvVehicleDrive>();
 			if ( CrewSetting >= 1 && drive?.GunnerSeat is { } gunnerSeat && Components.GetAll<MgsvVehicleGun>().Any() ) Board( gunnerSeat );
-			if ( CrewSetting >= 2 && drive?.Seat is { } driverSeat ) Board( driverSeat );
+			// A walker's pilot is its gunner: one seat, one soldier
+			if ( CrewSetting >= 2 && drive?.Seat is { } driverSeat && driverSeat != drive.GunnerSeat ) Board( driverSeat );
 		}
 		for ( int i = boarding.Count - 1; i >= 0; i-- )
 		{

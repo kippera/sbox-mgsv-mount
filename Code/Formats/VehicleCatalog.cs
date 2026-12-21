@@ -108,6 +108,9 @@ namespace FoxEngine.Formats
 		/// </summary>
 		public readonly List<string> Rotors = new List<string>();
 
+		/// <summary>The .parts' game rig (a walker's tpp_walkergear.frig): its model is built with the rig's clips (<see cref="MotionCatalog"/>).</summary>
+		public string GameRig;
+
 		/// <summary>True for a tracked vehicle (a tank: a single wheel on every axle).</summary>
 		public bool Tracked => Wheels.Count > 0 && Wheels.GroupBy( w => w.Axle ).All( g => g.Count() == 1 );
 
@@ -171,6 +174,24 @@ namespace FoxEngine.Formats
 				def.Rotors.AddRange( rotors );
 				def.Bones.AddRange( rotors );
 				def.Bones.AddRange( bones );
+				ReadParts( def, read );
+				if ( def.ModelFile != null ) list.Add( def );
+			}
+			return list;
+		}
+
+		/// <summary>
+		/// The walkers (stage 6): the Walker Gear (the enemy's TppCommonWalkerGear2, mgm1_main0_def.parts) and the D-Walker
+		/// (the buddy's TppWalkerGear2, the same body), on their rig. Their pieces (guns, head, arm, shields) are fitted by
+		/// the prefab from the walkers' level files' extraPartsFiles.
+		/// </summary>
+		public static List<VehicleDef> Walkers( Func<string, byte[]> read )
+		{
+			var list = new List<VehicleDef>();
+			foreach ( var id in new[] { "walker_gear", "d_walker" } )
+			{
+				var def = new VehicleDef { Id = id, Code = "mgm", PartsFile = "/Assets/tpp/parts/mecha/mgm/mgm1_main0_def.parts" };
+				def.Bones.AddRange( new[] { "SKL_000_ROOT", "SKL_001_BODY", "SKL_002_HEAD", "SKL_012_RSHAND", "SKL_022_LSHAND" } );
 				ReadParts( def, read );
 				if ( def.ModelFile != null ) list.Add( def );
 			}
@@ -276,6 +297,7 @@ namespace FoxEngine.Formats
 					case "ModelDescription":
 						def.ModelFile ??= entity.GetString( "modelFile" );
 						def.ConnectFile ??= NullIfEmpty( entity.GetString( "connectPointFile" ) );
+						def.GameRig ??= NullIfEmpty( entity.GetString( "gameRigFile" ) );
 						break;
 					case "PhysicsDescription": def.PhysicsFile ??= entity.GetString( "physicsFile" ); break;
 					case "VehicleDescription": def.VehicleFile ??= entity.GetString( "vehicleFile" ); break;

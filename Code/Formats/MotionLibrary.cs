@@ -112,8 +112,10 @@ namespace FoxEngine.Formats
 
 			// Animals' clips place the waist behind the model origin; recentring keeps them over their bounds and ragdoll
 			var options = new MotionDecodeOptions { RecentreRoot = animal, Scale = animal || reference.OwnSize ? 1 : SizeScale( geometry ) };
-			var clip = MotionDecoder.Decode( gani, rig, geometry, reference.Source, options );
+			var report = new MotionDecodeReport();
+			var clip = MotionDecoder.Decode( gani, rig, geometry, reference.Source, options, report );
 			if ( clip == null ) return null;
+			clip.RootTravel = report.RootTravel;
 			clip.Name = reference.Role;
 			if ( reference.IsRange ) Cut( clip, reference.RangeStart, reference.RangeEnd );
 			if ( reference.FaceForward ) FaceForward( geometry, clip );
@@ -180,6 +182,35 @@ namespace FoxEngine.Formats
 			}
 			clip.FrameCount = 1;
 			clip.Looping = true;
+		}
+
+		/// <summary>
+		/// How fast a clip's root crosses the ground, metres a second (Fox's level plane), and which way (Fox X left, Z
+		/// ahead, unit length; zero when it doesn't travel): its root's travel from the first frame to the last, over the clip.
+		/// The pace its feet keep, for playing it in place at a mover's own speed.
+		/// </summary>
+		public static float GroundSpeed( CharacterGeometry geometry, AnimationClip clip, out Vector3 direction )
+		{
+			direction = Vector3.Zero;
+			if ( clip.FrameCount < 2 || clip.Duration <= 0 ) return 0;
+			// The root's stored motion (a clip decoded in place keeps it here)
+			var stored = new Vector3( clip.RootTravel.X, 0, clip.RootTravel.Z );
+			if ( stored.Length() > 1e-3f )
+			{
+				direction = stored / stored.Length();
+				return stored.Length() / ( ( clip.FrameCount - 1 ) / Math.Max( clip.FrameRate, 1f ) );
+			}
+			for ( int b = 0; b < geometry.Bones.Count; b++ )
+			{
+				if ( geometry.Bones[b].Parent >= 0 || !clip.Tracks.TryGetValue( geometry.Bones[b].NameHash, out var track ) || track?.Positions is not { Length: > 1 } positions ) continue;
+				var travel = positions[positions.Length - 1] - positions[0];
+				var level = new Vector3( travel.X, 0, travel.Z );
+				float length = level.Length();
+				if ( length < 1e-4f ) return 0;
+				direction = level / length;
+				return length / ( ( positions.Length - 1 ) / Math.Max( clip.FrameRate, 1f ) );
+			}
+			return 0;
 		}
 
 		/// <summary>

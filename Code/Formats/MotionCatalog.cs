@@ -367,6 +367,17 @@ namespace FoxEngine.Formats
 		public static bool IsOneShot( string role ) => Array.IndexOf( OneShots, role ) >= 0;
 	}
 
+	/// <summary>
+	/// The Walker Gear's loops (stage 6), on its own rig (tpp_walkergear.frig, walkergear2_layers.mtar, clips wkrg_*): it
+	/// stands, steps with its weapon ready in four directions (rdywlk_*), jogs in four (rdyrun_*), and rolls on its feet'
+	/// wheels (rol_mov_*: a cruise and a flat-out sprint, rol_idl_lp held). Each is baked in place; the walker moves itself.
+	/// </summary>
+	public static class WalkerRoles
+	{
+		public const string Idle = MotionRoles.Idle, Walk = "walk", WalkBack = "walk_b", WalkLeft = "walk_l", WalkRight = "walk_r",
+			Run = "run", RunBack = "run_b", RunLeft = "run_l", RunRight = "run_r", Roll = "roll", RollFast = "roll_fast", RollIdle = "roll_idle";
+	}
+
 	/// <summary>One clip to bake: which archive, which clip in it, what it is for.</summary>
 	public sealed class MotionClipRef
 	{
@@ -760,6 +771,22 @@ namespace FoxEngine.Formats
 				( MotionRoles.Walk, "rvn0/rvn0/rvn0_wlk_lp", null ),
 				( MotionRoles.Fly, "rvn0/rvn0/rvn0_fly_lp", null ) );
 
+			// The Walker Gear and D-Walker (stage 6): the enemy's TppCommonWalkerGear2 and the buddy's TppWalkerGear2 share it
+			Add( "tpp_walkergear", false, RigFolder + "tpp_walkergear.frig", null, "walkergear2/walkergear2_layers.mtar",
+				"Walker Gear and D-Walker (mgm1_main0_def; TppWalkerGear2Parameter); clips named wkrg",
+				( WalkerRoles.Idle, "wkrg/wkrg/wkrg_s_idl_lp", null ),
+				( WalkerRoles.Walk, "wkrg/wkrg/wkrg_s_rdywlk_f000", null ),
+				( WalkerRoles.WalkBack, "wkrg/wkrg/wkrg_s_rdywlk_b180", null ),
+				( WalkerRoles.WalkLeft, "wkrg/wkrg/wkrg_s_rdywlk_l090", null ),
+				( WalkerRoles.WalkRight, "wkrg/wkrg/wkrg_s_rdywlk_r090", null ),
+				( WalkerRoles.Run, "wkrg/wkrg/wkrg_s_rdyrun_f000", null ),
+				( WalkerRoles.RunBack, "wkrg/wkrg/wkrg_s_rdyrun_b180", null ),
+				( WalkerRoles.RunLeft, "wkrg/wkrg/wkrg_s_rdyrun_l090", null ),
+				( WalkerRoles.RunRight, "wkrg/wkrg/wkrg_s_rdyrun_r090", null ),
+				( WalkerRoles.Roll, "wkrg/wkrg/wkrg_s_rol_mov_lp", null ),
+				( WalkerRoles.RollFast, "wkrg/wkrg/wkrg_s_rol_mov_high_lp", null ),
+				( WalkerRoles.RollIdle, "wkrg/wkrg/wkrg_s_rol_idl_lp", null ) );
+
 			AddSurvive();
 		}
 
@@ -953,7 +980,7 @@ namespace FoxEngine.Formats
 		static readonly Dictionary<string, string> ByRig = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase )
 		{
 			["tpp_dog"] = "dog", ["tpp_ddog"] = "ddog", ["tpp_horse"] = "horse", ["tpp_bear"] = "bear", ["tpp_goat"] = "goat",
-			["tpp_zebra"] = "zebra",
+			["tpp_zebra"] = "zebra", ["tpp_walkergear"] = "walkergear",
 		};
 
 		/// <summary>

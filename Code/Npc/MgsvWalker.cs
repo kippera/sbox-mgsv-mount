@@ -1,0 +1,228 @@
+using FoxEngine.Formats;
+using FoxEngine.Resource;
+
+namespace FoxEngine.Npc;
+
+/// <summary>
+/// Walks a Phantom Pain walker (stage 6): the Walker Gear and the D-Walker, next to the <see cref="MgsvVehicleDrive"/>
+/// that seats the pilot and carries the guns, sounds and crew as for the other vehicles. The game moves its walkers in
+/// the executable, so this is ours, paced by the game's own clips (walkergear2_layers.mtar, baked in place by
+/// <see cref="VehicleLoader"/>):
+/// <list type="bullet">
+/// <item>Its legs hold it up: a spring and damper keep its feet on the ground under it (so it steps up kerbs and climbs
+/// slopes); its body collides as what is above its knees, kept upright.</item>
+/// <item>It faces where the pilot looks (the guns are on its arms), turning at <see cref="TurnRate"/>, and moves on
+/// the stick from there: forward, back and sideways. It jogs (rdyrun_*, 5.7 m/s), steps at a walk with Duck (rdywlk_*,
+/// 1.8 m/s), and with Run it drops onto its feet's wheels and rolls ahead (rol_mov_*, up to 16.8 m/s, the sprint's own
+/// pace), turning less sharply.</item>
+/// <item>Every machine plays the clip for the synced gait, at the speed that keeps its feet with the ground, and posts
+/// the footfalls its clips' motion events mark.</item>
+/// <item>Wrecked, its legs give: it falls over.</item>
+/// </list>
+/// </summary>
+public sealed class MgsvWalker : Component
+{
+	/// <summary>Speeds, metres a second: stepping, jogging, rolling flat out.</summary>
+	[Property, Group( "Walk" )] public float WalkSpeed { get; set; } = 1.83f;
+	[Property, Group( "Walk" )] public float RunSpeed { get; set; } = 5.69f;
+	[Property, Group( "Walk" )] public float RollSpeed { get; set; } = 16.8f;
+	/// <summary>How fast it turns to face the view on foot and rolling, degrees a second.</summary>
+	[Property, Group( "Walk" )] public float TurnRate { get; set; } = 150f;
+	[Property, Group( "Walk" )] public float RollTurnRate { get; set; } = 70f;
+	/// <summary>Speeding up and slowing down, metres a second squared.</summary>
+	[Property, Group( "Walk" )] public float Acceleration { get; set; } = 8f;
+
+	/// <summary>The pieces riding its bones (guns, head, shields, the arm): each set at its place from the bone every frame.</summary>
+	[Property, Group( "Pieces" )] public List<GameObject> Pieces { get; set; } = new();
+	[Property, Group( "Pieces" )] public List<string> PieceBones { get; set; } = new();
+	[Property, Group( "Pieces" )] public List<global::Transform> PiecePlaces { get; set; } = new();
+
+	/// <summary>Its footfall (each FOOT_GROUND_* its clips mark) and the thump of landing from a drop.</summary>
+	[Property, Group( "Sounds" )] public string StepEvent { get; set; } = "sfx_e_wkrg_landing";
+	[Property, Group( "Sounds" )] public string LandEvent { get; set; } = "sfx_e_wkrg_landing";
+
+	/// <summary>The gait the host picked (a clip name, <see cref="WalkerRoles"/>), and the rate it plays at.</summary>
+	[Sync( SyncFlags.FromHost )] public string Gait { get; private set; } = WalkerRoles.Idle;
+	[Sync( SyncFlags.FromHost )] public float GaitRate { get; private set; } = 1f;
+	/// <summary>Host: its feet are on the ground.</summary>
+	public bool Grounded { get; private set; }
+
+	const float Metre = SoldierSettings.Metre;
+
+	SkinnedModelRenderer renderer;
+	VehicleLoader.Rig rig;
+	float compression, airTime, rollHold;
+	bool fallen;
+	string shownGait;
+	float lastTime;
+
+	protected override void OnStart()
+	{
+		renderer = GetComponent<SkinnedModelRenderer>();
+		rig = VehicleLoader.RigOf( renderer?.Model );
+		MgsvVehicleSounds.Prepare( new[] { StepEvent, LandEvent } );
+	}
+
+	/// <summary>The rest height of the body's collision above its feet's ground: its origin stands on it.</summary>
+	const float Reach = 40f;
+
+	/// <summary>How far its weight presses the legs' spring (s&amp;box units): stiff, so it hardly bobs.</summary>
+	const float Sag = 6f;
+
+	/// <summary>
+	/// Host, each physics step. <paramref name="powered"/>: someone's at the controls; <paramref name="forward"/> and
+	/// <paramref name="side"/> (left positive) the stick, <paramref name="face"/> the world point to face (the view's aim),
+	/// <paramref name="roll"/> Run, <paramref name="slow"/> Duck.
+	/// </summary>
+	public void Walk( PhysicsBody physics, float dt, bool powered, bool wrecked, float forward, float side, Vector3? face, bool roll, bool slow )
+	{
+		var body = GetComponent<Rigidbody>();
+		if ( wrecked )
+		{
+			// Its legs give: let it topple
+			if ( !fallen && body.IsValid() )
+			{
+				fallen = true;
+				body.Locking = default;
+				physics.ApplyImpulseAt( physics.MassCenter + WorldRotation.Up * 60f, WorldRotation.Right * physics.Mass * 60f );
+			}
+			Gait = WalkerRoles.Idle;
+			GaitRate = 0f;
+			return;
+		}
+
+		// Legs: a spring holding its origin (its feet) on the ground below
+		float mass = physics.Mass;
+		float gravity = Scene.PhysicsWorld.Gravity.Length * MathF.Max( body?.GravityScale ?? 1f, 0f );
+		var from = WorldPosition + Vector3.Up * Reach;
+		var trace = Scene.Trace.Ray( from, from - Vector3.Up * ( Reach + Sag + 30f ) ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "player", "ragdoll", "debris", "npc" ).Run();
+		var velocity = physics.Velocity;
+		bool wasGrounded = Grounded;
+		Grounded = trace.Hit;
+		if ( trace.Hit )
+		{
+			// At rest the spring is pressed by Sag under its weight, with its feet on the ground
+			float squeeze = Reach + Sag - trace.Distance;
+			float closing = ( squeeze - compression ) / dt;
+			compression = squeeze;
+			float stiffness = mass * gravity / Sag;
+			float damping = 2f * 0.9f * MathF.Sqrt( stiffness * mass );
+			float push = MathF.Max( 0f, stiffness * squeeze + damping * closing );
+			physics.ApplyForce( Vector3.Up * push );
+			if ( !wasGrounded && airTime > 0.35f ) Landed( LandEvent, 1f );
+			airTime = 0f;
+		}
+		else
+		{
+			compression = 0f;
+			airTime += dt;
+		}
+
+		// Facing: toward the view's aim, on the level
+		float turnRate = roll ? RollTurnRate : TurnRate;
+		float yawRate = 0f;
+		if ( powered && face is { } point )
+		{
+			var flat = ( point - WorldPosition ).WithZ( 0f );
+			if ( flat.Length > 10f )
+			{
+				float want = MathF.Atan2( flat.y, flat.x ).RadianToDegree();
+				float delta = MathX.DeltaDegrees( WorldRotation.Yaw(), want );
+				yawRate = Math.Clamp( delta * 4f, -turnRate, turnRate );
+			}
+		}
+		physics.AngularVelocity = new Vector3( 0f, 0f, yawRate.DegreeToRadian() );
+
+		// The stick, in its own frame: forward, back, sideways; rolling only goes ahead
+		var heading = WorldRotation.Forward.WithZ( 0f ).Normal;
+		var left = Vector3.Up.Cross( heading ).Normal;
+		float top = roll ? RollSpeed : slow ? WalkSpeed : RunSpeed;
+		var stick = new Vector2( forward, roll ? side * 0.25f : side );
+		if ( stick.Length > 1f ) stick = stick.Normal;
+		if ( roll ) stick = new Vector2( MathF.Max( stick.x, 0.35f ), stick.y );
+		var want3 = powered ? ( heading * stick.x + left * stick.y ) * top * Metre : Vector3.Zero;
+		var level = velocity.WithZ( 0f );
+		if ( Grounded )
+		{
+			float accel = ( roll ? Acceleration * 0.6f : Acceleration ) * Metre;
+			var change = want3 - level;
+			// Braking from a roll is harder than speeding up
+			float most = accel * ( change.Dot( level ) < 0f ? 1.6f : 1f ) * dt;
+			if ( change.Length > most ) change = change.Normal * most;
+			physics.ApplyForce( change / dt * mass );
+		}
+
+		// The gait for every machine
+		var local = new Vector2( level.Dot( heading ), level.Dot( left ) ) / Metre;
+		float speed = local.Length;
+		rollHold = roll && powered ? 0.6f : MathF.Max( 0f, rollHold - dt );
+		PickGait( local, speed, rollHold > 0f );
+	}
+
+	[Rpc.Broadcast( NetFlags.Unreliable )]
+	void Landed( string eventName, float volume ) => MgsvVehicleSounds.Play( eventName, WorldPosition, volume, 60f );
+
+	void PickGait( Vector2 local, float speed, bool rolling )
+	{
+		string gait;
+		float rate = 1f;
+		if ( rolling )
+		{
+			gait = speed < 0.6f ? WalkerRoles.RollIdle : speed > RollSpeed * 0.5f ? WalkerRoles.RollFast : WalkerRoles.Roll;
+		}
+		else if ( speed < 0.35f ) gait = WalkerRoles.Idle;
+		else
+		{
+			bool running = speed > ( WalkSpeed + RunSpeed ) * 0.5f;
+			bool ahead = MathF.Abs( local.x ) >= MathF.Abs( local.y );
+			gait = ahead ? ( local.x >= 0f ? ( running ? WalkerRoles.Run : WalkerRoles.Walk ) : ( running ? WalkerRoles.RunBack : WalkerRoles.WalkBack ) )
+				: local.y > 0f ? ( running ? WalkerRoles.RunLeft : WalkerRoles.WalkLeft ) : ( running ? WalkerRoles.RunRight : WalkerRoles.WalkRight );
+			// Its feet keep pace with the ground
+			float clipSpeed = rig is not null && rig.ClipSpeeds.TryGetValue( gait, out var s ) && s > 1f ? s / Metre : running ? RunSpeed : WalkSpeed;
+			rate = Math.Clamp( speed / MathF.Max( clipSpeed, 0.1f ), 0.45f, 1.5f );
+		}
+		Gait = gait;
+		GaitRate = rate;
+	}
+
+	protected override void OnUpdate()
+	{
+		if ( !renderer.IsValid() ) return;
+		// The clip for the gait, at its rate
+		if ( shownGait != Gait )
+		{
+			shownGait = Gait;
+			renderer.Sequence.Name = Gait;
+			renderer.Sequence.Looping = true;
+			lastTime = 0f;
+		}
+		renderer.Sequence.PlaybackRate = GaitRate;
+		Footfalls();
+		// The pieces ride their bones as the clip moves them
+		for ( int i = 0; i < Pieces.Count && i < PieceBones.Count && i < PiecePlaces.Count; i++ )
+		{
+			if ( !Pieces[i].IsValid() ) continue;
+			var place = renderer.TryGetBoneTransform( PieceBones[i], out var bone ) ? bone.WithScale( 1f ) : WorldTransform.WithScale( 1f );
+			Pieces[i].WorldTransform = place.ToWorld( PiecePlaces[i] );
+		}
+	}
+
+	/// <summary>The footfalls the playing clip's motion events mark, as its playhead passes them (this machine only).</summary>
+	void Footfalls()
+	{
+		if ( Application.IsDedicatedServer || rig is null || !rig.ClipSounds.TryGetValue( Gait, out var sounds ) || sounds.Count == 0 ) return;
+		if ( !rig.ClipLengths.TryGetValue( Gait, out var length ) || length <= 0f ) return;
+		float now = renderer.Sequence.Time % length;
+		float before = lastTime;
+		lastTime = now;
+		bool wrapped = now < before;
+		foreach ( var (at, animEvent, _) in sounds )
+		{
+			bool passed = wrapped ? at > before || at <= now : at > before && at <= now;
+			if ( !passed || animEvent is null || !animEvent.StartsWith( "FOOT_", StringComparison.Ordinal ) ) continue;
+			bool leftFoot = animEvent.EndsWith( "_L", StringComparison.Ordinal );
+			var foot = WorldPosition + WorldRotation.Left * ( leftFoot ? 14f : -14f );
+			MgsvVehicleSounds.Play( StepEvent, foot, Gait.StartsWith( "run", StringComparison.Ordinal ) ? 0.55f : 0.35f, 50f );
+		}
+	}
+}
