@@ -56,6 +56,49 @@ public static class WeaponProbe
 			catch ( Exception e ) { problems.Add( e.GetType().Name + ": " + e.Message ); failures++; }
 			string line = $"{game}: weapons: arms {family.Key} ({family.Count()} guns{( cocking ? ", cocking" : "" )}): ";
 			if ( clips == null ) { Console.WriteLine( line + "no clips " + string.Join( "; ", problems ) ); continue; }
+			if ( Env( "WEAPONS_ARMS_GRIP" ) == "1" )
+			{
+				// Where the fist is in gun space (barrel +X, top +Z, left +Y; the grip at the origin), and where the clip's ASR root is
+				var model0 = new CharacterPose( geometry, clips.Fire, CharacterPose.RootMotion.Keep ).Model( 0 );
+				var (skin0, _) = CharacterPose.Skin( geometry, model0 );
+				int rh = geometry.FindBone( PlayerArms.RightHand );
+				var gunAt = model0[rh].Then( PlayerArms.GunInHand );
+				var toGun = PlayerArms.Inverse( gunAt );
+				var handBones = new HashSet<int> { rh };
+				for ( int b = 0; b < geometry.Bones.Count; b++ ) if ( geometry.Bones[b].Parent >= 0 && handBones.Contains( geometry.Bones[b].Parent ) ) handBones.Add( b );
+				var pts = new List<System.Numerics.Vector3>();
+				for ( int bi = 0; bi < geometry.Batches.Count; bi++ )
+				{
+					var batch = geometry.Batches[bi];
+					for ( int v = 0; v < skin0[bi].Count; v++ )
+					{
+						float w = 0;
+						for ( int k = 0; k < 4; k++ ) if ( handBones.Contains( batch.Bones[v * 4 + k] ) ) w += batch.Weights[v * 4 + k];
+						if ( w >= 0.5f ) pts.Add( toGun.Apply( skin0[bi][v] ) );
+					}
+				}
+				var handTurn = model0[rh];
+				foreach ( var (label, axis) in new[] { ("+X", System.Numerics.Vector3.UnitX), ("-Y", -System.Numerics.Vector3.UnitY), ("+Z", System.Numerics.Vector3.UnitZ) } )
+				{
+					var d = handTurn.ApplyDirection( axis );
+					Console.WriteLine( $"    grip {family.Key}: hand {label} in the model: ({d.X:0.00}, {d.Y:0.00}, {d.Z:0.00})" );
+				}
+				if ( pts.Count > 0 )
+				{
+					var c = pts.Aggregate( System.Numerics.Vector3.Zero, ( a, b ) => a + b ) / pts.Count;
+					var mn = pts.Aggregate( ( a, b ) => System.Numerics.Vector3.Min( a, b ) );
+					var mx = pts.Aggregate( ( a, b ) => System.Numerics.Vector3.Max( a, b ) );
+					Console.WriteLine( $"    grip {family.Key}: right fist in gun space centre ({c.X:0.00}, {c.Y:0.00}, {c.Z:0.00}) from ({mn.X:0.0}, {mn.Y:0.0}, {mn.Z:0.0}) to ({mx.X:0.0}, {mx.Y:0.0}, {mx.Z:0.0}), {pts.Count} points" );
+				}
+				for ( int b = 0; b < geometry.Bones.Count; b++ )
+					if ( geometry.Bones[b].Name.Contains( "ASR" ) || geometry.Bones[b].Name.Contains( "WP" ) )
+					{
+						var at = toGun.Then( model0[b] );
+						Console.WriteLine( $"    grip {family.Key}: {geometry.Bones[b].Name} in gun space at ({at.Position.X:0.00}, {at.Position.Y:0.00}, {at.Position.Z:0.00}), "
+							+ $"its X along ({at.ApplyDirection( System.Numerics.Vector3.UnitX ).X:0.00}, {at.ApplyDirection( System.Numerics.Vector3.UnitX ).Y:0.00}, {at.ApplyDirection( System.Numerics.Vector3.UnitX ).Z:0.00}); "
+							+ $"tracked {clips.Fire.Tracks.ContainsKey( geometry.Bones[b].NameHash )}" );
+					}
+			}
 			foreach ( var clip in clips.All )
 			{
 				var place = PlayerArms.ViewPlace( geometry, clip, PlayerArms.GunInHand, out var gun );
@@ -86,10 +129,13 @@ public static class WeaponProbe
 					for ( int t = 0; t + 2 < indices.Count; t += 3 ) sb.Append( $"f {indices[t] + based} {indices[t + 1] + based} {indices[t + 2] + based}\n" );
 					based += points.Count;
 				}
-				for ( int b = 0; b < geometry.Batches.Count; b++ ) Add( skin[b], geometry.Batches[b].Mesh.Indices, v => v );
-				var weapon = WeaponAssembly.Build( family.First(), packages, FmdlNames.CreateDefault(), variations, null, null );
 				var hand = model[geometry.FindBone( PlayerArms.RightHand )].Then( PlayerArms.GunInHand );
-				foreach ( var batch in weapon.Geometry.Batches ) Add( batch.Positions, batch.Indices, hand.Apply );
+				// WEAPONS_ARMS_GUNSPACE=1: everything in the gun's own space instead (grip at the origin, barrel +X), for close-ups of the grip
+				var view = Env( "WEAPONS_ARMS_GUNSPACE" ) == "1" ? PlayerArms.Inverse( hand ) : BoneTransform.Identity;
+				for ( int b = 0; b < geometry.Batches.Count; b++ ) Add( skin[b], geometry.Batches[b].Mesh.Indices, view.Apply );
+				var weapon = WeaponAssembly.Build( family.First(), packages, FmdlNames.CreateDefault(), variations, null, null );
+				var gunTo = view.Then( hand );
+				foreach ( var batch in weapon.Geometry.Batches ) Add( batch.Positions, batch.Indices, gunTo.Apply );
 				Directory.CreateDirectory( outDir );
 				File.WriteAllText( Path.Combine( outDir, $"arms_{family.Key}.obj" ), sb.ToString() );
 				Console.WriteLine( $"{game}: weapons: arms {family.Key}: wrote {Path.Combine( outDir, $"arms_{family.Key}.obj" )} ({clip.Name} frame {frame}, gun {family.First().Id})" );

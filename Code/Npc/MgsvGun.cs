@@ -128,8 +128,27 @@ public sealed class MgsvGun : BaseCombatWeapon
 	protected override void OnPreRender()
 	{
 		base.OnPreRender();
-		if ( !arms.IsValid() || !viewGun.IsValid() || !arms.TryGetBoneTransformLocal( Formats.PlayerArms.RightHand, out var hand ) ) return;
+		if ( !arms.IsValid() || !viewGun.IsValid() || !TryGetHand( out var hand ) ) return;
 		viewGun.LocalTransform = hand.ToWorld( new global::Transform( SoldierArms.HandOffset, SoldierArms.HandRotation ) );
+	}
+
+	/// <summary>
+	/// The right hand in the arms model's own space, this frame: its pose relative to its parent (what the renderer reads
+	/// for a bone) composed up the chain to the root. Not the world transform, which is a frame behind the view's placement.
+	/// </summary>
+	bool TryGetHand( out global::Transform hand )
+	{
+		hand = global::Transform.Zero;
+		var bone = arms.Model?.Bones?.GetBone( Formats.PlayerArms.RightHand );
+		if ( bone is null ) return false;
+		bool first = true;
+		for ( ; bone is not null; bone = bone.Parent )
+		{
+			if ( !arms.TryGetBoneTransformLocal( bone.Name, out var local ) ) return false;
+			hand = first ? local : local.ToWorld( hand );
+			first = false;
+		}
+		return true;
 	}
 
 	Model GunModel => !string.IsNullOrEmpty( ModelPath ) && Model.Load( ModelPath ) is { IsError: false } model ? model : null;
