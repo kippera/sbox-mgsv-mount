@@ -181,8 +181,28 @@ namespace FoxEngine.Formats
 			return code.Length == 4 && char.IsLetter( code[0] ) && char.IsLetter( code[1] ) && char.IsDigit( code[2] ) && char.IsDigit( code[3] ) ? code.ToLowerInvariant() : null;
 		}
 
-		/// <summary>The family's archive, as the game names it (sg03's is sg03_v00); null when it has none.</summary>
-		public static string ArchiveFor( string family, Func<string, bool> exists )
+		/// <summary>
+		/// Families with no clips of Snake's of their own, and the family whose clips they use: the standalone grenade
+		/// launchers built on the underbarrel ones (ss00 on gl00, ss01 on gl04), and guns whose own gun clips are another's
+		/// (sr06 sr04's, sr07 sr02's, hg12 hg01's, gl05 gl00's), the training rifle (an ar01) and Skull Face's pistol.
+		/// </summary>
+		public static readonly IReadOnlyDictionary<string, string> StandIns = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase )
+		{
+			["ss00"] = "gl00", ["ss01"] = "gl04", ["sr06"] = "sr04", ["sr07"] = "sr02", ["hg12"] = "hg01", ["gl05"] = "gl00", ["ar99"] = "ar01", ["hg05"] = "hg00",
+		};
+
+		/// <summary>The family whose clips of Snake's a family plays: its own, or its stand-in's when it has none (<see cref="StandIns"/>).</summary>
+		public static string ClipFamily( string family, Func<string, bool> exists )
+		{
+			if ( family == null ) return null;
+			if ( OwnArchive( family, exists ) != null ) return family;
+			return StandIns.TryGetValue( family, out var other ) && OwnArchive( other, exists ) != null ? other : family;
+		}
+
+		/// <summary>The family's archive, as the game names it (sg03's is sg03_v00), else its stand-in's; null when neither has one.</summary>
+		public static string ArchiveFor( string family, Func<string, bool> exists ) => OwnArchive( ClipFamily( family, exists ), exists );
+
+		static string OwnArchive( string family, Func<string, bool> exists )
 		{
 			if ( family == null ) return null;
 			foreach ( var path in new[] { $"{Archives}{family}.mtar", $"{Archives}{family}_v00.mtar" } )
@@ -206,6 +226,7 @@ namespace FoxEngine.Formats
 		/// </summary>
 		public static PlayerArmPicks Pick( string family, bool cocking, Func<string, byte[]> read )
 		{
+			family = ClipFamily( family, p => read( p ) != null );
 			string path = ArchiveFor( family, p => read( p ) != null );
 			if ( path == null ) return null;
 			var archive = MtarFile.Read( read( path ) );
@@ -229,6 +250,9 @@ namespace FoxEngine.Formats
 			if ( reload != null )
 			{
 				picks.Reload.Add( reload );
+				// A reload that goes on in numbered pieces (gl04's: a 6-frame start, then _2 and _3)
+				if ( reload.EndsWith( "_s_fre_rld" ) )
+					for ( int n = 2; n <= 6 && First( $"_s_fre_rld_{n}" ) is { } next; n++ ) picks.Reload.Add( next );
 				if ( First( "_s_fre_emp_rld", "_1_s_fre_emp_rld" ) is { } empty && empty != reload ) picks.ReloadEmpty.Add( empty );
 			}
 			else

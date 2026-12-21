@@ -449,8 +449,10 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
     eye the arms move so the gun is under the eye. The Wu revolvers (hg06) have only their shot named: their reload is
     a start, one round and an end found among clips they share with hg02 by their events and where each pose meets the
     next (`PlayerArms.UnnamedReloads`), placed by the gun rather than the eyes (its stance is moved) so it starts and
-    ends at the aim; the revolver's own parts stay still through it. 36 families have clips; the rest (traps, shields, a few odd guns)
-    show the gun alone at the hip. One model per family, `player/arms_<family>.vmdl`, built the first time a gun of
+    ends at the aim. 36 families have clips; 8 more borrow a close family's (`PlayerArms.StandIns`: the standalone
+    grenade launchers ss00 on gl00 and ss01 on gl04, sr06 on sr04, sr07 on sr02, hg12 on hg01, gl05 on gl00, the
+    training rifle ar99 on ar01, Skull Face's pistol hg05 on hg00); traps, throwables and the shield show the item
+    alone at the hip. One model per family, `player/arms_<family>.vmdl`, built the first time a gun of
     that family is held. The gun sits on the game's right-hand point (CNP_RIGHT_HAND), moved about an inch left so its
     grip runs through the middle of Snake's fist (measured per family), then 1.5 in forward and 1 in up in the hand
     (`PlayerArms.GripNudge`). Handguns rest out in front (`PlayerArms.RestingGrip`); every other gun closer and to the
