@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace FoxEngine.Formats
 {
@@ -59,6 +60,9 @@ namespace FoxEngine.Formats
 		/// <summary>A guided missile launcher (locks on: CGM 25, the Honey Bee): a missile with no "straight flight" flag in its system row.</summary>
 		public bool Guided;
 
+		/// <summary>Its crosshair type (the system row's second value: "RETICLE_UI_ASSAULT" ...).</summary>
+		public string Reticle;
+
 		/// <summary>A launcher round's blast radius (m; its BlastParameter row's third number: 7 for a 40 mm grenade, 11 for a rocket), 0 when unknown.</summary>
 		public float BlastRadius;
 
@@ -70,6 +74,12 @@ namespace FoxEngine.Formats
 
 		/// <summary>The scope's zoom (the first sight's column 1; 0 without one).</summary>
 		public float ScopeZoom;
+
+		/// <summary>The first sight's view type: "SCOPE_UI_DEFAULT" (a scope, through its lens), "SCOPE_UI_DOT" and "SCOPE_UI_HOLO" (a dot over the gun), "SCOPE_UI_NONE".</summary>
+		public string ScopeUi;
+
+		/// <summary>A dot or holographic sight: its dot drawn over the raised gun.</summary>
+		public bool DotSight => ScopeUi is { } ui && ( ui.EndsWith( "_DOT", StringComparison.Ordinal ) || ui.EndsWith( "_HOLO", StringComparison.Ordinal ) );
 
 		/// <summary>Kills (some life taken) rather than only putting to sleep or knocking out.</summary>
 		public bool IsLethal => Lethal > 0f;
@@ -105,6 +115,7 @@ namespace FoxEngine.Formats
 			};
 
 			stats.Guided = stats.EquipType == "EQP_TYPE_Missile" && Number( system, 3 ) == 0f;
+			stats.Reticle = Text( system, 1 );
 			var magazine = tables.Row( "magazine", gun.Magazine );
 			// A standalone grenade launcher has no magazine of its own: its rounds are its under-barrel part's (the
 			// underBarrel row: id, receiver, magazine)
@@ -133,7 +144,9 @@ namespace FoxEngine.Formats
 			}
 
 			var sight = tables.Row( "sight", gun.Sight1 );
-			stats.ScopeZoom = Number( sight, 1 );
+			// Its zooms (columns 1 to 3: 1 and 4 for a scope that also sees unmagnified), the first that magnifies
+			stats.ScopeZoom = new[] { Number( sight, 1 ), Number( sight, 2 ), Number( sight, 3 ) }.FirstOrDefault( z => z > 1f, Number( sight, 1 ) );
+			stats.ScopeUi = Text( sight, 4 );
 			return stats;
 		}
 
@@ -161,7 +174,7 @@ namespace FoxEngine.Formats
 		public override string ToString() =>
 			$"{WeaponId}: {EquipType} {Trigger} {Rpm:0} rpm, {Clip}+{Reserve} {Bullet} ({Round}, {BulletSpeed:0} m/s), range {Range:0} m, "
 			+ $"spread {SpreadMin:0.##}-{SpreadMax:0.##} (+{SpreadPerShot:0.##}/shot, -{SpreadRecovery:0.##}/s), damage {Lethal:0} lethal {Stamina:0} stamina {Sleep:0} sleep {Impact:0} impact"
-			+ ( ScopeZoom > 0 ? $", scope x{ScopeZoom:0.#}" : "" ) + $", sound {SoundRoot ?? "-"}"
+			+ ( ScopeZoom > 0 ? $", scope x{ScopeZoom:0.#}" : "" ) + ( ScopeUi != null ? $" {ScopeUi}" : "" ) + ( Reticle != null ? $", {Reticle}" : "" ) + $", sound {SoundRoot ?? "-"}"
 			+ ( Round == GunRound.Shell ? $", round falls {BulletGravity:0.#} m/s2, flies at most {MaxRange:0} m{( Guided ? ", guided" : "" )}, {Kind} {BlastRadius:0.#} m" : "" );
 
 		/// <summary>Takes <paramref name="bulletId"/>'s row: its speed, fall, kind of round and blast.</summary>

@@ -538,11 +538,43 @@ public static class WeaponProbe
 	public static int Run( string game, FileIndex index, NameDictionary names )
 	{
 		if ( Env( "WEAPONS" ) != "1" && Env( "WEAPONS_FIND" ) == null && Env( "WEAPONS_LIST" ) == null && Env( "WEAPONS_SHOW" ) == null
-			&& Env( "WEAPONS_RENDER" ) == null && Env( "WEAPONS_GUNS" ) == null && Env( "WEAPONS_STATS" ) == null && Env( "WEAPONS_ARMS" ) == null && Env( "WEAPONS_GUNBONES" ) == null && Env( "WEAPONS_GUNMOTION" ) == null && Env( "WEAPONS_ARMSEVENTS" ) == null && Env( "WEAPONS_BELT" ) == null && Env( "WEAPONS_ARMSCLIPS" ) == null ) return 0;
+			&& Env( "WEAPONS_RENDER" ) == null && Env( "WEAPONS_GUNS" ) == null && Env( "WEAPONS_STATS" ) == null && Env( "WEAPONS_ARMS" ) == null && Env( "WEAPONS_GUNBONES" ) == null && Env( "WEAPONS_GUNMOTION" ) == null && Env( "WEAPONS_ARMSEVENTS" ) == null && Env( "WEAPONS_BELT" ) == null && Env( "WEAPONS_ARMSCLIPS" ) == null && Env( "WEAPONS_UIF" ) == null ) return 0;
 		paints = null;
 		var watch = Stopwatch.StartNew();
 		var packages = PackageScanner.Build( index, game == "gz" ? names : null, out _, ( n, body ) => Parallel.For( 0, n, body ) );
 		Console.WriteLine( $"{game}: weapons: package index {watch.ElapsedMilliseconds} ms" );
+
+		// WEAPONS_UIF=text: the HUD layouts (.uif) whose path contains text, drawn as the mount draws them; with
+		// WEAPONS_UIF_OUT=dir each is written there as <name>.rgba (1920 x 1080 RGBA rows, for looking at outside the project)
+		if ( Env( "WEAPONS_UIF" ) is { } uifOf )
+		{
+			var textures = new UifTextures( new TextureLibrary( index, packages ) );
+			foreach ( var file in packages.Files.Where( f => f.Path.EndsWith( ".uif", StringComparison.OrdinalIgnoreCase ) && f.Path.Contains( uifOf, StringComparison.OrdinalIgnoreCase ) ).GroupBy( f => f.Path ).Select( g => g.First() ).Take( 80 ) )
+			{
+				var layout = UifFile.Read( packages.Read( file ) );
+				bool reveal = file.Path.Contains( "lkon", StringComparison.OrdinalIgnoreCase );
+				var drawables = layout.Drawables( reveal );
+				if ( drawables.Count == 0 ) drawables = layout.Drawables( true );
+				var timer = Stopwatch.StartNew();
+				var picture = UifRaster.Draw( drawables, 1920, 1080, 0f, 0f, 15f, h => textures.Get( h, file.Package ) );
+				int covered = 0;
+				for ( int i = 3; i < picture.Length; i += 4 ) if ( picture[i] > 8 ) covered++;
+				var branches = drawables.Select( d => d.Branch ).Distinct().Count();
+				Console.WriteLine( $"{game}: weapons: uif {Path.GetFileNameWithoutExtension( file.Path )}: {layout.Nodes.Count} nodes, {drawables.Count} sprites in {branches} branches, {covered} px covered, drawn in {timer.ElapsedMilliseconds} ms" );
+				if ( UifRaster.Frame( drawables, 512, h => textures.Get( h, file.Package ), out float holeX, out float holeY ) is { } frame )
+				{
+					Console.WriteLine( $"{game}: weapons: uif   lens frame: hole {holeX:0.000} x {holeY:0.000} of its square" );
+					if ( Env( "WEAPONS_UIF_OUT" ) is { } frameOut ) File.WriteAllBytes( Path.Combine( frameOut, Path.GetFileNameWithoutExtension( file.Path ) + ".frame512.rgba" ), frame );
+				}
+				if ( Env( "WEAPONS_UIF_OUT" ) is { } uifOut )
+				{
+					Directory.CreateDirectory( uifOut );
+					File.WriteAllBytes( Path.Combine( uifOut, Path.GetFileNameWithoutExtension( file.Path ) + ".rgba" ), picture );
+				}
+			}
+			foreach ( var problem in textures.Problems.Distinct().Take( 20 ) ) Console.WriteLine( $"{game}: weapons: uif {problem}" );
+			return 0;
+		}
 
 		if ( Env( "WEAPONS_FIND" ) is { } find )
 		{

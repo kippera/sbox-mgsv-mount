@@ -37,6 +37,13 @@ public sealed class MgsvGun : BaseCombatWeapon
 	[Property, Group( "MGSV" )] public Vector3 RearSight { get; set; }
 	[Property, Group( "MGSV" )] public Vector3 FrontSight { get; set; }
 
+	/// <summary>The game's crosshair (UI_rtcl_aslt ...) and scope reticle (UI_wpscope_st09 ...) layouts (<see cref="MgsvHud"/>).</summary>
+	[Property, Group( "MGSV" )] public string Crosshair { get; set; }
+	[Property, Group( "MGSV" )] public string ScopeLayout { get; set; }
+
+	/// <summary>A dot or holographic sight: raised, its dot (<see cref="ScopeLayout"/>) is drawn over the gun, with no lens frame.</summary>
+	[Property, Group( "MGSV" )] public bool DotSight { get; set; }
+
 	/// <summary>The scope's zoom (0: iron sights).</summary>
 	[Property, Group( "MGSV" )] public float ScopeZoom { get; set; }
 
@@ -584,5 +591,58 @@ public sealed class MgsvGun : BaseCombatWeapon
 		float zoom = ScopeZoom > 1f ? ScopeZoom : 1.25f;
 		float t = raise * raise * ( 3f - 2f * raise );
 		view.FieldOfView = MathX.Lerp( view.FieldOfView, view.FieldOfView / zoom, t );
+	}
+
+	// The HUD: the game's crosshair at the hip (its arms out with the bloom), its scope through a scope, the lock-on markers
+
+	/// <summary>Raised far enough that the scope's view replaces the gun.</summary>
+	bool Scoped => ScopeZoom > 1f && raise > 0.95f;
+
+	public override void DrawHud( Painter painter, Vector2 crosshair )
+	{
+		if ( Scoped )
+		{
+			if ( !MgsvHud.DrawScope( painter, ScopeLayout, crosshair ) ) base.DrawHud( painter, crosshair );
+		}
+		else if ( DotSight && ScopeLayout != null && raise > 0.9f ) MgsvHud.DrawScope( painter, ScopeLayout, crosshair, frame: false );
+		else base.DrawHud( painter, crosshair );
+		DrawLocks( painter, crosshair );
+	}
+
+	public override void DrawCrosshair( Painter painter, Vector2 center )
+	{
+		// Raised, the sights (or the scope) are the crosshair
+		if ( raise > 0.3f ) return;
+		if ( Crosshair is null || !MgsvHud.DrawCrosshair( painter, Crosshair, center, SpreadPixels( center ), CanPrimaryAttack() || NextPrimaryFire > 0 ? 1f : 0.5f ) )
+			base.DrawCrosshair( painter, center );
+	}
+
+	/// <summary>The bloom's cone at the screen, pixels from the centre (the camera's field of view is across the width).</summary>
+	float SpreadPixels( Vector2 center )
+	{
+		if ( Scene.Camera is not { } camera ) return 0f;
+		float spread = MathF.Max( CurrentSpread.x, CurrentSpread.y ) * MathF.PI / 180f;
+		float half = camera.FieldOfView * 0.5f * MathF.PI / 180f;
+		return MathF.Tan( spread ) / MathF.Max( MathF.Tan( half ), 0.01f ) * center.x;
+	}
+
+	/// <summary>The lock-on markers: on each locked target, and growing in on the one being locked.</summary>
+	void DrawLocks( Painter painter, Vector2 center )
+	{
+		if ( !Guided || Scene.Camera is not { } camera ) return;
+		foreach ( var target in locks )
+			if ( target.IsValid() && Screen( camera, target, center ) is { } at ) MgsvHud.DrawLockOn( painter, at, center, 1f, 1f );
+		if ( lockCandidate.IsValid() && !locks.Contains( lockCandidate ) && lockProgress > 0f && Screen( camera, lockCandidate, center ) is { } aiming )
+			MgsvHud.DrawLockOn( painter, aiming, center, MathX.Lerp( 2.5f, 1f, lockProgress ), MathX.Lerp( 0.3f, 0.9f, lockProgress ) );
+	}
+
+	/// <summary>Where a target's middle is on the HUD, or null when it's behind.</summary>
+	static Vector2? Screen( CameraComponent camera, GameObject target, Vector2 center )
+	{
+		var bounds = target.GetBounds();
+		var point = bounds.Size.Length > 1f ? bounds.Center : target.WorldPosition + Vector3.Up * SoldierSettings.Metre;
+		if ( Vector3.Dot( point - camera.WorldPosition, camera.WorldRotation.Forward ) <= 0f ) return null;
+		var normal = camera.PointToScreenNormal( point );
+		return new Vector2( normal.x * center.x * 2f, normal.y * center.y * 2f );
 	}
 }

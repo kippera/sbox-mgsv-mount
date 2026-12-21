@@ -10,7 +10,7 @@ namespace FoxEngine.Resource;
 /// hand and lying in the world, its muzzle point and flash, and its ammunition (one shared reserve per bullet type,
 /// <see cref="AmmoLoader"/>).
 /// </summary>
-internal sealed class GunPrefab( WeaponRecipe recipe, GunStats stats, string modelPath, string ammoPath, string armsPath, string viewPath, string roundPath ) : ResourceLoader<FoxMount>
+internal sealed class GunPrefab( WeaponRecipe recipe, GunStats stats, string modelPath, string ammoPath, string armsPath, string viewPath, string roundPath, string scopeLayout ) : ResourceLoader<FoxMount>
 {
 	/// <summary>Where a shot reaches (the game's effective ranges are for its aim assist; rounds fly on).</summary>
 	const float RangeMetres = 400f;
@@ -31,6 +31,10 @@ internal sealed class GunPrefab( WeaponRecipe recipe, GunStats stats, string mod
 		var ammo = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
 		var guns = recipes.Where( r => r.WeaponId is not null ).Select( r => (Recipe: r, Stats: GunStats.For( tables, r.WeaponId ) ?? Borrowed( tables, r )) )
 			.Where( g => g.Stats is { Rpm: > 0f } ).ToList();
+		// Each part's package by path (a scope's layout is in its sight's, or a ready-made gun's, package)
+		var packagesByPath = new Dictionary<string, FoxEngine.Formats.PackageInfo>( StringComparer.OrdinalIgnoreCase );
+		foreach ( var package in host.Packages?.Packages ?? (IReadOnlyList<FoxEngine.Formats.PackageInfo>)Array.Empty<FoxEngine.Formats.PackageInfo>() )
+			if ( package.Path is { } packagePath ) packagesByPath.TryAdd( packagePath, package );
 		// The launchers' rounds: each model by name (the .fmdl files in the packages)
 		var roundModels = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
 		foreach ( var file in host.Packages?.WithExtension( "fmdl" ) ?? (IReadOnlyList<PackagedFile>)Array.Empty<PackagedFile>() )
@@ -70,7 +74,8 @@ internal sealed class GunPrefab( WeaponRecipe recipe, GunStats stats, string mod
 			}
 			var loader = new GunPrefab( recipe, stats, $"mount://{host.Ident}/{recipe.Id}.vmdl", ammoPath,
 				family is not null && arms.TryGetValue( family, out var armsPath ) ? armsPath : null, viewPath,
-				stats.Round == GunRound.Shell && RoundName( recipe, family ) is { } round && roundModels.TryGetValue( round, out var roundPath ) ? roundPath : null );
+				stats.Round == GunRound.Shell && RoundName( recipe, family ) is { } round && roundModels.TryGetValue( round, out var roundPath ) ? roundPath : null,
+				stats.ScopeZoom > 1f || stats.DotSight ? ScopeLayout( host, recipe, packagesByPath ) ?? ( stats.DotSight ? "UI_wpscope_st02" : null ) : null );
 			loader.Tags.Add( "weapon" );
 			context.Add( ResourceType.PrefabFile, path, loader );
 			count++;
@@ -95,6 +100,31 @@ internal sealed class GunPrefab( WeaponRecipe recipe, GunStats stats, string mod
 		}
 		if ( family is { Length: 4 } && family.StartsWith( "ms", StringComparison.OrdinalIgnoreCase ) ) return family.ToLowerInvariant() + "_ammo0_def";
 		return "bu01_main0_def";
+	}
+
+	/// <summary>
+	/// The scope's layout (UI_wpscope_st09 ...): the one in the packages of the gun's parts, the sight's first (the game
+	/// loads it with the sight part, or with a ready-made gun's own package). Null when none has one.
+	/// </summary>
+	static string ScopeLayout( FoxMount host, WeaponRecipe recipe, Dictionary<string, FoxEngine.Formats.PackageInfo> packages )
+	{
+		foreach ( var part in recipe.Parts.OrderBy( p => p.Slot == WeaponSlot.Sight ? 0 : 1 ) )
+		{
+			if ( part.Package is null || !packages.TryGetValue( part.Package, out var package ) || package.Files is null ) continue;
+			foreach ( var file in package.Files )
+				if ( file.Path is { } path && path.EndsWith( ".uif", StringComparison.OrdinalIgnoreCase ) && path.Contains( "/UI_wpscope_", StringComparison.Ordinal )
+					&& !path.Contains( "_zoom", StringComparison.Ordinal ) )
+					return System.IO.Path.GetFileNameWithoutExtension( path );
+		}
+		// Else the one named for the sight or launcher (st03 is packed only with the two guns made with it: UI_wpscope_st03_0)
+		foreach ( var part in recipe.Parts.OrderBy( p => p.Slot == WeaponSlot.Sight ? 0 : 1 ) )
+		{
+			var name = System.IO.Path.GetFileName( part.Parts ?? "" );
+			if ( name.Length < 4 || !( name.StartsWith( "st", StringComparison.Ordinal ) || name.StartsWith( "ms", StringComparison.Ordinal ) ) ) continue;
+			foreach ( var layout in new[] { $"UI_wpscope_{name[..4]}", $"UI_wpscope_{name[..4]}_0" } )
+				if ( host.Packages?.TryGet( $"/Assets/tpp/ui/ModelAsset/hud_bino/Scenes/{layout}.uif", out _ ) == true ) return layout;
+		}
+		return null;
 	}
 
 	/// <summary>
@@ -151,6 +181,9 @@ internal sealed class GunPrefab( WeaponRecipe recipe, GunStats stats, string mod
 			var flash = info?.Effects.FirstOrDefault( e => e.Name == "MuzzleFlash" ) ?? info?.Effects.FirstOrDefault( e => e.Name.StartsWith( "MuzzleFlash", StringComparison.Ordinal ) );
 			gun.Flash = flash?.Effect is { } effect ? System.IO.Path.GetFileNameWithoutExtension( effect ) : Effects.MgsvEffects.RifleFlash;
 			gun.ScopeZoom = stats.ScopeZoom;
+			gun.Crosshair = Effects.MgsvHud.CrosshairFor( stats.Reticle );
+			gun.ScopeLayout = scopeLayout;
+			gun.DotSight = stats.DotSight;
 			if ( info?.Points.TryGetValue( "rear_sight", out var rear ) == true && info.Points.TryGetValue( "front_sight", out var front ) )
 			{
 				gun.RearSight = rear.Position;

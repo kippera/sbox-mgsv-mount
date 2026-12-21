@@ -454,6 +454,18 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
   - **Iron sights:** raised, the gun is held so the line from its `rear_sight` to its `front_sight` point (the sight
     part's when it has one: a dot sight's or a scope's) runs straight out of the eye, the rear sight 13 units ahead of
     it for handguns and 5.5 for long guns.
+  - **Crosshairs and scopes** (`MgsvHud`, `UifFile`, `UifRaster`, `UifTextures`, `DdsDecoder`; built 2026-12-21): the
+    game's own HUD layouts (`.uif`, its 2D scene format: a node tree of sprites, each a few triangles with a base and a
+    mask texture) are read and drawn into textures on first use, off the main thread. At the hip each gun shows the
+    crosshair its receiver's system row names (RETICLE_UI_ASSAULT → `UI_rtcl_aslt`, and the handgun, tranquiliser
+    pistol, SMG, machine gun, shotgun, sniper, grenade launcher and missile ones); its arms spread out with the bloom
+    and it fades while the gun can't fire. Raised, a scope (a sight with zoom, SCOPE_UI_DEFAULT) shows its own reticle
+    (`UI_wpscope_st09` ..., the one packed with the sight part, or with the ready-made gun or launcher: ms00 to ms03)
+    inside the black lens frame (the binocular layout's lens mask, made round, 83 layout units across: 72 to the screen's
+    height), the gun hidden; a dot or holographic sight (SCOPE_UI_DOT, _HOLO) draws its red dot over the raised gun, and
+    iron sights draw nothing. A scope's zoom is its sight row's first that magnifies (a 1x/4x scope zooms 4x). The
+    CGM 25's and Honey Bee's locks show the lock-on marker (`UI_hud_mrkr_lkon`) on each target, closing in while a
+    lock builds.
 - **Support weapons** (`SupportPrefab`, `MgsvSupportWeapon`, `MgsvSupportItem`, `SupportWeaponStats`; built 2026-12-21,
   not yet seen in s&box): the equip table's throwables and placed weapons are usable from the Weapons page too, each
   with the game's numbers from `EquipParameterTables.lua` (SupportWeaponParameter: how many are carried and the fuse or
