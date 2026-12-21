@@ -28,8 +28,9 @@ public sealed class MgsvVehicleGun : Component
 	[Property] public string BarrelBone { get; set; }
 	/// <summary>The gun's own model, when it's a separate one hung on the turret bone (a cupola's machine gun).</summary>
 	[Property] public GameObject Mounted { get; set; }
-	/// <summary>Where <see cref="Mounted"/> hangs, from the turret bone (model axes).</summary>
+	/// <summary>Where <see cref="Mounted"/> hangs, from the turret bone (model axes), and how it's turned there (before it elevates).</summary>
 	[Property] public Vector3 MountOffset { get; set; }
+	[Property] public Rotation MountTurn { get; set; } = Rotation.Identity;
 	/// <summary>
 	/// <see cref="Mounted"/>'s own rig, when it has one: its <see cref="MuzzlePoint"/> is the muzzle, and a rotary gun's
 	/// barrels (<see cref="SpinBone"/>) spin on it, up to <see cref="SpinRate"/> degrees a second while it fires and
@@ -194,7 +195,7 @@ public sealed class MgsvVehicleGun : Component
 		{
 			var on = Pose.World( TurretBone );
 			Mounted.WorldPosition = on.PointToWorld( MountOffset );
-			Mounted.WorldRotation = on.Rotation * Rotation.FromPitch( -Elevation );
+			Mounted.WorldRotation = on.Rotation * Rotation.FromPitch( -Elevation ) * MountTurn;
 		}
 		Spin();
 	}

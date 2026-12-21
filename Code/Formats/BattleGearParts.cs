@@ -13,7 +13,7 @@ namespace FoxEngine.Formats
 	/// <item>Running: as the hangar's finished static model (btg0_main4_obj) has it, low on its four pods, the front legs
 	/// folded forward under the nose. Fitted to that model piece by piece, so it matches it to a fraction of an inch.</item>
 	/// <item>Standing (to fire): tall on four legs as the machine's concept art draws it, the front legs straight down
-	/// (the rig's own bind pose), the rear legs swung down and out onto their pods, and the turret raised on its neck.</item>
+	/// (the rig's own bind pose), the rear legs swung down and a little out (30°) onto their pods, and the turret raised on its neck.</item>
 	/// </list>
 	/// Each moving bone's turn and shift under its parent for each posture (<see cref="Stances"/>). A blend between them
 	/// moves each bone's piece about its own middle (<see cref="Stance.Centre"/>): some of the rig's leg bones sit far from
@@ -90,13 +90,13 @@ namespace FoxEngine.Formats
 			new Stance( 22, new Quaternion( 0.00965f, 0.00751f, -0.13017f, 0.99142f ), new Vector3( 0.62f, 0.04f, 0.05f ), new Quaternion( 0.00000f, 0.00000f, 0.00000f, 1.00000f ), new Vector3( 0.00f, 0.00f, 0.00f ), new Vector3( -14.03f, 0.45f, 0.08f ) ),
 			new Stance( 23, new Quaternion( -0.00321f, 0.00196f, -0.05679f, 0.99838f ), new Vector3( 1.03f, -1.81f, -0.10f ), new Quaternion( 0.00000f, 0.00000f, 0.00000f, 1.00000f ), new Vector3( 0.00f, 0.00f, 0.00f ), new Vector3( -0.00f, 2.09f, 0.00f ) ),
 			new Stance( 24, new Quaternion( -0.72665f, -0.10261f, 0.10045f, 0.67184f ), new Vector3( -0.98f, -2.41f, -0.59f ), new Quaternion( 0.00000f, 0.00000f, 0.00000f, 1.00000f ), new Vector3( 0.00f, 0.00f, 0.00f ), new Vector3( -0.00f, 2.51f, -0.19f ) ),
-			new Stance( 25, new Quaternion( 0.81705f, -0.06926f, -0.02220f, 0.57197f ), new Vector3( -1.40f, -18.53f, 17.54f ), new Quaternion( -0.10822f, -0.18744f, -0.48815f, 0.84550f ), new Vector3( 0.00f, 0.00f, 0.00f ), new Vector3( -8.76f, 3.40f, -5.75f ) ),
-			new Stance( 26, new Quaternion( 0.00000f, 0.00969f, -0.00000f, 0.99995f ), new Vector3( 22.07f, -0.00f, 6.71f ), new Quaternion( -0.00000f, -0.42262f, 0.00000f, 0.90631f ), new Vector3( -745.20f, -0.00f, -688.06f ), new Vector3( 331.37f, 1.14f, -1154.34f ) ),
+			new Stance( 25, new Quaternion( 0.81705f, -0.06926f, -0.02220f, 0.57197f ), new Vector3( -1.40f, -18.53f, 17.54f ), new Quaternion( -0.05602f, -0.20906f, -0.25268f, 0.94303f ), new Vector3( 0.00f, 0.00f, 0.00f ), new Vector3( -8.76f, 3.40f, -5.75f ) ),
+			new Stance( 26, new Quaternion( 0.00000f, 0.00969f, -0.00000f, 0.99995f ), new Vector3( 22.07f, -0.00f, 6.71f ), new Quaternion( -0.00000f, -0.42262f, 0.00000f, 0.90631f ), new Vector3( -745.20f, 0.00f, -688.06f ), new Vector3( 331.37f, 1.14f, -1154.34f ) ),
 			new Stance( 31, new Quaternion( 0.00000f, 0.03322f, -0.00000f, 0.99945f ), new Vector3( -0.26f, 0.08f, -0.00f ), new Quaternion( 0.00000f, 0.00000f, 0.00000f, 1.00000f ), new Vector3( 0.00f, 0.00f, 0.00f ), new Vector3( -0.05f, 1.28f, 0.00f ) ),
 			new Stance( 32, new Quaternion( -0.00965f, 0.00751f, 0.13017f, 0.99142f ), new Vector3( 0.62f, -0.04f, 0.05f ), new Quaternion( 0.00000f, 0.00000f, 0.00000f, 1.00000f ), new Vector3( 0.00f, 0.00f, 0.00f ), new Vector3( -14.03f, -0.45f, 0.08f ) ),
 			new Stance( 33, new Quaternion( 0.00321f, 0.00196f, 0.05679f, 0.99838f ), new Vector3( 1.03f, 1.81f, -0.10f ), new Quaternion( 0.00000f, 0.00000f, 0.00000f, 1.00000f ), new Vector3( 0.00f, 0.00f, 0.00f ), new Vector3( -0.00f, -2.09f, 0.00f ) ),
 			new Stance( 34, new Quaternion( 0.72665f, -0.10261f, -0.10045f, 0.67184f ), new Vector3( -0.98f, 2.41f, -0.59f ), new Quaternion( 0.00000f, 0.00000f, 0.00000f, 1.00000f ), new Vector3( 0.00f, 0.00f, 0.00f ), new Vector3( -0.00f, -2.51f, -0.19f ) ),
-			new Stance( 35, new Quaternion( -0.81705f, -0.06926f, 0.02220f, 0.57197f ), new Vector3( -1.40f, 18.53f, 17.54f ), new Quaternion( 0.10822f, -0.18744f, 0.48815f, 0.84550f ), new Vector3( 0.00f, 0.00f, 0.00f ), new Vector3( -8.73f, -3.43f, -5.54f ) ),
+			new Stance( 35, new Quaternion( -0.81705f, -0.06926f, 0.02220f, 0.57197f ), new Vector3( -1.40f, 18.53f, 17.54f ), new Quaternion( 0.05602f, -0.20906f, 0.25268f, 0.94303f ), new Vector3( 0.00f, 0.00f, 0.00f ), new Vector3( -8.73f, -3.43f, -5.54f ) ),
 			new Stance( 36, new Quaternion( -0.00000f, 0.00969f, 0.00000f, 0.99995f ), new Vector3( 22.07f, 0.00f, 6.71f ), new Quaternion( 0.00000f, -0.42262f, -0.00000f, 0.90631f ), new Vector3( -745.20f, 0.00f, -688.06f ), new Vector3( 331.37f, -1.14f, -1154.34f ) ),
 			new Stance( 42, new Quaternion( 0.00000f, 0.00000f, 0.00000f, 1.00000f ), new Vector3( 0.00f, 0.00f, 0.00f ), new Quaternion( 0.00000f, 0.00000f, 0.00000f, 1.00000f ), new Vector3( 0.00f, 0.00f, 14.00f ), new Vector3( 1.64f, -0.08f, 1.00f ) ),
 		};
@@ -118,8 +118,8 @@ namespace FoxEngine.Formats
 			(new Vector3( -16.3f, -5.6f, 166.9f ), new Vector3( 69.1f, 48.8f, 47.8f )),
 			(new Vector3( 4.4f, 47.6f, 70.4f ), new Vector3( 32.6f, 20.2f, 70.4f )),
 			(new Vector3( 4.4f, -47.6f, 70.4f ), new Vector3( 32.6f, 20.2f, 70.4f )),
-			(new Vector3( -57.7f, 62.4f, 75.5f ), new Vector3( 39.7f, 51.8f, 77f )),
-			(new Vector3( -57.7f, -62.4f, 75.5f ), new Vector3( 39.7f, 51.8f, 77f )),
+			(new Vector3( -63.5f, 59.9f, 75.5f ), new Vector3( 51.8f, 40.0f, 77.0f )),
+			(new Vector3( -63.5f, -59.9f, 75.5f ), new Vector3( 51.8f, 40.0f, 77.0f )),
 		};
 	}
 }

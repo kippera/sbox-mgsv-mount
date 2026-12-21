@@ -804,7 +804,7 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
     - running: low on its four pods with the front legs folded forward, as the hangar's finished static model
       (`btg0_main4_obj`) has it, fitted to that model piece by piece;
     - standing: tall on four legs as the machine's concept art draws it, the front legs straight down, the rear legs
-      swung down and out onto their pods, and the turret raised on its neck.
+      swung down and a little out (30°) onto their pods, and the turret raised on its neck.
 
     Changing posture takes 1.4 s. The body rises before the legs straighten and comes down after they fold. Each
     piece moves about its own middle, because some leg bones sit far from their pieces. The turret turns on its ring
@@ -824,7 +824,8 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
       `sfx_e_btlg_rgun_hit_impact`). A soldier crewing it fires at full charge;
     - a gatling: the M276 AA G-GUN's (`nad0_main0_def`, the bases' west-side anti-air gun) on the turret's left. The
       model is cut down to the barrel cluster, receiver and belt (`VehicleDef.Keep`: triangles whose corners are
-      mostly on `SKL_005_GGUN`, the belt bones, or the cradle ahead of the seat). It pitches about its barrels' axis,
+      mostly on `SKL_005_GGUN`, the belt bones, or the cradle ahead of the seat). It's rolled onto its side, the
+      receiver's flat bottom against the turret and the belt hanging below. It pitches about its barrels' axis,
       fires from its own `CNP_mzf_20mm`, and its barrels spin up while it fires and run down after. It uses the
       D-Walker's gatling rows (`BL_mgm0_mgun0`, `ATK_WalkerGear_MiniGun`) at 20 rounds a second.
 

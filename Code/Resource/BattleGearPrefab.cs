@@ -31,7 +31,7 @@ internal sealed class BattleGearPrefab : ResourceLoader<FoxMount>
 	/// </summary>
 	static readonly (string Id, string Model, Vector3 At, string Pivot)[] Pieces =
 	{
-		("gatling", "/Assets/tpp/mecha/nad/Scenes/nad0_main0_def", new Vector3( 0f, 62f, 20f ), Gatling),
+		("gatling", "/Assets/tpp/mecha/nad/Scenes/nad0_main0_def", new Vector3( 0f, 55f, 30f ), Gatling),
 		("missiles", "/Assets/tpp/mecha/uth/Scenes/uth0_miss0_def", new Vector3( -44f, 18f, 67f ), null),
 	};
 
@@ -285,7 +285,9 @@ internal sealed class BattleGearPrefab : ResourceLoader<FoxMount>
 				gun.Pose = turret;
 				gun.Mounted = gatling.Go;
 				gun.MountOffset = gatling.At;
-				// Its muzzle is the M276's own (CNP_mzf_20mm), its barrels spin
+				// Rolled onto its side, its receiver's flat bottom against the turret and its belt hanging below; its muzzle is
+				// the M276's own (CNP_mzf_20mm), its barrels spin
+				gun.MountTurn = Rotation.LookAt( Vector3.Forward, Vector3.Left );
 				gun.MountedPose = gatling.Pose;
 				gun.MuzzlePoint = "CNP_mzf_20mm";
 				gun.MuzzleLength = 50f;
