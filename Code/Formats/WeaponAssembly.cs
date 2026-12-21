@@ -196,7 +196,7 @@ namespace FoxEngine.Formats
 					weapon.Problems.Add( $"{part}: {e.Message}" );
 				}
 			}
-			Finish( weapon );
+			Finish( weapon, recipe );
 			if ( variations != null && paints != null ) AddPaints( weapon, variations, paints );
 			return weapon;
 		}
@@ -370,7 +370,7 @@ namespace FoxEngine.Formats
 		}
 
 		/// <summary>The bounds, the merged attachments, "muzzle" and "grip", and each effect's point checked.</summary>
-		static void Finish( WeaponGeometry weapon )
+		static void Finish( WeaponGeometry weapon, WeaponRecipe recipe )
 		{
 			var min = new Vector3( float.MaxValue );
 			var max = new Vector3( float.MinValue );
@@ -399,7 +399,8 @@ namespace FoxEngine.Formats
 			if ( muzzle == null && any )
 			{
 				muzzle = new WeaponPoint { ConnectPoint = null, Slot = WeaponSlot.Receiver, Position = new Vector3( max.X, 0, ( min.Z + max.Z ) * 0.5f ) };
-				weapon.Problems.Add( "no CNP_MUZZLE_FLASH: muzzle at the front of the model" );
+				// (a grenade or a mine has none to have)
+				if ( recipe.Source?.StartsWith( "EQP_SWP_", StringComparison.Ordinal ) != true ) weapon.Problems.Add( "no CNP_MUZZLE_FLASH: muzzle at the front of the model" );
 			}
 			if ( muzzle != null ) weapon.Points["muzzle"] = new WeaponPoint { Name = "muzzle", ConnectPoint = muzzle.ConnectPoint, Position = muzzle.Position, Rotation = muzzle.Rotation, Slot = muzzle.Slot };
 			if ( !weapon.Points.ContainsKey( "grip" ) ) weapon.Points["grip"] = new WeaponPoint { Name = "grip", Slot = WeaponSlot.Receiver };

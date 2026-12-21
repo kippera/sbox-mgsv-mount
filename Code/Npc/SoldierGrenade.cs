@@ -67,10 +67,11 @@ internal sealed class GrenadePlan
 }
 
 /// <summary>
-/// A thrown grenade, a placeholder until Stage 5 brings the game's: a small ball that bounces, and after its fuse a
-/// blast that hurts everyone around it not shielded (the engine's <see cref="RadiusDamage"/>), heard by the soldiers.
+/// A thrown grenade: the game's hand grenade (EQP_SWP_Grenade, tr01, from the weapon models; a small ball when TPP isn't
+/// mounted) that bounces, and after its fuse a blast that hurts everyone around it not shielded (the engine's
+/// <see cref="RadiusDamage"/>), heard by the soldiers.
 /// </summary>
-[Title( "MGSV Grenade (placeholder)" ), Category( "Metal Gear Solid V" ), Icon( "brightness_high" )]
+[Title( "MGSV Grenade" ), Category( "Metal Gear Solid V" ), Icon( "brightness_high" )]
 public sealed class SoldierGrenade : Component
 {
 	[Property] public GameObject Thrower { get; set; }
@@ -85,16 +86,34 @@ public sealed class SoldierGrenade : Component
 		go.WorldPosition = plan.Origin;
 		go.Tags.Add( "debris" );
 		var renderer = go.AddComponent<ModelRenderer>();
-		renderer.Model = Model.Sphere;
-		renderer.Tint = new Color( 0.2f, 0.25f, 0.15f );
-		go.WorldScale = 0.08f;
-		var collider = go.AddComponent<SphereCollider>();
-		collider.Radius = 3f / 0.08f;
+		if ( GameModel() is { } model )
+		{
+			renderer.Model = model;
+			go.WorldRotation = Rotation.Random;
+			go.AddComponent<ModelCollider>().Model = model;
+		}
+		else
+		{
+			renderer.Model = Model.Sphere;
+			renderer.Tint = new Color( 0.2f, 0.25f, 0.15f );
+			go.WorldScale = 0.08f;
+			go.AddComponent<SphereCollider>().Radius = 3f / 0.08f;
+		}
 		var body = go.AddComponent<Rigidbody>();
+		body.EnhancedCcd = true;
 		var grenade = go.AddComponent<SoldierGrenade>();
 		grenade.Thrower = thrower.GameObject;
 		go.NetworkSpawn();
 		body.Velocity = plan.Velocity;
+		body.AngularVelocity = Vector3.Random * 8f;
+	}
+
+	/// <summary>The game's hand grenade model, or null (TPP not mounted, or it didn't build with a collision hull).</summary>
+	static Model GameModel()
+	{
+		if ( SoldierArms.Weapon( "EQP_SWP_Grenade" ) is not { } weapon ) return null;
+		var model = Model.Load( weapon.Model );
+		return model is { IsError: false } && model.Physics?.Parts?.Count > 0 ? model : null;
 	}
 
 	protected override void OnStart() => spawned = 0;

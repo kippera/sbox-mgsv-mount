@@ -4,7 +4,7 @@ using System.Text;
 
 namespace FoxEngine.Formats
 {
-	/// <summary>One row of EquipIdTable.lua: an equip id the game hands out (soldiers' guns, pickups, buddies' weapons).</summary>
+	/// <summary>One row of EquipIdTable.lua: an equip id the game hands out (soldiers' guns, pickups, buddies' weapons; grenades, mines and the other support weapons).</summary>
 	public sealed class EquipWeaponRow
 	{
 		/// <summary>"EQP_WP_East_ar_010".</summary>
@@ -205,7 +205,8 @@ namespace FoxEngine.Formats
 					EquipId = Id( At( row, 1 ) ), Type = Id( At( row, 2 ) ), WeaponId = Id( At( row, 3 ) ),
 					Parts = Text( At( row, 5 ) ), Package = Text( At( row, 6 ) ) ?? "",
 				};
-				if ( equip.EquipId != null && equip.EquipId.StartsWith( "EQP_WP_", StringComparison.Ordinal ) ) Equips.Add( equip );
+				// Weapons and support weapons (grenades, mines, the decoy...): the ones with a model
+				if ( equip.EquipId != null && ( equip.EquipId.StartsWith( "EQP_WP_", StringComparison.Ordinal ) || equip.EquipId.StartsWith( "EQP_SWP_", StringComparison.Ordinal ) ) ) Equips.Add( equip );
 			}
 		}
 
@@ -276,7 +277,7 @@ namespace FoxEngine.Formats
 		void ReadDevelop( LuaTable row )
 		{
 			string equip = Id( row.Get( "p01" ) );
-			if ( equip == null || !equip.StartsWith( "EQP_WP_", StringComparison.Ordinal ) || Develop.ContainsKey( equip ) ) return;
+			if ( equip == null || !( equip.StartsWith( "EQP_WP_", StringComparison.Ordinal ) || equip.StartsWith( "EQP_SWP_", StringComparison.Ordinal ) ) || Develop.ContainsKey( equip ) ) return;
 			var develop = new WeaponDevelopRow
 			{
 				EquipId = equip, NameId = Text( row.Get( "p06" ) ), InfoId = Text( row.Get( "p07" ) ), Icon = Text( row.Get( "p08" ) ),

@@ -252,7 +252,7 @@ one spot, the nearest walks up to it while the others stop `mgsv_ai_watch_distan
 and on checks, hunts and searches each takes his own point at least `mgsv_ai_spread` metres (4) from where the others
 are and are heading, on his own side where he can. If you stay in one place for 20 s, one goes round
 your side (the game's behind-around: 20 m out, 90° off). Now and then one throws a grenade (the game's odds and waits;
-a placeholder ball and blast). While searching quietly (evasion) they move in pairs, the follower covering his sector,
+the game's hand grenade model, bouncing on its own hull, and its blast). While searching quietly (evasion) they move in pairs, the follower covering his sector,
 and the leader uses the game's hand signals: sending a pair with a point, calling one back, a raised fist when someone
 hears something, then pointing his pair at it and the other round its side. Soldiers call out (contact, moving, cover
 me, reloading, grenade, man down, orders ...) through `SoldierVoice`. TPP soldiers have the full set of signals; GZ
@@ -358,9 +358,12 @@ keeps them in C++).
 Stages 5a and 5b (built 2026-12-21, not yet seen in s&box beyond the 5a models; research and the plan for 5c in
 `docs/STAGE5_WEAPONS_RESEARCH.md`).
 
-- **Which:** The Phantom Pain's are read from its tables (`WeaponCatalog`): 326 in all.
+- **Which:** The Phantom Pain's are read from its tables (`WeaponCatalog`): 345 in all.
   - Every ready-assembled gun of the equip table, one per model (85: soldiers', buddies' and pickup guns, missiles,
     the shield).
+  - Every support weapon of the equip table with a model (19, in the Throwing and Placed groups): the hand, smoke,
+    stun and flare grenades, the petrol bomb, the magazine, the mines, C-4, the decoys. Titled by the R&D menu's
+    names.
   - Every R&D weapon built from customisation parts, one per distinct look (241): grades and ammunition that only
     change the stats share one.
   - Ground Zeroes' 10 ready-assembled guns, found by path.
@@ -409,7 +412,9 @@ Stages 5a and 5b (built 2026-12-21, not yet seen in s&box beyond the 5a models; 
   `Gun` property, an equip id (synced; "none" leaves him unarmed); every machine builds the gun itself as a
   local object. Rounds leave from its `muzzle` point with its own MuzzleFlash effect, and its gunshot: the enemy's fire
   event of its sound root (`sfx_w_e_<root>_m_active`, or `_active` for handguns; the root from the receiver's row in
-  `receiverParamSetsSound`, `WeaponTables.FireSoundRoot`), from TPP's banks. Killed, he drops it as a loose prop.
+  `receiverParamSetsSound`, `WeaponTables.FireSoundRoot`), from TPP's banks. Killed, he drops it as a loose prop (not yet seen in s&box; the gun in the hand, its flash and
+  gunshot were, 2026-12-21). The inspector's "Gun" dropdown picks it. The UAV's machine gun also plays a gunshot per round (a rifle's,
+  `sfx_w_e_ar00_m_active`: the game posts the UAV's own from code, under a name not known here).
   Rounds, spread and damage stay the placeholder hitscan until 5c. Console: `mgsv_soldier_guns 0|1`,
   `mgsv_soldier_gun auto|none|<equip id>` (for soldiers spawned after), `mgsv_soldier_gun_volume`.
 

@@ -271,6 +271,9 @@ namespace FoxEngine.Formats
 			string model = ModelName( parts );
 			if ( equipId == null ) return model;
 			string id = equipId.StartsWith( "EQP_WP_", StringComparison.Ordinal ) ? equipId.Substring( "EQP_WP_".Length ) : equipId;
+			// Support weapons' ids are words run together: "EQP_SWP_SmokeGrenade" → "Smoke Grenade"
+			if ( id.StartsWith( "EQP_SWP_", StringComparison.Ordinal ) )
+				id = System.Text.RegularExpressions.Regex.Replace( id.Substring( "EQP_SWP_".Length ), "(?<=[a-z0-9])(?=[A-Z])", " " );
 			return $"{id.Replace( '_', ' ' )} ({model})";
 		}
 

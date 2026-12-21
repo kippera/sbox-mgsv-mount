@@ -74,8 +74,9 @@ internal static class WeaponModels
 			if ( !taken.Add( recipe.Id + ".vmdl" ) ) continue;
 			context.Add( ResourceType.Model, recipe.Id, new WeaponLoader( recipe, recipe.Customised ? paints : null, partsNames ) );
 			count++;
-			// The equip table's weapons, by equip id, for the soldiers
-			if ( !recipe.Customised && recipe.Source is { } equip && equip.StartsWith( "EQP_WP_", StringComparison.Ordinal ) && !equipped.ContainsKey( equip ) )
+			// The equip table's weapons and support weapons, by equip id, for the soldiers (guns, the hand grenade)
+			if ( !recipe.Customised && recipe.Source is { } equip && ( equip.StartsWith( "EQP_WP_", StringComparison.Ordinal ) || equip.StartsWith( "EQP_SWP_", StringComparison.Ordinal ) )
+				&& !equipped.ContainsKey( equip ) )
 				equipped[equip] = new Equipped( $"mount://{host.Ident}/{recipe.Id}.vmdl", tables?.FireSoundRoot( recipe.WeaponId ), recipe.Group );
 		}
 		lock ( byEquip ) byEquip[host.Ident] = equipped;
