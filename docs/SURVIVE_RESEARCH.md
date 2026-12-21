@@ -260,3 +260,68 @@ characters of 19 kinds, 110 weak points, 0 failures.
 Unknowns and left out: part and limb life (the game's `maxLimbLife`, breaking the Shell's and Seth's crystal arms);
 Aerial's films that close over its weak points; the Gecko's life and the defence of its armour; hit reactions (the
 Survive sets have no flinch clips); the death effects of the bosses (they use the wanderers' dissolve).
+
+## S5 Weapons (2026-12-21)
+Where the numbers come from (read offline; the decoded tables, the key and the generator stay outside the project):
+- **`SsdEquipParameters_opt.param`** (128 rows: id, type, related id, block, parts, package, form variation) lists the
+  player's equipment; **`SsdWeaponParameters_opt.param`** has the rows it points at: `weapon` (melee and bows),
+  `gunBasic` with its `receiver`, `magazine` and `barrel`, `supportWeapon`, `bullet`, `shell`, `blast` and
+  `meleeAttack` (4 move sets × 21 moves); **`SsdDamageParameter_opt.param`** has each attack's damage by kind (slash,
+  strike, thrust, bullet, flame, ice, shock, blast), impact and stop. All three are Blowfish ECB + zlib + JSON as
+  `SsdNpcLevelParameters`. The values the mount needs are written into `Code/Formats/SurviveWeaponTable.cs` (94
+  weapons, 16 ammunition categories, the move sets, durability and level-difference rates); the clip timing into
+  `SurviveWeaponClips.cs` from the player archive's motion events.
+- **Names**: `ssd_production_weapon.eng.lng2` and `ssd_production_gadget.eng.lng2`, key `name_PRD_<equip id>`, read
+  at mount time (no game text is in the repository).
+- **Clips**: `SsdPlayer_layers.mtar` (3220 clips). Each melee class's clips (draw, idle, charge, the combo chains, the
+  specials) are found by hash; their "Normal" motion-event track gives the hit window (frames at 60 fps).
+- **Sounds**: Survive's creature banks hold the player weapon events: `sfx_p_arm_swing_m/_l`, `sfx_p_dmg_hit_<Axe|bat|
+  bar|rod|bow|blade|PIPE>[_A_m|_A_l]`, `sfx_p_Charge_Attack[_heavy|_spear]`, `sfx_p_bow_DRAW[_max]`,
+  `sfx_w_arrow_fire`, `sfx_miss_hit_bow`, `sfx_w_p_<code>[_m]_active` and `_RELOAD`. The melee rows' own hold, put-away,
+  recoil and scrape events are ids in the weapon table, all in the banks.
+
+What the mount infers or chooses (flagged):
+- **Rows the equip table leaves out** (inferred): the downloadable weapons have weapon rows but no equip row. They
+  are built by the convention of the rest: `EQP_WP_<name>`, parts `/Assets/ssd/parts/weapon/<folder>/<code>_main0_def_v0N.parts`,
+  package `/Assets/ssd/pack/equip_dlc/weapon/<code>_main0_def_v0N.fpk`, variation `..._c0N.fv2`; every file was found.
+  The weapon rows name the element of each version (Flame, Stun/Shock, Frost Blade; Glaive; Jet Hammer); which
+  variant file is which is inferred for the blade bl24 (v00 fire, v01 stun, v02 ice) and the Jet Hammer bl25 (v01
+  stun, v02 ice), and guessed for the glaive sp04 (the blade's order). The Jet Axe (bl18) and Crossline Bow (bw04)
+  have one file each. Two equip rows have no lang key of their own; their names
+  were matched by lang hash: bl28 "Combat Axe", tr13 "Kuban Crystal" (inferred).
+- **Melee move set** by the row's `melee_atk`: 1593773919 one-handed, 1801414807 two-handed, 3839001504 spear,
+  12192703 hammer. Damage = attack total × (1 + move `damageRate`), the second attack row for moves marked
+  `secondAttack`. Reach = 0.55 m of arm (guessed) + the weapon from grip to `dmgp_a` + the move's `length`; a
+  missed line trace is retried with 0.6 × the move's `radius` (our choice).
+- **Melee timing**: playback rate 1 + the move's `baseSpeed` (the backswing, swing, rigor and afterswing offsets are not
+  applied: how they split a clip isn't known); the blow lands mid hit window; 0.3 s to recover after the window
+  and 0.8 s to continue the combo (our choice); the combo is chain A of action 9 (step 1, step 3+, step 2 read as
+  blows 1, 2, 3), the charged strike its fifth special (the clip posting `Charge_Attack`).
+- **Gun numbers**: rate and effective range include the barrel's multipliers (hg06's 225 rpm = 180 × 1.25; inferred
+  from the rows' fields). Damage = the bullet row's damage, which is per mille of the gun's attack (`is_percentage_with_main`),
+  falling off linearly from `fallOffStart` to `fallOffEnd` to `fallOffRate`. Wobble min/max become the spread at rest
+  and its most, each shot growing it by `wobbleGrow` and recovering at `wobbleRecover` a second (inferred). Shotguns
+  fire 8 pellets that share the round's damage (a shotgun's damage is close to a rifle round's, so it reads as per shot; inferred), in a cone of 2 × `spread` degrees (guessed).
+  Reload times by class are the MGSV ones (the clips aren't played) over the gun's reload rate. A sniper rifle zooms
+  4x (guessed). Only each gun's first round kind is used.
+- **Arrows**: the bullet row's speed is 20, but its shell row flies at 90 m/s with gravity 9.8; the shell's is used
+  (inferred). A bow's damage is its attack × the arrow's per mille (normal 1000, iron 2000). Released before full
+  draw: 35-100% of speed and damage by draw (our choice). Spare arrows 40, spare magazines 5, shells 6 (our choice).
+- **Throwables**: the grenade's fuse is its first value (3 s), its blast radius the larger of its two (5 m), damage
+  2600. The Molotov's hit deals only impact; its buff starts burning (bad condition `slipDamageRate` 8 every 0.5 s for
+  10 s), dealt as one 160 burst over its first value as radius (1.8 m) (inferred). C-4 3000 over 5 m, the D-mine 2800
+  over 2.5 m, the net mine its shock 100 as damage (guessed), decoys last their first value (capped at 120 s).
+- **Sounds** (our choice where the tables only name Wwise switches): the swing by class (`_l` for two-handed and
+  hammers), the hit by damage kind and material (slash: blade one-handed, Axe otherwise; thrust: rod for spears, PIPE
+  otherwise; strike: bat for wood, bar for metal).
+- **Damage to the sandbox**: the game's number over `survive_damage_taken` at each blow, so Survive's creatures lose
+  the game's life (× weak point, × 1000 / defence).
+
+`SURVIVE_WEAPONS=1 GAME=survive` lists every weapon with its name, model (triangles, bounds, points, effects), numbers,
+sounds and clips, and fails on a missing file, an empty model, no damage or ammunition, a clip missing or of another
+length, or a weapon none of whose swing or fire events is in the banks: 94 weapons built, 86 named by the game, 76
+clips checked, 0 failures.
+
+Not used yet: durability (the table's rates are there), weapon level and level-difference rates, special arrows and
+ammunition, the step, dash, roll and falling attacks, the element swing switch, the hammer's and Jet Axe's back-blast
+effects, the player's clips on first-person arms.

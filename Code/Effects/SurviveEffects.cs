@@ -45,6 +45,22 @@ public static class SurviveEffects
 		MissileLaunch, MissileExplosion, RexMissileExplosion, RexLaser, SightLine,
 	};
 
+	/// <summary>
+	/// Lets the broadcast play more names: the player weapons' round bursts (stage S5), named by their models. Called
+	/// as the weapons register, on every machine, so each one accepts the same names.
+	/// </summary>
+	public static void Allow( IEnumerable<string> names )
+	{
+		lock ( Known )
+			foreach ( var name in names )
+				if ( !string.IsNullOrEmpty( name ) ) Known.Add( name );
+	}
+
+	static bool IsKnown( string name )
+	{
+		lock ( Known ) return Known.Contains( name );
+	}
+
 	/// <summary>The longest a broadcast effect repeats, seconds (a breath, a beam).</summary>
 	const float MaxSeconds = 10f;
 
@@ -91,7 +107,7 @@ public static class SurviveEffects
 	/// </summary>
 	public static void Broadcast( string name, Vector3 position, Rotation rotation, float seconds = 0f, GameObject parent = null, bool follow = false )
 	{
-		if ( name is null || !Known.Contains( name ) ) return;
+		if ( name is null || !IsKnown( name ) ) return;
 		PlayEverywhere( name, position, rotation, seconds, parent, follow );
 	}
 
@@ -99,7 +115,7 @@ public static class SurviveEffects
 	[Rpc.Broadcast( NetFlags.HostOnly | NetFlags.Unreliable )]
 	public static void PlayEverywhere( string name, Vector3 position, Rotation rotation, float seconds, GameObject parent, bool follow )
 	{
-		if ( name is null || !Known.Contains( name ) || !float.IsFinite( seconds ) ) return;
+		if ( name is null || !IsKnown( name ) || !float.IsFinite( seconds ) ) return;
 		seconds = Math.Min( seconds, MaxSeconds );
 		var effect = Play( name, position, rotation, seconds > 0f, parent );
 		if ( effect is null ) return;

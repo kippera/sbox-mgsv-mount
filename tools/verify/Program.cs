@@ -50,6 +50,8 @@ using FoxEngine.Formats;
 ///                     on Survive also the boss table and the wanderer profiles (sight day and night, motion sets)
 ///   VITALS=1          VitalsProbe (GAME=survive): every Survive character's life at levels 1 and 99, defence, hit areas
 ///                     and weak points (bone found, offset, size, mesh vertices inside), the Bomber's head sac split (VITALS_FILTER)
+///   SURVIVE_WEAPONS=1 SurviveWeaponsProbe (GAME=survive): every Survive player weapon: name, model built, numbers, sounds
+///                     found in the banks, its class's clips found in SsdPlayer_layers.mtar (SURVIVE_WEAPONS_FILTER, _QUIET)
 ///   POSE=1            PoseProbe: animation space checks, synthetic clips with known answers, and catalogue clips
 ///                     decoded as the mount bakes them, posed and exported (POSE_RECIPE, POSE_CLIP=core#idle,
 ///                     POSE_FRAMES=quarters, POSE_OUT, POSE_SWEEP)
@@ -269,6 +271,7 @@ static class Program
 		failures += VfxProbe.Run( game, index, names );
 		failures += WeaponProbe.Run( game, index, names );
 		failures += VitalsProbe.Run( game, index, names );
+		failures += SurviveWeaponsProbe.Run( game, index, names );
 		if ( Env( "READALL" ) == "1" ) failures += ReadAll( game, index, names );
 		return failures;
 	}

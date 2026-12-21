@@ -38,6 +38,10 @@ for Survive and ❔ for the MGSV games too (built 2026-12-20, not yet heard in s
 attacks and hits now show the game's own particle effects (built 2026-12-20, offline only): hit splashes, the
 wanderers' dissolve, explosions, muzzle flashes, the Lord of Dust's and Gluttony's dust, REX's laser and the Siren
 camera's sight line, read from the game's .vfx files ("Particle effects" below).
+Its player weapons (stage S5, built 2026-12-21, not yet seen in s&box): 94 hand weapons with the game's names and numbers
+are spawnable weapons: melee weapons that swing their combo and charged strike on the game's clip timing, bows that
+draw and loose arrows, guns with the game's rate, magazine and fall-off, and the throwables and placed items ("Player
+weapons" below).
 
 Weapons (⚠️: the 5a models and the soldiers' guns seen in s&box 2026-12-21, the player guns not yet): every gun as one model on the Props page under
 `weapons/<group>/`, assembled from its parts at their connection points, with named points (muzzle, ejection port, left
@@ -371,7 +375,7 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
   - Every R&D weapon built from customisation parts, one per distinct look (241): grades and ammunition that only
     change the stats share one.
   - Ground Zeroes' 10 ready-assembled guns, found by path.
-  - Survive's weapons are not done yet.
+  - Survive's own player weapons are registered by the Survive mount (stage S5; see "Metal Gear Survive", "Player weapons").
 - **Where:** on the Props page under `weapons/<group>/` (assault rifles, handguns, submachine guns, shotguns, sniper
   rifles, machine guns, grenade launchers, missiles).
 - **Names:** the game's own names (`tpp_weapon.eng.lng2`). A name the game gives several looks gets the R&D grade
@@ -942,6 +946,51 @@ its "EXP_Head" on), which bursts: the sac's meshes are split into a body group o
 machine, in the ragdoll too. Gluttony's head and Aerial's four glowing dome quarters (from their `.tgt` files) are
 weak points found by where a hit lands on their bone boxes; at no life a boss stops, dissolves and drops as its
 ragdoll. Not done: limb and part life (breaking a Shell's arm, Aerial's films over its weak points), hit reactions.
+
+Player weapons (stage S5, built 2026-12-21, offline only). Survive's hand-held weapons are spawnable from the spawn
+menu's Weapons page under the `mgsurvive` mount, each also a model on the Props page under `weapons/<group>/` built from
+its own `.parts` (with its form variation dressing it). 94 in all, read from the game's equipment and weapon tables
+(`SsdEquipParameters`, `SsdWeaponParameters`, `SsdDamageParameter`; the numbers are written into
+`Code/Formats/SurviveWeaponTable.cs` by a generator kept outside the repository, values and inferences in
+`docs/SURVIVE_RESEARCH.md`, "S5 Weapons"): 14 one-handed, 11 two-handed, 11 spears, 8 hammers, 6 bows, 32 guns
+(handguns, assault rifles, shotguns, sniper rifles, submachine guns, a grenade launcher and four missile launchers),
+6 throwables and 6 placed items, including the downloadable weapons the table leaves out (the Flame, Stun and Frost
+Blades, Glaives and Jet Hammers, the Jet Axe, the Crossline Bow). Names are the game's own, read from its production lang files
+when the mount loads (86 named; the rest, mostly the launchers and submachine guns, named from their ids).
+- **Melee** (`SurviveMelee`): the primary button swings the game's three-blow combo, the secondary held charges and let
+  go brings down the charged strike. Each blow lands in its player clip's hit window (`SsdPlayer_layers.mtar`, the
+  one-handed, two-handed, spear and hammer sets), at the move's speed (`survive_melee_speed` scales it), for the
+  weapon's attack × the move's damage rate (a Rusty Machete 82, 98, 107 and 139 charged), reaching as far as the arm
+  and the weapon and the move's length, with the move's hit radius around the aim. Blows go through hitboxes, so a
+  head or crystal multiplies them as it does bullets, and they are tagged by their kind (`ssd_melee` plus slash,
+  strike, thrust or their element), not "melee", so a blade kills an MGSV soldier rather than tiring him. The game's
+  swing, hit and charge sounds play (by the weapon's class, damage kind and material), with the weapon's recoil
+  sound on a wall and its own swing and charged-strike effects; the Flame Blade's flame burns while it's held.
+- **Bows** (`SurviveBow`, `SurviveProjectile`): held, the primary button draws over the draw clip's length; let go,
+  the arrow flies with the game's arrow model at its shell's 90 m/s and falls, for the bow's attack × the arrow's
+  share (a Composite Bow 178); one loosed early is slower and weaker. It sticks where it lands in the world for 10 s.
+  Arrows come from a shared reserve (`ammo/survive_arrows.ammo`); only the normal arrow is offered.
+- **Guns** (`SurviveGun`): the game's rate, trigger, magazine and reload rate, its wobble as the engine's spread, and
+  its round's damage falling off with distance as its bullet row says (an AM D114 handgun 244 a round, half of it
+  past 76 m). Shotguns fire 8 pellets sharing the shot's damage. The grenade launcher and missile launchers fire their shell as a round in flight
+  that bursts with the game's blast radius; the slingshot's stone only knocks. Each plays the game's player fire and
+  reload sounds and its own muzzle flash; the secondary button raises it toward the eye (a sniper rifle zooms 4x).
+  Guns of one ammunition share a reserve (`ammo/survive_<kind>.ammo`).
+- **Throwables and placed items**: the MGSV support weapon with Survive's numbers: the grenade (3 s fuse, 5 m, 2600),
+  the Molotov and petrol bomb (bursting where they land for the whole of the burning the game's hit starts), the lure
+  and Kuban crystal (heard where they land), the chemical light, C-4 (set off with the secondary button), the D-mine
+  and net mine, and the decoys.
+- **Damage**: the game's numbers over `survive_damage_taken`, which Survive's creatures multiply back, so a blow takes
+  the game's life points off a wanderer (before weak points and defence).
+- **First person**: the weapon alone in front of the camera (no arms), swung, drawn and kicked by its own procedural
+  motion timed from the game's clips, with a light sway.
+
+Known gaps (player weapons): no first-person arms and no third-person swing clips (the player's Survive clips aren't
+baked onto arms yet), and the body's hold is the sandbox's nearest; one combo and the charged strike (no dash, step, roll or
+falling attacks, no element switch in the swing sound); weapon durability and level are in the table but not used;
+special arrows and ammunition aren't selectable; the throwables' bursts play The Phantom Pain's effects (unseen with
+the Survive mount alone), the lures don't lure the wanderers, the net mine and shock decoy don't stun; no scope
+overlays; burst fire fires single shots.
 
 Known gaps (sounds): only the creatures' own animation sounds: no weapon, impact, explosion, ambience or music
 sounds, no voice lines (the effects post their own few sounds; the "fx" motion events are read past, not played); footsteps

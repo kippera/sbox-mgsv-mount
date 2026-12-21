@@ -160,6 +160,8 @@ public abstract class FoxMount : BaseGameMount
 		if ( Game == FoxGame.Tpp && UavPrefab.Register( context, Ident, taken ) is { } uav ) { prefabIcons.Add( uav ); people++; }
 		// The weapons (stage 5a): assembled from their parts, on the Props page under "weapons/"
 		int weapons = WeaponModels.Register( this, context, taken );
+		// Survive's player weapons (stage S5): melee, bows, guns and throwables, with the game's numbers
+		if ( Game == FoxGame.Survive ) weapons += Resource.SurviveWeaponRegistry.Register( this, context, taken );
 		var iconTimer = System.Diagnostics.Stopwatch.StartNew();
 		int icons = CachePrefabIcons();
 		if ( icons > 0 ) Log.Info( $"{LogName}: cached {icons} NPC icons from their models' thumbnails in {iconTimer.ElapsedMilliseconds} ms" );
