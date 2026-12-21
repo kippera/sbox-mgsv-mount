@@ -282,7 +282,9 @@ public sealed class MgsvGun : BaseCombatWeapon
 		base.OnShootEffects( shot );
 		if ( shot.NoEvents || Application.IsDedicatedServer ) return;
 		var muzzle = GetMuzzleTransform();
-		var direction = ( shot.HitPosition - muzzle.Position ).Normal;
+		// The flame along the shot: through the owner's own eyes, where he looks (a shot into the sky hits nothing to aim at);
+		// else the way the engine says the shot went
+		var direction = FirstPerson && Holder is PlayerController pc ? pc.EyeAngles.Forward : GetShotDirection( ref shot );
 		if ( direction.IsNearZeroLength ) direction = muzzle.Rotation.Forward;
 		if ( Flash is not null ) MgsvEffects.Play( Flash, muzzle.Position, Rotation.LookAt( direction ) );
 		if ( arms.IsValid() ) PlayArms( Resource.PlayerArmsLoader.Fire, PrimaryDelay );
