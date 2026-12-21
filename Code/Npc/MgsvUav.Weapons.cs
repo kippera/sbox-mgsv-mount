@@ -125,6 +125,7 @@ public sealed partial class MgsvUav
 		if ( trace.Hit ) end = trace.HitPosition;
 		DebugOverlay.Line( muzzle, end, new Color( 1f, 0.85f, 0.4f, 0.9f ), 0.05f, default, false );
 		Effects.MgsvEffects.Broadcast( Effects.MgsvEffects.UavGunFlash, muzzle, Rotation.LookAt( direction ) );
+		GunShot( muzzle );
 		Effects.MgsvEffects.RicochetIfMetal( trace );
 		EmitStimulus( StimulusKinds.Gunshot, 3000f, 1.5f );
 
@@ -146,4 +147,14 @@ public sealed partial class MgsvUav
 		};
 		if ( !damageable.OnTraceAttack( hit ) ) damageable.OnDamage( hit );
 	}
+
+	/// <summary>
+	/// The gunshot of the machine gun (the root of a sfx_w_e_&lt;root&gt;_m_active event, as soldiers' guns have): the game's
+	/// own UAV gun sound is posted from code under a name not known here, and its muzzle flash names none, so a rifle's.
+	/// </summary>
+	const string GunSound = "ar00";
+
+	/// <summary>Every machine: one round's gunshot at the muzzle.</summary>
+	[Rpc.Broadcast( NetFlags.HostOnly | NetFlags.Unreliable )]
+	void GunShot( Vector3 muzzle ) => SoldierArms.PlayShot( GunSound, muzzle );
 }

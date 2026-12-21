@@ -99,6 +99,7 @@ public sealed partial class MgsvUav : BaseNpc
 		}
 		rig = UavLoader.RigOf( Renderer?.Model );
 		Effects.MgsvEffects.Preload( Effects.MgsvEffects.Uav );
+		SoldierArms.Prepare( GunSound );
 		if ( rig is not null ) EyeHeight = rig.Bones.GetValueOrDefault( UavModel.Camera ).z;
 		if ( Movement is Sandbox.Npcs.Layers.FlyingLayer flying ) flying.HoverHeight = UavSettings.Height * Metre;
 		base.OnStart();
