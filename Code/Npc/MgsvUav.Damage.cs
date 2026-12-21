@@ -135,10 +135,14 @@ public sealed partial class MgsvUav
 		wreck.BodyGroups = renderer.BodyGroups;
 		wreck.MaterialGroup = renderer.MaterialGroup;
 		wreck.Tint = new Color( 0.45f, 0.42f, 0.4f );
-		go.AddComponent<ModelCollider>().Model = renderer.Model;
+		var shell = go.AddComponent<ModelCollider>();
+		shell.Model = renderer.Model;
 		var body = go.AddComponent<Rigidbody>();
-		body.Velocity = Vector3.Up * 250f + Vector3.Random.WithZ( 0 ) * 120f;
-		body.AngularVelocity = Vector3.Random * 6f;
+		body.MassOverride = 40f;
+		// Not colliding till it has cleared the UAV's own movement box (it starts inside it, which shoved it skywards)
+		LooseDebris.Release( go, shell, GameObject );
+		body.Velocity = Vector3.Up * 120f + Vector3.Random.WithZ( 0 ) * 80f;
+		body.AngularVelocity = Vector3.Random * 3f;
 		if ( Networking.IsActive ) go.NetworkSpawn();
 		return go;
 	}

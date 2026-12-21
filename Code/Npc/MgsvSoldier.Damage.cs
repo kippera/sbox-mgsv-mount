@@ -103,9 +103,13 @@ public sealed partial class MgsvSoldier : Component.IDamageable
 		e.AcceptedDamage = raw * scale;
 	}
 
+	/// <summary>Since a round or blast last reached him (host): under fire, he gets out of the open.</summary>
+	internal TimeSince SinceShotAt { get; private set; } = 1e6f;
+
 	protected override void OnDamaged( IDamageable.DamageEvent damage )
 	{
 		base.OnDamaged( damage );
+		SinceShotAt = 0;
 		var info = damage.DamageInfo;
 		lastHitPosition = info.Position;
 		lastHitImpulse = info.Impulse ?? Vector3.Zero;
@@ -281,14 +285,11 @@ public sealed partial class MgsvSoldier : Component.IDamageable
 		go.AddComponent<ModelRenderer>().Model = model;
 		var shell = go.AddComponent<ModelCollider>();
 		shell.Model = model;
-		// Not colliding till it has cleared his movement box (it starts inside it): LooseHelmet turns it on
-		shell.Enabled = false;
 		var body = go.AddComponent<Rigidbody>();
 		body.MassOverride = 1.5f;
 		body.EnhancedCcd = true;
-		var loose = go.AddComponent<LooseHelmet>();
-		loose.Shell = shell;
-		loose.Wearer = GameObject.GetComponentInChildren<BoxCollider>();
+		// Not colliding till it has cleared his movement box (it starts inside it)
+		LooseDebris.Release( go, shell, GameObject );
 		go.NetworkSpawn();
 		// Off the back of his head and up, tumbling
 		var push = direction.WithZ( 0 ).Normal * Game.Random.Float( 90f, 150f ) + Vector3.Up * Game.Random.Float( 90f, 130f );
