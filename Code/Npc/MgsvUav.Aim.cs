@@ -127,8 +127,10 @@ public sealed partial class MgsvUav
 		if ( !renderer.IsValid() ) return;
 		rig ??= UavLoader.RigOf( renderer.Model );
 		if ( rig is null ) return;
-		// The root as animated (its hover bob), so the head stays on the body
-		if ( !renderer.TryGetBoneTransformAnimation( UavModel.Root, out var root ) ) return;
+		// The root as animated (its hover bob), so the head stays on the body. Read relative to the model and placed
+		// with the renderer: TryGetBoneTransformAnimation's "world" reading left the head, camera and gun metres away
+		if ( !renderer.TryGetBoneTransformLocal( UavModel.Root, out var local ) ) return;
+		var root = renderer.WorldTransform.ToWorld( local );
 		var chain = ChainFrom( root.WithScale( 1f ) );
 		renderer.SetBoneTransform( UavModel.Head, chain.Head );
 		renderer.SetBoneTransform( UavModel.GunBase, chain.GunBase );
