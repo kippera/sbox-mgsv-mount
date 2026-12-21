@@ -199,6 +199,59 @@ public static class VehicleProbe
 					catch ( Exception e ) { Console.WriteLine( $"{game}: vehicles: walker any {reference.Role}: {e.Message}" ); }
 				}
 		}
+		// D-Horse: its coats, its body on its rig, the ridden set's clips decoded for it (pace and sounds), its points
+		var horses = VehicleCatalog.Horses( Read );
+		if ( horses.Count < 1 ) Fail( "horses: none" );
+		if ( horses.FirstOrDefault() is { } horse )
+		{
+			foreach ( var problem in horse.Problems ) Fail( $"{horse.Id}: {problem}" );
+			if ( horse.GameRig == null ) Fail( $"{horse.Id}: no game rig" );
+			var variations = new FormVariationLibrary( index, packages );
+			variations.EnsureLoaded();
+			var builder = new CharacterBuilder( packages, variations, FmdlNames.CreateDefault() );
+			var recipe = new CharacterRecipe { Id = horse.Id, Group = "Vehicles", Source = horse.PartsFile, Rig = horse.GameRig };
+			recipe.Models.Add( horse.ModelFile );
+			var geometry = builder.Build( recipe );
+			var library = new MotionLibrary( Read, FoxGame.Tpp );
+			var problems = new List<string>();
+			var clips = library.ClipsFor( MotionCatalog.Find( horse.MotionSet ), geometry, problems );
+			foreach ( var problem in problems ) Fail( $"{horse.Id}: {problem}" );
+			if ( clips.Count < 20 ) Fail( $"{horse.Id}: {clips.Count} clips of 20" );
+			var points = horse.ConnectFile != null && Read( horse.ConnectFile ) is { } cnp ? ConnectPointFile.Read( cnp ) : null;
+			Console.WriteLine( $"{game}: vehicles: horses {string.Join( " ", horses.Select( h => h.Id + "=" + System.IO.Path.GetFileNameWithoutExtension( h.ModelFile ) ) )}; "
+				+ $"{horse.Id}: {geometry.Bones.Count} bones, rig {horse.GameRig}, ground offset {geometry.GroundOffset:0.0} in, box {geometry.Min} .. {geometry.Max}, "
+				+ $"effects {string.Join( " ", horse.Effects.Select( e => e.Part + "=" + e.Effect ) )}" );
+			foreach ( var point in points?.Points ?? new List<ConnectPoint>() ) Console.WriteLine( $"{game}: vehicles: horse point {point}" );
+			foreach ( var clip in clips )
+			{
+				float speed = MotionLibrary.GroundSpeed( geometry, clip, out var way );
+				Console.WriteLine( $"{game}: vehicles: horse clip {clip.Name}: {clip.FrameCount} frames, {speed:0.00} m/s ({way.X:0.0}, {way.Z:0.0}), "
+					+ $"sounds [{string.Join( " ", clip.Sounds.Select( x => x.AnimEvent ?? x.WwiseEvent.ToString() ).Distinct() )}]" );
+			}
+		}
+		// VEHICLES_HORSE_CLIPS=file: every adsn clip path listed decoded on the D-Horse (hrs0), its pace and the sounds it posts
+		if ( Environment.GetEnvironmentVariable( "VEHICLES_HORSE_CLIPS" ) is { } horseFile && System.IO.File.Exists( horseFile ) && horses.FirstOrDefault() is { } anyHorse )
+		{
+			var variations = new FormVariationLibrary( index, packages );
+			variations.EnsureLoaded();
+			var builder = new CharacterBuilder( packages, variations, FmdlNames.CreateDefault() );
+			var recipe = new CharacterRecipe { Id = anyHorse.Id, Group = "Vehicles", Source = anyHorse.PartsFile, Rig = anyHorse.GameRig };
+			recipe.Models.Add( anyHorse.ModelFile );
+			var geometry = builder.Build( recipe );
+			var library = new MotionLibrary( Read, FoxGame.Tpp );
+			foreach ( var path in System.IO.File.ReadLines( horseFile ).Where( l => l.Contains( "/adsn/" ) ) )
+			{
+				var reference = new MotionClipRef { Role = path.Substring( path.LastIndexOf( '/' ) + 1 ), Mtar = "/Assets/tpp/motion/mtar/horse2/TppHorse2_layers.mtar", Clip = path.Trim() };
+				try
+				{
+					var clip = library.Load( reference, recipe.Rig, geometry, true );
+					if ( clip == null ) { Console.WriteLine( $"{game}: vehicles: horse clip {reference.Role}: not found" ); continue; }
+					float speed = MotionLibrary.GroundSpeed( geometry, clip, out var way );
+					Console.WriteLine( $"{game}: vehicles: horse clip {reference.Role}: {clip.FrameCount} frames, {speed:0.00} m/s ({way.X:0.0}, {way.Z:0.0}), sounds [{string.Join( " ", clip.Sounds.Select( x => $"{x.Frame}:{x.AnimEvent ?? x.WwiseEvent.ToString()}" ) )}]" );
+				}
+				catch ( Exception e ) { Console.WriteLine( $"{game}: vehicles: horse clip {reference.Role}: {e.Message}" ); }
+			}
+		}
 		foreach ( var piece in new[] { "mgm0_mgun0_def", "mgm0_towm0_def", "mgm1_shed0_def", "mgm0_sids0_def", "mgm0_sids1_def", "mgm1_head0_def", "mgm1_rarm0_def" } )
 		{
 			string file = "/Assets/tpp/mecha/mgm/Scenes/" + piece;

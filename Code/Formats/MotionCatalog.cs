@@ -372,6 +372,19 @@ namespace FoxEngine.Formats
 	/// stands, steps with its weapon ready in four directions (rdywlk_*), jogs in four (rdyrun_*), and rolls on its feet'
 	/// wheels (rol_mov_*: a cruise and a flat-out sprint, rol_idl_lp held). Each is baked in place; the walker moves itself.
 	/// </summary>
+	/// <summary>D-Horse's ridden clips (set "tpp_dhorse"), by gait.</summary>
+	public static class HorseRoles
+	{
+		public const string Idle = MotionRoles.Idle, Walk = "walk", WalkBack = "walk_back", Trot = "trot", TrotLeft = "trot_l", TrotRight = "trot_r",
+			Canter = "canter", CanterLeft = "canter_l", CanterRight = "canter_r", Gallop = "gallop", GallopLeft = "gallop_l", GallopRight = "gallop_r",
+			TurnLeft = "turn_l", TurnRight = "turn_r", Rear = "rear", Dung = "dung", Jump = "jump", Fall = "fall", Down = "down", Idle2 = "idle_2", Idle3 = "idle_3";
+
+		/// <summary>The ones played once (then the gait again); the rest loop.</summary>
+		public static readonly string[] Once = { Rear, Dung, Jump, Fall, Idle2, Idle3 };
+
+		public static bool IsOnce( string role ) => Array.IndexOf( Once, role ) >= 0;
+	}
+
 	public static class WalkerRoles
 	{
 		public const string Idle = MotionRoles.Idle, Walk = "walk", WalkBack = "walk_b", WalkLeft = "walk_l", WalkRight = "walk_r",
@@ -730,6 +743,30 @@ namespace FoxEngine.Formats
 				( MotionRoles.Idle, "adsn/adsn/adsn_idl", null ),
 				( MotionRoles.Walk, "adsn/adsn/adsn_wlk_0trnlp_l_lp", null ),
 				( MotionRoles.Run, "adsn/adsn/adsn_gllp_lp", null ) );
+			// D-Horse ridden (VehicleCatalog.Horses names it outright): its gaits and turns, rearing, dung, the jump, its fall
+			Add( "tpp_dhorse", false, RigFolder + "tpp_horse.frig", null, "horse2/TppHorse2_layers.mtar",
+				"D-Horse ridden (stage 6 vehicles)",
+				( HorseRoles.Idle, "adsn/adsn/adsn_idl", null ),
+				( HorseRoles.Idle2, "adsn/adsn/adsn_idl_2", null ),
+				( HorseRoles.Idle3, "adsn/adsn/adsn_idl_3", null ),
+				( HorseRoles.Walk, "adsn/adsn/adsn_wlk_0trnlp_l_lp", null ),
+				( HorseRoles.WalkBack, "adsn/adsn/adsn_wlk_back_lp", null ),
+				( HorseRoles.TurnLeft, "adsn/adsn/adsn_wlk_120trnlp_l_lp", null ),
+				( HorseRoles.TurnRight, "adsn/adsn/adsn_wlk_120trnlp_r_lp", null ),
+				( HorseRoles.Trot, "adsn/adsn/adsn_trot_lp", null ),
+				( HorseRoles.TrotLeft, "adsn/adsn/adsn_trot_trnb_l", null ),
+				( HorseRoles.TrotRight, "adsn/adsn/adsn_trot_trnb_r", null ),
+				( HorseRoles.Canter, "adsn/adsn/adsn_canter_lp", null ),
+				( HorseRoles.CanterLeft, "adsn/adsn/adsn_canter_trnb_l", null ),
+				( HorseRoles.CanterRight, "adsn/adsn/adsn_canter_trnb_r", null ),
+				( HorseRoles.Gallop, "adsn/adsn/adsn_gllp_lp", null ),
+				( HorseRoles.GallopLeft, "adsn/adsn/adsn_gllp_trnb_l", null ),
+				( HorseRoles.GallopRight, "adsn/adsn/adsn_gllp_trnb_r", null ),
+				( HorseRoles.Rear, "adsn/adsn/adsn_whiii", null ),
+				( HorseRoles.Dung, "adsn/adsn/adsn_dung_st", null ),
+				( HorseRoles.Jump, "adsn/adsn/adsn_gllp_jmp1m", null ),
+				( HorseRoles.Fall, "adsn/adsn/adsn_dam_ded_st", null ),
+				( HorseRoles.Down, "adsn/adsn/adsn_dam_ded_lp", null ) );
 			Add( "tpp_bear", false, RigFolder + "tpp_bear.frig", null, "bear/Bear_layers.mtar",
 				"Bear (TppBearParameter: ber0), on all fours",
 				( MotionRoles.Idle, "ber0/ber0/ber0_q_idl", null ),
@@ -1173,7 +1210,7 @@ namespace FoxEngine.Formats
 			set.OwnSize = OwnSizeSets.Contains( name );
 			foreach ( var (role, clip, otherMtar) in clips )
 				set.Clips.Add( new MotionClipRef { Role = role, Mtar = Under( Mtar, otherMtar ?? mtar ), Clip = Under( Bodies, clip ),
-					Looping = !MotionRoles.IsOneShot( role ) && role != MotionRoles.AimSheet,
+					Looping = !MotionRoles.IsOneShot( role ) && role != MotionRoles.AimSheet && !( name == "tpp_dhorse" && HorseRoles.IsOnce( role ) ),
 					AsAuthored = MotionRoles.IsUnderground( role ) || FlyerProfiles.Find( name ) != null, OwnSize = set.OwnSize } );
 			sets.Add( set );
 			byName[name] = set;

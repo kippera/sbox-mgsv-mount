@@ -13,7 +13,8 @@ using FoxEngine.Formats;
 /// bank, plays nothing (source plugins), or plays wems, every one of which is decoded with the codebooks from
 /// mgsvtpp.exe. The events of the effects the soldiers and the UAV play (<c>FoxEngine.Effects.MgsvEffects</c>) must all
 /// resolve and decode. Options: TPP_SOUNDS_OUT=dir writes those effects' sounds (.wav/.ogg); TPP_SOUNDS_EVENTS=a,b
-/// resolves these events too (names or ids). Names from Assets/dictionary/local/tpp_wwnames.txt when present (debug only).
+/// resolves these events too (names or ids); with TPP_SOUNDS_CLIPS, TPP_SOUNDS_SWITCHES=a,b shows these events' switch trees
+/// too and TPP_SOUNDS_VALUES=a,b names more switch groups and values; TPP_SOUNDS_HOOVES=1 resolves D-Horse's hooves. Names from Assets/dictionary/local/tpp_wwnames.txt when present (debug only).
 /// </summary>
 public static class TppSoundsProbe
 {
@@ -155,16 +156,50 @@ public static class TppSoundsProbe
 				+ $"{decoded} decoded ({string.Join( "/", codecs )}, {seconds:0.0} s)" );
 		}
 
-		// TPP_SOUNDS_BANK=text: every event a package whose name contains text holds, named where the names know it, with
+		// TPP_SOUNDS_BANK=text: every event a package whose name contains text holds (also those an earlier package defines first), named where the names know it, with
 		// how many wems one posting plays and in all and their length
 		if ( Env( "TPP_SOUNDS_BANK" ) is { } bankText )
-			foreach ( var id in library.Events.Where( e => library.PackageOf( e ) is { } p && p.Contains( bankText, StringComparison.OrdinalIgnoreCase ) ).OrderBy( e => wwnames.Show( e ) ) )
+			foreach ( var id in library.PackageNames.Zip( library.Banks ).Where( p => p.First.Contains( bankText, StringComparison.OrdinalIgnoreCase ) )
+				.SelectMany( p => p.Second.Objects.Where( o => o.Value.Type == WwiseBank.EventType ).Select( o => o.Key ) ).Distinct().OrderBy( e => wwnames.Show( e ) ) )
 			{
 				var wems = player.All( id ).Select( p => p.Wem ).Distinct().ToList();
 				float length = 0;
 				foreach ( var wem in wems.Take( 6 ) )
 					if ( library.ReadWem( wem ) is { } bytes && WwiseAudio.Decode( bytes, $"{id}_{wem}", books, 1, out _ ) is { } clip ) length = Math.Max( length, clip.Seconds );
 				Console.WriteLine( $"{game}: tpp sounds: bank {library.PackageOf( id )}: {wwnames.Show( id )}: plays {player.Resolve( id, null, new Random( 1 ) ).Count}/{wems.Count}, longest {length:0.0} s" );
+			}
+
+		// TPP_SOUNDS_HOOVES=1: D-Horse's hooves and saddle (MgsvHorse) through the animals' switches, every ground and gait
+		if ( Env( "TPP_SOUNDS_HOOVES" ) == "1" )
+			foreach ( var e in new[] { "sfx_m_Anml_Foot_Grd_L", "sfx_m_Anml_Arm_Grd_R", "sfx_m_Anml_Rtl_Suit" } )
+				foreach ( var kind in new[] { "hrs_sdl", "hrs_vol" } )
+				{
+					var counts = new List<string>();
+					foreach ( var ground in new[] { "SOILA", "ROCKA", "GRASA", "GRAVA", "WOODA", "IRONA" } )
+						foreach ( var pace in new[] { "Tr", "Cn", "Gp", "jp" } )
+						{
+							var hoof = new WwiseSwitches().Set( "anml_type_switch", kind ).Set( "anml_foot_switch", ground + "_" + pace ).Set( "anml_suit_switch", pace );
+							int plays = player.Resolve( WwiseBank.Fnv1Lower( e ), hoof, new Random( 1 ) ).Count;
+							if ( plays == 0 && !( e.Contains( "Rtl" ) && pace == "jp" ) ) { Console.WriteLine( $"{game}: tpp sounds: ! {e} {kind} {ground}_{pace} plays nothing" ); failures++; }
+							counts.Add( $"{ground}_{pace} {plays}" );
+						}
+					Console.WriteLine( $"{game}: tpp sounds: hooves {e} {kind}: {string.Join( ", ", counts.Take( 8 ) )} ..." );
+				}
+
+		// ... and the walkers' feet (MgsvWalker): the soldiers' footstep and rattle as soldier_type_switch mgm
+		if ( Env( "TPP_SOUNDS_HOOVES" ) == "1" )
+			foreach ( var e in new[] { "sfx_E_Fs_Grd_L", "sfx_E_Rtl_Suit" } )
+			{
+				var counts = new List<string>();
+				foreach ( var step in new[] { "Wk", "Rn", "Dh" } )
+				{
+					var feet = TppSounds.SoldierSwitches( TppSounds.Rock, step ).Set( "soldier_type_switch", "mgm" );
+					var plays = player.Resolve( WwiseBank.Fnv1Lower( e ), feet, new Random( 1 ) );
+					var nom = player.Resolve( WwiseBank.Fnv1Lower( e ), TppSounds.SoldierSwitches( TppSounds.Rock, step ), new Random( 1 ) );
+					if ( plays.Count == 0 ) { Console.WriteLine( $"{game}: tpp sounds: ! walker {e} {step} plays nothing" ); failures++; }
+					counts.Add( $"{step} {plays.Count} (wems {string.Join( "/", plays.Select( p => p.Wem ) )}; a soldier's {string.Join( "/", nom.Select( p => p.Wem ) )})" );
+				}
+				Console.WriteLine( $"{game}: tpp sounds: walker feet {e}: {string.Join( ", ", counts )}" );
 			}
 
 		if ( Env( "TPP_SOUNDS_CLIPS" ) is { } setName ) failures += Clips( game, index, packages, library, player, wwnames, setName, books );
@@ -264,11 +299,13 @@ public static class TppSoundsProbe
 		foreach ( var t in new[] { "nom", "hvy", "ish", "wmu", "qui", "vol", "hyu", "wsp", "liq", "mgm", "mgs", "boy", "bon", "wms", "wmh", "prs", "zom", "res5" } ) Name( t );
 		foreach ( var a in actions ) Name( a );
 		foreach ( var sym in symbols ) foreach ( var a in actions ) foreach ( var w in new[] { "", "W", "_W" } ) { Name( sym + w + "_" + a ); Name( sym + "_" + a + w ); }
-		foreach ( var e in new[] { "sfx_E_Fs_Grd_L", "sfx_E_Rtl_Suit", "Play_sfx_m_bodyfall_body" } )
+		// TPP_SOUNDS_VALUES=a,b: more names for switch groups and values; TPP_SOUNDS_SWITCHES=a,b: more events to show
+		foreach ( var n in ( Env( "TPP_SOUNDS_VALUES" ) ?? "" ).Split( ',', StringSplitOptions.RemoveEmptyEntries ) ) Name( n.Trim() );
+		foreach ( var e in new[] { "sfx_E_Fs_Grd_L", "sfx_E_Rtl_Suit", "Play_sfx_m_bodyfall_body" }.Concat( ( Env( "TPP_SOUNDS_SWITCHES" ) ?? "" ).Split( ',', StringSplitOptions.RemoveEmptyEntries ) ) )
 		{
-			uint id = WwiseBank.Fnv1Lower( e );
+			uint id = uint.TryParse( e, out var number ) ? number : WwiseBank.Fnv1Lower( e );
 			if ( !library.TryGetObject( id, out var bank, out var ev ) ) continue;
-			Console.WriteLine( $"{game}: tpp sounds: switches of {e}:" );
+			Console.WriteLine( $"{game}: tpp sounds: switches of {e} ({library.PackageOf( id )?.Substring( library.PackageOf( id ).LastIndexOf( '/' ) + 1 )}):" );
 			foreach ( var actionId in bank.EventActions( ev ) )
 				if ( library.TryGetObject( actionId, out var ab, out var action ) && ab.TryGetAction( action, out _, out uint target ) ) SwitchTree( game, library, values, target, 1 );
 		}

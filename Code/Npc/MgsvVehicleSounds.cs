@@ -135,10 +135,16 @@ public sealed class MgsvVehicleSounds : Component, Component.ICollisionListener
 	/// </summary>
 	public static void Play( string eventName, Vector3 position, float volume, float metres )
 	{
+		if ( !string.IsNullOrEmpty( eventName ) ) Play( WwiseBank.Fnv1Lower( eventName ), null, position, volume, metres );
+	}
+
+	/// <summary><see cref="Play(string, Vector3, float, float)"/> by the event's id, through these switches (a hoof's ground and gait).</summary>
+	public static void Play( uint id, WwiseSwitches switches, Vector3 position, float volume, float metres )
+	{
 		volume *= Volume;
-		if ( string.IsNullOrEmpty( eventName ) || volume <= 0f || !Bank( out var mount, out var bank ) ) return;
+		if ( id == 0 || volume <= 0f || !Bank( out var mount, out var bank ) ) return;
 		List<WwisePlay> plays;
-		try { plays = bank.Player.Resolve( WwiseBank.Fnv1Lower( eventName ), null, new Random( Game.Random.Int( 0, int.MaxValue - 1 ) ) ); }
+		try { plays = bank.Player.Resolve( id, switches, new Random( Game.Random.Int( 0, int.MaxValue - 1 ) ) ); }
 		catch ( Exception ) { return; }
 		shots.RemoveAll( h => h is null || !h.IsValid() || !h.IsPlaying );
 		foreach ( var play in plays )

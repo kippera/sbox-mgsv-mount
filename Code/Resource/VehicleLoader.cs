@@ -119,12 +119,16 @@ internal sealed class VehicleLoader( VehicleDef def ) : ResourceLoader<FoxMount>
 
 		var problems = new List<string>();
 		var bounds = new BBox( ToEngine( geometry.Min ), ToEngine( geometry.Max ) );
-		// A walker: its rig's clips (MotionCatalog), baked in place; it moves itself at each one's pace
+		// A walker or D-Horse: its rig's clips (MotionCatalog), baked in place; it moves itself at each one's pace
 		List<AnimationClip> clips = null;
 		if ( def.GameRig is not null )
 		{
 			recipe.Rig = def.GameRig;
-			try { clips = Host.Motions.ClipsFor( recipe, geometry, problems ); }
+			try
+			{
+				clips = def.MotionSet is { } setName ? Host.Motions.ClipsFor( MotionCatalog.Find( setName ), geometry, problems )
+					: Host.Motions.ClipsFor( recipe, geometry, problems );
+			}
 			catch ( Exception e ) { Log.Warning( e, $"{Host.LogName}: vehicle {def.Id}: couldn't decode its animations" ); }
 			if ( clips is { Count: > 0 } )
 			{
@@ -200,7 +204,7 @@ internal sealed class VehicleLoader( VehicleDef def ) : ResourceLoader<FoxMount>
 			builder.AddCollisionBox( new Vector3( MathF.Abs( size.x ), MathF.Abs( size.y ), MathF.Abs( size.z ) ) * 0.5f, centre, new Rotation( axis.X, axis.Y, axis.Z, box.Rotation.W ) );
 		}
 		if ( def.Rotors.Count > 0 ) RotorlessHulls( builder, geometry, names, def.Rotors );
-		// A walker stands on its legs (MgsvWalker holds it up): it collides as what is above its knees
+		// A walker or horse stands on its legs (MgsvWalker, MgsvHorse hold it up): it collides as what is above its knees
 		else if ( def.GameRig is not null && geometry.SolidPoints.Count >= 4 )
 		{
 			float knees = geometry.Min.Z + ( geometry.Max.Z - geometry.Min.Z ) * 0.45f;

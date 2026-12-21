@@ -110,6 +110,8 @@ namespace FoxEngine.Formats
 
 		/// <summary>The .parts' game rig (a walker's tpp_walkergear.frig): its model is built with the rig's clips (<see cref="MotionCatalog"/>).</summary>
 		public string GameRig;
+		/// <summary>The motion set (MotionCatalog) its clips come from, by name; null: the one its model's code picks.</summary>
+		public string MotionSet;
 
 		/// <summary>True for a tracked vehicle (a tank: a single wheel on every axle).</summary>
 		public bool Tracked => Wheels.Count > 0 && Wheels.GroupBy( w => w.Axle ).All( g => g.Count() == 1 );
@@ -192,6 +194,23 @@ namespace FoxEngine.Formats
 			{
 				var def = new VehicleDef { Id = id, Code = "mgm", PartsFile = "/Assets/tpp/parts/mecha/mgm/mgm1_main0_def.parts" };
 				def.Bones.AddRange( new[] { "SKL_000_ROOT", "SKL_001_BODY", "SKL_002_HEAD", "SKL_012_RSHAND", "SKL_022_LSHAND" } );
+				ReadParts( def, read );
+				if ( def.ModelFile != null ) list.Add( def );
+			}
+			return list;
+		}
+
+		/// <summary>
+		/// D-Horse (stage 6), as the buddy files have it (buddy_horse2_00.fox2 ... _05: TppHorse2 with these parts): the
+		/// plain horse and its other coats. Its clips come from <see cref="MotionSet"/> (MotionCatalog "tpp_dhorse").
+		/// </summary>
+		public static List<VehicleDef> Horses( Func<string, byte[]> read )
+		{
+			var list = new List<VehicleDef>();
+			foreach ( var (id, parts) in new[] { ("d_horse", "hrs0_main0_def_v00"), ("d_horse_2", "hrs2_main0_def_v00"), ("d_horse_3", "hrs3_main0_def_v00"),
+				("d_horse_4", "hrs4_main0_def_v00"), ("d_horse_5", "hrs5_main1_def_v00") } )
+			{
+				var def = new VehicleDef { Id = id, Code = "hrs", PartsFile = "/Assets/tpp/parts/chara/hrs/" + parts + ".parts", MotionSet = "tpp_dhorse" };
 				ReadParts( def, read );
 				if ( def.ModelFile != null ) list.Add( def );
 			}

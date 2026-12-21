@@ -69,9 +69,12 @@ namespace FoxEngine.Formats
 		/// left out and explained in <paramref name="problems"/>.
 		/// </summary>
 		public List<AnimationClip> ClipsFor( CharacterRecipe recipe, CharacterGeometry geometry, List<string> problems = null )
+			=> ClipsFor( MotionCatalog.SetFor( recipe, game ), geometry, problems );
+
+		/// <summary><see cref="ClipsFor(CharacterRecipe, CharacterGeometry, List{string})"/> from a set named outright (a vehicle's: D-Horse's ridden set).</summary>
+		public List<AnimationClip> ClipsFor( MotionSet set, CharacterGeometry geometry, List<string> problems = null )
 		{
 			var result = new List<AnimationClip>();
-			var set = MotionCatalog.SetFor( recipe, game );
 			if ( set == null || geometry == null || geometry.Bones.Count == 0 ) return result;
 			// A person's own set (Ocelot) names no rig of its own only through its base; every human set is human_finger
 			var rigPath = set.Rig ?? MotionCatalog.Find( set.Base )?.Rig;

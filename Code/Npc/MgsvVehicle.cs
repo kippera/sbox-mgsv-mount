@@ -43,6 +43,9 @@ public sealed class MgsvVehicle : Component, Component.IDamageable
 
 	public const string Explosion = MgsvEffects.UavExplosion;
 
+	/// <summary>Wrecked, it blows up and burns out (a machine); off, it just goes down (D-Horse).</summary>
+	[Property, Group( "MGSV" )] public bool Explodes { get; set; } = true;
+
 	/// <summary>The game's ATK_VehicleBlast (16000 lethal) round a wreck, metres.</summary>
 	const float BlastGameDamage = 16000f, BlastMetres = 6f;
 
@@ -91,7 +94,7 @@ public sealed class MgsvVehicle : Component, Component.IDamageable
 		Wrecked = true;
 		Health = 0f;
 		var centre = WorldTransform.PointToWorld( GetComponent<Rigidbody>()?.MassCenter ?? Vector3.Up * 40f );
-		MgsvEffects.Broadcast( Explosion, centre, Rotation.Identity );
+		if ( Explodes ) MgsvEffects.Broadcast( Explosion, centre, Rotation.Identity );
 
 		// Out with whoever's in it, then the blast
 		foreach ( var chair in GetComponentsInChildren<BaseChair>( true ) )
@@ -99,6 +102,7 @@ public sealed class MgsvVehicle : Component, Component.IDamageable
 			if ( chair.GetOccupant() is { } player ) chair.AskToLeave( player );
 			if ( chair.GetOccupant<Sandbox.Npcs.BaseNpc>() is { } npc ) npc.ExitSeat( null );
 		}
+		if ( !Explodes ) return;
 		var blast = new GameObject( true, "mgsv_vehicle_blast" );
 		blast.WorldPosition = centre;
 		var radius = blast.AddComponent<RadiusDamage>();
@@ -167,7 +171,7 @@ public sealed class MgsvVehicle : Component, Component.IDamageable
 		float share = MaxHealth > 0f ? Health / MaxHealth : 1f;
 		Smoke( ref damageSmoke, DamageSmoke, DamageSmokePoint, share < 0.5f );
 		Smoke( ref brokenSmoke, BrokenSmoke, BrokenSmokePoint, share < 0.25f );
-		if ( Wrecked && !shownWrecked )
+		if ( Wrecked && !shownWrecked && Explodes )
 		{
 			shownWrecked = true;
 			foreach ( var renderer in GetComponentsInChildren<ModelRenderer>() ) renderer.Tint = new Color( 0.22f, 0.2f, 0.19f );

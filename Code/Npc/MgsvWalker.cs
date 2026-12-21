@@ -16,7 +16,8 @@ namespace FoxEngine.Npc;
 /// 1.8 m/s), and with Run it drops onto its feet's wheels and rolls ahead (rol_mov_*, up to 16.8 m/s, the sprint's own
 /// pace), turning less sharply.</item>
 /// <item>Every machine plays the clip for the synced gait, at the speed that keeps its feet with the ground, and posts
-/// the footfalls its clips' motion events mark.</item>
+/// the footfalls and rattle its clips' motion events mark: the soldiers' events, which the bank plays as the walker's own
+/// (soldier_type_switch mgm) on the ground under it.</item>
 /// <item>Wrecked, its legs give: it falls over.</item>
 /// </list>
 /// </summary>
@@ -37,8 +38,11 @@ public sealed class MgsvWalker : Component
 	[Property, Group( "Pieces" )] public List<string> PieceBones { get; set; } = new();
 	[Property, Group( "Pieces" )] public List<global::Transform> PiecePlaces { get; set; } = new();
 
-	/// <summary>Its footfall (each FOOT_GROUND_* its clips mark) and the thump of landing from a drop.</summary>
-	[Property, Group( "Sounds" )] public string StepEvent { get; set; } = "sfx_e_wkrg_landing";
+	/// <summary>
+	/// Its footfalls and rattle: the soldiers' footstep and rattle events (each FOOT_GROUND_* and RATTLE_SUIT its clips
+	/// mark), which play the walker's own steps as soldier_type_switch "mgm"; and the thump of landing from a drop.
+	/// </summary>
+	[Property, Group( "Sounds" )] public string SoundType { get; set; } = "mgm";
 	[Property, Group( "Sounds" )] public string LandEvent { get; set; } = "sfx_e_wkrg_landing";
 
 	/// <summary>The gait the host picked (a clip name, <see cref="WalkerRoles"/>), and the rate it plays at.</summary>
@@ -60,7 +64,7 @@ public sealed class MgsvWalker : Component
 	{
 		renderer = GetComponent<SkinnedModelRenderer>();
 		rig = VehicleLoader.RigOf( renderer?.Model );
-		MgsvVehicleSounds.Prepare( new[] { StepEvent, LandEvent } );
+		MgsvVehicleSounds.Prepare( new[] { LandEvent } );
 	}
 
 	/// <summary>The rest height of the body's collision above its feet's ground: its origin stands on it.</summary>
@@ -216,13 +220,28 @@ public sealed class MgsvWalker : Component
 		float before = lastTime;
 		lastTime = now;
 		bool wrapped = now < before;
+		string step = Gait.StartsWith( "roll", StringComparison.Ordinal ) ? "Dh" : Gait.StartsWith( "run", StringComparison.Ordinal ) ? "Rn" : "Wk";
 		foreach ( var (at, animEvent, _) in sounds )
 		{
 			bool passed = wrapped ? at > before || at <= now : at > before && at <= now;
-			if ( !passed || animEvent is null || !animEvent.StartsWith( "FOOT_", StringComparison.Ordinal ) ) continue;
-			bool leftFoot = animEvent.EndsWith( "_L", StringComparison.Ordinal );
-			var foot = WorldPosition + WorldRotation.Left * ( leftFoot ? 14f : -14f );
-			MgsvVehicleSounds.Play( StepEvent, foot, Gait.StartsWith( "run", StringComparison.Ordinal ) ? 0.55f : 0.35f, 50f );
+			if ( !passed || animEvent is null ) continue;
+			string eventName = animEvent switch { "FOOT_GROUND_L" => "sfx_E_Fs_Grd_L", "FOOT_GROUND_R" => "sfx_E_Fs_Grd_R", "RATTLE_SUIT" => "sfx_E_Rtl_Suit", _ => null };
+			if ( eventName is null ) continue;
+			var switches = TppSounds.SoldierSwitches( Ground(), step ).Set( "soldier_type_switch", SoundType );
+			var foot = WorldPosition + WorldRotation.Left * ( animEvent.EndsWith( "_L", StringComparison.Ordinal ) ? 14f : animEvent.EndsWith( "_R", StringComparison.Ordinal ) ? -14f : 0f );
+			MgsvVehicleSounds.Play( WwiseBank.Fnv1Lower( eventName ), switches, foot, step == "Rn" ? 1f : 0.8f, 50f );
 		}
+	}
+
+	string groundSymbol;
+	TimeSince sinceGround = 10f;
+
+	string Ground()
+	{
+		if ( groundSymbol is not null && sinceGround < 0.5f ) return groundSymbol;
+		sinceGround = 0f;
+		var trace = Scene.Trace.Ray( WorldPosition + Vector3.Up * 16f, WorldPosition + Vector3.Down * 40f ).IgnoreGameObjectHierarchy( GameObject ).Run();
+		groundSymbol = TppSounds.SurfaceFor( trace.Hit ? trace.Surface?.ResourceName : null );
+		return groundSymbol;
 	}
 }

@@ -105,6 +105,8 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 	MgsvHeliFlight flight;
 	/// <summary>A walker's legs (it has no wheels either): the controls walk it.</summary>
 	MgsvWalker walker;
+	/// <summary>D-Horse's legs: the controls ride it.</summary>
+	MgsvHorse horse;
 	Vector3 lastPosition;
 
 	protected override void OnStart()
@@ -112,6 +114,7 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 		body = GetComponent<Rigidbody>();
 		flight = GetComponent<MgsvHeliFlight>();
 		walker = GetComponent<MgsvWalker>();
+		horse = GetComponent<MgsvHorse>();
 		compression = new float[Wheels.Count];
 		roll = new float[Wheels.Count];
 		shown = new float[Wheels.Count];
@@ -204,7 +207,7 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 
 	protected override void OnFixedUpdate()
 	{
-		if ( !Networking.IsHost || !body.IsValid() || body.PhysicsBody is not { } physics || Wheels.Count == 0 && flight is null && walker is null ) return;
+		if ( !Networking.IsHost || !body.IsValid() || body.PhysicsBody is not { } physics || Wheels.Count == 0 && flight is null && walker is null && horse is null ) return;
 		float dt = Time.Delta;
 		if ( dt <= 0f ) return;
 		if ( flight.IsValid() )
@@ -215,6 +218,11 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 		if ( walker.IsValid() )
 		{
 			Walk( physics, dt );
+			return;
+		}
+		if ( horse.IsValid() )
+		{
+			Ride( physics, dt );
 			return;
 		}
 
@@ -375,6 +383,21 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 		Rev = Math.Clamp( physics.Velocity.WithZ( 0f ).Length / ( walker.RollSpeed * Metre ), 0f, 1f );
 		Throttle = forward;
 		Steer = side;
+		Horn = false;
+		BrakeLights = false;
+		Slip = 0f;
+	}
+
+	/// <summary>Host: D-Horse's step: the rider's stick steers it from the view's heading (Run gallops, Duck walks, Jump jumps, Reload rears, secondary drops dung).</summary>
+	void Ride( PhysicsBody physics, float dt )
+	{
+		bool ridden = Driver.IsValid() && sinceInput < 0.5f && !Disabled;
+		horse.Ride( physics, dt, ridden, Disabled, ridden ? inThrottle : 0f, ridden ? inSteer : 0f, ridden ? AimPoint : null,
+			ridden && inBoost, ridden && ( triggers & DescendBit ) != 0, ridden && inHandbrake, ridden && ( triggers & HornBit ) != 0, ridden && ( triggers & 2 ) != 0 );
+		Running = false;
+		Rev = 0f;
+		Throttle = inThrottle;
+		Steer = inSteer;
 		Horn = false;
 		BrakeLights = false;
 		Slip = 0f;
@@ -559,7 +582,7 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 		var angles = WorldRotation.Angles();
 		if ( !camActive ) { camYaw = angles.yaw; camPitch = 0f; look = default; camActive = true; }
 		// Armed, the view is the guns' aim: it keeps its own heading as the hull turns under it
-		bool free = Armed;
+		bool free = Armed || horse.IsValid();
 		if ( !free ) camYaw += MathX.DeltaDegrees( camYaw, angles.yaw ) * MathF.Min( 1f, dt * 4f );
 		camPitch = free ? 0f : MathX.Lerp( camPitch, angles.pitch.Clamp( -30f, 30f ) * 0.5f, MathF.Min( 1f, dt * 6f ) );
 		var input = Input.AnalogLook;

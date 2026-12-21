@@ -694,9 +694,29 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
   - Life 6000, as the game's missions set it (s10070's `WALKERGEAR_LIFE`); the resistance (2500) is ours. Wrecked,
     its legs give and it falls over. The enemy's comes with a Soviet pilot (`mgsv_vehicle_crew`), who faces whom he's
     spotted, closes to 25 m and fires; the D-Walker comes empty.
-  - Sounds from its bank (`se_b_mgm`), named by hashing guesses: the gatling's loop and stop (`sfx_w_wkrg_mg_lp`,
-    `stop_sfx_w_wkrg_mg_lp`), and its landing thump (`sfx_e_wkrg_landing`), also played softly at each footfall its
-    clips mark (`FOOT_GROUND_L`/`_R`). No engine or roller event could be named.
+  - Sounds: its feet and rattle are the soldiers' footstep and rattle events (`sfx_E_Fs_Grd_L`/`_R`,
+    `sfx_E_Rtl_Suit`), which the bank plays as the walker's own with `soldier_type_switch` `mgm`, on the ground under
+    it, at each footfall its clips mark. From its own bank (`se_b_mgm`, named by hashing guesses): the gatling's loop
+    and stop (`sfx_w_wkrg_mg_lp`, `stop_sfx_w_wkrg_mg_lp`) and the landing thump (`sfx_e_wkrg_landing`). No engine or
+    roller event could be named.
+- **D-Horse** (`VehicleCatalog.Horses`, `HorsePrefab`, `MgsvHorse`): D-HORSE in the coats its buddy files dress it in
+  (`buddy_horse2_00`-`05`: `hrs0` plain, `hrs2` military, `hrs4` western, `hrs5` parade, and `hrs3`), on the
+  Entities page with the vehicles.
+  - Its own ridden clips (`MotionCatalog` set `tpp_dhorse`, from `TppHorse2_layers.mtar`, clips `adsn_*`): idle and
+    two idle fidgets, walk, walk back, turns on the spot, trot, canter and gallop with their leaning turns, rearing
+    (`adsn_whiii`), dung, the jump and the fall. They are baked in place and paced by their own root travel (trot
+    4.0, canter 6.3, gallop 14.5 m/s).
+  - Riding is ours (the game's is in the executable). The stick steers where the view looks: the horse turns that way,
+    more slowly the faster it goes, and on the spot from a stand. It canters by default, walks with Duck and gallops
+    with Run. Jump clears about a metre at a trot or faster, Reload rears it with a whinny, and secondary fire
+    (standing) drops dung. Its legs are a spring like the walker's. The rider sits on the saddle, riding the horse's
+    back as the clips move it, with a free orbit camera.
+  - Sounds as the game's animal script sets them up (`SoundTppAnimal.lua`): hooves `sfx_m_Anml_Foot_Grd_*` (hind) and
+    `sfx_m_Anml_Arm_Grd_*` (fore) through `anml_type_switch` `hrs_sdl` and `anml_foot_switch` (the ground's symbol and
+    gait: `SOILA_Tr`, `ROCKAW_Gp`, the `_jp` landing), and the saddle's `sfx_m_Anml_Rtl_Suit` (`anml_suit_switch`).
+    The breaths, snorts and whinnies its clips post outright come from its bank (`se_b_hrs`).
+  - Life 3000, resistance 300 (ours; the files give none). Killed, it goes down without a blast and the rider is
+    thrown off.
 
 ### Metal Gear Survive
 
