@@ -114,8 +114,10 @@ public static class WeaponProbe
 				var at = ( Env( "WEAPONS_ARMS_FRAME" ) ?? "fire:0" ).Split( ':' );
 				var clip = at[0] == "reload" && clips.Reload != null ? clips.Reload : clips.Fire;
 				int frame = at.Length > 1 && int.TryParse( at[1], out int f ) ? f : 0;
-				PlayerArms.ViewPlace( geometry, clips.Fire, PlayerArms.GunInHand, out var resting );
-				var place = PlayerArms.ViewShift( resting ).Then( PlayerArms.ViewPlace( geometry, clip, PlayerArms.GunInHand, out _ ) );
+				var grip = PlayerArms.GripInHand( geometry, clips.Fire, out float sideways );
+				Console.WriteLine( $"{game}: weapons: arms {family.Key}: grip {sideways:0.00} in left of the hand's line" );
+				PlayerArms.ViewPlace( geometry, clips.Fire, grip, out var resting );
+				var place = PlayerArms.ViewShift( resting ).Then( PlayerArms.ViewPlace( geometry, clip, grip, out _ ) );
 				var pose = new CharacterPose( geometry, clip, CharacterPose.RootMotion.Keep );
 				var locals = new BoneTransform[geometry.Bones.Count];
 				PlayerArms.Frame( pose, frame, place, PlayerArms.Twins( geometry ), locals );
@@ -129,7 +131,7 @@ public static class WeaponProbe
 					for ( int t = 0; t + 2 < indices.Count; t += 3 ) sb.Append( $"f {indices[t] + based} {indices[t + 1] + based} {indices[t + 2] + based}\n" );
 					based += points.Count;
 				}
-				var hand = model[geometry.FindBone( PlayerArms.RightHand )].Then( PlayerArms.GunInHand );
+				var hand = model[geometry.FindBone( PlayerArms.RightHand )].Then( grip );
 				// WEAPONS_ARMS_GUNSPACE=1: everything in the gun's own space instead (grip at the origin, barrel +X), for close-ups of the grip
 				var view = Env( "WEAPONS_ARMS_GUNSPACE" ) == "1" ? PlayerArms.Inverse( hand ) : BoneTransform.Identity;
 				for ( int b = 0; b < geometry.Batches.Count; b++ ) Add( skin[b], geometry.Batches[b].Mesh.Indices, view.Apply );

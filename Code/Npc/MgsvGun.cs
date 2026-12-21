@@ -55,7 +55,7 @@ public sealed class MgsvGun : BaseCombatWeapon
 	/// <summary>Snake's arms in view (null without them), the gun on their right hand, and where it rests in them.</summary>
 	GameObject viewRig;
 	SkinnedModelRenderer arms;
-	global::Transform restingGun;
+	global::Transform restingGun, gunInHand;
 	bool wasReloading;
 
 	protected override void OnAwake()
@@ -124,12 +124,12 @@ public sealed class MgsvGun : BaseCombatWeapon
 		arms.PlaybackRate = fit ? length / seconds : 1f;
 	}
 
-	/// <summary>The gun stays in the right hand as the arms move (the soldiers' grip, on the same skeleton).</summary>
+	/// <summary>The gun stays in the right hand as the arms move (the soldiers' grip, centred in Snake's fist).</summary>
 	protected override void OnPreRender()
 	{
 		base.OnPreRender();
 		if ( !arms.IsValid() || !viewGun.IsValid() || !TryGetHand( out var hand ) ) return;
-		viewGun.LocalTransform = hand.ToWorld( new global::Transform( SoldierArms.HandOffset, SoldierArms.HandRotation ) );
+		viewGun.LocalTransform = hand.ToWorld( gunInHand );
 	}
 
 	/// <summary>
@@ -164,7 +164,7 @@ public sealed class MgsvGun : BaseCombatWeapon
 		go.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked | GameObjectFlags.Absolute;
 		go.Tags.Add( "firstperson", "viewmodel" );
 		if ( !string.IsNullOrEmpty( ArmsPath ) && Model.Load( ArmsPath ) is { IsError: false, AnimationCount: > 0 } armsModel
-			&& Resource.PlayerArmsLoader.TryGetRestingGun( ArmsPath, out restingGun ) )
+			&& Resource.PlayerArmsLoader.TryGetGun( ArmsPath, out restingGun, out gunInHand ) )
 		{
 			viewRig = new GameObject( go, true, "arms" );
 			arms = viewRig.AddComponent<SkinnedModelRenderer>();

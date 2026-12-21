@@ -29,12 +29,20 @@ internal sealed class PlayerArmsLoader( string family, bool cocking ) : Resource
 	public static string PathFor( string family ) => $"player/arms_{family}.vmdl";
 
 	/// <summary>Where the gun sits in each arms model at rest (its idle), by model path: the view raises it to the eye from there.</summary>
-	static readonly Dictionary<string, Transform> restingGuns = new( StringComparer.OrdinalIgnoreCase );
+	static readonly Dictionary<string, (Transform Resting, Transform InHand)> restingGuns = new( StringComparer.OrdinalIgnoreCase );
 
-	/// <summary>The gun's place in a loaded arms model at rest, from the eyes (forward, left, up; inches).</summary>
-	public static bool TryGetRestingGun( string modelPath, out Transform gun )
+	/// <summary>
+	/// The gun's place in a loaded arms model at rest, from the eyes (forward, left, up; inches), and on the right hand
+	/// bone (<see cref="PlayerArms.GripInHand"/>: the soldiers' grip, centred in Snake's fist).
+	/// </summary>
+	public static bool TryGetGun( string modelPath, out Transform resting, out Transform inHand )
 	{
-		lock ( restingGuns ) return restingGuns.TryGetValue( modelPath, out gun );
+		lock ( restingGuns )
+		{
+			bool found = restingGuns.TryGetValue( modelPath, out var gun );
+			(resting, inHand) = gun;
+			return found;
+		}
 	}
 
 	/// <summary>Registers the arms of every family among <paramref name="families"/> that has the game's clips; returns them by family.</summary>
@@ -121,19 +129,20 @@ internal sealed class PlayerArmsLoader( string family, bool cocking ) : Resource
 		idle.Name = Idle;
 		var placed = new List<string>();
 		var twins = PlayerArms.Twins( geometry );
-		PlayerArms.ViewPlace( geometry, idle, PlayerArms.GunInHand, out var resting );
+		var grip = PlayerArms.GripInHand( geometry, idle, out float sideways );
+		PlayerArms.ViewPlace( geometry, idle, grip, out var resting );
 		var shift = PlayerArms.ViewShift( resting );
-		lock ( restingGuns ) restingGuns[$"mount://{Host.Ident}/{PathFor( family )}"] = AnimationBaker.ToEngine( shift.Then( resting ) );
+		lock ( restingGuns ) restingGuns[$"mount://{Host.Ident}/{PathFor( family )}"] = (AnimationBaker.ToEngine( shift.Then( resting ) ), AnimationBaker.ToEngine( grip ));
 		foreach ( var clip in new[] { idle, clips.Fire, clips.Reload } )
 		{
 			if ( clip is null ) continue;
-			var place = shift.Then( PlayerArms.ViewPlace( geometry, clip, PlayerArms.GunInHand, out _ ) );
+			var place = shift.Then( PlayerArms.ViewPlace( geometry, clip, grip, out _ ) );
 			Bake( builder, geometry, clip, place, twins );
 			placed.Add( $"{clip.Name} = {clip.Source.Substring( clip.Source.IndexOf( '#' ) + 1 )} ({clip.FrameCount} frames)" );
 		}
 
 		var result = builder.Create();
-		Log.Info( $"{Host.LogName}: Snake's arms for {family} in {timer.ElapsedMilliseconds} ms: {geometry.TriangleCount} triangles, {string.Join( ", ", placed )}" );
+		Log.Info( $"{Host.LogName}: Snake's arms for {family} in {timer.ElapsedMilliseconds} ms: {geometry.TriangleCount} triangles, grip {sideways:0.0} in left of the hand's line, {string.Join( ", ", placed )}" );
 		foreach ( var problem in problems.Distinct().Take( 6 ) ) Log.Warning( $"{Host.LogName}: Snake's arms for {family}: {problem}" );
 		return result;
 	}

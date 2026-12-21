@@ -446,7 +446,8 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
     still, a shot plays its recoil (hurried to the rate), a reload plays over the gun's reload time; raised to the
     eye the arms move so the gun is under the eye. 36 families have clips; the rest (traps, shields, a few odd guns)
     show the gun alone at the hip. One model per family, `player/arms_<family>.vmdl`, built the first time a gun of
-    that family is held. The bionic arm's fingers curl as the left hand's do. Not covered: the gun's own parts (slide,
+    that family is held. The gun sits on the game's right-hand point (CNP_RIGHT_HAND), moved about an inch left so its
+    grip runs through the middle of Snake's fist (measured per family). The bionic arm's fingers curl as the left hand's do. Not covered: the gun's own parts (slide,
     bolt, magazine) don't move, the reload sounds aren't played.
   - **Reload:** a length per kind (the game's come from animations not played here), over its reload speed.
   The gun shows in the right hand (`hold_r`) and, in first person, in front of the camera at the hip; the secondary

@@ -341,6 +341,43 @@ namespace FoxEngine.Formats
 			foreach ( var pair in twins ) locals[pair.Key].Rotation = locals[pair.Value].Rotation;
 		}
 
+		/// <summary>
+		/// The gun's place on the right hand for <paramref name="clip"/>'s first frame: <see cref="GunInHand"/> (the game's
+		/// CNP_RIGHT_HAND, 8 cm along the hand) moved sideways so the grip runs through the middle of the fist (the
+		/// centre of the right hand's skin, across the gun). Without it the grip sits at the hand bone's line, about an inch
+		/// right of the fingers' middle, which shows in first person. Returns <see cref="GunInHand"/> when it can't measure.
+		/// </summary>
+		public static BoneTransform GripInHand( CharacterGeometry geometry, AnimationClip clip, out float sideways )
+		{
+			sideways = 0;
+			int hand = geometry.FindBone( RightHand );
+			if ( hand < 0 ) return GunInHand;
+			var model = new CharacterPose( geometry, clip, CharacterPose.RootMotion.Keep ).Model( 0 );
+			var toGun = Inverse( model[hand].Then( GunInHand ) );
+			var handBones = new bool[geometry.Bones.Count];
+			handBones[hand] = true;
+			for ( int b = 0; b < handBones.Length; b++ ) if ( geometry.Bones[b].Parent >= 0 && handBones[geometry.Bones[b].Parent] ) handBones[b] = true;
+			var (skin, _) = CharacterPose.Skin( geometry, model );
+			double sum = 0;
+			int count = 0;
+			for ( int i = 0; i < geometry.Batches.Count; i++ )
+			{
+				var batch = geometry.Batches[i];
+				for ( int v = 0; v < skin[i].Count; v++ )
+				{
+					float on = 0;
+					for ( int k = 0; k < 4; k++ ) if ( batch.Bones[v * 4 + k] is int bone && bone >= 0 && bone < handBones.Length && handBones[bone] ) on += batch.Weights[v * 4 + k];
+					if ( on < 0.5f ) continue;
+					sum += toGun.Apply( skin[i][v] ).Y;
+					count++;
+				}
+			}
+			if ( count < 50 ) return GunInHand;
+			sideways = Math.Clamp( (float)( sum / count ), -2f, 2f );
+			// Along the gun's own left (+Y), in the hand's space
+			return GunInHand.Then( new BoneTransform( new Vector3( 0, sideways, 0 ), Quaternion.Identity ) );
+		}
+
 		/// <summary>Between the eyes, in a model pose (s&amp;box space).</summary>
 		public static Vector3 Eye( CharacterGeometry geometry, BoneTransform[] model )
 		{
