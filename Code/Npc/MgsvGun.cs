@@ -108,10 +108,13 @@ public sealed class MgsvGun : BaseCombatWeapon
 		WorldModel = go;
 	}
 
-	/// <summary>The muzzle point of the gun as drawn: in view for its owner, else in the hand.</summary>
+	/// <summary>Its owner looking through his own eyes (the view gun is what he sees); in third person the hand's is.</summary>
+	bool FirstPerson => viewGun.IsValid() && viewGun.Active && Holder is PlayerController { ThirdPerson: false };
+
+	/// <summary>The muzzle point of the gun as drawn: in view for its owner in first person, else in the hand.</summary>
 	public override Transform GetMuzzleTransform()
 	{
-		var shown = viewGun.IsValid() && viewGun.Active ? viewGun : WorldModel.IsValid() ? WorldModel : null;
+		var shown = FirstPerson ? viewGun : WorldModel.IsValid() ? WorldModel : viewGun.IsValid() ? viewGun : null;
 		if ( shown is null ) return base.GetMuzzleTransform();
 		return new Transform( shown.WorldTransform.PointToWorld( MuzzlePoint ), shown.WorldRotation );
 	}
