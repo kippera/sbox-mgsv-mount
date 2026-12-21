@@ -17,6 +17,15 @@ public sealed partial class MgsvSoldier
 	/// </summary>
 	[Property, Group( "Weapon" ), Sync( SyncFlags.FromHost )] public string Gun { get; set; }
 
+	/// <summary>
+	/// The gun as the sandbox inspector offers it (a dropdown): Auto (his side and role), None, or a named gun. Changed,
+	/// the host sets <see cref="Gun"/> from it.
+	/// </summary>
+	[ClientEditable, Sync( SyncFlags.FromHost ), Title( "Gun" ), Group( "Weapon" )]
+	public SoldierGun GunChoice { get; set; } = SoldierGun.Auto;
+
+	SoldierGun appliedChoice = SoldierGun.Auto;
+
 	GameObject gunObject;
 	ModelRenderer gunRenderer;
 	WeaponLoader.Info gunInfo;
@@ -27,7 +36,16 @@ public sealed partial class MgsvSoldier
 	void UpdateGun()
 	{
 		if ( !Renderer.IsValid() || Renderer.Model is null || Renderer.Model.IsError ) return;
-		if ( !IsProxy && string.IsNullOrEmpty( Gun ) ) Gun = SoldierArms.Pick( Renderer.Model.ResourcePath, Faction == Factions.Ally );
+		if ( !IsProxy )
+		{
+			// A choice from the inspector, then his own gun when he has none yet
+			if ( GunChoice != appliedChoice )
+			{
+				appliedChoice = GunChoice;
+				Gun = SoldierArms.EquipOf( GunChoice ) ?? SoldierArms.Pick( Renderer.Model.ResourcePath, Faction == Factions.Ally );
+			}
+			if ( string.IsNullOrEmpty( Gun ) ) Gun = SoldierArms.Pick( Renderer.Model.ResourcePath, Faction == Factions.Ally );
+		}
 		if ( Gun != gunBuilt ) BuildGun( Gun );
 		bool show = SoldierArms.Show && !Application.IsDedicatedServer;
 		if ( gunObject.IsValid() && gunShown != show ) gunObject.Enabled = gunShown = show;

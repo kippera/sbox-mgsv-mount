@@ -4,6 +4,34 @@ using FoxEngine.Resource;
 
 namespace FoxEngine.Npc;
 
+/// <summary>The guns the inspector offers a soldier (<see cref="MgsvSoldier.GunChoice"/>): by side and role, none, or one of these.</summary>
+public enum SoldierGun
+{
+	[Title( "Auto (his side and role)" )] Auto,
+	[Title( "None" )] None,
+	[Title( "SVG-76 (assault rifle)" )] Svg76,
+	[Title( "SVG-67 (assault rifle)" )] Svg67,
+	[Title( "AM MRS-4 (assault rifle)" )] AmMrs4,
+	[Title( "AM MRS-4R (assault rifle)" )] AmMrs4R,
+	[Title( "UN-ARC (assault rifle)" )] UnArc,
+	[Title( "Sz.-336 (submachine gun)" )] Sz336,
+	[Title( "Ze'ev (submachine gun)" )] ZeEv,
+	[Title( "MACHT 37 (submachine gun)" )] Macht37,
+	[Title( "LPG-61 (machine gun)" )] Lpg61,
+	[Title( "UN-AAM (machine gun)" )] UnAam,
+	[Title( "ALM 48 (machine gun)" )] Alm48,
+	[Title( "Renov-Ickx (sniper rifle)" )] RenovIckx,
+	[Title( "Bambetov SV (sniper rifle)" )] BambetovSv,
+	[Title( "M2000-D (sniper rifle)" )] M2000D,
+	[Title( "AM MRS-71 (sniper rifle)" )] AmMrs71,
+	[Title( "S1000 (shotgun)" )] S1000,
+	[Title( "Kabarga-83 (shotgun)" )] Kabarga83,
+	[Title( "Burkov (handgun)" )] Burkov,
+	[Title( "AM D114 (handgun)" )] AmD114,
+	[Title( "Grom-11 (missile)" )] Grom11,
+	[Title( "FB MR R-Launcher (missile)" )] FbMrRLauncher,
+}
+
 /// <summary>
 /// Which gun an MGSV soldier carries (stage 5b), and its fire sound. The Phantom Pain picks a soldier's weapon by his
 /// side and his role (TppEnemy.lua's tables, the normal tier): the Soviets in Afghanistan carry Eastern guns, the PF in
@@ -63,6 +91,35 @@ public static class SoldierArms
 		if ( body.Contains( "_snp" ) ) return kit.Sniper;
 		return kit.Rifle;
 	}
+
+	/// <summary>The equip id of an inspector choice; null for <see cref="SoldierGun.Auto"/>.</summary>
+	public static string EquipOf( SoldierGun gun ) => gun switch
+	{
+		SoldierGun.Auto => null,
+		SoldierGun.None => None,
+		SoldierGun.Svg76 => "EQP_WP_East_ar_010",
+		SoldierGun.Svg67 => "EQP_WP_East_ar_030",
+		SoldierGun.AmMrs4 => "EQP_WP_West_ar_040",
+		SoldierGun.AmMrs4R => "EQP_WP_West_ar_010",
+		SoldierGun.UnArc => "EQP_WP_West_ar_020",
+		SoldierGun.Sz336 => "EQP_WP_East_sm_010",
+		SoldierGun.ZeEv => "EQP_WP_West_sm_010",
+		SoldierGun.Macht37 => "EQP_WP_West_sm_020",
+		SoldierGun.Lpg61 => "EQP_WP_East_mg_010",
+		SoldierGun.UnAam => "EQP_WP_West_mg_010",
+		SoldierGun.Alm48 => "EQP_WP_West_mg_020",
+		SoldierGun.RenovIckx => "EQP_WP_East_sr_011",
+		SoldierGun.BambetovSv => "EQP_WP_East_sr_020",
+		SoldierGun.M2000D => "EQP_WP_West_sr_011",
+		SoldierGun.AmMrs71 => "EQP_WP_West_sr_020",
+		SoldierGun.S1000 => "EQP_WP_Com_sg_011",
+		SoldierGun.Kabarga83 => "EQP_WP_Com_sg_020",
+		SoldierGun.Burkov => "EQP_WP_East_hg_010",
+		SoldierGun.AmD114 => "EQP_WP_West_hg_010",
+		SoldierGun.Grom11 => "EQP_WP_East_ms_010",
+		SoldierGun.FbMrRLauncher => "EQP_WP_West_ms_010",
+		_ => null,
+	};
 
 	/// <summary>The registered weapon of an equip id (TPP's mount), or null.</summary>
 	internal static WeaponModels.Equipped Weapon( string equip ) =>
