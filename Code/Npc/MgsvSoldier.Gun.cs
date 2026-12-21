@@ -114,10 +114,18 @@ public sealed partial class MgsvSoldier
 		SoldierArms.PlayShot( gunSound, muzzle );
 	}
 
-	/// <summary>Host, as he dies: his gun falls where it was, a loose prop (his movement box goes with him, so it can collide at once).</summary>
+	/// <summary>
+	/// Host, as his ragdoll is made (<see cref="CreateRagdoll"/>, while his bones still say where the gun is): it falls
+	/// where it was, a loose prop (his movement box goes with him, so it can collide at once).
+	/// </summary>
 	void DropGun()
 	{
-		if ( IsProxy || gunInfo is null || gunRenderer?.Model is not { } model || model.Physics is null || !GunTransform( out var transform ) ) return;
+		if ( IsProxy || gunInfo is null || gunRenderer?.Model is not { } model || model.Physics is null ) return;
+		if ( !GunTransform( out var transform ) )
+		{
+			if ( !gunObject.IsValid() ) return;
+			transform = gunObject.WorldTransform;
+		}
 		var go = new GameObject( false, "mgsv_gun" );
 		go.WorldTransform = transform;
 		go.Tags.Add( "debris" );

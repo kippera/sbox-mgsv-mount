@@ -325,6 +325,8 @@ public sealed partial class MgsvSoldier : Component.IDamageable
 	/// <summary>His ragdoll, from the pose he is in, pushed by the hit that killed him.</summary>
 	protected override GameObject CreateRagdoll()
 	{
+		// His gun falls where it was (while his bones still say where that is)
+		DropGun();
 		if ( Ragdoll.IsValid() && Ragdoll.Spawn( lastHitPosition, lastHitImpulse ) is { } body ) return body;
 		return base.CreateRagdoll();
 	}

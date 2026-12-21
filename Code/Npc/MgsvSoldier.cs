@@ -307,8 +307,6 @@ public sealed partial class MgsvSoldier : BaseNpc
 	protected override void OnDestroy()
 	{
 		if ( !IsProxy ) LeaveSquad( down: true );
-		// Killed (his ragdoll takes his place): his gun falls where it was
-		if ( !IsProxy && Health < 1f ) DropGun();
 		DestroyGun();
 		base.OnDestroy();
 	}
