@@ -210,6 +210,30 @@ public static class WeaponProbe
 	/// WEAPONS_GUNBONES=family (or a recipe id): each part's bones of the family's first gun (name, StrCode32, parent, where,
 	/// vertices led by it), and every clip of the family's gun archives: frames, and per unit the bone and its curves' range.
 	/// </summary>
+	/// <summary>WEAPONS_BELT=1|text: every weapon with both ammo-belt points (bandolier_body, bandolier_ammo): where they are and which way they face.</summary>
+	static int Belts( string game, WeaponCatalog catalog, PackageIndex packages, string only )
+	{
+		string Axes( System.Numerics.Quaternion q )
+		{
+			var f = System.Numerics.Vector3.Transform( System.Numerics.Vector3.UnitX, q );
+			var l = System.Numerics.Vector3.Transform( System.Numerics.Vector3.UnitY, q );
+			var u = System.Numerics.Vector3.Transform( System.Numerics.Vector3.UnitZ, q );
+			return $"x→({f.X:0.00},{f.Y:0.00},{f.Z:0.00}) y→({l.X:0.00},{l.Y:0.00},{l.Z:0.00}) z→({u.X:0.00},{u.Y:0.00},{u.Z:0.00})";
+		}
+		int with = 0, without = 0;
+		foreach ( var recipe in catalog.Recipes )
+		{
+			if ( only != "1" && !recipe.Id.Contains( only, StringComparison.OrdinalIgnoreCase ) ) continue;
+			var weapon = WeaponAssembly.Build( recipe, packages, FmdlNames.CreateDefault(), null, null, null );
+			bool body = weapon.Points.TryGetValue( "bandolier_body", out var b ), ammo = weapon.Points.TryGetValue( "bandolier_ammo", out var a );
+			if ( !body && !ammo ) { without++; continue; }
+			with++;
+			Console.WriteLine( $"{game}: weapons: belt {recipe.Id}: body {( body ? $"{b.Position} {Axes( b.Rotation )} ({b.Slot})" : "-" )}; ammo {( ammo ? $"{a.Position} {Axes( a.Rotation )} ({a.Slot})" : "-" )}" );
+		}
+		Console.WriteLine( $"{game}: weapons: belt points on {with} weapons, none on {without}" );
+		return 0;
+	}
+
 	static int GunBones( string game, WeaponCatalog catalog, PackageIndex packages, FormVariationLibrary variations, Func<string, byte[]> read, string only )
 	{
 		var recipe = catalog.Recipes.FirstOrDefault( r => r.Id == only ) ?? catalog.Recipes.FirstOrDefault( r => PlayerArms.Family( r ) == only );
@@ -397,7 +421,7 @@ public static class WeaponProbe
 	public static int Run( string game, FileIndex index, NameDictionary names )
 	{
 		if ( Env( "WEAPONS" ) != "1" && Env( "WEAPONS_FIND" ) == null && Env( "WEAPONS_LIST" ) == null && Env( "WEAPONS_SHOW" ) == null
-			&& Env( "WEAPONS_RENDER" ) == null && Env( "WEAPONS_GUNS" ) == null && Env( "WEAPONS_STATS" ) == null && Env( "WEAPONS_ARMS" ) == null && Env( "WEAPONS_GUNBONES" ) == null && Env( "WEAPONS_GUNMOTION" ) == null && Env( "WEAPONS_ARMSEVENTS" ) == null ) return 0;
+			&& Env( "WEAPONS_RENDER" ) == null && Env( "WEAPONS_GUNS" ) == null && Env( "WEAPONS_STATS" ) == null && Env( "WEAPONS_ARMS" ) == null && Env( "WEAPONS_GUNBONES" ) == null && Env( "WEAPONS_GUNMOTION" ) == null && Env( "WEAPONS_ARMSEVENTS" ) == null && Env( "WEAPONS_BELT" ) == null ) return 0;
 		paints = null;
 		var watch = Stopwatch.StartNew();
 		var packages = PackageScanner.Build( index, game == "gz" ? names : null, out _, ( n, body ) => Parallel.For( 0, n, body ) );
@@ -408,7 +432,8 @@ public static class WeaponProbe
 			int shown = 0;
 			foreach ( var file in packages.Files )
 			{
-				if ( file.Path.IndexOf( find, StringComparison.OrdinalIgnoreCase ) < 0 ) continue;
+				// pkg:<text> matches the package instead
+				if ( find.StartsWith( "pkg:" ) ? file.Package.Label.IndexOf( find[4..], StringComparison.OrdinalIgnoreCase ) < 0 : file.Path.IndexOf( find, StringComparison.OrdinalIgnoreCase ) < 0 ) continue;
 				Console.WriteLine( $"{game}: weapons: {file.Path}  {file.Size} bytes  [{file.Package.Label}]" );
 				if ( ++shown >= 400 ) break;
 			}
@@ -498,6 +523,7 @@ public static class WeaponProbe
 
 		FormVariationLibrary variations = game == "tpp" ? new FormVariationLibrary( index, packages ) : null;
 		if ( Env( "WEAPONS_ARMS" ) is { } armsOf && game == "tpp" ) return Arms( game, catalog, tables, packages, variations, Read, armsOf );
+		if ( Env( "WEAPONS_BELT" ) is { } beltOf ) return Belts( game, catalog, packages, beltOf );
 		if ( Env( "WEAPONS_GUNBONES" ) is { } bonesOf && game == "tpp" ) return GunBones( game, catalog, packages, variations, Read, bonesOf );
 		if ( Env( "WEAPONS_ARMSEVENTS" ) is { } eventsOf && game == "tpp" ) return ArmsEvents( game, eventsOf, Read );
 		if ( Env( "WEAPONS_GUNMOTION" ) is { } motionOf && game == "tpp" ) return GunMotionOf( game, catalog, tables, packages, variations, Read, motionOf );

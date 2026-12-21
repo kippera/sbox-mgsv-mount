@@ -454,6 +454,13 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
     right, held to the shoulder (`PlayerArms.LongGunGrip`), machine guns 2 in lower again (`PlayerArms.MachineGunGrip`). The bionic arm's fingers curl as the left hand's do. On top of the clips the view sways:
     breathing at rest, a bob walking and running, a lag behind the look, a lift in the air and a dip on landing, nearly
     still when raised to the eye (`mgsv_gun_sway`, 0 to turn it off). The muzzle flash points where he looks.
+  - **Ammunition belts** (`WeaponBelt`; built 2026-12-21, not yet seen in s&box): the machine guns (mg01, mg02, mg03:
+    27 weapons) wear their belt, which no `.parts` lists: the game's 12-round belt
+    (`/Assets/tpp/weapon/bul/Scenes/bu11_main0_def.fmdl`, a chain of 12 bones) is bent along a smooth curve from the
+    ammo box's CNP_BANDOLIER_AMMO, where it runs up out of the box, to the feed tray's CNP_BANDOLIER_BODY, where it
+    runs across the receiver, the rounds pointing forward and the rounds left over sunk into the box. It is part of
+    the magazine: in first person it goes out with the box on a reload. Not covered: it doesn't sway or shorten as
+    rounds are fired.
   - **Moving parts in first person** (`GunMotion`, `GunViewLoader`; built 2026-12-21, not yet seen in s&box): the gun
     in view is its own model, `player/<weapon id>.vmdl`, built with its parts' bones (slide, bolt, charging handle,
     hammer, cylinder; each vertex on the bone leading it), playing the arms' clip of the same name at the same speed.

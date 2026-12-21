@@ -199,6 +199,15 @@ namespace FoxEngine.Formats
 					weapon.Problems.Add( $"{part}: {e.Message}" );
 				}
 			}
+			// A machine gun's ammunition belt, which no .parts lists
+			try
+			{
+				WeaponBelt.Add( weapon, packages, names );
+			}
+			catch ( Exception e ) when ( e is InvalidDataException || e is IOException || e is ArgumentException || e is IndexOutOfRangeException || e is InvalidCastException )
+			{
+				weapon.Problems.Add( $"belt: {e.Message}" );
+			}
 			Finish( weapon, recipe );
 			if ( variations != null && paints != null ) AddPaints( weapon, variations, paints );
 			return weapon;

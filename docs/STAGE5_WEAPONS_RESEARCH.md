@@ -250,6 +250,12 @@ point, from the list `WeaponGeometry.Effects` gives.
   - A ready-assembled model draws its magazine in mesh group `…41b84e943dfc` (low 48 bits of the name's StrCode64; the
     name isn't known): ar01_main1_aw0, mg01_main0_aw1, sm01_main0_aw0, sr02_main2_aw0, hg08_main0_aw0. A customised gun's
     magazine is its own part (WeaponSlot.Magazine, on the receiver's `ammo` point).
+- **Ammunition belts:** no machine gun's `.parts` names one. Every machine gun (27 weapons; nothing else) has
+  CNP_BANDOLIER_AMMO on the box (its −Y up, its +X forward) and CNP_BANDOLIER_BODY at the feed tray (unturned: −Y
+  across to the right). `/Assets/tpp/weapon/bul/Scenes/bu11_main0_def.fmdl` (col_common_tpp.fpk) is a 12-round belt on
+  a chain of 12 bones 13.7 mm apart along −X (Fox), rounds along +Z: laid from one point to the other along their −Y it
+  runs up out of the box and across the receiver. `bu11_bltl0_def.fmdl` is one link (the `CASING_BeltLink` a shot
+  ejects); `bu11_main1_def` one round.
 - **Characters:** firing, reloading and aiming poses are in the people's own motion archives (soldier `sne`/`snp`
   sets). The soldiers' aim poses are baked as `aim_idle` today.
 - **No viewmodel animations:** TPP and GZ are third-person games and have no first-person arms or viewmodel clips. A
