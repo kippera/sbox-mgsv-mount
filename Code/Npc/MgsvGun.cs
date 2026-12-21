@@ -41,6 +41,12 @@ public sealed class MgsvGun : BaseCombatWeapon
 	[Property, Group( "MGSV" )] public string Crosshair { get; set; }
 	[Property, Group( "MGSV" )] public string ScopeLayout { get; set; }
 
+	/// <summary>A scope's zooms, stepped through with the mouse wheel while looking through it (empty: <see cref="ScopeZoom"/> only).</summary>
+	[Property, Group( "MGSV" )] public List<float> ScopeZooms { get; set; } = new();
+
+	/// <summary>The zoom looked through now.</summary>
+	float zoomNow;
+
 	/// <summary>A dot or holographic sight: raised, its dot (<see cref="ScopeLayout"/>) is drawn over the gun, with no lens frame.</summary>
 	[Property, Group( "MGSV" )] public bool DotSight { get; set; }
 
@@ -131,6 +137,16 @@ public sealed class MgsvGun : BaseCombatWeapon
 		float t = raise * raise * ( 3f - 2f * raise );
 		// Through a scope there is only the scope's view
 		bool scoped = ScopeZoom > 1f && raise > 0.95f;
+		if ( scoped && ScopeZooms.Count > 1 && !Input.MouseWheel.IsNearZeroLength && IsProxy == false )
+		{
+			// The wheel steps the scope's zoom (and doesn't change weapon)
+			int at = Math.Max( 0, ScopeZooms.IndexOf( zoomNow >= 1f ? zoomNow : ScopeZoom ) );
+			at = Math.Clamp( at + ( Input.MouseWheel.y > 0 ? 1 : -1 ), 0, ScopeZooms.Count - 1 );
+			zoomNow = ScopeZooms[at];
+			Input.MouseWheel = default;
+			Input.ReleaseAction( "SlotNext" );
+			Input.ReleaseAction( "SlotPrev" );
+		}
 		if ( arms.IsValid() )
 		{
 			// Raised: the arms move so the gun goes from where it rests to under the eye, its barrel on the crosshair
@@ -588,7 +604,7 @@ public sealed class MgsvGun : BaseCombatWeapon
 	protected override void ModifyCamera( CameraComponent camera, ref CameraView view )
 	{
 		if ( raise <= 0f ) return;
-		float zoom = ScopeZoom > 1f ? ScopeZoom : 1.25f;
+		float zoom = ScopeZoom > 1f ? ( zoomNow >= 1f ? zoomNow : ScopeZoom ) : 1.25f;
 		float t = raise * raise * ( 3f - 2f * raise );
 		view.FieldOfView = MathX.Lerp( view.FieldOfView, view.FieldOfView / zoom, t );
 	}
@@ -603,6 +619,12 @@ public sealed class MgsvGun : BaseCombatWeapon
 		if ( Scoped )
 		{
 			if ( !MgsvHud.DrawScope( painter, ScopeLayout, crosshair ) ) base.DrawHud( painter, crosshair );
+			// The zoom, right of the lens as the game shows it
+			using var text = painter.Scope();
+			float size = crosshair.y * 2f / 36f;
+			painter.TextStyle = new TextStyle( "Roboto", size, Color.White ) { Alignment = TextFlag.Right | TextFlag.CenterVertically };
+			float zoom = zoomNow >= 1f ? zoomNow : ScopeZoom;
+			painter.Text( $"ZOOM\nX{zoom:0.0}", new Rect( crosshair.x + crosshair.y * 1.45f - size * 6f, crosshair.y - size * 1.5f, size * 6f, size * 3f ) );
 		}
 		else if ( DotSight && ScopeLayout != null && raise > 0.9f ) MgsvHud.DrawScope( painter, ScopeLayout, crosshair, frame: false );
 		else base.DrawHud( painter, crosshair );

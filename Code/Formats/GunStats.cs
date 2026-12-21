@@ -78,6 +78,9 @@ namespace FoxEngine.Formats
 		/// <summary>The first sight's view type: "SCOPE_UI_DEFAULT" (a scope, through its lens), "SCOPE_UI_DOT" and "SCOPE_UI_HOLO" (a dot over the gun), "SCOPE_UI_NONE".</summary>
 		public string ScopeUi;
 
+		/// <summary>All the scope's zooms, in the order the game steps through them (R3).</summary>
+		public float[] ScopeZooms = Array.Empty<float>();
+
 		/// <summary>A dot or holographic sight: its dot drawn over the raised gun.</summary>
 		public bool DotSight => ScopeUi is { } ui && ( ui.EndsWith( "_DOT", StringComparison.Ordinal ) || ui.EndsWith( "_HOLO", StringComparison.Ordinal ) );
 
@@ -147,6 +150,7 @@ namespace FoxEngine.Formats
 			// Its zooms (columns 1 to 3: 1 and 4 for a scope that also sees unmagnified), the first that magnifies
 			stats.ScopeZoom = new[] { Number( sight, 1 ), Number( sight, 2 ), Number( sight, 3 ) }.FirstOrDefault( z => z > 1f, Number( sight, 1 ) );
 			stats.ScopeUi = Text( sight, 4 );
+			stats.ScopeZooms = new[] { Number( sight, 1 ), Number( sight, 2 ), Number( sight, 3 ) }.Where( z => z >= 1f ).Distinct().ToArray();
 			return stats;
 		}
 

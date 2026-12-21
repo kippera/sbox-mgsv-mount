@@ -184,6 +184,7 @@ internal sealed class GunPrefab( WeaponRecipe recipe, GunStats stats, string mod
 			gun.Crosshair = Effects.MgsvHud.CrosshairFor( stats.Reticle );
 			gun.ScopeLayout = scopeLayout;
 			gun.DotSight = stats.DotSight;
+			if ( stats.ScopeZoom > 1f && stats.ScopeZooms.Length > 1 ) gun.ScopeZooms = stats.ScopeZooms.ToList();
 			if ( info?.Points.TryGetValue( "rear_sight", out var rear ) == true && info.Points.TryGetValue( "front_sight", out var front ) )
 			{
 				gun.RearSight = rear.Position;
