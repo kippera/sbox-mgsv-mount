@@ -86,6 +86,8 @@ internal static class WeaponModels
 		// The support weapons (grenades, C-4, mines, decoys), usable too
 		int support = tables is null ? 0 : SupportPrefab.Register( host, context, taken, tables, catalog.Recipes );
 		int shields = ShieldPrefab.Register( host, context, taken, tables, catalog.Recipes );
+		// Ground Zeroes' guns, with the numbers of The Phantom Pain's of their family
+		if ( host.Game == FoxGame.Gz ) guns += GzGunPrefab.Register( host, context, taken, catalog.Recipes );
 		Log.Info( $"{host.LogName}: registered {count} weapons ({catalog.Recipes.Count( r => r.Customised )} built from parts, {guns} as player guns, {support} as support weapons, {shields} as shields) in {timer.ElapsedMilliseconds} ms" );
 		foreach ( var problem in catalog.Problems.Take( 5 ) ) Log.Info( $"{host.LogName}: weapons: {problem}" );
 		return count;

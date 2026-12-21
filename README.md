@@ -538,7 +538,10 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
   The gun shows in the right hand (`hold_r`) and, in first person, in front of the camera at the hip; the secondary
   button raises it to the eye (a scoped gun zooms by its scope). Each shot plays its MuzzleFlash at its muzzle point and
   the player's fire event (`sfx_w_p_<root>[_m]_active`, else the enemy's). Console: `mgsv_gun_volume`. Ground Zeroes'
-  guns have no tables and stay props.
+  ten ready-made guns (`GzGunPrefab`) are player guns too: Ground Zeroes has no weapon tables, so each borrows the
+  numbers, Snake's arms and the first-person gun of The Phantom Pain's first ready-made gun of its family (ar00 the AM
+  MRS-4, hg00 the AM D114, sm00 the Sz.-336, sg01 the S1000 ...), shown with its own model; without The Phantom Pain
+  mounted they are props.
 - **Support weapons** (`SupportPrefab`, `MgsvSupportWeapon`, `MgsvSupportItem`, `SupportWeaponStats`; built 2026-12-21,
   not yet seen in s&box): the equip table's throwables and placed weapons are usable from the Weapons page too, each
   with the game's numbers from `EquipParameterTables.lua` (SupportWeaponParameter: how many are carried and the fuse or

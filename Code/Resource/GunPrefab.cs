@@ -78,6 +78,8 @@ internal sealed class GunPrefab( WeaponRecipe recipe, GunStats stats, string mod
 				stats.ScopeZoom > 1f || stats.DotSight ? ScopeLayout( host, recipe, packagesByPath ) ?? ( stats.DotSight ? "UI_wpscope_st02" : null ) : null );
 			loader.Tags.Add( "weapon" );
 			context.Add( ResourceType.PrefabFile, path, loader );
+			if ( family is not null && !recipe.Customised && host.Game == FoxGame.Tpp )
+				lock ( StandIns ) StandIns.TryAdd( family, loader );
 			count++;
 		}
 		return count;
@@ -157,18 +159,30 @@ internal sealed class GunPrefab( WeaponRecipe recipe, GunStats stats, string mod
 		return $"MGSV {name} rounds";
 	}
 
-	protected override object Load()
+	protected override object Load() => Build( Path, recipe.Title ?? recipe.Id, recipe.Group, modelPath );
+
+	/// <summary>
+	/// Per gun family ("ar00", "hg01"), the Phantom Pain's first ready-made gun of it: the numbers, arms and first-person
+	/// gun Ground Zeroes' guns of that family borrow (<see cref="GzGunPrefab"/>).
+	/// </summary>
+	internal static readonly Dictionary<string, GunPrefab> StandIns = new( StringComparer.OrdinalIgnoreCase );
+
+	/// <summary>
+	/// The gun's prefab at <paramref name="prefabPath"/> with its numbers, arms and first-person gun, shown with
+	/// <paramref name="shownModel"/> (its own model, or a Ground Zeroes gun's that borrows them).
+	/// </summary>
+	internal object Build( string prefabPath, string title, string group, string shownModel )
 	{
-		string title = recipe.Title ?? recipe.Id;
-		var builder = new PrefabBuilder().WithName( Path ).WithMetadata( "Title", title )
-			.WithMetadata( "Group", recipe.Group ?? "Weapons" ).WithMetadata( "PreviewModel", modelPath );
+		string modelPath = shownModel;
+		var builder = new PrefabBuilder().WithName( prefabPath ).WithMetadata( "Title", title )
+			.WithMetadata( "Group", group ?? "Weapons" ).WithMetadata( "PreviewModel", modelPath );
 
 		using ( builder.Scope() )
 		{
 			Game.ActiveScene.Enabled = false;
 			var go = new GameObject( true, title ) { NetworkMode = NetworkMode.Object };
 			var model = Model.Load( modelPath );
-			if ( model is null || model.IsError ) Log.Warning( $"{Host.LogName}: {recipe.Id}: its model didn't load; the gun is invisible" );
+			if ( model is null || model.IsError ) Log.Warning( $"{Host?.LogName ?? "MGSV"}: {shownModel}: its model didn't load; the gun is invisible" );
 			var info = WeaponLoader.InfoOf( model );
 
 			var gun = go.AddComponent<MgsvGun>();
