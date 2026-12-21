@@ -598,7 +598,11 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
   - **Reload:** a length per kind (the game's come from animations not played here), over its reload speed.
   The gun shows in the right hand (`hold_r`) and, in first person, in front of the camera at the hip; the secondary
   button raises it to the eye (a scoped gun zooms by its scope). Each shot plays its MuzzleFlash at its muzzle point and
-  the player's fire event (`sfx_w_p_<root>[_m]_active`, else the enemy's). Console: `mgsv_gun_volume`. Ground Zeroes'
+  the player's fire event (`sfx_w_p_<root>[_m]_active`, else the enemy's). Its layers play as the event's actions shape
+  them (`WwiseActions`, `MgsvSoundEnvelopes`): late starts, Stop actions, and Set Volume and Set Pitch ramps (a grenade
+  launcher's launch hiss starts 100 ms in and drops 40 dB within half a second; a rifle's crack is cut at 120 ms). The
+  same goes for every shot and vehicle sound. At most 32 gunshot sounds play at once; past that the oldest fade out.
+  Console: `mgsv_gun_volume`. Ground Zeroes'
   ten ready-made guns (`GzGunPrefab`) are player guns too: Ground Zeroes has no weapon tables, so each borrows the
   numbers, Snake's arms and the first-person gun of The Phantom Pain's first ready-made gun of its family (ar00 the AM
   MRS-4, hg00 the AM D114, sm00 the Sz.-336, sg01 the S1000 ...), shown with its own model; without The Phantom Pain

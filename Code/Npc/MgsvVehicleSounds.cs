@@ -157,17 +157,21 @@ public sealed class MgsvVehicleSounds : Component, Component.ICollisionListener
 			shots[0].Stop( 0.1f );
 			shots.RemoveAt( 0 );
 		}
+		var envelopes = WwiseActions.Of( bank.Library, id );
 		foreach ( var play in plays )
 		{
 			if ( shots.Count >= MaxShots ) return;
 			var file = CreatureSoundLoader.Sound( mount.Ident, CreatureSoundLoader.Clip( mount, bank, play.Wem ) );
 			if ( file is null ) continue;
-			var handle = Sound.PlayFile( file, Math.Clamp( volume, 0f, 1f ), 1f );
-			if ( handle is null || !handle.IsValid() ) continue;
-			handle.Position = position;
-			handle.Distance = metres * Metre;
-			handle.MinDistance = MathF.Max( metres * 0.06f, 2f ) * Metre;
-			shots.Add( handle );
+			MgsvSoundEnvelopes.Post( () =>
+			{
+				var handle = Sound.PlayFile( file, Math.Clamp( volume, 0f, 1f ), 1f );
+				if ( handle is null || !handle.IsValid() ) return null;
+				handle.Position = position;
+				handle.Distance = metres * Metre;
+				handle.MinDistance = MathF.Max( metres * 0.06f, 2f ) * Metre;
+				return handle;
+			}, envelopes.TryGetValue( play.Sound, out var envelope ) ? envelope : null, Math.Clamp( volume, 0f, 1f ), shots.Add );
 		}
 	}
 }

@@ -205,18 +205,23 @@ public static class SoldierArms
 		List<WwisePlay> plays;
 		try { plays = bank.Player.Resolve( id, null, new Random( Game.Random.Int( 0, int.MaxValue - 1 ) ) ); }
 		catch ( Exception ) { return; }
+		var envelopes = WwiseActions.Of( bank.Library, id );
 		MakeRoom( plays.Count );
 		foreach ( var play in plays )
 		{
 			if ( shots.Count >= MaxShots ) return;
 			var file = CreatureSoundLoader.Sound( mount.Ident, CreatureSoundLoader.Clip( mount, bank, play.Wem ) );
 			if ( file is null ) continue;
-			var handle = Sound.PlayFile( file, Math.Clamp( volume, 0f, 1f ), 1f );
-			if ( handle is null || !handle.IsValid() ) continue;
-			handle.Position = position;
-			handle.Distance = 20f * SoldierSettings.Metre;
-			handle.MinDistance = 1f * SoldierSettings.Metre;
-			shots.Add( handle );
+			// Shaped as the event's other actions shape it: a late start, its volume and pitch ramps, its stop
+			MgsvSoundEnvelopes.Post( () =>
+			{
+				var handle = Sound.PlayFile( file, Math.Clamp( volume, 0f, 1f ), 1f );
+				if ( handle is null || !handle.IsValid() ) return null;
+				handle.Position = position;
+				handle.Distance = 20f * SoldierSettings.Metre;
+				handle.MinDistance = 1f * SoldierSettings.Metre;
+				return handle;
+			}, envelopes.TryGetValue( play.Sound, out var envelope ) ? envelope : null, Math.Clamp( volume, 0f, 1f ), shots.Add );
 		}
 	}
 
@@ -234,18 +239,23 @@ public static class SoldierArms
 		List<WwisePlay> plays;
 		try { plays = bank.Player.Resolve( id, null, new Random( Game.Random.Int( 0, int.MaxValue - 1 ) ) ); }
 		catch ( Exception ) { return; }
+		var envelopes = WwiseActions.Of( bank.Library, id );
 		MakeRoom( plays.Count );
 		foreach ( var play in plays )
 		{
 			if ( shots.Count >= MaxShots ) return;
 			var file = CreatureSoundLoader.Sound( mount.Ident, CreatureSoundLoader.Clip( mount, bank, play.Wem ) );
 			if ( file is null ) continue;
-			var handle = Sound.PlayFile( file, Math.Clamp( volume, 0f, 1f ), 1f );
-			if ( handle is null || !handle.IsValid() ) continue;
-			handle.Position = position;
-			handle.Distance = 200f * SoldierSettings.Metre;
-			handle.MinDistance = 8f * SoldierSettings.Metre;
-			shots.Add( handle );
+			// Shaped as the event's other actions shape it: a late start, its volume and pitch ramps, its stop
+			MgsvSoundEnvelopes.Post( () =>
+			{
+				var handle = Sound.PlayFile( file, Math.Clamp( volume, 0f, 1f ), 1f );
+				if ( handle is null || !handle.IsValid() ) return null;
+				handle.Position = position;
+				handle.Distance = 200f * SoldierSettings.Metre;
+				handle.MinDistance = 8f * SoldierSettings.Metre;
+				return handle;
+			}, envelopes.TryGetValue( play.Sound, out var envelope ) ? envelope : null, Math.Clamp( volume, 0f, 1f ), shots.Add );
 		}
 	}
 }

@@ -316,7 +316,23 @@ public static class TppSoundsProbe
 			if ( !library.TryGetObject( id, out var bank, out var ev ) ) continue;
 			Console.WriteLine( $"{game}: tpp sounds: switches of {e} ({library.PackageOf( id )?.Substring( library.PackageOf( id ).LastIndexOf( '/' ) + 1 )}):" );
 			foreach ( var actionId in bank.EventActions( ev ) )
-				if ( library.TryGetObject( actionId, out var ab, out var action ) && ab.TryGetAction( action, out _, out uint target ) ) SwitchTree( game, library, values, target, 1 );
+			{
+				if ( !library.TryGetObject( actionId, out var ab, out var action ) || !ab.TryGetAction( action, out ushort actionType, out uint target ) ) continue;
+				// TPP_SOUNDS_RAW=1: each action's type and bytes, its target's wem and first bytes (props: delays, volumes)
+				if ( Env( "TPP_SOUNDS_RAW" ) == "1" )
+				{
+					string wem = library.TryGetObject( target, out var tb, out var to ) && tb.TryGetSource( to, out _, out _, out uint w ) ? w.ToString() : "-";
+					Console.WriteLine( $"{game}: tpp sounds:   action {actionId} type 0x{actionType:x4} -> {target} wem {wem}: {BitConverter.ToString( ab.Data, action.Body, Math.Min( 48, action.Size ) )}" );
+					if ( library.TryGetObject( target, out var sb, out var so ) )
+						Console.WriteLine( $"{game}: tpp sounds:     target type {so.Type} {so.Size} bytes: {BitConverter.ToString( sb.Data, so.Body, Math.Min( 96, so.Size ) )}" );
+				}
+				SwitchTree( game, library, values, target, 1 );
+			}
+			if ( Env( "TPP_SOUNDS_RAW" ) == "1" )
+				foreach ( var pair in WwiseActions.Of( library, id ) )
+					Console.WriteLine( $"{game}: tpp sounds:   envelope of {pair.Key}: delay {pair.Value.Delay} fade-in {pair.Value.FadeIn} stop {pair.Value.StopAt}+{pair.Value.StopFade}"
+						+ $" volume {string.Join( " ", pair.Value.Volume.Select( r => $"{r.Value}dB@{r.At}/{r.Over}" ) )} pitch {string.Join( " ", pair.Value.Pitch.Select( r => $"{r.Value}c@{r.At}/{r.Over}" ) )}"
+						+ $" | at 0.1 s {pair.Value.VolumeAt( 0.1f ):0.#}dB x{pair.Value.FadeAt( 0.1f ):0.##}, 0.4 s {pair.Value.VolumeAt( 0.4f ):0.#}dB x{pair.Value.FadeAt( 0.4f ):0.##}" );
 		}
 		return failures;
 	}
