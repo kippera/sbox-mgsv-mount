@@ -1,3 +1,4 @@
+using FoxEngine.Effects;
 namespace FoxEngine.Npc;
 
 /// <summary>One of a vehicle's wheels as the game's .veh has it (s&amp;box units, model space).</summary>
@@ -66,6 +67,25 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 	[Sync( SyncFlags.FromHost )] public float Throttle { get; private set; }
 	/// <summary>Engine speed over the curve's range, 0-1 (sounds).</summary>
 	[Sync( SyncFlags.FromHost )] public float Rev { get; private set; }
+	/// <summary>Someone's at the wheel (a player or a soldier) and it isn't wrecked: the engine runs (sounds, exhaust).</summary>
+	[Sync( SyncFlags.FromHost )] public bool Running { get; private set; }
+	/// <summary>The horn held (reload), the lights on (flashlight), the brakes on (tail lamps).</summary>
+	[Sync( SyncFlags.FromHost )] public bool Horn { get; private set; }
+	[Sync( SyncFlags.FromHost )] public bool LightsOn { get; private set; }
+	[Sync( SyncFlags.FromHost )] public bool BrakeLights { get; private set; }
+	/// <summary>How hard the tyres slide sideways (0-1: the skid's loudness).</summary>
+	[Sync( SyncFlags.FromHost )] public float Slip { get; private set; }
+	/// <summary>The wheels shot flat (a bit each): they sit lower and grip less.</summary>
+	[Sync( SyncFlags.FromHost )] public int FlatTyres { get; private set; }
+
+	/// <summary>The steering wheel's bone, and the axis it turns on (model space, towards the dashboard).</summary>
+	[Property, Group( "Steering" )] public string SteeringWheel { get; set; }
+	[Property, Group( "Steering" )] public Vector3 SteeringAxis { get; set; } = new Vector3( 0.8f, 0f, -0.6f );
+
+	/// <summary>A gunner's seat: a soldier sitting in it mans the guns while no player drives.</summary>
+	[Property] public BaseChair GunnerSeat { get; set; }
+	/// <summary>The sight seen through in first person (a gun's scope layout, UI_wpscope_vehicle_*), on the primary gun.</summary>
+	[Property, Group( "Camera" )] public string Sight { get; set; }
 
 	/// <summary>Forward speed, s&amp;box units a second (every machine: from how the vehicle moved).</summary>
 	public float Speed { get; private set; }
@@ -101,7 +121,10 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 
 	/// <summary>Host: where the driver is aiming (the world point under their view), and which guns' triggers are down (bit per slot).</summary>
 	public Vector3 AimPoint { get; private set; }
-	public bool Aiming => Driver.IsValid() && sinceInput < 0.5f && !Disabled;
+	public bool Aiming => ( Driver.IsValid() && sinceInput < 0.5f || crewAiming ) && !Disabled;
+	/// <summary>Host: a soldier in the gunner's seat is aiming (no player driving): guns fire only once they're on target.</summary>
+	public bool CrewAiming => crewAiming && !Disabled;
+	bool crewAiming;
 	public bool TriggerDown( int slot ) => Aiming && ( triggers & ( 1 << slot ) ) != 0;
 	int triggers;
 
@@ -115,9 +138,15 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 		if ( driver.IsValid() && !driver.IsProxy )
 		{
 			var move = Input.AnalogMove;
-			float throttle = Math.Clamp( move.x, -1f, 1f ), steer = Math.Clamp( -move.y, -1f, 1f );
+			// Left positive, as a yaw is (the move's y is left)
+			float throttle = Math.Clamp( move.x, -1f, 1f ), steer = Math.Clamp( move.y, -1f, 1f );
 			bool handbrake = Input.Down( "jump" ), boost = Input.Down( "run" );
-			int fire = ( Input.Down( "attack1" ) ? 1 : 0 ) | ( Input.Down( "attack2" ) ? 2 : 0 );
+			int fire = ( Input.Down( "attack1" ) ? 1 : 0 ) | ( Input.Down( "attack2" ) ? 2 : 0 ) | ( Input.Down( "reload" ) ? HornBit : 0 );
+			if ( Input.Pressed( "flashlight" ) )
+			{
+				if ( Networking.IsHost ) SwitchLights();
+				else AskLights();
+			}
 			var aim = ViewAim();
 			if ( Networking.IsHost ) Controls( throttle, steer, handbrake, boost, aim, fire );
 			else SendControls( throttle, steer, handbrake, boost, aim, fire );
@@ -135,6 +164,17 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 		var trace = Scene.Trace.Ray( from, to ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "playerclip", "player" ).Run();
 		return trace.Hit ? trace.HitPosition : to;
 	}
+
+	const int HornBit = 4;
+
+	[Rpc.Host]
+	void AskLights()
+	{
+		var driver = Driver;
+		if ( driver.IsValid() && driver.Network.Owner == Rpc.Caller ) SwitchLights();
+	}
+
+	void SwitchLights() => LightsOn = !LightsOn;
 
 	[Rpc.Host( NetFlags.Unreliable )]
 	void SendControls( float throttle, float steer, bool handbrake, bool boost, Vector3 aim, int fire )
@@ -161,8 +201,13 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 		float dt = Time.Delta;
 		if ( dt <= 0f ) return;
 
+		Running = Seat.IsValid() && Seat.IsOccupied && !Disabled;
+		Horn = Driver.IsValid() && sinceInput < 0.5f && ( triggers & HornBit ) != 0 && !Disabled;
+		CrewAim();
+		bool crewDriving = CrewDrive();
+
 		// Nobody driving (or the input stopped coming): coast to a stop
-		bool driven = Driver.IsValid() && sinceInput < 0.5f && !Disabled;
+		bool driven = ( Driver.IsValid() && sinceInput < 0.5f || crewDriving ) && !Disabled;
 		float wantThrottle = driven ? inThrottle : 0f, wantSteer = driven ? inSteer : 0f;
 		bool handbrake = driven ? inHandbrake : true;
 
@@ -186,6 +231,8 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 		if ( drive < 0f && forwardSpeed < -back ) drive = 0f;
 		Rev = MathX.Lerp( Rev, Math.Clamp( speedShare + MathF.Abs( drive ) * 0.15f, 0f, 1f ), dt * 4f );
 		float push = MathF.Abs( drive ) > 0f ? Acceleration * Metre * physics.Mass * Curve( Rev ) * drive : 0f;
+		BrakeLights = braking || driven && handbrake;
+		float slip = 0f;
 
 		var gravity = Scene.PhysicsWorld.Gravity.Length * MathF.Max( body.GravityScale, 0f );
 		float share = physics.Mass / Wheels.Count;
@@ -195,17 +242,19 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 		for ( int i = 0; i < Wheels.Count; i++ )
 		{
 			var wheel = Wheels[i];
+			bool flat = ( FlatTyres & ( 1 << i ) ) != 0;
+			float radius = flat ? wheel.Radius * FlatRadius : wheel.Radius;
 			float travel = MathF.Max( wheel.Travel, 1f );
 			float stiffness = MathF.Max( wheel.Stiffness, 0.5f ) * 2f * weight / travel;
 			float rest = weight / stiffness;
 			var hard = WorldTransform.PointToWorld( wheel.Rest + Vector3.Up * ( travel - rest ) );
-			var trace = Scene.Trace.Ray( hard, hard - up * ( travel + wheel.Radius ) ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "player", "ragdoll", "debris" ).Run();
+			var trace = Scene.Trace.Ray( hard, hard - up * ( travel + radius ) ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "player", "ragdoll", "debris" ).Run();
 			if ( !trace.Hit )
 			{
 				compression[i] = 0f;
 				continue;
 			}
-			float squeeze = Math.Clamp( travel + wheel.Radius - trace.Distance, 0f, travel * 1.5f );
+			float squeeze = Math.Clamp( travel + radius - trace.Distance, 0f, travel * 1.5f );
 			float closing = ( squeeze - compression[i] ) / dt;
 			compression[i] = squeeze;
 			float damping = 2f * 0.35f * MathF.Sqrt( stiffness * share );
@@ -221,7 +270,8 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 			var contactVelocity = physics.GetVelocityAtPoint( trace.HitPosition );
 			if ( trace.Body is { } ground && ground.BodyType == PhysicsBodyType.Dynamic ) contactVelocity -= ground.GetVelocityAtPoint( trace.HitPosition );
 			float rolling = contactVelocity.Dot( along ), sliding = contactVelocity.Dot( across );
-			float limit = MathF.Max( wheel.Grip, 0.1f ) * MathF.Min( load, weight * 3f );
+			float limit = MathF.Max( wheel.Grip, 0.1f ) * ( flat ? 0.55f : 1f ) * MathF.Min( load, weight * 3f );
+			if ( !Tracked ) slip = MathF.Max( slip, ( MathF.Abs( sliding ) - 2.5f * Metre ) / ( 8f * Metre ) );
 
 			float side = -sliding * share / dt;
 			if ( handbrake && wheel.Handbrake && driven ) side *= 0.35f;
@@ -242,13 +292,109 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 				float brake = Braking * Metre * share;
 				lengthwise += Math.Clamp( stop, -brake, brake );
 			}
-			else lengthwise -= rolling * share * 0.02f;
+			else lengthwise -= rolling * share * ( flat ? 0.25f : 0.02f );
 
 			var force = along * lengthwise + across * side;
 			if ( force.Length > limit ) force = force.Normal * limit;
 			physics.ApplyImpulseAt( trace.HitPosition, force * dt );
 			if ( trace.Body is { } other && other.BodyType == PhysicsBodyType.Dynamic ) other.ApplyImpulseAt( trace.HitPosition, -force * dt );
 		}
+		Slip = MathX.Lerp( Slip, Math.Clamp( slip, 0f, 1f ), dt * 8f );
+	}
+
+	/// <summary>A flat tyre's height, of a whole one's.</summary>
+	const float FlatRadius = 0.72f;
+
+	/// <summary>
+	/// Host: a round hit here: a wheel it hit (within its radius of the hub) goes flat. Only an unarmoured wheeled
+	/// vehicle's: the jeeps' and the trucks' (the APCs run on armoured tyres in the game, the tanks on tracks).
+	/// </summary>
+	public void ShotAt( Vector3 point )
+	{
+		if ( !Networking.IsHost || Tracked || !Tyres ) return;
+		for ( int i = 0; i < Wheels.Count; i++ )
+		{
+			var wheel = Wheels[i];
+			var hub = WorldTransform.PointToWorld( wheel.Rest );
+			if ( hub.Distance( point ) > wheel.Radius * 1.25f ) continue;
+			FlatTyres |= 1 << i;
+			return;
+		}
+	}
+
+	/// <summary>Its tyres can be shot flat.</summary>
+	[Property] public bool Tyres { get; set; }
+
+	// A soldier at the wheel
+
+	TimeUntil backingOff;
+	float backSteer;
+
+	/// <summary>
+	/// Host: with no player driving, a soldier at the wheel who has spotted someone (or is hunting where they were) drives
+	/// at them, straight over open ground, and stops at a fighting distance (an armed vehicle's further off, so its guns
+	/// bear); blocked, he backs off turning away, then tries again. No route-finding: he doesn't drive round buildings.
+	/// </summary>
+	bool CrewDrive()
+	{
+		if ( Driver.IsValid() || Disabled || !Seat.IsValid() || Seat.GetOccupant<MgsvSoldier>() is not { } soldier ) return false;
+		Vector3? goal = soldier.Awareness == SoldierAwareness.Spotted && soldier.SpottedTarget.IsValid() ? soldier.TargetPoint
+			: soldier.Phase == SoldierPhase.Alert ? soldier.LastKnown : null;
+		inBoost = false;
+		inHandbrake = false;
+		if ( goal is not { } point )
+		{
+			inThrottle = 0f;
+			inSteer = 0f;
+			return true;
+		}
+		var local = WorldTransform.PointToLocal( point );
+		float distance = local.WithZ( 0f ).Length;
+		float keep = ( Armed ? 45f : 15f ) * Metre;
+		float bearing = MathF.Atan2( local.y, local.x ).RadianToDegree();
+		if ( backingOff > 0f )
+		{
+			inThrottle = -0.6f;
+			inSteer = backSteer;
+			return true;
+		}
+		// Something solid just ahead at the bumper: back off, turning the other way
+		var bumper = WorldTransform.PointToWorld( new Vector3( 0f, 0f, 40f ) );
+		var ahead = Scene.Trace.Ray( bumper, bumper + WorldRotation.Forward * ( Speed > 0f ? 6f * Metre + Speed * 0.5f : 6f * Metre ) )
+			.IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "player", "ragdoll", "debris", "npc" ).Run();
+		if ( ahead.Hit && ahead.Body is { BodyType: not PhysicsBodyType.Dynamic } && MathF.Abs( Speed ) < 2f * Metre && MathF.Abs( inThrottle ) > 0.1f )
+		{
+			backingOff = 2f;
+			backSteer = bearing > 0f ? -1f : 1f;
+		}
+		if ( distance < keep )
+		{
+			// Close enough: stop, a tank turning to face them
+			inThrottle = 0f;
+			inSteer = Tracked ? Math.Clamp( bearing / 30f, -1f, 1f ) : 0f;
+			return true;
+		}
+		inSteer = Math.Clamp( bearing / 30f, -1f, 1f );
+		inThrottle = MathF.Abs( bearing ) > 100f && !Tracked ? -0.5f : MathF.Abs( bearing ) > 60f ? 0.35f : 0.75f;
+		if ( inThrottle < 0f ) inSteer = -inSteer;
+		return true;
+	}
+
+	// A soldier manning the guns
+
+	TimeSince sinceBurst;
+
+	/// <summary>Host: with no player driving, a soldier in the gunner's seat aims at whom he's spotted and fires while he sees them.</summary>
+	void CrewAim()
+	{
+		crewAiming = false;
+		if ( Driver.IsValid() || Disabled || !GunnerSeat.IsValid() || GunnerSeat.GetOccupant<MgsvSoldier>() is not { } gunner ) return;
+		if ( gunner.Awareness != SoldierAwareness.Spotted || !gunner.SpottedTarget.IsValid() ) return;
+		crewAiming = true;
+		AimPoint = gunner.TargetPoint;
+		// Bursts: about two seconds on, one off, while he can see them
+		if ( sinceBurst > 3f ) sinceBurst = 0;
+		triggers = gunner.SeesTarget ? ( sinceBurst < 2f ? 3 : 1 ) : 0;
 	}
 
 	/// <summary>The torque curve's height at a share of its range, over its peak (0-1); flat when there's none.</summary>
@@ -288,8 +434,9 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 			float travel = MathF.Max( wheel.Travel, 1f );
 			var hard = WorldTransform.PointToWorld( wheel.Rest + Vector3.Up * travel * 0.5f );
 			var trace = Scene.Trace.Ray( hard, hard - up * ( travel * 1.5f + wheel.Radius ) ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "player", "ragdoll", "debris" ).Run();
-			// How far the wheel hangs below its rest place (negative: pushed up)
-			float drop = trace.Hit ? trace.Distance - wheel.Radius - travel * 0.5f : travel * 0.5f;
+			// How far the wheel hangs below its rest place (negative: pushed up); a flat one sits low on its rim
+			float radius = ( FlatTyres & ( 1 << i ) ) != 0 ? wheel.Radius * FlatRadius : wheel.Radius;
+			float drop = trace.Hit ? trace.Distance - radius - travel * 0.5f : travel * 0.5f;
 			drop = Math.Clamp( drop, -travel * 0.6f, travel * 0.6f );
 			shown[i] = MathX.Lerp( shown[i], drop, MathF.Min( 1f, dt * 20f ) );
 			float side = Tracked ? Steer * wheel.Side * 2f * Metre : 0f;
@@ -297,6 +444,9 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 			float steer = wheel.Steers && !Tracked ? Steer * lockDegrees : 0f;
 			pose.Turn( wheel.Bone, Rotation.FromYaw( steer ) * Rotation.FromPitch( roll[i] ), Vector3.Down * shown[i] );
 		}
+		// The steering wheel: about a turn and a bit lock to lock (left is anticlockwise to the driver)
+		if ( !string.IsNullOrEmpty( SteeringWheel ) && pose.HasBone( SteeringWheel ) && !SteeringAxis.IsNearZeroLength )
+			pose.Turn( SteeringWheel, Rotation.FromAxis( SteeringAxis.Normal, -Steer * 220f ) );
 	}
 
 	// The chase camera, for the driver in third person
@@ -313,8 +463,17 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 		if ( !driver.IsValid() || driver.IsProxy || !driver.ThirdPerson )
 		{
 			camActive = false;
-			// In first person the view stays the seat's; the guns still show where they point
-			if ( driver.IsValid() && !driver.IsProxy && Armed ) DrawGunHud( camera );
+			// In first person, armed: the view is through the primary gun's sight, zoomed, under its reticle
+			if ( driver.IsValid() && !driver.IsProxy && Armed && Primary is { } gun )
+			{
+				view.Position = gun.SightPosition();
+				view.FieldOfView *= 0.55f;
+				using var painter = camera.BeginHud();
+				var centre = Screen.Size * 0.5f;
+				if ( Sight is not null ) MgsvHud.DrawScope( painter, Sight, centre, frame: false );
+				MgsvHud.DrawScope( painter, CommonSight, centre, frame: false );
+				foreach ( var each in Components.GetAll<MgsvVehicleGun>() ) each.DrawHud( painter, camera );
+			}
 			return;
 		}
 		float dt = MathF.Max( Time.Delta, 1e-4f );
@@ -336,6 +495,10 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 		view.Rotation = free ? orbit : Rotation.LookAt( pivot + Rotation.FromYaw( camYaw ) * Vector3.Forward * 60f - at, Vector3.Up );
 		if ( free ) DrawGunHud( camera );
 	}
+
+	const string CommonSight = "UI_wpscope_vehicle_common";
+
+	MgsvVehicleGun Primary => Components.GetAll<MgsvVehicleGun>().OrderBy( g => g.Slot ).FirstOrDefault();
 
 	/// <summary>The driver's crosshairs: each gun's, where its barrel actually points (it swings round to the view's aim at the game's speed).</summary>
 	void DrawGunHud( CameraComponent camera )

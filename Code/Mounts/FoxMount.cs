@@ -219,6 +219,7 @@ public abstract class FoxMount : BaseGameMount
 	{
 		int count = 0;
 		prefabIcons.Clear();
+		lock ( SoldierPrefabs ) SoldierPrefabs.Clear();
 		foreach ( var recipe in Characters.Recipes )
 		{
 			if ( !taken.Add( recipe.Id + ".vmdl" ) ) continue;
@@ -238,10 +239,14 @@ public abstract class FoxMount : BaseGameMount
 			prefabIcons.Add( ($"mount://{Ident}/{prefab}.prefab", $"mount://{Ident}/{recipe.Id}.vmdl") );
 			loader.Tags.Add( "npc" );
 			context.Add( ResourceType.PrefabFile, prefab, loader );
+			if ( recipe.Group == "Soldiers" ) lock ( SoldierPrefabs ) SoldierPrefabs.Add( (recipe.Id, $"mount://{Ident}/{prefab}.prefab") );
 			count++;
 		}
 		return count;
 	}
+
+	/// <summary>The soldiers' NPC prefabs this mount registered (recipe id, prefab path): vehicles' crews are picked from them.</summary>
+	internal readonly List<(string Id, string Prefab)> SoldierPrefabs = new();
 
 	/// <summary>Each NPC prefab and the model it shows, for <see cref="CachePrefabIcons"/>.</summary>
 	readonly List<(string Prefab, string Model)> prefabIcons = new();

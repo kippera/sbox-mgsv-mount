@@ -68,6 +68,12 @@ public sealed class MgsvVehicleGun : Component
 	[Property, Group( "Effects" )] public string Crosshair { get; set; }
 	/// <summary>The root of its gunshot sound (sfx_w_e_&lt;root&gt;_m_active), for a bullet gun.</summary>
 	[Property, Group( "Effects" )] public string ShotSound { get; set; }
+	/// <summary>Its own vehicle sounds (Wwise events of the vehicle bank): the shot, the reload after it, the turret turning and stopping.</summary>
+	[Property, Group( "Effects" )] public string ShotEvent { get; set; }
+	[Property, Group( "Effects" )] public string ReloadEvent { get; set; }
+	[Property, Group( "Effects" )] public float ReloadDelay { get; set; } = 1.2f;
+	[Property, Group( "Effects" )] public string TurnEvent { get; set; }
+	[Property, Group( "Effects" )] public string TurnStopEvent { get; set; }
 
 	/// <summary>Where it's turned (degrees from straight ahead, left positive) and elevated (up positive).</summary>
 	[Sync( SyncFlags.FromHost )] public float Yaw { get; private set; }
@@ -76,6 +82,10 @@ public sealed class MgsvVehicleGun : Component
 	const float Metre = SoldierSettings.Metre;
 	TimeSince sinceShot, sinceTube;
 	int salvoLeft;
+	bool aligned;
+	WwiseLoop turning;
+	float lastYaw;
+	TimeSince sinceTurned;
 
 	MgsvVehicleDrive Drive => GetComponent<MgsvVehicleDrive>();
 
@@ -85,12 +95,39 @@ public sealed class MgsvVehicleGun : Component
 		var effects = new[] { MuzzleFlash, TrailEffect, BlastEffect }.Where( n => !string.IsNullOrEmpty( n ) ).ToList();
 		MgsvEffects.AllowBroadcast( effects );
 		MgsvEffects.Preload( effects );
+		if ( !string.IsNullOrEmpty( TurnEvent ) ) turning = new WwiseLoop( TurnEvent ) { Distance = 40f * Metre, MinDistance = 3f * Metre };
+		lastYaw = Yaw;
+	}
+
+	bool prepared;
+
+	protected override void OnDestroy() => turning?.Stop();
+
+	/// <summary>Every machine: the turret's whine while it turns, its clunk when it stops.</summary>
+	void TurnSound()
+	{
+		if ( turning is null || Application.IsDedicatedServer ) return;
+		if ( !prepared ) prepared = MgsvVehicleSounds.Prepare( new[] { ShotEvent, ReloadEvent, TurnEvent, TurnStopEvent } );
+		float rate = MathF.Abs( Angles.NormalizeAngle( Yaw - lastYaw ) ) / MathF.Max( Time.Delta, 1e-4f );
+		lastYaw = Yaw;
+		if ( rate > 2f ) sinceTurned = 0;
+		var at = Pose.IsValid() && !string.IsNullOrEmpty( TurretBone ) ? Pose.World( TurretBone ).Position : WorldPosition;
+		if ( sinceTurned < 0.15f )
+		{
+			if ( turning.Start( at, oneShots: true ) ) turning.Set( at, 0.7f, 1f );
+		}
+		else if ( turning.Playing )
+		{
+			turning.Stop();
+			MgsvVehicleSounds.Play( TurnStopEvent, at, 0.7f, 40f );
+		}
 	}
 
 	protected override void OnUpdate()
 	{
 		// Every machine: the bones (and the hung gun) where the angles say
 		if ( !Pose.IsValid() ) return;
+		TurnSound();
 		if ( !string.IsNullOrEmpty( TurretBone ) ) Pose.Turn( TurretBone, Rotation.FromYaw( Yaw ) );
 		if ( !string.IsNullOrEmpty( BarrelBone ) && Pose.HasBone( BarrelBone ) ) Pose.Turn( BarrelBone, Rotation.FromPitch( -Elevation ) );
 		if ( Mounted.IsValid() )
@@ -115,7 +152,9 @@ public sealed class MgsvVehicleGun : Component
 			var local = frame.Rotation.Inverse * ( aim - pivot );
 			float want = MathF.Atan2( local.y, local.x ).RadianToDegree();
 			Yaw = Approach( Yaw, want, TurnSpeed * dt );
+			aligned = MathF.Abs( Angles.NormalizeAngle( want - Yaw ) ) < 2f;
 		}
+		else aligned = true;
 
 		// Elevate: in the turned turret's frame, lobbed for the round's fall
 		var muzzle = Muzzle( out _ );
@@ -128,7 +167,11 @@ public sealed class MgsvVehicleGun : Component
 			float lob = RoundGravity * flat / ( RoundSpeed * RoundSpeed );
 			if ( lob < 1f ) elevation += 0.5f * MathF.Asin( lob ).RadianToDegree();
 		}
-		Elevation = MathX.Approach( Elevation, Math.Clamp( elevation, MinElevation, MaxElevation ), TurnSpeed * 1.5f * dt );
+		float wantElevation = Math.Clamp( elevation, MinElevation, MaxElevation );
+		Elevation = MathX.Approach( Elevation, wantElevation, TurnSpeed * 1.5f * dt );
+		aligned &= MathF.Abs( wantElevation - Elevation ) < 2f;
+		// A soldier at the guns fires only once it's on them, and within reach
+		if ( drive.CrewAiming && ( !aligned || aim.Distance( muzzle ) > MaxRange ) ) return;
 
 		if ( salvoLeft > 0 && sinceTube >= SalvoGap ) Tube( drive );
 		else if ( salvoLeft == 0 && drive.TriggerDown( Slot ) && sinceShot >= Interval )
@@ -149,7 +192,17 @@ public sealed class MgsvVehicleGun : Component
 		// A little scatter, as a salvo has
 		direction = ( Rotation.LookAt( direction ) * Rotation.From( Game.Random.Float( -1f, 1f ), Game.Random.Float( -1f, 1f ), 0f ) ).Forward;
 		if ( !string.IsNullOrEmpty( MuzzleFlash ) ) MgsvEffects.Broadcast( MuzzleFlash, at, Rotation.LookAt( direction ) );
+		Shot( at );
 		MgsvProjectile.Launch( this, at + direction * 20f, direction, GameObject.Root );
+	}
+
+	/// <summary>Where the gunner's sight looks from: the model's CNP_FPSV, else just above the barrel's pivot.</summary>
+	public Vector3 SightPosition()
+	{
+		if ( Pose.Point( "CNP_FPSV" ) is { } sight ) return sight;
+		if ( Mounted.IsValid() ) return Mounted.WorldPosition + Mounted.WorldRotation.Up * 12f - Mounted.WorldRotation.Forward * 10f;
+		var barrel = Pose.World( !string.IsNullOrEmpty( BarrelBone ) && Pose.HasBone( BarrelBone ) ? BarrelBone : TurretBone );
+		return barrel.Position + barrel.Rotation.Up * 30f;
 	}
 
 	/// <summary>The muzzle's place and the barrel's way, as the bones are now.</summary>
@@ -172,14 +225,27 @@ public sealed class MgsvVehicleGun : Component
 		var muzzle = Muzzle( out var direction );
 		if ( Spread > 0f ) direction = ( Rotation.LookAt( direction ) * Rotation.From( Game.Random.Float( -Spread, Spread ), Game.Random.Float( -Spread, Spread ), 0f ) ).Forward;
 		if ( !string.IsNullOrEmpty( MuzzleFlash ) ) MgsvEffects.Broadcast( MuzzleFlash, muzzle, Rotation.LookAt( direction ) );
-		if ( !string.IsNullOrEmpty( ShotSound ) ) Shot( muzzle );
+		Shot( muzzle );
 		if ( Recoil > 0f && GetComponent<Rigidbody>() is { PhysicsBody: { } body } ) body.ApplyImpulseAt( muzzle, -direction * body.Mass * Recoil * Metre );
 		if ( Shell ) MgsvProjectile.Launch( this, muzzle, direction, GameObject.Root );
 		else Bullet( muzzle, direction, drive );
 	}
 
+	/// <summary>Every machine: a shot's sound (and the reload's after a cannon's), and the crosshair dims till the next.</summary>
 	[Rpc.Broadcast( NetFlags.HostOnly | NetFlags.Unreliable )]
-	void Shot( Vector3 muzzle ) => SoldierArms.PlayShot( ShotSound, muzzle );
+	void Shot( Vector3 muzzle )
+	{
+		if ( salvoLeft == 0 || Tubes.Count == 0 ) sinceShot = 0;
+		if ( !string.IsNullOrEmpty( ShotEvent ) ) MgsvVehicleSounds.Play( ShotEvent, muzzle, 1f, 400f );
+		else if ( !string.IsNullOrEmpty( ShotSound ) ) SoldierArms.PlayShot( ShotSound, muzzle, volume: MgsvVehicleSounds.Volume );
+		if ( !string.IsNullOrEmpty( ReloadEvent ) ) _ = Reloading();
+	}
+
+	async Task Reloading()
+	{
+		await Task.DelaySeconds( ReloadDelay );
+		if ( IsValid ) MgsvVehicleSounds.Play( ReloadEvent, Pose.IsValid() && !string.IsNullOrEmpty( TurretBone ) ? Pose.World( TurretBone ).Position : WorldPosition, 0.8f, 40f );
+	}
 
 	/// <summary>Host: a bullet: people take its lethal damage (as the soldiers' guns turn it), vehicles its vehicle columns.</summary>
 	void Bullet( Vector3 muzzle, Vector3 direction, MgsvVehicleDrive drive )
@@ -193,6 +259,7 @@ public sealed class MgsvVehicleGun : Component
 		var shooter = drive.Seat?.GetOccupant()?.GameObject ?? GameObject.Root;
 		if ( trace.GameObject.GetComponentInParent<MgsvVehicle>() is { } vehicle )
 		{
+			vehicle.GetComponent<MgsvVehicleDrive>()?.ShotAt( trace.HitPosition );
 			vehicle.GameHit( VehicleDamage, VehicleImpact, bullet: true, shooter );
 			return;
 		}

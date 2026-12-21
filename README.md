@@ -587,7 +587,8 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
     the trucks, 2.6 for the APCs and 2.2 for the tanks. Top speeds are 50-55 mph, 42, 45 and 30-32.
   - Tanks drive their two tracks apart to steer, and turn on the spot.
   - Seats are the `CNP_ppos_*` points. The one nearest the steering wheel drives; the rest ride. Forward/back and
-    left/right drive, Jump is the handbrake, Run boosts. In third person a chase camera follows.
+    left/right drive, Jump is the handbrake, Run boosts, Reload sounds the horn, the flashlight key switches the lights.
+    In third person a chase camera follows.
   - Damage: life and resistance are the game's (body life 2300 for the 4WDs and trucks, 2800 for the APCs, 4500 for
     the tanks). Resistance is 510 for the 4WDs, 2500 for the trucks, 15300 for the APCs and 20400 for the tanks, as
     the Metal Gear Wiki records them from the executable.
@@ -613,9 +614,29 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
       traces. The muzzle and blast effects aren't named in the files (the executable picks them), so they're the
       game's nearest: the mortar's flash and the RPG blast for the cannons, the grenade launcher's flash and the small
       blast for the autocannons, the M2's flash for the HMG, and the RPG's flash, trail and blast for the rockets.
-  - Not yet: engine and gun sounds, lights, the vehicle sights (`UI_wpscope_vehicle_*`), soldiers riding or driving,
-    tyres shot out, the steering wheel turning.
-    steering wheel turning.
+    - In first person an armed vehicle's driver looks through the primary gun's sight (the model's `CNP_FPSV`, else
+      above the barrel), zoomed, under the game's vehicle reticle (`hud_bino`'s `UI_wpscope_vehicle_mbt0_a`,
+      `nbt0_a`, `sav0_b`, `wav0_b`, with `_common`'s brackets), and can look all round.
+  - **Sounds** (`MgsvVehicleSounds`): the vehicle bank (`vehicle_000_resident.sbp`) names them per body. The engine
+    (`Play_sfx_c_<body>_engine`) starts when someone takes the wheel and dies (`_engine_kill`) when they leave or it's
+    wrecked. Its event plays a start and three or four loops the game blends by engine speed; the bank's blend
+    curves aren't read, so the sounds tell which is which (a start dies away, a loop doesn't) and the loops blend from
+    the dullest to the brightest as the revs rise, rising in pitch. Also the horn (Reload, held; the 4WDs', trucks' and
+    armour's own), the tyres' skid when they slide, a knock on a hard hit, the cannons' shot and reload, the
+    autocannons' fire and the main turret's whine as it turns. `mgsv_vehicle_volume` sets their volume.
+  - **Lights and exhaust** (`MgsvVehicleLights`): the flashlight key switches the headlights, a shadowed spot light at
+    each `CNP_light_l0`/`r0` with the game's glow where the `.parts` names one, and the tail lamps (`CNP_light_l1`/`r1`),
+    which brighten under braking. The exhaust smokes while the engine runs. A wreck's headlights break.
+  - **Tyres**: a round that hits a 4WD's or truck's wheel shoots its tyre flat: it rides on its rim, grips about half
+    as well and drags. (The APCs' tyres and the tanks' tracks can't be.)
+  - The steering wheel turns with the steering, on the axis its rim's hand point leans away from.
+  - **Crew** (`mgsv_vehicle_crew`): an armed vehicle comes with a soldier of its side at the guns (the east's
+    vehicles Soviets, the west's PF). Seated, he keeps looking and listening as on foot (`MgsvSoldier.SeatedThink`);
+    with no player driving, the guns swing to whom he has spotted and fire, in bursts for the machine guns, once
+    they're on target and in reach. At 2 every vehicle also has a soldier at the wheel, who drives at whom he's spotted
+    (or where he's hunting them) over open ground and stops at a fighting distance; blocked, he backs off and tries
+    again. He doesn't route round buildings. A player who takes the wheel throws out any crew hostile to them; 0 spawns
+    them empty.
 
 ### Metal Gear Survive
 

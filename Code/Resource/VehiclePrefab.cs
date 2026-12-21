@@ -155,6 +155,23 @@ internal sealed class VehiclePrefab( VehicleDef def, string modelPath ) : Resour
 		drive.ReverseSpeed = MathF.Min( 15f, stats.Item5 * 0.4f );
 		drive.Acceleration = Acceleration( def );
 		drive.SteerLock = def.Tracked ? 0f : 35f;
+		drive.Tyres = !def.Tracked && stats.Item4 <= 1f;
+		// The steering wheel turns on the axis its rim's top hand (CNP_CHAND) leans away from
+		if ( rig is not null && rig.Bones.ContainsKey( VehicleLoader.HandleBone ) )
+		{
+			drive.SteeringWheel = VehicleLoader.HandleBone;
+			if ( rig.PointBones.TryGetValue( "CNP_CHAND", out var hand ) && hand.Offset.WithY( 0f ).Length > 0.5f )
+				drive.SteeringAxis = new Vector3( hand.Offset.z, 0f, -hand.Offset.x ).Normal;
+		}
+		// The gunner's sight seen through in first person (hud_bino's vehicle layouts)
+		drive.Sight = def.Code switch
+		{
+			"mbt" => "UI_wpscope_vehicle_mbt0_a",
+			"nbt" => "UI_wpscope_vehicle_nbt0_a",
+			"sav" => "UI_wpscope_vehicle_sav0_b",
+			"wav" => "UI_wpscope_vehicle_wav0_b",
+			_ => null,
+		};
 
 		// Seats: each CNP_ppos_*; the driver's is nearest the steering wheel
 		var seats = rig?.Points.Where( p => p.Key.StartsWith( "CNP_ppos_", StringComparison.OrdinalIgnoreCase ) ).OrderBy( p => p.Key ).ToList() ?? new();
@@ -162,6 +179,7 @@ internal sealed class VehiclePrefab( VehicleDef def, string modelPath ) : Resour
 		if ( seats.Count == 0 ) seats.Add( new( "CNP_ppos_driver", new global::Transform( wheelAt + new Vector3( -20f, 0f, -12f ), Rotation.Identity ) ) );
 		var driverKey = seats.MinBy( s => s.Value.Position.Distance( wheelAt ) ).Key;
 		var bounds = model.Bounds;
+		var chairs = new List<BaseChair>();
 		foreach ( var (key, place) in seats )
 		{
 			bool driver = key == driverKey;
@@ -198,6 +216,7 @@ internal sealed class VehiclePrefab( VehicleDef def, string modelPath ) : Resour
 			back.LocalPosition = new Vector3( bounds.Mins.x - 40f, place.Position.y, 8f );
 			chair.ExitPoints = new[] { exit, back };
 			if ( driver ) drive.Seat = chair;
+			else chairs.Add( chair );
 		}
 
 		drive.CameraDistance = MathF.Max( 260f, bounds.Size.x * 1.5f );
@@ -227,6 +246,17 @@ internal sealed class VehiclePrefab( VehicleDef def, string modelPath ) : Resour
 			poses.Add( fittedPose );
 		}
 		Guns( go, poses );
+		// The gunner sits nearest the primary gun's turret
+		if ( go.Components.GetAll<MgsvVehicleGun>().OrderBy( g => g.Slot ).FirstOrDefault() is { } primary && chairs.Count > 0 )
+		{
+			var pivot = primary.Pose.Rig is { } gunRig && ( primary.TurretBone ?? primary.BarrelBone ) is { } pivotBone && gunRig.Bones.TryGetValue( pivotBone, out var pv )
+				? primary.Pose.GameObject.LocalTransform.PointToWorld( pv ) : bounds.Center;
+			drive.GunnerSeat = chairs.MinBy( c => ( c.SeatPosition ?? c.GameObject ).LocalPosition.Distance( pivot ) );
+		}
+		// Armed, the driver looks all round through the gun's sight
+		if ( go.Components.GetAll<MgsvVehicleGun>().Any() && drive.Seat is { } driverChair ) driverChair.YawRange = new Vector2( -180f, 180f );
+		Sounds( go, model );
+		Lights( go, rig, bounds );
 
 		var life = go.AddComponent<MgsvVehicle>();
 		life.DisplayName = Title;
@@ -239,6 +269,56 @@ internal sealed class VehiclePrefab( VehicleDef def, string modelPath ) : Resour
 		life.DamageSmokePoint = Point( rig, smoke, bounds );
 		life.BrokenSmoke = broken?.Effect;
 		life.BrokenSmokePoint = Point( rig, broken, bounds );
+		life.CrewKind = def.Id.StartsWith( "east", StringComparison.OrdinalIgnoreCase ) ? "svs0" : "pfs0";
+	}
+
+	/// <summary>The body's sounds in the vehicle bank (Play_sfx_c_&lt;body&gt;_engine ...): its engine, its class's horn, the skid.</summary>
+	void Sounds( GameObject go, Model model )
+	{
+		var sounds = go.AddComponent<MgsvVehicleSounds>();
+		sounds.EngineEvent = $"Play_sfx_c_{def.Code}_engine";
+		sounds.EngineStopEvent = $"Play_sfx_c_{def.Code}_engine_kill";
+		sounds.HornEvent = def.Code switch { "plv" or "slv" => "Play_sfx_c_horn_lv", "nmt" or "smt" => "Play_sfx_c_horn_mt", _ => "Play_sfx_c_horn_av" };
+		sounds.SkidEvent = def.Tracked ? null : "Play_sfx_c_lv_skid_l";
+	}
+
+	/// <summary>Headlights and tail lamps at the body's light points, its exhaust, with the .parts' effects.</summary>
+	void Lights( GameObject go, VehicleLoader.Rig rig, BBox bounds )
+	{
+		var lights = go.AddComponent<MgsvVehicleLights>();
+		const float m = SoldierSettings.Metre;
+		foreach ( var (name, head) in new[] { ("CNP_light_l0", true), ("CNP_light_r0", true), ("CNP_light_l1", false), ("CNP_light_r1", false) } )
+		{
+			if ( rig is null || !rig.Points.TryGetValue( name, out var place ) ) continue;
+			var lamp = new GameObject( go, true, name.Substring( 4 ) );
+			lamp.LocalTransform = new global::Transform( place.Position, head ? Rotation.FromPitch( 4f ) : Rotation.FromYaw( 180f ) );
+			if ( head )
+			{
+				var spot = lamp.AddComponent<SpotLight>();
+				spot.Radius = 40f * m;
+				spot.ConeOuter = 38f;
+				spot.ConeInner = 22f;
+				spot.LightColor = new Color( 1f, 0.93f, 0.78f ) * 1.6f;
+				spot.Shadows = true;
+				spot.Enabled = false;
+				lights.Heads.Add( lamp );
+			}
+			else
+			{
+				var glow = lamp.AddComponent<PointLight>();
+				glow.Radius = 2.5f * m;
+				glow.LightColor = new Color( 1f, 0.05f, 0.02f );
+				glow.Shadows = false;
+				glow.Enabled = false;
+				lights.Tails.Add( lamp );
+			}
+		}
+		lights.HeadEffect = def.Effects.FirstOrDefault( e => e.Part == "HeadLightL" )?.Effect;
+		lights.TailEffect = def.Effects.FirstOrDefault( e => e.Part == "TailLamp" )?.Effect;
+		lights.BreakEffect = def.Effects.FirstOrDefault( e => e.Part == "BreakHeadLightL" )?.Effect;
+		var exhaust = def.Effects.FirstOrDefault( e => e.Part == "ExhaustSmoke" );
+		lights.ExhaustEffect = exhaust?.Effect;
+		if ( exhaust is not null ) lights.ExhaustPoint = Point( rig, exhaust, bounds );
 	}
 
 	/// <summary>
@@ -327,6 +407,8 @@ internal sealed class VehiclePrefab( VehicleDef def, string modelPath ) : Resour
 				gun.BlastEffect = Effects.MgsvEffects.RocketBlast;
 				gun.Crosshair = "UI_rtcl_gndr";
 				gun.Recoil = 0.15f;
+				gun.ShotEvent = "Play_sfx_c_cannon_fire";
+				gun.ReloadEvent = "Play_sfx_c_cannon_reload";
 			}
 			else if ( gun.Shell )
 			{
@@ -334,6 +416,7 @@ internal sealed class VehiclePrefab( VehicleDef def, string modelPath ) : Resour
 				gun.BlastEffect = Effects.MgsvEffects.UavExplosionSmall;
 				gun.Crosshair = "UI_rtcl_mcn";
 				gun.RoundScale = 0.04f;
+				gun.ShotEvent = "Play_sfx_c_30mm_mg_fire";
 			}
 			else
 			{
@@ -341,6 +424,12 @@ internal sealed class VehiclePrefab( VehicleDef def, string modelPath ) : Resour
 				gun.Crosshair = "UI_rtcl_mcn";
 				gun.ShotSound = "ar00";
 				gun.Spread = 0.6f;
+			}
+			// The main turret whines as it turns (the cupola's makes no sound in the bank)
+			if ( gun.Slot == 0 && gun.TurretBone is not null )
+			{
+				gun.TurnEvent = "Play_sfx_c_turret_rot_start_lp";
+				gun.TurnStopEvent = "Play_sfx_c_turret_rot_stop";
 			}
 		}
 	}

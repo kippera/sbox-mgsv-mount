@@ -12,6 +12,9 @@ namespace FoxEngine.Npc;
 /// <item>Below half its life its DamageSmoke rises, below a quarter its BrokenSmoke (the .parts' effects, at their points).</item>
 /// <item>At none it blows up (a ground explosion, the game's ATK_VehicleBlast round it), whoever's in it is thrown out
 /// and hurt by the blast, it stops driving and stays a burnt wreck, smoking.</item>
+/// <item>Its crew (mgsv_vehicle_crew): an armed vehicle comes with a soldier of its army at the guns (the east's
+/// Soviets, the west's PF), who fights from there (<see cref="MgsvVehicleDrive.GunnerSeat"/>); at 2 every vehicle has a
+/// soldier at the wheel too, who stays put. A player who takes the wheel throws out any crew hostile to them.</item>
 /// </list>
 /// </summary>
 public sealed class MgsvVehicle : Component, Component.IDamageable
@@ -31,6 +34,12 @@ public sealed class MgsvVehicle : Component, Component.IDamageable
 	[Property, Group( "MGSV Effects" )] public Vector3 BrokenSmokePoint { get; set; }
 
 	[Sync( SyncFlags.FromHost )] public bool Wrecked { get; private set; }
+
+	[ConVar( "mgsv_vehicle_crew", Help = "MGSV vehicles come crewed: 0 empty, 1 a soldier at an armed vehicle's guns, 2 a driver in every vehicle too" )]
+	public static int CrewSetting { get; set; } = 1;
+
+	/// <summary>The soldiers that crew it: their bodies' prefix ("svs0" Soviet, "pfs0" PF).</summary>
+	[Property, Group( "MGSV" )] public string CrewKind { get; set; }
 
 	public const string Explosion = MgsvEffects.UavExplosion;
 
@@ -66,6 +75,7 @@ public sealed class MgsvVehicle : Component, Component.IDamageable
 	{
 		if ( !Networking.IsHost || Wrecked || damage.Damage <= 0f || damage.Tags.Has( VehicleRoundTag ) ) return;
 		bool explosion = damage.Tags.Has( "explosion" );
+		if ( !explosion && !damage.Tags.Has( "melee" ) ) GetComponent<MgsvVehicleDrive>()?.ShotAt( damage.Position );
 		float impact = explosion ? 5500f : damage.Tags.Has( "melee" ) ? 100f : 300f;
 		float game = damage.Damage * MathF.Max( SoldierSettings.DamageTaken, 1f );
 		float applied = game * MathF.Min( impact / MathF.Max( Resistance, 1f ), 1f );
@@ -103,8 +113,55 @@ public sealed class MgsvVehicle : Component, Component.IDamageable
 		if ( GetComponent<Rigidbody>() is { } body ) body.ApplyImpulse( Vector3.Up * body.Mass * 150f );
 	}
 
+	// The crew: soldiers spawned with it, seated once they're in the world
+
+	bool crewed;
+	TimeSince sinceSpawned;
+	readonly List<(MgsvSoldier Soldier, BaseChair Seat)> boarding = new();
+
+	void Crew()
+	{
+		if ( !crewed && sinceSpawned > 0.5f )
+		{
+			crewed = true;
+			var drive = GetComponent<MgsvVehicleDrive>();
+			if ( CrewSetting >= 1 && drive?.GunnerSeat is { } gunnerSeat && Components.GetAll<MgsvVehicleGun>().Any() ) Board( gunnerSeat );
+			if ( CrewSetting >= 2 && drive?.Seat is { } driverSeat ) Board( driverSeat );
+		}
+		for ( int i = boarding.Count - 1; i >= 0; i-- )
+		{
+			var (soldier, seat) = boarding[i];
+			if ( !soldier.IsValid() || !seat.IsValid() || soldier.IsSeated || Wrecked ) { boarding.RemoveAt( i ); continue; }
+			if ( !seat.IsOccupied ) soldier.EnterSeat( seat );
+		}
+		// The wheel taken: hostile crew out
+		if ( GetComponent<MgsvVehicleDrive>()?.Seat?.GetOccupant() is { } player )
+			foreach ( var chair in GetComponentsInChildren<BaseChair>( true ) )
+				if ( chair.GetOccupant<Sandbox.Npcs.BaseNpc>() is { } npc && npc.GetDisposition( player.GameObject ) == Sandbox.Npcs.Disposition.Hostile ) npc.ExitSeat( null );
+	}
+
+	/// <summary>Host: a soldier of its army spawned by the seat, to sit in it.</summary>
+	void Board( BaseChair seat )
+	{
+		if ( Effects.MgsvEffects.Mount is not { } mount || string.IsNullOrEmpty( CrewKind ) ) return;
+		List<string> choices;
+		lock ( mount.SoldierPrefabs )
+			choices = mount.SoldierPrefabs.Where( p => System.IO.Path.GetFileName( p.Id ).StartsWith( CrewKind + "_", StringComparison.OrdinalIgnoreCase )
+				&& !p.Id.Contains( "_dds", StringComparison.OrdinalIgnoreCase ) && !p.Id.Contains( "_unq", StringComparison.OrdinalIgnoreCase ) ).Select( p => p.Prefab ).ToList();
+		if ( choices.Count == 0 ) return;
+		var at = ( seat.SeatPosition ?? seat.GameObject ).WorldTransform;
+		GameObject go;
+		try { go = GameObject.Clone( choices[Game.Random.Int( 0, choices.Count - 1 )], new global::Transform( at.Position, at.Rotation ), null, true, null ); }
+		catch ( Exception e ) { Log.Warning( $"MGSV vehicle {DisplayName}: its crew didn't spawn: {e.Message}" ); return; }
+		if ( go is null ) return;
+		go.NetworkSpawn();
+		if ( go.GetComponent<MgsvSoldier>() is { } soldier ) boarding.Add( (soldier, seat) );
+		else go.Destroy();
+	}
+
 	protected override void OnUpdate()
 	{
+		if ( Networking.IsHost ) Crew();
 		// Smoke by life, on every machine (life is synced)
 		float share = MaxHealth > 0f ? Health / MaxHealth : 1f;
 		Smoke( ref damageSmoke, DamageSmoke, DamageSmokePoint, share < 0.5f );
