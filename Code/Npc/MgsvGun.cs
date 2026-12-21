@@ -29,6 +29,13 @@ public sealed class MgsvGun : BaseCombatWeapon
 	[Property, Group( "MGSV" )] public string Flash { get; set; }
 	[Property, Group( "MGSV" )] public Vector3 MuzzlePoint { get; set; }
 
+	/// <summary>
+	/// The sight line on the model (the gun's or its sight part's rear_sight and front_sight points; zero when it has
+	/// none): raised to the eye, the gun is held so it runs straight out of the eye.
+	/// </summary>
+	[Property, Group( "MGSV" )] public Vector3 RearSight { get; set; }
+	[Property, Group( "MGSV" )] public Vector3 FrontSight { get; set; }
+
 	/// <summary>The scope's zoom (0: iron sights).</summary>
 	[Property, Group( "MGSV" )] public float ScopeZoom { get; set; }
 
@@ -39,6 +46,29 @@ public sealed class MgsvGun : BaseCombatWeapon
 	[Property, Group( "MGSV" )] public bool Shell { get; set; }
 	[Property, Group( "MGSV" )] public float BlastRadius { get; set; }
 	[Property, Group( "MGSV" )] public float BlastDamage { get; set; }
+
+	/// <summary>
+	/// A launcher's round (<see cref="MgsvProjectile"/>): its model, launch speed and fall (engine units a second, and a
+	/// second squared, from its bullet row), the farthest it flies before bursting on its own (0: until it lands), its
+	/// blast and trail effects.
+	/// </summary>
+	[Property, Group( "MGSV Round" )] public string RoundModel { get; set; }
+	[Property, Group( "MGSV Round" )] public float RoundSpeed { get; set; }
+	[Property, Group( "MGSV Round" )] public float RoundGravity { get; set; }
+	[Property, Group( "MGSV Round" )] public float RoundMaxDistance { get; set; }
+	[Property, Group( "MGSV Round" )] public string RoundBlast { get; set; }
+	[Property, Group( "MGSV Round" )] public string RoundTrail { get; set; }
+
+	/// <summary>A guided missile launcher: aimed at something for <see cref="LockSeconds"/> it locks on, and its missile steers for it.</summary>
+	[Property, Group( "MGSV Round" )] public bool Guided { get; set; }
+	[Property, Group( "MGSV Round" )] public float RoundCruiseSpeed { get; set; }
+
+	/// <summary>Rounds a pull fires, each at the next lock (the Honey Bee's salvo); and as many locks at once.</summary>
+	[Property, Group( "MGSV Round" )] public int Salvo { get; set; } = 1;
+
+	/// <summary>The launcher's back blast (.vfx) and where it leaves the model.</summary>
+	[Property, Group( "MGSV Round" )] public string BackFire { get; set; }
+	[Property, Group( "MGSV Round" )] public Vector3 BackFirePoint { get; set; }
 
 	/// <summary>The gun's model as it lies in the world, shown only while nobody holds it.</summary>
 	[Property, Group( "MGSV" )] public GameObject Dropped { get; set; }
@@ -72,7 +102,8 @@ public sealed class MgsvGun : BaseCombatWeapon
 		{
 			SoldierArms.Prepare( SoundRoot, player: true );
 			if ( Flash is not null ) MgsvEffects.Preload( new[] { Flash } );
-			if ( Shell ) MgsvEffects.Preload( new[] { MgsvEffects.GrenadeBlast } );
+			if ( Shell ) MgsvEffects.Preload( new[] { RoundBlast ?? MgsvEffects.GrenadeBlast, RoundTrail, BackFire }.Where( n => n is not null ) );
+			if ( Shell && RoundBlast is not null ) MgsvEffects.AllowBroadcast( new[] { RoundBlast } );
 		}
 	}
 
@@ -84,6 +115,7 @@ public sealed class MgsvGun : BaseCombatWeapon
 		if ( !IsReloading && StatReloadTime > 0f ) ReloadTime = Clip1 == 0 ? StatReloadTime * EmptyReloadScale : StatReloadTime;
 		if ( IsProxy ) return;
 		Aiming = IsHeld && Input.Down( "attack2" ) && !IsReloading;
+		UpdateLocks();
 		raise = MathX.Approach( raise, Aiming ? 1f : 0f, Time.Delta * 6f );
 		float t = raise * raise * ( 3f - 2f * raise );
 		// Through a scope there is only the scope's view
@@ -91,7 +123,7 @@ public sealed class MgsvGun : BaseCombatWeapon
 		if ( arms.IsValid() )
 		{
 			// Raised: the arms move so the gun goes from where it rests to under the eye, its barrel on the crosshair
-			var aim = new global::Transform( new Vector3( MathF.Max( restingGun.Position.x, 4f ), 0f, EyeOffset.z ) );
+			var aim = SightAim ?? new global::Transform( new Vector3( MathF.Max( restingGun.Position.x, 4f ), 0f, EyeOffset.z ) );
 			var turn = aim.Rotation * restingGun.Rotation.Inverse;
 			var shift = aim.Position - turn * restingGun.Position;
 			var sway = Sway( t );
@@ -103,10 +135,30 @@ public sealed class MgsvGun : BaseCombatWeapon
 		else if ( viewGun.IsValid() )
 		{
 			var sway = Sway( t );
-			viewGun.LocalPosition = Vector3.Lerp( HipOffset, EyeOffset, t ) + sway.Position;
-			viewGun.LocalRotation = sway.Rotation;
+			var aim = SightAim ?? new global::Transform( EyeOffset );
+			viewGun.LocalPosition = Vector3.Lerp( HipOffset, aim.Position, t ) + sway.Position;
+			viewGun.LocalRotation = sway.Rotation * Rotation.Slerp( Rotation.Identity, aim.Rotation, t );
 			viewGun.Enabled = !scoped;
 			if ( gunParts.IsValid() && !IsResting( gunParts.Sequence.Name ) && gunParts.Sequence.IsFinished ) PlayParts( RestClip, 1f );
+		}
+	}
+
+	/// <summary>How far ahead of the eye the rear sight sits raised (engine units): a handgun at arm's length, a long gun on the cheek.</summary>
+	const float HandgunSightDistance = 13f, RifleSightDistance = 5.5f;
+
+	/// <summary>
+	/// Where the gun goes raised to the eye (view space) so its sights line up on the crosshair: the rear sight just
+	/// ahead of the eye, the front sight straight beyond it. Null when the model has no sights.
+	/// </summary>
+	global::Transform? SightAim
+	{
+		get
+		{
+			var line = FrontSight - RearSight;
+			if ( line.x < 0.5f ) return null;
+			var turn = Rotation.LookAt( line.Normal ).Inverse;
+			float distance = HoldType == "pistol" ? HandgunSightDistance : RifleSightDistance;
+			return new global::Transform( new Vector3( distance, 0f, 0f ) - turn * RearSight, turn );
 		}
 	}
 
@@ -389,12 +441,18 @@ public sealed class MgsvGun : BaseCombatWeapon
 		var direction = FirstPerson && Holder is PlayerController pc ? pc.EyeAngles.Forward : GetShotDirection( ref shot );
 		if ( direction.IsNearZeroLength ) direction = muzzle.Rotation.Forward;
 		if ( Flash is not null ) MgsvEffects.Play( Flash, muzzle.Position, Rotation.LookAt( direction ) );
+		// A launcher's back blast, out of the back of the tube
+		if ( BackFire is not null && ( FirstPerson ? viewGun : WorldModel ) is { } shown && shown.IsValid() )
+			MgsvEffects.Play( BackFire, shown.WorldTransform.PointToWorld( BackFirePoint ), Rotation.LookAt( -direction ) );
 		if ( arms.IsValid() ) PlayArms( Resource.PlayerArmsLoader.Fire, PrimaryDelay );
 		else PlayParts( PartsClip( Resource.PlayerArmsLoader.Fire ), 1f );
 		SoldierArms.PlayShot( SoundRoot, muzzle.Position, player: true, volume: Volume );
 	}
 
-	/// <summary>Bullets as the engine fires them; a launcher's shell flies to where the eye is on and bursts there.</summary>
+	/// <summary>
+	/// Bullets as the engine fires them; a launcher's round flies from the muzzle toward what the eye is on
+	/// (<see cref="MgsvProjectile"/>), a guided one at what it's locked on to, a salvo one round a lock.
+	/// </summary>
 	public override void PrimaryAttack()
 	{
 		if ( !Shell )
@@ -409,27 +467,110 @@ public sealed class MgsvGun : BaseCombatWeapon
 			.WithoutTags( "trigger", "playerclip" )
 			.Run();
 		ShootEffects( new ShotEffect( tr.EndPosition, false, -ray.Forward, null, null, null, false ) );
-		Burst( tr.EndPosition - ray.Forward * 8f );
+		// From the muzzle, unless that's behind a wall the eye is past; toward the point under the crosshair
+		var origin = ray.Position + ray.Forward * 24f;
+		var direction = ( tr.EndPosition - origin ).Normal;
+		if ( direction.IsNearZeroLength || Vector3.Dot( direction, ray.Forward ) < 0.5f ) direction = ray.Forward;
+		var targets = locks.Where( t => t.IsValid() ).ToList();
+		Launch( origin, direction, targets.ElementAtOrDefault( 0 ), targets.ElementAtOrDefault( 1 ), targets.ElementAtOrDefault( 2 ), targets.ElementAtOrDefault( 3 ) );
+		locks.Clear();
+		lockProgress = 0f;
 	}
 
-	/// <summary>Host: the shell bursts, hurting everyone around not shielded, with the hand grenade's blast.</summary>
+	/// <summary>Host: the round(s) leave; a salvo fans out a little, each after the next lock (or all at the one).</summary>
 	[Rpc.Host]
-	void Burst( Vector3 at )
+	void Launch( Vector3 origin, Vector3 direction, GameObject first, GameObject second, GameObject third, GameObject fourth )
 	{
-		if ( BlastDamage > 0f && BlastRadius > 0f )
+		// The shot must leave from near its holder
+		if ( Owner is { } holder && holder.GameObject.IsValid() && holder.GameObject.WorldPosition.Distance( origin ) > 200f ) return;
+		var targets = new[] { first, second, third, fourth }.Where( t => t.IsValid() ).ToList();
+		int count = Math.Clamp( Salvo, 1, 8 );
+		var basis = Rotation.LookAt( direction );
+		for ( int i = 0; i < count; i++ )
 		{
-			var blast = new GameObject( true, "mgsv_shell_blast" );
-			blast.WorldPosition = at;
-			var damage = blast.AddComponent<RadiusDamage>();
-			damage.Radius = BlastRadius;
-			damage.DamageAmount = BlastDamage;
-			damage.Occlusion = true;
-			damage.DamageTags?.Add( "explosion" );
-			damage.Attacker = Attacker;
-			damage.Apply();
-			blast.Destroy();
+			var target = Guided && targets.Count > 0 ? targets[i % targets.Count] : null;
+			// The salvo spreads round the aim (a ring of a few degrees), each from its own place in the pod
+			var spread = count > 1 ? Rotation.From( -3f + 2f * ( i / 2 ), ( i % 2 == 0 ? -1f : 1f ) * 3f, 0f ) : Rotation.Identity;
+			var offset = count > 1 ? basis * new Vector3( 0f, ( i % 2 == 0 ? -1f : 1f ) * 3f, ( i / 2 ) * 3f ) : Vector3.Zero;
+			MgsvProjectile.Launch( this, origin + offset, ( basis * spread ).Forward, target );
 		}
-		MgsvEffects.Broadcast( MgsvEffects.GrenadeBlast, at, Rotation.FromYaw( Game.Random.Float( 0f, 360f ) ) );
+	}
+
+	/// <summary>Who its rounds are fired by (the blast's attacker).</summary>
+	internal GameObject Shooter => Attacker;
+
+	// Lock-on (a guided launcher, on its holder's machine): what's locked, what the aim is on and for how long
+
+	readonly List<GameObject> locks = new();
+	GameObject lockCandidate;
+	float lockProgress;
+
+	/// <summary>Seconds on a target to lock it; how far off the aim (degrees) a target can be.</summary>
+	const float LockSeconds = 1f, LockCone = 4f;
+
+	/// <summary>The targets locked on to (for the HUD), and the one being locked and how far (0-1).</summary>
+	public IReadOnlyList<GameObject> Locks => locks;
+	public GameObject Locking => lockCandidate;
+	public float LockProgress => lockProgress;
+
+	/// <summary>Raised to the eye: the aim held on a target locks it, up to <see cref="Salvo"/> of them; lowered, the locks go.</summary>
+	void UpdateLocks()
+	{
+		locks.RemoveAll( t => !t.IsValid() || IsDead( t ) );
+		if ( !Guided || !Aiming )
+		{
+			locks.Clear();
+			lockCandidate = null;
+			lockProgress = 0f;
+			return;
+		}
+		var candidate = FindLockTarget();
+		if ( candidate != lockCandidate ) lockProgress = 0f;
+		lockCandidate = candidate;
+		if ( candidate is null || locks.Contains( candidate ) && locks.Count >= Math.Max( Salvo, 1 ) ) return;
+		lockProgress += Time.Delta / LockSeconds;
+		if ( lockProgress < 1f ) return;
+		lockProgress = 0f;
+		locks.Add( candidate );
+		while ( locks.Count > Math.Max( Salvo, 1 ) ) locks.RemoveAt( 0 );
+		SoldierArms.PlayEvent( LockSound, WorldPosition, HandlingVolume );
+	}
+
+	/// <summary>The lock-on tone (the HUD's lock sound in the game's banks; nothing when it isn't there).</summary>
+	static readonly uint LockSound = 0;
+
+	static bool IsDead( GameObject target ) => target.Components.Get<Sandbox.Npcs.BaseNpc>() is { } npc && npc.Health <= 0;
+
+	/// <summary>
+	/// What the aim is on, within <see cref="LockCone"/> and the launcher's range and in sight: a soldier or other NPC
+	/// (the UAV), another player, or anything heavy that moves (a vehicle's body).
+	/// </summary>
+	GameObject FindLockTarget()
+	{
+		var ray = AimRay;
+		float range = RoundMaxDistance > 0f ? RoundMaxDistance : 250f * SoldierSettings.Metre;
+		var self = ( Owner?.GameObject ?? GameObject ).Root;
+		GameObject best = null;
+		float bestAngle = LockCone;
+		var candidates = Scene.GetAllComponents<Sandbox.Npcs.BaseNpc>().Where( n => n.Health > 0 ).Select( n => n.GameObject )
+			.Concat( Scene.GetAllComponents<PlayerController>().Select( p => p.GameObject ) )
+			.Concat( Scene.GetAllComponents<Rigidbody>().Where( b => b.Mass >= 400f ).Select( b => b.GameObject ) )
+			.Where( g => g.IsValid() && g.Root != self ).Distinct();
+		foreach ( var go in candidates )
+		{
+			var bounds = go.GetBounds();
+			var point = bounds.Size.Length > 1f ? bounds.Center : go.WorldPosition + Vector3.Up * SoldierSettings.Metre;
+			var to = point - ray.Position;
+			float distance = to.Length;
+			if ( distance > range || distance < 1f ) continue;
+			float angle = MathF.Acos( Math.Clamp( Vector3.Dot( to / distance, ray.Forward ), -1f, 1f ) ) * 180f / MathF.PI;
+			if ( angle >= bestAngle ) continue;
+			var sight = Scene.Trace.Ray( ray.Position, point ).IgnoreGameObjectHierarchy( self ).WithoutTags( "trigger", "playerclip", "debris" ).Run();
+			if ( sight.Hit && sight.GameObject is { } blocker && blocker.Root != go.Root ) continue;
+			best = go;
+			bestAngle = angle;
+		}
+		return best;
 	}
 
 	/// <summary>Raised to the eye: a little closer; through a scope, its zoom.</summary>

@@ -41,13 +41,27 @@ public static class MgsvEffects
 	public const string UavBrokenSmoke = "fx_tpp_smkmchbrk01_m1LG";
 	public const string UavExplosion = "fx_tpp_expgrnd01_s2LG";
 	public const string UavExplosionSmall = "fx_tpp_expuav01_s2";
+	public const string RocketTrail = "fx_tpp_rpgsmklin01lop_s0FG";
+	public const string RocketBlast = "fx_tpp_wepexprpg01_s2LG";
+	public const string StunBlast = "fx_tpp_wepstn01_s3";
+	public const string SleepGas = "fx_tpp_wepsmkbmb02_m2MLG";
 
 	/// <summary>Every effect above: the only names the broadcast plays.</summary>
 	static readonly HashSet<string> Known = new( StringComparer.Ordinal )
 	{
 		RifleFlash, GrenadeBlast, SmokePop, Ricochet, UavGunFlash, UavLauncherFlash, UavLamp, UavLight, UavBrokenSmoke,
-		UavExplosion, UavExplosionSmall,
+		UavExplosion, UavExplosionSmall, RocketBlast, StunBlast, SleepGas,
 	};
+
+	/// <summary>
+	/// Lets the broadcast play these too (the player guns' rounds' blasts, from the weapon data every machine reads the
+	/// same way).
+	/// </summary>
+	public static void AllowBroadcast( IEnumerable<string> names )
+	{
+		lock ( Known )
+			foreach ( var name in names ) if ( !string.IsNullOrEmpty( name ) ) Known.Add( name );
+	}
 
 	/// <summary>What a soldier may play.</summary>
 	public static readonly string[] Soldier = { RifleFlash, GrenadeBlast, Ricochet };

@@ -9,6 +9,9 @@ namespace FoxEngine.Formats
 	/// <summary>What a gun's rounds are (the bullet row's BULLET_TYPE_*): a bullet, a shotgun's spread, or a shell that bursts.</summary>
 	public enum GunRound { Bullet, Spread, Shell }
 
+	/// <summary>What a launcher's round does where it lands.</summary>
+	public enum RoundKind { Blast, Smoke, Stun, Sleep, Fulton }
+
 	/// <summary>
 	/// A Phantom Pain gun's numbers as the game's tables give them (stage 5c), read from <see cref="WeaponTables"/> by
 	/// weapon id: the receiver row and its pool rows (base, wobbling, system, sound), the magazine, its bullet and the
@@ -47,6 +50,21 @@ namespace FoxEngine.Formats
 		public string Bullet;
 		public float BulletSpeed;
 
+		/// <summary>A launcher round's fall (m/s², the bullet row's fourth number: 9.8 for grenades and rockets, 4.9 for guided missiles).</summary>
+		public float BulletGravity;
+
+		/// <summary>The farthest the round flies (m; the receiver's base row's fifth number: a rocket's 200, the Honey Bee's 250).</summary>
+		public float MaxRange;
+
+		/// <summary>A guided missile launcher (locks on: CGM 25, the Honey Bee): a missile with no "straight flight" flag in its system row.</summary>
+		public bool Guided;
+
+		/// <summary>A launcher round's blast radius (m; its BlastParameter row's third number: 7 for a 40 mm grenade, 11 for a rocket), 0 when unknown.</summary>
+		public float BlastRadius;
+
+		/// <summary>What a launcher's round does where it lands (by its bullet's name: smoke, stun, sleep gas, Fulton, else a blast).</summary>
+		public RoundKind Kind;
+
 		/// <summary>The attack row: life taken, stamina taken, impact (columns 1, 2, 3), and a dart's sleep (column 4, when it takes no life).</summary>
 		public float Lethal, Stamina, Impact, Sleep;
 
@@ -67,6 +85,7 @@ namespace FoxEngine.Formats
 			var basic = Pool( tables, "receiverParamSetsBase", receiver, 2 );
 			stats.Rpm = Number( basic, 0 );
 			stats.Range = Number( basic, 3 );
+			stats.MaxRange = Number( basic, 4 );
 			if ( Number( basic, 7 ) is float speed && speed > 0f ) stats.ReloadSpeed = speed;
 
 			var wobble = Pool( tables, "receiverParamSetsWobbling", receiver, 3 );
@@ -85,18 +104,15 @@ namespace FoxEngine.Formats
 				_ => GunTrigger.SemiAuto,
 			};
 
+			stats.Guided = stats.EquipType == "EQP_TYPE_Missile" && Number( system, 3 ) == 0f;
 			var magazine = tables.Row( "magazine", gun.Magazine );
+			// A standalone grenade launcher has no magazine of its own: its rounds are its under-barrel part's (the
+			// underBarrel row: id, receiver, magazine)
+			if ( magazine == null && tables.Row( "underBarrel", gun.UnderBarrel ) is { } under && Text( under, 2 ) is { } underMagazine )
+				magazine = tables.Row( "magazine", underMagazine );
 			stats.Clip = (int)Number( magazine, 2 );
 			stats.Reserve = (int)Number( magazine, 3 );
-			stats.Bullet = Text( magazine, 4 );
-			var bullet = tables.Row( "bullet", stats.Bullet );
-			stats.BulletSpeed = Number( bullet, 1 );
-			stats.Round = Text( bullet, 9 ) switch
-			{
-				"BULLET_TYPE_SPREAD" => GunRound.Spread,
-				"BULLET_TYPE_SHELL" => GunRound.Shell,
-				_ => GunRound.Bullet,
-			};
+			stats.UseBullet( tables, Text( magazine, 4 ) );
 
 			if ( receiver[1] is string attack && tables.Damage.TryGetValue( attack, out var damage ) )
 			{
@@ -145,6 +161,35 @@ namespace FoxEngine.Formats
 		public override string ToString() =>
 			$"{WeaponId}: {EquipType} {Trigger} {Rpm:0} rpm, {Clip}+{Reserve} {Bullet} ({Round}, {BulletSpeed:0} m/s), range {Range:0} m, "
 			+ $"spread {SpreadMin:0.##}-{SpreadMax:0.##} (+{SpreadPerShot:0.##}/shot, -{SpreadRecovery:0.##}/s), damage {Lethal:0} lethal {Stamina:0} stamina {Sleep:0} sleep {Impact:0} impact"
-			+ ( ScopeZoom > 0 ? $", scope x{ScopeZoom:0.#}" : "" ) + $", sound {SoundRoot ?? "-"}";
+			+ ( ScopeZoom > 0 ? $", scope x{ScopeZoom:0.#}" : "" ) + $", sound {SoundRoot ?? "-"}"
+			+ ( Round == GunRound.Shell ? $", round falls {BulletGravity:0.#} m/s2, flies at most {MaxRange:0} m{( Guided ? ", guided" : "" )}, {Kind} {BlastRadius:0.#} m" : "" );
+
+		/// <summary>Takes <paramref name="bulletId"/>'s row: its speed, fall, kind of round and blast.</summary>
+		public void UseBullet( WeaponTables tables, string bulletId )
+		{
+			Bullet = bulletId;
+			var bullet = tables.Row( "bullet", bulletId );
+			BulletSpeed = Number( bullet, 1 );
+			BulletGravity = Number( bullet, 3 );
+			BlastRadius = Text( bullet, 10 ) is { } blastId && tables.Blasts.TryGetValue( blastId, out var blastRow ) ? Number( blastRow, 2 ) : 0f;
+			Kind = KindOf( bulletId );
+			Round = Text( bullet, 9 ) switch
+			{
+				"BULLET_TYPE_SPREAD" => GunRound.Spread,
+				"BULLET_TYPE_SHELL" or "BULLET_TYPE_BLAST" => GunRound.Shell,
+				_ => GunRound.Bullet,
+			};
+		}
+
+		/// <summary>A round's kind by its bullet id ("BL_20mmSmoke", "BL_ms02Sleep", "BL_ms02Fulton"; the rest burst).</summary>
+		public static RoundKind KindOf( string bullet )
+		{
+			if ( bullet is null ) return RoundKind.Blast;
+			if ( bullet.Contains( "Smoke", StringComparison.OrdinalIgnoreCase ) ) return RoundKind.Smoke;
+			if ( bullet.Contains( "Stun", StringComparison.OrdinalIgnoreCase ) ) return RoundKind.Stun;
+			if ( bullet.Contains( "Sleep", StringComparison.OrdinalIgnoreCase ) ) return RoundKind.Sleep;
+			if ( bullet.Contains( "Fulton", StringComparison.OrdinalIgnoreCase ) ) return RoundKind.Fulton;
+			return RoundKind.Blast;
+		}
 	}
 }

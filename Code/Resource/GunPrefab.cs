@@ -10,7 +10,7 @@ namespace FoxEngine.Resource;
 /// hand and lying in the world, its muzzle point and flash, and its ammunition (one shared reserve per bullet type,
 /// <see cref="AmmoLoader"/>).
 /// </summary>
-internal sealed class GunPrefab( WeaponRecipe recipe, GunStats stats, string modelPath, string ammoPath, string armsPath, string viewPath ) : ResourceLoader<FoxMount>
+internal sealed class GunPrefab( WeaponRecipe recipe, GunStats stats, string modelPath, string ammoPath, string armsPath, string viewPath, string roundPath ) : ResourceLoader<FoxMount>
 {
 	/// <summary>Where a shot reaches (the game's effective ranges are for its aim assist; rounds fly on).</summary>
 	const float RangeMetres = 400f;
@@ -18,16 +18,24 @@ internal sealed class GunPrefab( WeaponRecipe recipe, GunStats stats, string mod
 	/// <summary>Shotgun pellets a shell (the tables give the spread, not the count).</summary>
 	const int Pellets = 8;
 
-	/// <summary>A launcher shell's burst, metres.</summary>
+	/// <summary>A launcher shell's burst when its blast row isn't found, metres.</summary>
 	const float BlastMetres = 5f;
+
+	/// <summary>Missiles the Honey Bee fires a pull (the tables don't say; the game's pod fans out a salvo).</summary>
+	const int HoneyBeeSalvo = 4;
 
 	/// <summary>Registers a prefab per gun with stats under entities/weapons/ and an ammo type per bullet; returns how many guns.</summary>
 	internal static int Register( FoxMount host, MountContext context, HashSet<string> taken, WeaponTables tables, IEnumerable<WeaponRecipe> recipes )
 	{
 		int count = 0;
 		var ammo = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
-		var guns = recipes.Where( r => r.WeaponId is not null ).Select( r => (Recipe: r, Stats: GunStats.For( tables, r.WeaponId )) )
+		var guns = recipes.Where( r => r.WeaponId is not null ).Select( r => (Recipe: r, Stats: GunStats.For( tables, r.WeaponId ) ?? Borrowed( tables, r )) )
 			.Where( g => g.Stats is { Rpm: > 0f } ).ToList();
+		// The launchers' rounds: each model by name (the .fmdl files in the packages)
+		var roundModels = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
+		foreach ( var file in host.Packages?.WithExtension( "fmdl" ) ?? (IReadOnlyList<PackagedFile>)Array.Empty<PackagedFile>() )
+			if ( file.Named && System.IO.Path.GetFileNameWithoutExtension( file.Path ) is { } name && ( name.Contains( "_ammo", StringComparison.Ordinal ) || name.StartsWith( "bu0", StringComparison.Ordinal ) ) )
+				roundModels.TryAdd( name, $"mount://{host.Ident}/{PropCatalog.ResourcePath( file.Path, file.Named )}.vmdl" );
 		// Snake's arms in first person, one model per gun family the game has his clips for
 		var arms = PlayerArmsLoader.Register( host, context, taken, guns.Select( g => (PlayerArms.Family( g.Recipe ), g.Stats.Trigger == GunTrigger.Cocking) ) );
 		// Each gun in view with its moving parts, playing the clips its family's arms play (the same shot: by the family's majority)
@@ -61,12 +69,47 @@ internal sealed class GunPrefab( WeaponRecipe recipe, GunStats stats, string mod
 				viewPath = $"mount://{host.Ident}/{GunViewLoader.PathFor( recipe )}";
 			}
 			var loader = new GunPrefab( recipe, stats, $"mount://{host.Ident}/{recipe.Id}.vmdl", ammoPath,
-				family is not null && arms.TryGetValue( family, out var armsPath ) ? armsPath : null, viewPath );
+				family is not null && arms.TryGetValue( family, out var armsPath ) ? armsPath : null, viewPath,
+				stats.Round == GunRound.Shell && RoundName( recipe, family ) is { } round && roundModels.TryGetValue( round, out var roundPath ) ? roundPath : null );
 			loader.Tags.Add( "weapon" );
 			context.Add( ResourceType.PrefabFile, path, loader );
 			count++;
 		}
 		return count;
+	}
+
+	/// <summary>
+	/// The model a launcher's round is drawn with: its magazine part's (a rocket's grade: "ms00_ammo1_def"), else its
+	/// family's first missile ("ms03_ammo0_def"), else the 40 mm grenade ("bu01_main0_def": the grenade launchers and
+	/// the grenade pistol).
+	/// </summary>
+	static string RoundName( WeaponRecipe recipe, string family )
+	{
+		var magazine = recipe.Parts.FirstOrDefault( p => p.Slot == WeaponSlot.Magazine && p.Parts is not null );
+		if ( magazine is not null )
+		{
+			string name = System.IO.Path.GetFileNameWithoutExtension( magazine.Parts );
+			int variation = name.LastIndexOf( "_v", StringComparison.Ordinal );
+			if ( variation > 0 ) name = name.Substring( 0, variation );
+			if ( name.Contains( "_ammo", StringComparison.Ordinal ) ) return name;
+		}
+		if ( family is { Length: 4 } && family.StartsWith( "ms", StringComparison.OrdinalIgnoreCase ) ) return family.ToLowerInvariant() + "_ammo0_def";
+		return "bu01_main0_def";
+	}
+
+	/// <summary>
+	/// Numbers for a gun the tables give none (no gunBasic row): the CGM 25, which fires BL_ms01 missiles from the
+	/// Honey Bee's receiver (the same guided launcher system), one in the tube and eight carried (its EQP_BL_ms01 box).
+	/// </summary>
+	static GunStats Borrowed( WeaponTables tables, WeaponRecipe recipe )
+	{
+		if ( PlayerArms.Family( recipe ) != "ms01" || GunStats.For( tables, "WP_Com_ms_010" ) is not { } stats ) return null;
+		stats.WeaponId = recipe.WeaponId;
+		stats.SoundRoot = tables.FireSoundRoot( recipe.WeaponId ) ?? "ms01";
+		stats.UseBullet( tables, "BL_ms01" );
+		stats.Clip = 1;
+		stats.Reserve = 8;
+		return stats;
 	}
 
 	static byte[] Read( FoxMount host, string path )
@@ -108,6 +151,11 @@ internal sealed class GunPrefab( WeaponRecipe recipe, GunStats stats, string mod
 			var flash = info?.Effects.FirstOrDefault( e => e.Name == "MuzzleFlash" ) ?? info?.Effects.FirstOrDefault( e => e.Name.StartsWith( "MuzzleFlash", StringComparison.Ordinal ) );
 			gun.Flash = flash?.Effect is { } effect ? System.IO.Path.GetFileNameWithoutExtension( effect ) : Effects.MgsvEffects.RifleFlash;
 			gun.ScopeZoom = stats.ScopeZoom;
+			if ( info?.Points.TryGetValue( "rear_sight", out var rear ) == true && info.Points.TryGetValue( "front_sight", out var front ) )
+			{
+				gun.RearSight = rear.Position;
+				gun.FrontSight = front.Position;
+			}
 			gun.HoldBone = "hold_r";
 			gun.HoldType = HoldFor( stats.EquipType );
 			gun.PreferredSlot = SlotFor( stats.EquipType );
@@ -136,9 +184,39 @@ internal sealed class GunPrefab( WeaponRecipe recipe, GunStats stats, string mod
 			gun.NonLethal = !stats.IsLethal;
 			if ( stats.Round == GunRound.Shell )
 			{
+				// A launcher: its round flies as the game's bullet row says and bursts as its blast row does
 				gun.Shell = true;
-				gun.BlastRadius = BlastMetres * SoldierSettings.Metre;
-				gun.BlastDamage = damage;
+				gun.BlastRadius = ( stats.BlastRadius > 0f ? stats.BlastRadius : BlastMetres ) * SoldierSettings.Metre;
+				gun.BlastDamage = stats.Kind == RoundKind.Smoke ? 0f : damage;
+				gun.NonLethal = stats.Kind is RoundKind.Stun or RoundKind.Sleep or RoundKind.Fulton || !stats.IsLethal;
+				gun.RoundModel = roundPath;
+				gun.RoundSpeed = MathF.Max( stats.BulletSpeed, 5f ) * SoldierSettings.Metre;
+				gun.RoundGravity = stats.BulletGravity * SoldierSettings.Metre;
+				gun.Guided = stats.Guided;
+				// A guided missile leaves the tube slowly and its motor takes it on (the game's missiles cross their range in a few seconds)
+				gun.RoundCruiseSpeed = stats.Guided ? 80f * SoldierSettings.Metre : 0f;
+				// Rockets and missiles burst at the launcher's longest range; grenades fly till they land
+				gun.RoundMaxDistance = stats.EquipType == "EQP_TYPE_Missile" && stats.MaxRange > 0f ? stats.MaxRange * SoldierSettings.Metre : 0f;
+				gun.Salvo = PlayerArms.Family( recipe ) == "ms03" ? HoneyBeeSalvo : 1;
+				var active = info?.Effects.FirstOrDefault( e => e.Name == "Active" )?.Effect;
+				var tail = info?.Effects.FirstOrDefault( e => e.Name == "TailSmoke" )?.Effect;
+				var back = info?.Effects.FirstOrDefault( e => e.Name == "BackFire" );
+				gun.RoundBlast = stats.Kind switch
+				{
+					RoundKind.Smoke => Effects.MgsvEffects.SmokePop,
+					RoundKind.Sleep => Effects.MgsvEffects.SleepGas,
+					RoundKind.Stun or RoundKind.Fulton => Effects.MgsvEffects.StunBlast,
+					_ when active is not null => System.IO.Path.GetFileNameWithoutExtension( active ),
+					_ => stats.EquipType == "EQP_TYPE_Missile" ? Effects.MgsvEffects.RocketBlast : Effects.MgsvEffects.GrenadeBlast,
+				};
+				gun.RoundTrail = tail is not null ? System.IO.Path.GetFileNameWithoutExtension( tail )
+					: stats.EquipType == "EQP_TYPE_Missile" ? Effects.MgsvEffects.RocketTrail : null;
+				if ( back?.Effect is not null )
+				{
+					gun.BackFire = System.IO.Path.GetFileNameWithoutExtension( back.Effect );
+					if ( back.Point is not null && info.Points.TryGetValue( back.Point, out var point ) ) gun.BackFirePoint = point.Position;
+				}
+				Effects.MgsvEffects.AllowBroadcast( new[] { gun.RoundBlast } );
 			}
 
 			// Spread, degrees: settled at the least, each shot blooming it toward the most, back in the time the game's

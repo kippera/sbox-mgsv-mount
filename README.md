@@ -432,8 +432,28 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
     (`ammo/mgsv_<bullet>.ammo`).
   - **Damage:** the game's life points over the soldiers' scale (`mgsv_ai_damage_taken`, 30: a rifle's 600 is 20, five
     body hits). Darts and rubber rounds tire instead (their stamina, or a dart's sleep four times over, carried as the
-    soldiers' melee stamina: one dart knocks out). Shotguns fire 8 pellets. Launchers' shells burst where they land
-    (5 m, the hand grenade's blast).
+    soldiers' melee stamina: one dart knocks out). Shotguns fire 8 pellets.
+  - **Launcher rounds** (`MgsvProjectile`; built 2026-12-21, not yet seen in s&box): a grenade launcher's, the grenade
+    pistol's, a rocket launcher's or a missile launcher's round flies as the game's own model (the rocket's grade from
+    its magazine part, `ms00_ammo1_def`; the family's missile, `ms01_ammo0_def` / `ms03_ammo0_def`; the 40 mm grenade
+    `bu01_main0_def`) at its bullet row's speed (grenades 90 m/s, Grom-11 125, FB MR 250) and falling at its gravity
+    (9.8 m/s², the 20 mm rocket grenade 4.5). It bursts where it hits with its blast row's radius
+    (`EquipParameterTables.lua` BlastParameter: grenades 7 m, rockets 11, FB MR's F rounds 13 and 17) and its own
+    effect (the magazine part's Active effect, else the RPG's or the grenade's), trailing the magazine part's tail smoke,
+    and the launcher puffs its BackFire from the back of the tube. Rockets and missiles burst on their own at the
+    launcher's longest range (its base row's fifth number: 200 m, the Honey Bee 250); grenades fly until they land.
+    The round's bullet decides what it does: smoke rounds pop the smoke grenade's cloud and hurt nobody, stun, sleep and
+    Fulton rounds knock out (stamina; a Fulton round doesn't lift anyone away), the rest blast.
+  - **Lock-on:** the CGM 25 and the Honey Bee (the missiles whose system row lacks the straight-flight flag, their
+    bullets launching at 12 m/s) lock on to what the aim is held on for a second while raised (an NPC, a player or
+    anything heavy that moves, within 4° and the launcher's range, in sight). The missile leaves the tube slowly, then
+    its motor takes it to 80 m/s and it turns for the target (140° a second). The Honey Bee fires a salvo of four
+    missiles a pull, fanned out, each after the next of up to four locks (the tables don't give a count; four is
+    this mount's pick). The CGM 25 has no gunBasic row of its own: it takes the Honey Bee's receiver numbers with its
+    own BL_ms01 missiles, one in the tube and eight carried.
+  - **Iron sights:** raised, the gun is held so the line from its `rear_sight` to its `front_sight` point (the sight
+    part's when it has one: a dot sight's or a scope's) runs straight out of the eye, the rear sight 13 units ahead of
+    it for handguns and 5.5 for long guns.
   - **Spread:** the game's least and most, degrees, blooming with each shot and settling in the time its recovery
     rate takes.
   - **First person** (`PlayerArms`, `PlayerArmsLoader`; built 2026-12-21, not yet seen in s&box): Snake's arms and

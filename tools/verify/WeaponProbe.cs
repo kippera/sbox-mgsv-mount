@@ -552,6 +552,12 @@ public static class WeaponProbe
 				// pkg:<text> matches the package instead
 				if ( find.StartsWith( "pkg:" ) ? file.Package.Label.IndexOf( find[4..], StringComparison.OrdinalIgnoreCase ) < 0 : file.Path.IndexOf( find, StringComparison.OrdinalIgnoreCase ) < 0 ) continue;
 				Console.WriteLine( $"{game}: weapons: {file.Path}  {file.Size} bytes  [{file.Package.Label}]" );
+				// WEAPONS_FIND_OUT=dir: write each match there (for looking at outside the project, never into it)
+				if ( Env( "WEAPONS_FIND_OUT" ) is { } findOut )
+				{
+					Directory.CreateDirectory( findOut );
+					File.WriteAllBytes( Path.Combine( findOut, Path.GetFileName( file.Path ) ), packages.Read( file ) );
+				}
 				if ( ++shown >= 400 ) break;
 			}
 			return 0;
@@ -596,6 +602,8 @@ public static class WeaponProbe
 					Console.WriteLine( $"    base {Show( Pool( "receiverParamSetsBase", rc, 2 ) )}  wobble {Show( Pool( "receiverParamSetsWobbling", rc, 3 ) )}" );
 					Console.WriteLine( $"    system {Show( Pool( "receiverParamSetsSystem", rc, 4 ) )}  sound {Show( Pool( "receiverParamSetsSound", rc, 5 ) )}" );
 					Console.WriteLine( $"    barrel {Show( ba )} base {Show( Pool( "barrelParamSetsBase", ba, 1 ) )}" );
+					Console.WriteLine( $"    under barrel {Show( tables.Row( "underBarrel", gun.Receiver ) )} (gunBasic's {gun.UnderBarrel ?? "-"}: {Show( tables.Row( "underBarrel", gun.UnderBarrel ) )}); magazine rows like it: "
+						+ string.Join( " ", tables.PartRows.GetValueOrDefault( "magazine" )?.Keys.Where( k => k.Contains( statsOf ) ) ?? Array.Empty<string>() ) );
 					Console.WriteLine( $"    magazine {Show( am )}  stock {Show( tables.Row( "stock", gun.Stock ) )}  sight {Show( tables.Row( "sight", gun.Sight1 ) )}" );
 					if ( am != null && am.Length > 4 && am[4] is string bl )
 					{

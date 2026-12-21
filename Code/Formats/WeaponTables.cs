@@ -107,6 +107,7 @@ namespace FoxEngine.Formats
 		public const string ChimeraPath = "/Tpp/Scripts/Equip/ChimeraPartsPackageTable.lua";
 		public const string DevelopPath = "/Assets/tpp/motherbase/script/EquipDevelopConstSetting.lua";
 		public const string DamagePath = "/Assets/tpp/level_asset/damage/ParameterTables/DamageParameterTables.lua";
+		public const string BlastPath = "/Assets/tpp/level_asset/weapon/ParameterTables/EquipParameterTables.lua";
 
 		public readonly List<EquipWeaponRow> Equips = new List<EquipWeaponRow>();
 		public readonly Dictionary<string, GunBasicRow> GunBasic = new Dictionary<string, GunBasicRow>( StringComparer.Ordinal );
@@ -138,6 +139,9 @@ namespace FoxEngine.Formats
 		/// <summary>DamageParameterTables' rows by attack id ("ATK_30102"): {id, lethal, stamina, impact, ...}.</summary>
 		public readonly Dictionary<string, object[]> Damage = new Dictionary<string, object[]>( StringComparer.Ordinal );
 
+		/// <summary>EquipParameterTables' BlastParameter rows by blast id ("BLA_ms03"): {id, ?, radius m, ?}.</summary>
+		public readonly Dictionary<string, object[]> Blasts = new Dictionary<string, object[]>( StringComparer.Ordinal );
+
 		/// <summary>
 		/// Reads the tables through <paramref name="read"/> (a game file's bytes by path, null when absent). A table that is
 		/// missing or unreadable is noted in <see cref="Problems"/> and left empty.
@@ -150,6 +154,7 @@ namespace FoxEngine.Formats
 			tables.Run( read, ChimeraPath, "TppEquip.ReloadChimeraPartsInfoTable", tables.ReadChimera );
 			tables.Run( read, DevelopPath, "TppMotherBaseManagement.RegCstDev", null, tables.ReadDevelop );
 			tables.Run( read, DamagePath, "TppDamage.ReloadDamageParameter", tables.ReadDamage );
+			tables.Run( read, BlastPath, "TppEquip.ReloadEquipParameterTables", tables.ReadBlasts );
 			return tables;
 		}
 
@@ -259,6 +264,18 @@ namespace FoxEngine.Formats
 				var values = new object[row.Length];
 				for ( int i = 0; i < row.Length; i++ ) values[i] = row.Array[i] is LuaExternal e ? Id( e ) ?? "" : row.Array[i];
 				if ( values[0] is string id && id.Length > 0 && !Damage.ContainsKey( id ) ) Damage.Add( id, values );
+			}
+		}
+
+		void ReadBlasts( LuaTable table )
+		{
+			if ( !( table.Get( "BlastParameter" ) is LuaTable rows ) ) { Problems.Add( $"{BlastPath}: no BlastParameter" ); return; }
+			foreach ( var item in rows.Array )
+			{
+				if ( !( item is LuaTable row ) || row.Length < 3 ) continue;
+				var values = new object[row.Length];
+				for ( int i = 0; i < row.Length; i++ ) values[i] = row.Array[i] is LuaExternal e ? Id( e ) ?? "" : row.Array[i];
+				if ( values[0] is string id && id.Length > 0 && !Blasts.ContainsKey( id ) ) Blasts.Add( id, values );
 			}
 		}
 
