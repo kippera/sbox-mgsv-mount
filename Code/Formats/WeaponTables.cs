@@ -113,6 +113,12 @@ namespace FoxEngine.Formats
 		/// <summary>Every part table's rows by the row's own id ("receiver" → "RC_10001" → its values, id first), for the stats.</summary>
 		public readonly Dictionary<string, Dictionary<string, object[]>> PartRows = new Dictionary<string, Dictionary<string, object[]>>( StringComparer.Ordinal );
 
+		/// <summary>
+		/// Every parameter table's rows in file order (the pool tables, "receiverParamSetsSound" and the like, are read by
+		/// 0-based index from the keyed rows).
+		/// </summary>
+		public readonly Dictionary<string, List<object[]>> PartLists = new Dictionary<string, List<object[]>>( StringComparer.Ordinal );
+
 		/// <summary>Each part id's files; parts with no model of their own (barrels built into a receiver) are absent.</summary>
 		public readonly Dictionary<string, ChimeraPartFiles> PartFiles = new Dictionary<string, ChimeraPartFiles>( StringComparer.Ordinal );
 
@@ -209,14 +215,18 @@ namespace FoxEngine.Formats
 			{
 				if ( !( pair.Key is string name ) || !( pair.Value is LuaTable rows ) ) continue;
 				var byId = new Dictionary<string, object[]>( StringComparer.Ordinal );
+				var list = new List<object[]>();
 				foreach ( var item in rows.Array )
 				{
-					if ( !( item is LuaTable row ) || row.Length == 0 ) continue;
+					// A pool row keeps its place even when empty, so the indices still line up
+					if ( !( item is LuaTable row ) || row.Length == 0 ) { list.Add( Array.Empty<object>() ); continue; }
 					var values = new object[row.Length];
 					for ( int i = 0; i < row.Length; i++ ) values[i] = row.Array[i] is LuaExternal e ? Id( e ) ?? "" : row.Array[i];
+					list.Add( values );
 					if ( values[0] is string id && id.Length > 0 && !byId.ContainsKey( id ) ) byId.Add( id, values );
 				}
 				PartRows[name] = byId;
+				PartLists[name] = list;
 				if ( name != "gunBasic" ) continue;
 				foreach ( var item in rows.Array )
 				{
@@ -274,6 +284,18 @@ namespace FoxEngine.Formats
 			};
 			Develop.Add( equip, develop );
 			DevelopOrder.Add( develop );
+		}
+
+		/// <summary>
+		/// The root of a weapon's fire sounds ("ar01", "hg00"): its receiver row's sound index (0-based) into
+		/// receiverParamSetsSound. Null when the weapon has no gunBasic row or the index is out of range.
+		/// </summary>
+		public string FireSoundRoot( string weaponId )
+		{
+			var receiver = Row( "receiver", Gun( weaponId )?.Receiver );
+			if ( receiver == null || receiver.Length < 6 || !( LuaData.Int( receiver[5] ) is int index ) ) return null;
+			if ( !PartLists.TryGetValue( "receiverParamSetsSound", out var sounds ) || index < 0 || index >= sounds.Count ) return null;
+			return sounds[index].Length > 0 ? Text( sounds[index][0] ) : null;
 		}
 
 		/// <summary>The gunBasic row of a weapon id, or null.</summary>

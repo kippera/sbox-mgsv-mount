@@ -284,7 +284,7 @@ Built 2026-12-21, offline-checked.
 - Probe: `WEAPONS=1` (`WEAPONS_LIST`, `WEAPONS_SHOW`, `WEAPONS_RENDER` + `WEAPONS_OUT`, `WEAPONS_PAINT`,
   `WEAPONS_HIDDEN`, `WEAPONS_PHYSICS`).
 
-### 5b: soldiers hold their real gun
+### 5b: soldiers hold their real gun (built 2026-12-21)
 
 - Each soldier's weapon is picked from its equip id. Today the soldier table and kind set it; the generic soldiers'
   `EQP_WP_East_ar_010` and similar map to `weapons/assault_rifles/svg_76_ar01_main1_aw0`.
@@ -294,6 +294,10 @@ Built 2026-12-21, offline-checked.
 - The weapon's own MuzzleFlash and EjectionSmoke effects are played by RPC.
 - Fire sounds are `sfx_w_e_<root>[_m|_sup]_active`, with the root from the receiver's sound row.
 - Keep the placeholder hitscan; damage from the ATK row comes later.
+- As built: the kit per side and role is TppEnemy.lua's normal tier (East/West/Skull/DD, rifle, MG, sniper), in
+  `SoldierArms`; shotgun, SMG and missile roles aren't picked, as the bodies don't name them. The gun is placed on the
+  hand bone each frame (`OnPreRender`) rather than parented to a bone object. The flash and gunshot travel in one
+  host RPC per round (`GunFired`). The gun drops as a loose prop when the soldier is destroyed with no health left.
 - Files: the soldier files (tell the parent session). The Survive session's effect and Wwise code is only called, not
   changed.
 

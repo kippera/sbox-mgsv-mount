@@ -3,9 +3,10 @@ using Sandbox.Npcs;
 namespace FoxEngine.Npc;
 
 /// <summary>
-/// Firing, as a placeholder until Stage 5 brings the game's weapons: bursts of hitscan rounds from about where his
-/// rifle is, spread wider with distance and against a crouched or moving target, a tracer line, and a gunshot every
-/// other NPC can hear. He holds fire when a friend is in the way.
+/// Firing: bursts of hitscan rounds from his gun's muzzle (<see cref="Gun"/>, stage 5b; the rounds, spread and damage
+/// are still placeholders until 5c brings the game's stats), spread wider with distance and against a crouched or moving
+/// target, a tracer line, the gun's own flash and gunshot, and a gunshot every other NPC can hear. He holds fire when a
+/// friend is in the way.
 /// </summary>
 public sealed partial class MgsvSoldier
 {
@@ -79,7 +80,9 @@ public sealed partial class MgsvSoldier
 	/// <summary>Degrees off: a steady base, wider with distance.</summary>
 	static float Spread( float distance, float scale ) => ( 1.5f + distance / SoldierSettings.Metre * 0.06f ) * scale;
 
-	Vector3 Muzzle() => WorldPosition + Vector3.Up * MathF.Max( EyeHeight - 10f, 30f ) + WorldRotation.Forward * 18f + WorldRotation.Right * 6f;
+	/// <summary>Where his rounds leave: his gun's muzzle (stage 5b), or about where a rifle would be when he holds none.</summary>
+	Vector3 Muzzle() => GunMuzzle( out var muzzle, out _ ) ? muzzle
+		: WorldPosition + Vector3.Up * MathF.Max( EyeHeight - 10f, 30f ) + WorldRotation.Forward * 18f + WorldRotation.Right * 6f;
 
 	void Round( Vector3 muzzle, Vector3 aim, GameObject target, float spreadScale )
 	{
@@ -95,8 +98,8 @@ public sealed partial class MgsvSoldier
 		var trace = Scene.Trace.Ray( muzzle, end ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "playercontroller", "trigger", "playerclip" ).UseHitboxes().Run();
 		if ( trace.Hit ) end = trace.HitPosition;
 		DebugOverlay.Line( muzzle, end, new Color( 1f, 0.85f, 0.4f, 0.9f ), 0.05f, default, false );
-		// The game's rifle flash where the round leaves (he carries no rifle model yet), and a ricochet off metal
-		Effects.MgsvEffects.Broadcast( Effects.MgsvEffects.RifleFlash, muzzle, Rotation.LookAt( direction ) );
+		// His gun's own flash and gunshot where the round leaves, and a ricochet off metal
+		GunFired( muzzle, direction );
 		Effects.MgsvEffects.RicochetIfMetal( trace );
 		EmitStimulus( StimulusKinds.Gunshot, 3000f, 1.5f );
 

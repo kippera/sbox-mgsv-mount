@@ -57,13 +57,14 @@ public static class WeaponProbe
 
 		watch.Restart();
 		WeaponCatalog catalog;
+		WeaponTables tables = null;
 		if ( game == "gz" )
 		{
 			catalog = WeaponCatalog.ForGroundZeroes( packages.WithExtension( "parts" ).Select( f => f.Path ) );
 		}
 		else
 		{
-			var tables = WeaponTables.Read( Read );
+			tables = WeaponTables.Read( Read );
 			Console.WriteLine( $"{game}: weapons: tables read in {watch.ElapsedMilliseconds} ms: {tables.Equips.Count} equip weapons, {tables.GunBasic.Count} gunBasic rows, "
 				+ $"{tables.PartFiles.Count} part files, {tables.Paints.Count} paints, {tables.Develop.Count} R&D weapons; part tables: "
 				+ string.Join( ", ", tables.PartRows.Select( p => $"{p.Key} {p.Value.Count}" ) ) );
@@ -91,7 +92,8 @@ public static class WeaponProbe
 		if ( Env( "WEAPONS_LIST" ) is { } list )
 			foreach ( var recipe in catalog.Recipes.Where( r => Matches( r, list ) ) )
 				Console.WriteLine( $"{game}: weapons: {recipe.Id}  \"{recipe.Title}\"  {recipe.Source} {recipe.WeaponId}: "
-					+ string.Join( " + ", recipe.Parts.Select( p => Path.GetFileNameWithoutExtension( p.Parts ) ) ) );
+					+ string.Join( " + ", recipe.Parts.Select( p => Path.GetFileNameWithoutExtension( p.Parts ) ) )
+					+ $"  sound {tables?.FireSoundRoot( recipe.WeaponId ) ?? "-"}" );
 
 		FormVariationLibrary variations = game == "tpp" ? new FormVariationLibrary( index, packages ) : null;
 		FoxDataNames partsNames = null;

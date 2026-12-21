@@ -41,8 +41,9 @@ camera's sight line, read from the game's .vfx files ("Particle effects" below).
 
 Weapons (stage 5a, built 2026-12-21, offline only, so ❔): every gun as one model on the Props page under
 `weapons/<group>/`, assembled from its parts at their connection points, with named points (muzzle, ejection port, left
-hand, ...) and, for the R&D weapons, paint colours as material groups. They can't be fired yet: soldiers carrying
-them (5b) and player guns with the game's stats, sounds and effects (5c) come next. See "Weapons" below and
+hand, ...) and, for the R&D weapons, paint colours as material groups. MGSV soldiers carry their game's gun in the
+right hand (5b, built 2026-12-21, not yet seen in s&box), firing from its muzzle with its own flash and gunshot.
+Player guns with the game's stats, sounds and effects (5c) come next. See "Weapons" below and
 `docs/STAGE5_WEAPONS_RESEARCH.md`.
 
 Models and Materials are static props (stage 1), checked in s&box on 2026-12-17 for both games. Materials are partial:
@@ -354,7 +355,8 @@ keeps them in C++).
 
 ### Weapons
 
-Stage 5a (built 2026-12-21, offline only; research and the plan for 5b and 5c in `docs/STAGE5_WEAPONS_RESEARCH.md`).
+Stages 5a and 5b (built 2026-12-21, not yet seen in s&box beyond the 5a models; research and the plan for 5c in
+`docs/STAGE5_WEAPONS_RESEARCH.md`).
 
 - **Which:** The Phantom Pain's are read from its tables (`WeaponCatalog`): 326 in all.
   - Every ready-assembled gun of the equip table, one per model (85: soldiers', buddies' and pickup guns, missiles,
@@ -395,6 +397,17 @@ Stage 5a (built 2026-12-21, offline only; research and the plan for 5b and 5c in
   (`SafeHulls`): s&box's hull builder silently drops some (the Burkov's came out with only its trace mesh and fell
   through the floor); a dropped one is replaced by the points welded to a 1/8 in grid, then the extremes in 26
   directions, then the box round it, and the log says which.
+- **Soldiers' guns** (stage 5b, built 2026-12-21, not yet seen in s&box; `SoldierArms`, `MgsvSoldier.Gun.cs`): each
+  MGSV soldier carries the ready-assembled gun the game gives his side and role (TppEnemy.lua's normal tier): Soviets
+  Eastern guns, the PF Western ones, the Skulls and Diamond Dogs their own; "_mcg" bodies a machine gun, "_snp" a
+  sniper rifle, every other body the side's rifle. It sits at CNP_RIGHT_HAND on his hand bone (0.08 m along
+  `SKL_023_RHAND`, as every soldier body's .fcnp has it) and follows his animation. The equip id is his `Gun`
+  property (synced, settable in the inspector; "none" leaves him unarmed); every machine builds the gun itself as a
+  local object. Rounds leave from its `muzzle` point with its own MuzzleFlash effect, and its gunshot: the enemy's fire
+  event of its sound root (`sfx_w_e_<root>_m_active`, or `_active` for handguns; the root from the receiver's row in
+  `receiverParamSetsSound`, `WeaponTables.FireSoundRoot`), from TPP's banks. Killed, he drops it as a loose prop.
+  Rounds, spread and damage stay the placeholder hitscan until 5c. Console: `mgsv_soldier_guns 0|1`,
+  `mgsv_soldier_gun auto|none|<equip id>` (for soldiers spawned after), `mgsv_soldier_gun_volume`.
 
 ### Metal Gear Survive
 
@@ -866,7 +879,7 @@ backup exists, so mods don't leak into the mount. See `docs/STAGE0_RESEARCH.md`.
 4. Maps: Ground Zeroes' Camp Omega first, then Mother Base, then the open world with block streaming.
 5. Weapons (see `docs/STAGE5_WEAPONS_RESEARCH.md`):
    - 5a: assembled weapon models with points and paints (built);
-   - 5b: soldiers hold their real gun, with its muzzle flash and the game's gunshots;
+   - 5b: soldiers hold their real gun, with its muzzle flash and the game's gunshots (built);
    - 5c: player guns with the game's stats, ammo, sounds and effects.
 6. Vehicles: drivable jeeps, trucks and APCs from their vehicle setup files.
 
