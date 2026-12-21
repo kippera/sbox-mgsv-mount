@@ -688,6 +688,8 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
       `nbt0_a`, `sav0_b`, `wav0_b`, with `_common`'s brackets), and can look all round. After the secondary trigger
       it looks through the secondary gun's sight instead (the ZHUK RS-ZO's rocket pod has its own,
       `UI_wpscope_vehicle_sav0_wepn0`).
+    - A walker or the Battle Gear turns its body to face the view, so its first-person view keeps its own heading
+      as the third-person camera does, rather than turning with the seat (where it chased itself round).
   - **Sounds** (`MgsvVehicleSounds`): the vehicle bank (`vehicle_000_resident.sbp`) names them per body. The engine
     (`Play_sfx_c_<body>_engine`) starts when someone takes the wheel and dies (`_engine_kill`) when they leave or it's
     wrecked. Its event plays a start and three or four loops the game blends by engine speed; the bank's blend
@@ -719,6 +721,13 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
   - The Blackfoot is put together as its TppHeli2Parameter lists it: the body, the door gun arms (`uth0_arms0`/`1`)
     with a minigun (`uth0_mgun0`) at each, and the stub wings (`uth0_wepn0`) with a rocket pod (`uth0_rckt0`) at
     each of their four stations.
+  - Its cabin and cockpit inside are the game's interior model (`uth0_intr0`: seats, consoles, the cockpit's
+    instruments), modelled in place on the body. The 15 of its 40 meshes the body already draws (the cabin shell,
+    panels, seat frames: most of their points within 5 mm of the body's, `MeshOverlap`) are left out, or the two
+    would flicker; 29,071 of its 32,957 triangles are kept.
+  - Its cabin doors (`SKL_014_LDOORL`/`R`, shut in the model) are open by default, slid 72 in aft and 3.5 in out,
+    which clears the fuselage's skin everywhere (`MgsvHeliFlight.DoorsOpen`, 1.5 s to slide when it changes).
+    The game's own door animation couldn't be found. The body's collision is still the shut shape.
   - The rotors spin on their bones about their blur effects' points (`CNP_roter_f`/`_b`); the Krokodil's tail has two
     bones at its hub, both turned. The body collides as a hull per loose piece of what the rotors don't carry, as
     the ground vehicles do.

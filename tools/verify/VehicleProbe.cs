@@ -151,6 +151,25 @@ public static class VehicleProbe
 					string file = "/Assets/tpp/mecha/uth/Scenes/" + piece;
 					if ( Read( file + ".fmdl" ) is null || Read( file + ".fcnp" ) is null ) Fail( $"{def.Id}: piece {piece} not found" );
 				}
+			// Its interior (HeliPrefab.Interior): less what the body draws, still most of it, and inside the body
+			if ( def.Code == "uth" )
+			{
+				var inside = Read( "/Assets/tpp/mecha/uth/Scenes/uth0_intr0_def.fmdl" ) is { } bytes ? FmdlFile.Read( bytes, FmdlNames.CreateDefault() ) : null;
+				if ( inside == null ) Fail( $"{def.Id}: no interior" );
+				else
+				{
+					var drawn = MeshOverlap.DrawnBy( model );
+					int dropped = inside.Meshes.Count( m => drawn( m ) );
+					var kept = PropBuilder.Build( inside, null, false, drawn );
+					var whole = PropBuilder.Build( model );
+					int keptTriangles = kept.Batches.Sum( b => b.Indices.Count ) / 3, allTriangles = PropBuilder.Build( inside ).Batches.Sum( b => b.Indices.Count ) / 3;
+					bool within = kept.Min.X >= whole.Min.X && kept.Min.Y >= whole.Min.Y && kept.Min.Z >= whole.Min.Z
+						&& kept.Max.X <= whole.Max.X && kept.Max.Y <= whole.Max.Y && kept.Max.Z <= whole.Max.Z;
+					Console.WriteLine( $"{game}: vehicles: helicopter {def.Id} interior: {dropped} of {inside.Meshes.Count} meshes the body draws, "
+						+ $"{keptTriangles} of {allTriangles} triangles kept, {( within ? "inside" : "OUTSIDE" )} the body" );
+					if ( dropped < 5 || keptTriangles < allTriangles / 2 || !within ) Fail( $"{def.Id}: interior: {dropped} dropped, {keptTriangles}/{allTriangles} kept, within {within}" );
+				}
+			}
 		}
 		foreach ( var row in new[] { "BL_HeliChainGun", "BL_uth0_ammo1" } ) if ( tables.Row( "bullet", row ) is null ) Fail( $"helicopters: no bullet row {row}" );
 		foreach ( var row in new[] { "ATK_HeliMiniGun", "ATK_HeliChainGun", "ATK_uth0_ammo1" } ) if ( !tables.Damage.ContainsKey( row ) ) Fail( $"helicopters: no attack row {row}" );

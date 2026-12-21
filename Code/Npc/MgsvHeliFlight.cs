@@ -47,6 +47,15 @@ public sealed class MgsvHeliFlight : Component
 	[Property, Group( "Effects" )] public string FlareEvent { get; set; }
 	[Property, Group( "Effects" )] public Vector3 FlarePoint { get; set; }
 
+	/// <summary>
+	/// The cabin doors: bones slid by their shift (model axes) when open, as the Blackfoot's slide aft along its sides.
+	/// Open by default; they slide over <see cref="DoorSeconds"/> when <see cref="DoorsOpen"/> changes.
+	/// </summary>
+	[Property, Group( "Doors" )] public List<string> Doors { get; set; } = new();
+	[Property, Group( "Doors" )] public List<Vector3> DoorShifts { get; set; } = new();
+	[Property, Group( "Doors" ), Sync( SyncFlags.FromHost )] public bool DoorsOpen { get; set; } = true;
+	[Property, Group( "Doors" )] public float DoorSeconds { get; set; } = 1.5f;
+
 	/// <summary>Rotor speed, 0 stopped to 1 flying speed.</summary>
 	[Sync( SyncFlags.FromHost )] public float Spin { get; private set; }
 	/// <summary>How hard the rotor works, 0-1 (the sound's pitch): its speed, and more climbing and leaning.</summary>
@@ -58,6 +67,7 @@ public sealed class MgsvHeliFlight : Component
 	const float Mph = 17.6f;
 
 	float mainAngle, tailAngle;
+	float? doorOpening;
 	FoxEffect downwash;
 	readonly List<FoxEffect> lampEffects = new();
 	TimeSince sinceFlare = 10f;
@@ -172,9 +182,24 @@ public sealed class MgsvHeliFlight : Component
 			tailAngle = ( tailAngle + Spin * 17f * 360f * dt ) % 360f;
 			if ( !string.IsNullOrEmpty( MainRotor ) ) pose.Turn( MainRotor, Rotation.FromAxis( MainAxis.Normal, mainAngle ) );
 			foreach ( var tail in TailRotors ) pose.Turn( tail, Rotation.FromAxis( TailAxis.Normal, tailAngle ) );
+			Slide( pose, dt );
 		}
 		ShowDownwash();
 		ShowLamps();
+	}
+
+	/// <summary>The doors toward open or shut (as they spawn: where they're asked to be, without sliding there).</summary>
+	void Slide( MgsvVehiclePose pose, float dt )
+	{
+		if ( Doors.Count == 0 ) return;
+		float want = DoorsOpen ? 1f : 0f;
+		float open = doorOpening is { } now ? now.Approach( want, dt / MathF.Max( DoorSeconds, 0.01f ) ) : want;
+		if ( doorOpening == open ) return;
+		doorOpening = open;
+		// Eased at both ends, as a door on rails starts and stops
+		float eased = open * open * ( 3f - 2f * open );
+		for ( int i = 0; i < Doors.Count; i++ )
+			pose.Turn( Doors[i], Rotation.Identity, ( i < DoorShifts.Count ? DoorShifts[i] : Vector3.Zero ) * eased );
 	}
 
 	/// <summary>The downwash where the ground is, within 25 m under it, while the rotor's fast.</summary>

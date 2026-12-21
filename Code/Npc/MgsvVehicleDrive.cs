@@ -676,8 +676,8 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 
 	int ICameraModifier.CameraOrder => 100;
 	float camYaw, camPitch;
-	Angles look;
-	bool camActive;
+	Angles look, eyeLook;
+	bool camActive, eyeActive;
 
 	void ICameraModifier.ModifyCamera( CameraComponent camera, ref CameraView view )
 	{
@@ -686,6 +686,16 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 		if ( !driver.IsValid() || driver.IsProxy || !driver.ThirdPerson )
 		{
 			camActive = false;
+			// A walker or the Battle Gear turns its hull to face the view; seen from a seat that turns with the hull, the view
+			// would chase itself round for ever. So first person keeps its own heading, as third person does.
+			if ( driver.IsValid() && !driver.IsProxy && ( walker.IsValid() || gear.IsValid() ) )
+			{
+				if ( !eyeActive ) { eyeLook = view.Rotation.Angles().WithRoll( 0f ); eyeActive = true; }
+				var turn = Input.AnalogLook;
+				eyeLook = new Angles( ( eyeLook.pitch + turn.pitch ).Clamp( -70f, 80f ), MathX.DeltaDegrees( 0f, eyeLook.yaw + turn.yaw ), 0f );
+				view.Rotation = eyeLook.ToRotation();
+			}
+			else eyeActive = false;
 			// In first person, armed: the view is through the primary gun's sight, zoomed, under its reticle
 			if ( driver.IsValid() && !driver.IsProxy && Armed && ( flight.IsValid() || walker.IsValid() || gear.IsValid() ) ) DrawGunHud( camera );
 			else if ( driver.IsValid() && !driver.IsProxy && Armed && ( Sighted ?? Primary ) is { } gun )
@@ -701,6 +711,7 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 			return;
 		}
 		float dt = MathF.Max( Time.Delta, 1e-4f );
+		eyeActive = false;
 		var angles = WorldRotation.Angles();
 		if ( !camActive ) { camYaw = angles.yaw; camPitch = 0f; look = default; camActive = true; }
 		// Armed, the view is the guns' aim: it keeps its own heading as the hull turns under it

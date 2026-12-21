@@ -349,7 +349,10 @@ namespace FoxEngine.Formats
 		public static PropGeometry Build( FmdlFile model, ICollection<ulong> shownGroups ) => Build( model, shownGroups, false );
 
 		/// <summary>As <see cref="Build(FmdlFile, ICollection{ulong})"/>; with <paramref name="withBones"/> each batch also keeps its vertices' leading bones (<see cref="PropBatch.Bones"/>).</summary>
-		public static PropGeometry Build( FmdlFile model, ICollection<ulong> shownGroups, bool withBones )
+		public static PropGeometry Build( FmdlFile model, ICollection<ulong> shownGroups, bool withBones ) => Build( model, shownGroups, withBones, null );
+
+		/// <summary>As <see cref="Build(FmdlFile, ICollection{ulong}, bool)"/>, leaving out the meshes <paramref name="leaveOut"/> picks (counted as hidden).</summary>
+		public static PropGeometry Build( FmdlFile model, ICollection<ulong> shownGroups, bool withBones, Predicate<FmdlMesh> leaveOut )
 		{
 			var geometry = new PropGeometry();
 			var batches = new Dictionary<string, PropBatch>();
@@ -359,7 +362,8 @@ namespace FoxEngine.Formats
 
 			foreach ( var mesh in model.Meshes )
 			{
-				if ( !model.IsVisible( mesh, shownGroups ) || mesh.Positions == null || mesh.Indices == null || mesh.Indices.Length < 3 )
+				if ( !model.IsVisible( mesh, shownGroups ) || mesh.Positions == null || mesh.Indices == null || mesh.Indices.Length < 3
+					|| leaveOut != null && leaveOut( mesh ) )
 				{
 					geometry.HiddenMeshes++;
 					continue;

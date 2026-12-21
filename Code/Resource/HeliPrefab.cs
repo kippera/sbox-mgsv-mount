@@ -42,6 +42,24 @@ internal sealed class HeliPrefab( VehicleDef def, string modelPath ) : ResourceL
 		("rockets", "/Assets/tpp/mecha/uth/Scenes/uth0_rckt0_def"),
 	};
 
+	/// <summary>
+	/// The Blackfoot's cabin and cockpit as the game draws them from inside (uth0_intr0: seats, consoles, the cockpit's
+	/// instruments), modelled in place on the body, less the meshes the body already draws (<see cref="MeshOverlap"/>).
+	/// </summary>
+	const string Interior = "/Assets/tpp/mecha/uth/Scenes/uth0_intr0_def.fmdl";
+
+	static string InteriorPathOf( VehicleDef body ) => $"entities/vehicles/{body.Id}_interior";
+
+	/// <summary>
+	/// The Blackfoot's cabin doors (SKL_014_LDOORL/R, shut in the model): open, slid aft by their length along the
+	/// fuselage and out past its skin (72 in back, 3.5 in out clears it everywhere).
+	/// </summary>
+	static readonly (string Bone, Vector3 Open)[] CabinDoors =
+	{
+		("SKL_014_LDOORL", new Vector3( -72f, 3.5f, 0f )),
+		("SKL_015_LDOORR", new Vector3( -72f, -3.5f, 0f )),
+	};
+
 	static VehicleDef PieceDef( VehicleDef body, string id, string model ) =>
 		new() { Id = $"{body.Id}_{id}", Code = body.Code, ModelFile = model + ".fmdl", ConnectFile = model + ".fcnp" };
 
@@ -80,6 +98,13 @@ internal sealed class HeliPrefab( VehicleDef def, string modelPath ) : ResourceL
 					string path = VehicleLoader.ResourcePathOf( piece );
 					if ( taken.Add( path + ".vmdl" ) ) context.Add( ResourceType.Model, path, new VehicleLoader( piece ) { Flags = ResourceFlags.DeveloperOnly } );
 				}
+			if ( def.Code == "uth" && mount.Packages.TryGet( Interior, out var inside ) && mount.Packages.TryGet( def.ModelFile, out var bodyFile )
+				&& taken.Add( InteriorPathOf( def ) + ".vmdl" ) )
+				context.Add( ResourceType.Model, InteriorPathOf( def ), new PropLoader( inside )
+				{
+					Flags = ResourceFlags.DeveloperOnly,
+					LeaveOut = _ => MeshOverlap.DrawnBy( FmdlFile.Read( mount.Packages.ReadMemory( bodyFile ).Span, FoxMount.ModelNames ) ),
+				} );
 			WeaponTables tables;
 			lock ( WeaponModels.TablesByMount ) WeaponModels.TablesByMount.TryGetValue( mount.Ident, out tables );
 			var loader = new HeliPrefab( def, $"mount://{mount.Ident}/{model}.vmdl" ) { Tables = tables };
@@ -205,6 +230,24 @@ internal sealed class HeliPrefab( VehicleDef def, string modelPath ) : ResourceL
 						if ( wingRig.Points.TryGetValue( station, out var at ) )
 							pods.Add( Fit( go, "rocket pod " + station.Substring( 11 ), podModel, podRig, wing.LocalTransform.ToWorld( at ) ).Pose );
 			}
+		}
+
+		if ( uth )
+		{
+			// The cabin and cockpit inside, where the body was lifted to
+			var inside = Model.Load( $"mount://{Host.Ident}/{InteriorPathOf( def )}.vmdl" );
+			if ( inside is { IsError: false } )
+			{
+				var cabin = new GameObject( go, true, "interior" );
+				cabin.LocalPosition = Vector3.Up * lift;
+				cabin.AddComponent<ModelRenderer>().Model = inside;
+			}
+			foreach ( var (bone, open) in CabinDoors )
+				if ( rig is not null && rig.Bones.ContainsKey( bone ) )
+				{
+					flight.Doors.Add( bone );
+					flight.DoorShifts.Add( open );
+				}
 		}
 
 		Seats( go, rig, drive, lift );

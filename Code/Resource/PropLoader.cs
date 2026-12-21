@@ -30,6 +30,9 @@ internal sealed class PropLoader( PackagedFile file ) : ResourceLoader<FoxMount>
 	/// <summary>Loads slower than this are logged, so a stall in the spawn menu can be traced to a model.</summary>
 	const long SlowMs = 500;
 
+	/// <summary>Picks meshes to leave out of the model, given the model read (a vehicle's interior drops what its body already draws).</summary>
+	internal Func<FmdlFile, Predicate<FmdlMesh>> LeaveOut { get; init; }
+
 	protected override object Load()
 	{
 		var timer = System.Diagnostics.Stopwatch.StartNew();
@@ -38,7 +41,7 @@ internal sealed class PropLoader( PackagedFile file ) : ResourceLoader<FoxMount>
 		try
 		{
 			var model = FmdlFile.Read( Host.Packages.ReadMemory( file ).Span, FoxMount.ModelNames );
-			geometry = PropBuilder.Build( model );
+			geometry = LeaveOut is null ? PropBuilder.Build( model ) : PropBuilder.Build( model, null, false, LeaveOut( model ) );
 			// Textures the game swaps in at runtime (animal coats, weapon paint); a failure here only costs the swap
 			try
 			{
