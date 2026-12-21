@@ -332,7 +332,12 @@ internal sealed class BattleGearPrefab : ResourceLoader<FoxMount>
 				gun.TurnSpeed = 90f;
 				gun.Interval = 5f;
 				gun.SalvoGap = 0.25f;
-				gun.Tubes = new List<string> { "A", "B", "C", "D" };
+				// A missile from each of the pod's own tubes (its CNP_MUZZLE_FLASH points), as on the helicopter
+				gun.MountedPose = pod.Pose;
+				var podRig = pod.Pose.Rig;
+				gun.Tubes = podRig?.PointBones.Keys.Where( k => k.StartsWith( "CNP_MUZZLE_FLASH", StringComparison.OrdinalIgnoreCase ) )
+					.OrderBy( k => k.Length ).ThenBy( k => k, StringComparer.Ordinal ).ToList() ?? new List<string>();
+				if ( gun.Tubes.Count == 0 ) gun.Tubes = new List<string> { "A", "B", "C", "D" };
 				gun.MuzzleFlash = "fx_tpp_mzfmsl02_s0MG";
 				gun.TrailEffect = Effects.MgsvEffects.RocketTrail;
 				gun.BlastEffect = Effects.MgsvEffects.RocketBlast;

@@ -129,7 +129,8 @@ public sealed class MgsvVehicleGun : Component
 
 	protected override void OnStart()
 	{
-		sinceShot = Interval;
+		// Ready to fire, without the spawn counting as a shot (the barrels would spin, the fire loop start)
+		sinceShot = Interval + 1f;
 		var effects = new[] { MuzzleFlash, TrailEffect, BlastEffect, ChargeEffect }.Where( n => !string.IsNullOrEmpty( n ) ).ToList();
 		MgsvEffects.AllowBroadcast( effects );
 		MgsvEffects.Preload( effects );
@@ -213,7 +214,14 @@ public sealed class MgsvVehicleGun : Component
 
 	protected override void OnFixedUpdate()
 	{
-		if ( !Networking.IsHost || !Pose.IsValid() || Drive is not { } drive || !drive.Aiming ) return;
+		if ( !Networking.IsHost || !Pose.IsValid() ) return;
+		if ( Drive is not { } drive || !drive.Aiming )
+		{
+			// Nobody at it: a charge dies with them, rather than firing for whoever aims it next
+			charging = 0f;
+			if ( Charge != 0 ) Charge = 0;
+			return;
+		}
 		float dt = Time.Delta;
 		var aim = drive.AimPoint;
 
@@ -248,7 +256,14 @@ public sealed class MgsvVehicleGun : Component
 		aligned &= MathF.Abs( wantElevation - Elevation ) < 2f;
 		// A soldier at the guns fires only once it's on them, and within reach
 		if ( Stowed ) { charging = 0f; Charge = 0; }
-		if ( ChargeLevels > 0 && Charge > 0 && !drive.TriggerDown( Slot ) && !Stowed ) { Fire( drive, Charge ); return; }
+		if ( ChargeLevels > 0 && Charge > 0 && !drive.TriggerDown( Slot ) && !Stowed )
+		{
+			// Let go: the pilot fires at the level reached; a soldier crewing it (who lost sight of his target) lets it die,
+			// firing only once full, on target and in reach (below)
+			if ( drive.CrewAiming ) { charging = 0f; Charge = 0; }
+			else Fire( drive, Charge );
+			return;
+		}
 		if ( drive.CrewAiming && ( !aligned || aim.Distance( muzzle ) > MaxRange ) ) return;
 		if ( outOfArc || Stowed ) return;
 
@@ -285,7 +300,7 @@ public sealed class MgsvVehicleGun : Component
 		string tube = Tubes[Tubes.Count - salvoLeft];
 		salvoLeft--;
 		Muzzle( out var direction );
-		var at = Pose.Point( tube ) ?? Muzzle( out _ );
+		var at = ( MountedPose.IsValid() ? MountedPose.Point( tube ) : null ) ?? Pose.Point( tube ) ?? Muzzle( out _ );
 		// A little scatter, as a salvo has
 		direction = ( Rotation.LookAt( direction ) * Rotation.From( Game.Random.Float( -1f, 1f ), Game.Random.Float( -1f, 1f ), 0f ) ).Forward;
 		if ( !string.IsNullOrEmpty( MuzzleFlash ) ) MgsvEffects.Broadcast( MuzzleFlash, at, Rotation.LookAt( direction ) );
