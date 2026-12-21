@@ -105,6 +105,9 @@ namespace FoxEngine.Formats
 		/// <summary>The language table with the weapons' names.</summary>
 		public const string NamesPath = "/Assets/tpp/lang/ui/tpp_weapon.eng.lng2";
 
+		/// <summary>The language table with the suits' (and so the paints' patterns') names.</summary>
+		public const string ItemNamesPath = "/Assets/tpp/lang/ui/tpp_item.eng.lng2";
+
 		/// <summary>The folder ready-assembled weapons live in.</summary>
 		public const string AssembledFolder = "/Assets/tpp/parts/weapon/assemble/";
 
@@ -237,16 +240,23 @@ namespace FoxEngine.Formats
 
 		/// <summary>
 		/// <paramref name="count"/> of the game's paint colours, spread evenly over its list, as (material group name,
-		/// variation): named after their files ("camo c05" for wfv_camo_c05.fv2).
+		/// variation): named as the game names the pattern (<paramref name="names"/> turns a lang id into text; the code
+		/// in the file's name, wfv_camo_c10.fv2, is the suit pattern's: "woodland"), else after the file ("camo c05").
 		/// </summary>
-		public static List<(string Name, string Variation)> PaintChoices( WeaponTables tables, int count )
+		public static List<(string Name, string Variation)> PaintChoices( WeaponTables tables, int count, Func<string, string> names = null )
 		{
 			var paints = new List<(string Name, string Variation)>();
 			int total = tables.Paints.Count;
 			for ( int i = 0; i < count && total > 0; i++ )
 			{
 				string variation = tables.Paints[(int)( (long)i * total / count )].Variation;
-				string name = System.IO.Path.GetFileNameWithoutExtension( variation ).Replace( "wfv_", "" ).Replace( '_', ' ' );
+				string file = System.IO.Path.GetFileNameWithoutExtension( variation );
+				string name = file.Replace( "wfv_", "" ).Replace( '_', ' ' );
+				string code = file.Length >= 3 ? file[^3..] : "";
+				// Only the patterns: the solid colours (wfv_scol_c00 ... c24) count on their own
+				if ( names != null && file.StartsWith( "wfv_camo_", StringComparison.Ordinal ) && tables.CamoNames.TryGetValue( code, out var langId )
+					&& names( langId )?.Trim() is { Length: > 0 } title )
+					name = title.ToLowerInvariant();
 				if ( !paints.Any( p => p.Name == name ) ) paints.Add( (name, variation) );
 			}
 			return paints;

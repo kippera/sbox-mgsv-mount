@@ -398,8 +398,11 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
 
   The effects the game hangs on them (muzzle flash, ejection smoke, flashlight beam) are listed per weapon for the next
   steps (`WeaponLoader.InfoOf`).
-- **Paint** (R&D weapons): 12 of the game's 120 paint colours, spread over its list, as material groups named after
-  their files: camouflage patterns ("camo c00", "camo c45", ...) and solid colours ("scol c05", "scol c15"). Each lays the pattern on the parts' camo-ready finish. "default" is the factory finish.
+- **Paint** (R&D weapons): 12 of the game's 120 paint colours, spread over its list, as material groups. The
+  camouflage patterns take the game's names ("olive drab", "woodland", "desert ambush", ...): a pattern's code (c10 in
+  `wfv_camo_c10.fv2`) is the one the R&D menu's suit of that pattern shows in its icon (`ui_st_sna0_c10`), whose name
+  (`tpp_item.eng.lng2`) it takes; codes no suit wears stay "camo c80". The solid colours keep their files' names
+  ("scol c05", "scol c15"). Each lays the pattern on the parts' camo-ready finish. "default" is the factory finish.
 - **Collision:** one hull of the solid surface, as props, with the weight from its volume. Each hull is tried on a throwaway model first
   (`SafeHulls`): s&box's hull builder silently drops some (the Burkov's came out with only its trace mesh and fell
   through the floor); a dropped one is replaced by the points welded to a 1/8 in grid, then the extremes in 26

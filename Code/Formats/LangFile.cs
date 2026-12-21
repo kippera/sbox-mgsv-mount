@@ -25,6 +25,9 @@ namespace FoxEngine.Formats
 		/// <summary>The text for a lang id's hash, or null.</summary>
 		public string Get( uint hash ) => byHash.TryGetValue( hash, out var text ) ? text : null;
 
+		/// <summary>Every entry: its id's hash and its text.</summary>
+		public IEnumerable<KeyValuePair<uint, string>> Entries => byHash;
+
 		/// <summary>The hash lang ids are keyed by: the low 32 bits of StrCode64.</summary>
 		public static uint StrCode32( string langId ) => (uint)FmdlNames.Hash( langId );
 

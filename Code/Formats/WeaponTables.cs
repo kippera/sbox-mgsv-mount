@@ -131,6 +131,9 @@ namespace FoxEngine.Formats
 		public readonly Dictionary<string, WeaponDevelopRow> Develop = new Dictionary<string, WeaponDevelopRow>( StringComparer.Ordinal );
 
 		/// <summary>The R&amp;D menu's weapons in its own order.</summary>
+		/// <summary>The lang id of each camo code's name ("c10": name_st_19021, WOODLAND), from the suits of the R&amp;D menu.</summary>
+		public readonly Dictionary<string, string> CamoNames = new Dictionary<string, string>( StringComparer.Ordinal );
+
 		public readonly List<WeaponDevelopRow> DevelopOrder = new List<WeaponDevelopRow>();
 
 		/// <summary>What couldn't be read, for the log.</summary>
@@ -325,6 +328,12 @@ namespace FoxEngine.Formats
 		void ReadDevelop( LuaTable row )
 		{
 			string equip = Id( row.Get( "p01" ) );
+			// A suit: its icon names the camo code its pattern is (ui_st_sna0_c10: WOODLAND), the codes weapon paints share
+			if ( equip == "EQP_SUIT" && Text( row.Get( "p08" ) ) is { } icon && Text( row.Get( "p06" ) ) is { } suitName )
+			{
+				int at = icon.IndexOf( "_sna0_c", StringComparison.Ordinal );
+				if ( at >= 0 && icon.Length >= at + 9 ) CamoNames.TryAdd( icon.Substring( at + 6, 3 ), suitName );
+			}
 			if ( equip == null || !( equip.StartsWith( "EQP_WP_", StringComparison.Ordinal ) || equip.StartsWith( "EQP_SWP_", StringComparison.Ordinal ) ) || Develop.ContainsKey( equip ) ) return;
 			var develop = new WeaponDevelopRow
 			{

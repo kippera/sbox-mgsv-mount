@@ -538,7 +538,7 @@ public static class WeaponProbe
 	public static int Run( string game, FileIndex index, NameDictionary names )
 	{
 		if ( Env( "WEAPONS" ) != "1" && Env( "WEAPONS_FIND" ) == null && Env( "WEAPONS_LIST" ) == null && Env( "WEAPONS_SHOW" ) == null
-			&& Env( "WEAPONS_RENDER" ) == null && Env( "WEAPONS_GUNS" ) == null && Env( "WEAPONS_STATS" ) == null && Env( "WEAPONS_ARMS" ) == null && Env( "WEAPONS_GUNBONES" ) == null && Env( "WEAPONS_GUNMOTION" ) == null && Env( "WEAPONS_ARMSEVENTS" ) == null && Env( "WEAPONS_BELT" ) == null && Env( "WEAPONS_ARMSCLIPS" ) == null && Env( "WEAPONS_UIF" ) == null ) return 0;
+			&& Env( "WEAPONS_RENDER" ) == null && Env( "WEAPONS_GUNS" ) == null && Env( "WEAPONS_STATS" ) == null && Env( "WEAPONS_ARMS" ) == null && Env( "WEAPONS_GUNBONES" ) == null && Env( "WEAPONS_GUNMOTION" ) == null && Env( "WEAPONS_ARMSEVENTS" ) == null && Env( "WEAPONS_BELT" ) == null && Env( "WEAPONS_ARMSCLIPS" ) == null && Env( "WEAPONS_UIF" ) == null && Env( "WEAPONS_LANG" ) == null ) return 0;
 		paints = null;
 		var watch = Stopwatch.StartNew();
 		var packages = PackageScanner.Build( index, game == "gz" ? names : null, out _, ( n, body ) => Parallel.For( 0, n, body ) );
@@ -573,6 +573,23 @@ public static class WeaponProbe
 				}
 			}
 			foreach ( var problem in textures.Problems.Distinct().Take( 20 ) ) Console.WriteLine( $"{game}: weapons: uif {problem}" );
+			return 0;
+		}
+
+		// WEAPONS_LANG=text: the English lang entries (every *.eng.lng2) whose text contains text, with their id hashes;
+		// WEAPONS_LANG_KEYS=a,b,...: which of those lang ids the tables hold (for finding a naming pattern)
+		if ( Env( "WEAPONS_LANG" ) is { } langOf )
+		{
+			var keys = ( Env( "WEAPONS_LANG_KEYS" ) ?? "" ).Split( ',', StringSplitOptions.RemoveEmptyEntries );
+			foreach ( var file in packages.Files.Where( f => f.Path.EndsWith( ".eng.lng2", StringComparison.OrdinalIgnoreCase ) ).GroupBy( f => f.Path ).Select( g => g.First() ) )
+			{
+				LangFile langFile;
+				try { langFile = LangFile.Read( packages.Read( file ) ); } catch { continue; }
+				foreach ( var entry in langFile.Entries.Where( e => langOf == "*" || langOf.Length > 0 && e.Value.Contains( langOf, StringComparison.OrdinalIgnoreCase ) ).Take( int.TryParse( Env( "WEAPONS_LANG_MAX" ), out int most ) ? most : 60 ) )
+					Console.WriteLine( $"{game}: weapons: lang {Path.GetFileName( file.Path )} {entry.Key:x8} {entry.Value}" );
+				foreach ( var key in keys )
+					if ( langFile.Get( key ) is { } text ) Console.WriteLine( $"{game}: weapons: lang {Path.GetFileName( file.Path )} {key} = {text}" );
+			}
 			return 0;
 		}
 
@@ -665,7 +682,9 @@ public static class WeaponProbe
 			if ( langData != null ) lang = LangFile.Read( langData );
 			Console.WriteLine( $"{game}: weapons: names: {( lang == null ? "not found" : lang.Count + " entries" )}" );
 			catalog = WeaponCatalog.ForPhantomPain( tables, id => lang?.Get( id ), path => packages.TryGet( path, out _ ) );
-			paints = WeaponCatalog.PaintChoices( tables, int.TryParse( Env( "WEAPONS_PAINTS" ), out int count ) ? count : 12 );
+			var itemData = Read( WeaponCatalog.ItemNamesPath );
+			var items = itemData != null ? LangFile.Read( itemData ) : null;
+			paints = WeaponCatalog.PaintChoices( tables, int.TryParse( Env( "WEAPONS_PAINTS" ), out int count ) ? count : 12, id => items?.Get( id ) );
 			Console.WriteLine( $"{game}: weapons: paints offered: {string.Join( ", ", paints.Select( p => p.Name ) )}" );
 		}
 		Console.WriteLine( $"{game}: weapons: catalogue in {watch.ElapsedMilliseconds} ms: {catalog.Recipes.Count} weapons ("

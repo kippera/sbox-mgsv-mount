@@ -57,7 +57,8 @@ internal static class WeaponModels
 				LangFile names = null;
 				if ( Read( host, WeaponCatalog.NamesPath ) is { } lang ) names = LangFile.Read( lang );
 				catalog = WeaponCatalog.ForPhantomPain( tables, id => names?.Get( id ), path => host.Packages.TryGet( path, out _ ) );
-				paints = WeaponCatalog.PaintChoices( tables, PaintCount );
+				var items = Read( host, WeaponCatalog.ItemNamesPath ) is { } itemLang ? LangFile.Read( itemLang ) : null;
+				paints = WeaponCatalog.PaintChoices( tables, PaintCount, id => items?.Get( id ) );
 			}
 			else return 0;
 		}
