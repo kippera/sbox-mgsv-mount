@@ -15,7 +15,14 @@ public sealed class LooseDebris : Component
 	public static Rigidbody Throw( GameObject go, Model model, Vector3 velocity, Vector3 spin, float mass, bool ccd = false, bool network = true )
 	{
 		go.Tags.Add( "debris", "nocollide_props" );
-		go.AddComponent<ModelCollider>().Model = model;
+		// The model's hull, or its box when it has none (a shapeless body has no mass and gravity doesn't move it)
+		if ( model.Physics?.Parts?.Sum( p => p.Hulls.Count() ) > 0 ) go.AddComponent<ModelCollider>().Model = model;
+		else
+		{
+			var box = go.AddComponent<BoxCollider>();
+			box.Scale = Vector3.Max( model.Bounds.Size, 4f );
+			box.Center = model.Bounds.Center;
+		}
 		var body = go.AddComponent<Rigidbody>();
 		if ( mass > 0 ) body.MassOverride = mass;
 		body.EnhancedCcd = ccd;
@@ -41,7 +48,7 @@ public sealed class LooseDebris : Component
 		{
 			var pb = body.PhysicsBody;
 			Log.Warning( $"{GameObject.Name}: thrown debris isn't falling (risen {WorldPosition.z - start.z:0} in 2 s): "
-				+ $"physics body {( pb is null ? "none" : $"{pb.BodyType}, motion {pb.MotionEnabled}, gravity {pb.GravityEnabled} x{pb.GravityScale}, mass {pb.Mass:0.0}, shapes {pb.ShapeCount}, velocity {pb.Velocity:0}" )}; "
+				+ $"physics body {( pb is null ? "none" : $"{pb.BodyType}, motion {pb.MotionEnabled}, gravity {pb.GravityEnabled} x{pb.GravityScale}, mass {pb.Mass:0.0}, shapes {pb.ShapeCount}, model hulls {GetComponent<ModelCollider>()?.Model?.Physics?.Parts?.Sum( p => p.Hulls.Count() ) ?? -1}, velocity {pb.Velocity:0}" )}; "
 				+ $"world gravity {Scene.PhysicsWorld.Gravity}" );
 		}
 		Destroy();

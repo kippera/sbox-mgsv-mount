@@ -63,7 +63,14 @@ internal sealed class SoldierHelmetLoader( CharacterRecipe recipe ) : ResourceLo
 
 		builder.WithSurface( SoldierHitboxes.Metal );
 		builder.WithMass( 1.5f );
-		builder.AddCollisionHull( points );
+		// The engine silently drops some hulls (SafeHulls): a helmet without one had no shape and floated off
+		var hull = SafeHulls.Accepted( points, out string how );
+		if ( hull is null ) problems.Add( $"collision hull of {points.Count} points dropped by the engine, even as a box" );
+		else
+		{
+			if ( how != "as built" ) Log.Info( $"{Host.LogName}: {Path}: the engine dropped its {points.Count}-point hull; collides with the {how} hull ({hull.Count} points)" );
+			builder.AddCollisionHull( hull );
+		}
 		foreach ( var problem in problems.Distinct().Take( 4 ) ) Log.Warning( $"{Host.LogName}: {Path}: {problem}" );
 		return builder.Create();
 	}

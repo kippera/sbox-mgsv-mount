@@ -147,7 +147,10 @@ internal sealed class UavLoader : ResourceLoader<FoxMount>
 		{
 			builder.WithSurface( "metal" );
 			builder.WithMass( 40f );
-			builder.AddCollisionHull( hull.Points.Select( ToEngine ).ToList() );
+			// The engine silently drops some hulls (SafeHulls): a wreck without one has no shape and floats off
+			var kept = SafeHulls.Accepted( hull.Points.Select( ToEngine ).ToList(), out string how );
+			if ( kept is not null ) builder.AddCollisionHull( kept );
+			if ( kept is null || how != "as built" ) Log.Info( $"{Host.LogName}: UAV: the engine dropped its {hull.Points.Count}-point hull; {( kept is null ? "no hull" : $"collides with the {how} hull" )}" );
 			builder.AddTraceMesh( geometry.SolidPoints.Select( ToEngine ).ToList(), geometry.SolidIndices );
 		}
 
