@@ -834,7 +834,8 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
     - a gatling: the M276 AA G-GUN's (`nad0_main0_def`, the bases' west-side anti-air gun) on the turret's left. The
       model is cut down to the barrel cluster, receiver and belt (`VehicleDef.Keep`: triangles whose corners are
       mostly on `SKL_005_GGUN`, the belt bones, or the cradle ahead of the seat). It's rolled onto its side, the
-      receiver's flat bottom against the turret and the belt hanging below. It pitches about its barrels' axis,
+      receiver's flat bottom against the turret (set back by a third of its length, flush with the turret's wider rear, 0.6 in
+      off it) and the belt hanging below. It pitches about its barrels' axis,
       fires from its own `CNP_mzf_20mm`, and its barrels spin up while it fires and run down after. It uses the
       D-Walker's gatling rows (`BL_mgm0_mgun0`, `ATK_WalkerGear_MiniGun`) at 20 rounds a second.
 

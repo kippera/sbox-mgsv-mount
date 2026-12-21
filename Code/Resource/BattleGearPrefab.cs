@@ -31,7 +31,7 @@ internal sealed class BattleGearPrefab : ResourceLoader<FoxMount>
 	/// </summary>
 	static readonly (string Id, string Model, Vector3 At, string Pivot)[] Pieces =
 	{
-		("gatling", "/Assets/tpp/mecha/nad/Scenes/nad0_main0_def", new Vector3( 0f, 55f, 30f ), Gatling),
+		("gatling", "/Assets/tpp/mecha/nad/Scenes/nad0_main0_def", new Vector3( -27f, 52.5f, 30f ), Gatling),
 		("missiles", "/Assets/tpp/mecha/uth/Scenes/uth0_miss0_def", new Vector3( -44f, 18f, 67f ), null),
 	};
 
