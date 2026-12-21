@@ -17,6 +17,9 @@ public sealed class MgsvShield : BaseCombatWeapon
 	/// <summary>A bash's stamina damage (the game's), over the soldiers' melee scale.</summary>
 	[Property, Group( "MGSV" )] public float BashDamage { get; set; } = 1f;
 
+	/// <summary>The game's bash stamina (ATK_ShieldSlash), turned into <see cref="BashDamage"/> at each bash when set.</summary>
+	[Property, Group( "MGSV" )] public float GameBashStamina { get; set; }
+
 	/// <summary>The model as it lies in the world, shown only while nobody holds it.</summary>
 	[Property, Group( "MGSV" )] public GameObject Dropped { get; set; }
 
@@ -107,7 +110,8 @@ public sealed class MgsvShield : BaseCombatWeapon
 		if ( !trace.Hit || !trace.GameObject.IsValid() ) return;
 		var tags = new TagSet();
 		tags.Add( "melee" );
-		var hit = new DamageInfo( BashDamage, holder.GameObject.Root, GameObject )
+		float bash = GameBashStamina > 0f ? GameDamage.Sandbox( GameBashStamina, GameDamageScale.SoldierStamina ) : BashDamage;
+		var hit = new DamageInfo( bash, holder.GameObject.Root, GameObject )
 		{
 			Origin = from,
 			Position = trace.HitPosition,

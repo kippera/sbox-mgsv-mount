@@ -21,6 +21,10 @@ public sealed class MgsvSupportWeapon : BaseCombatWeapon
 	[Property, Group( "MGSV" )] public float Lasting { get; set; }
 	[Property, Group( "MGSV" )] public float BlastRadius { get; set; }
 	[Property, Group( "MGSV" )] public float BlastDamage { get; set; }
+
+	/// <summary>The game's blast damage and its scale (<see cref="GameDamage"/>), turned into <see cref="BlastDamage"/> at each throw.</summary>
+	[Property, Group( "MGSV" )] public float GameBlastDamage { get; set; }
+	[Property, Group( "MGSV" )] public GameDamageScale DamageScale { get; set; }
 	[Property, Group( "MGSV" )] public bool NonLethal { get; set; }
 	[Property, Group( "MGSV" )] public string ActiveEffect { get; set; }
 	[Property, Group( "MGSV" )] public string LampEffect { get; set; }
@@ -167,7 +171,7 @@ public sealed class MgsvSupportWeapon : BaseCombatWeapon
 		item.Fuse = Fuse;
 		item.Lasting = Lasting;
 		item.BlastRadius = BlastRadius;
-		item.BlastDamage = BlastDamage;
+		item.BlastDamage = DamageScale == GameDamageScale.None ? BlastDamage : GameDamage.Sandbox( GameBlastDamage, DamageScale );
 		item.NonLethal = NonLethal;
 		item.ActiveEffect = ActiveEffect;
 		item.LampEffect = LampEffect;

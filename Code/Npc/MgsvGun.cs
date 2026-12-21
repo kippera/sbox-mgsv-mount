@@ -62,6 +62,23 @@ public sealed class MgsvGun : BaseCombatWeapon
 	[Property, Group( "MGSV" )] public float BlastDamage { get; set; }
 
 	/// <summary>
+	/// The game's damage a round (a pellet) and the scale that turns it into the sandbox's when fired
+	/// (<see cref="GameDamage"/>): sets the bullets' and a shell's blast damage, so a changed damage convar applies.
+	/// </summary>
+	[Property, Group( "MGSV" )] public float GameDamagePerRound { get; set; }
+	[Property, Group( "MGSV" )] public GameDamageScale DamageScale { get; set; }
+
+	void ApplyDamageScale()
+	{
+		if ( DamageScale == GameDamageScale.None ) return;
+		float damage = MathF.Max( GameDamage.Sandbox( GameDamagePerRound, DamageScale ), 0.1f );
+		var ballistics = Ballistics;
+		ballistics.Damage = damage;
+		Ballistics = ballistics;
+		if ( Shell && BlastDamage > 0f ) BlastDamage = damage;
+	}
+
+	/// <summary>
 	/// A launcher's round (<see cref="MgsvProjectile"/>): its model, launch speed and fall (engine units a second, and a
 	/// second squared, from its bullet row), the farthest it flies before bursting on its own (0: until it lands), its
 	/// blast and trail effects.
@@ -544,6 +561,7 @@ public sealed class MgsvGun : BaseCombatWeapon
 	/// </summary>
 	public override void PrimaryAttack()
 	{
+		ApplyDamageScale();
 		if ( !Shell )
 		{
 			base.PrimaryAttack();

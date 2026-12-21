@@ -80,6 +80,8 @@ internal sealed class SupportPrefab( WeaponRecipe recipe, SupportWeaponStats sta
 			item.BlastDamage = stats.NonLethal
 				? MathF.Max( stats.Stamina, 1f ) / MathF.Max( SoldierSettings.MeleeStamina, 1f )
 				: stats.Lethal / MathF.Max( SoldierSettings.DamageTaken, 1f );
+			item.GameBlastDamage = stats.NonLethal ? MathF.Max( stats.Stamina, 1f ) : stats.Lethal;
+			item.DamageScale = stats.NonLethal ? GameDamageScale.SoldierStamina : GameDamageScale.Soldier;
 
 			var active = info?.Effects.FirstOrDefault( e => e.Name == "Active" )?.Effect;
 			var lamp = info?.Effects.FirstOrDefault( e => e.Name == "ActiveLamp" );

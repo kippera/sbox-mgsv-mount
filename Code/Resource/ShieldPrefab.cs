@@ -45,6 +45,7 @@ internal sealed class ShieldPrefab( WeaponRecipe recipe, float bashStamina, stri
 			shield.ModelPath = modelPath;
 			shield.DisplayName = title;
 			shield.BashDamage = bashStamina / MathF.Max( SoldierSettings.MeleeStamina, 1f );
+			shield.GameBashStamina = bashStamina;
 			shield.HoldType = "pistol";
 			shield.PreferredSlot = 0;
 			shield.DeployTime = 0.5f;

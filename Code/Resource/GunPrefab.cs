@@ -15,7 +15,10 @@ internal sealed class GunPrefab( WeaponRecipe recipe, GunStats stats, string mod
 	/// <summary>Where a shot reaches (the game's effective ranges are for its aim assist; rounds fly on).</summary>
 	const float RangeMetres = 400f;
 
-	/// <summary>Shotgun pellets a shell (the tables give the spread, not the count).</summary>
+	/// <summary>
+	/// Shotgun pellets a shell (the tables give the spread, not the count). Each deals the row's whole damage: TPP's
+	/// shotgun row (350) is under a rifle bullet's (600), so it is a pellet's; eight make 2800, a soldier's life at close range.
+	/// </summary>
 	const int Pellets = 8;
 
 	/// <summary>A launcher shell's burst when its blast row isn't found, metres.</summary>
@@ -230,6 +233,8 @@ internal sealed class GunPrefab( WeaponRecipe recipe, GunStats stats, string mod
 				? stats.Lethal / MathF.Max( SoldierSettings.DamageTaken, 1f )
 				: MathF.Max( stats.Stamina, stats.Sleep * 4f ) / MathF.Max( SoldierSettings.MeleeStamina, 1f );
 			gun.NonLethal = !stats.IsLethal;
+			gun.GameDamagePerRound = stats.IsLethal ? stats.Lethal : MathF.Max( stats.Stamina, stats.Sleep * 4f );
+			gun.DamageScale = stats.IsLethal ? GameDamageScale.Soldier : GameDamageScale.SoldierStamina;
 			if ( stats.Round == GunRound.Shell )
 			{
 				// A launcher: its round flies as the game's bullet row says and bursts as its blast row does
