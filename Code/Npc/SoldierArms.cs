@@ -135,37 +135,49 @@ public static class SoldierArms
 	/// The Wwise event of an enemy's shot for a sound root: "sfx_w_e_&lt;root&gt;_m_active" for the rifle family, plain
 	/// "_active" for handguns and the like (whichever the bank has); 0 when neither.
 	/// </summary>
-	static uint FireEvent( CreatureSoundLoader.Bank bank, string root )
+	static uint FireEvent( CreatureSoundLoader.Bank bank, string root, bool player = false )
 	{
 		lock ( events )
 		{
-			if ( events.TryGetValue( root, out uint known ) ) return known;
+			string key = player ? "p:" + root : root;
+			if ( events.TryGetValue( key, out uint known ) ) return known;
 			uint id = 0;
-			foreach ( var name in new[] { $"sfx_w_e_{root}_m_active", $"sfx_w_e_{root}_active" } )
+			// The player's own shot (sfx_w_p_*, closer and fuller), else the enemy's
+			var names = player
+				? new[] { $"sfx_w_p_{root}_m_active", $"sfx_w_p_{root}_active", $"sfx_w_e_{root}_m_active", $"sfx_w_e_{root}_active" }
+				: new[] { $"sfx_w_e_{root}_m_active", $"sfx_w_e_{root}_active" };
+			foreach ( var name in names )
 			{
 				uint hash = WwiseBank.Fnv1Lower( name );
 				if ( bank.Library.HasEvent( hash ) ) { id = hash; break; }
 			}
-			events[root] = id;
+			events[key] = id;
 			return id;
 		}
 	}
 
-	/// <summary>Starts decoding a gun's shot so the first isn't missed (every machine but a dedicated server).</summary>
-	public static void Prepare( string root )
+	/// <summary>
+	/// Starts decoding a gun's shot so the first isn't missed (every machine but a dedicated server); <paramref name="player"/>
+	/// for the player's version of it.
+	/// </summary>
+	public static void Prepare( string root, bool player = false )
 	{
 		if ( root is null || Application.IsDedicatedServer || Effects.MgsvEffects.Mount is not { } mount ) return;
 		if ( TppSoundLoader.BankFor( mount ) is not { } bank ) return;
-		uint id = FireEvent( bank, root );
+		uint id = FireEvent( bank, root, player );
 		if ( id != 0 ) CreatureSoundLoader.Prepare( mount, bank, new[] { id } );
 	}
 
-	/// <summary>Plays a shot of the gun with this sound root at a point (this machine only).</summary>
-	public static void PlayShot( string root, Vector3 position )
+	/// <summary>
+	/// Plays a shot of the gun with this sound root at a point (this machine only); <paramref name="player"/> plays the
+	/// player's version, at <paramref name="volume"/>.
+	/// </summary>
+	public static void PlayShot( string root, Vector3 position, bool player = false, float volume = -1f )
 	{
-		if ( root is null || Volume <= 0f || Application.IsDedicatedServer || Effects.MgsvEffects.Mount is not { } mount ) return;
+		if ( volume < 0f ) volume = Volume;
+		if ( root is null || volume <= 0f || Application.IsDedicatedServer || Effects.MgsvEffects.Mount is not { } mount ) return;
 		if ( TppSoundLoader.BankFor( mount ) is not { } bank ) return;
-		uint id = FireEvent( bank, root );
+		uint id = FireEvent( bank, root, player );
 		if ( id == 0 ) return;
 		List<WwisePlay> plays;
 		try { plays = bank.Player.Resolve( id, null, new Random( Game.Random.Int( 0, int.MaxValue - 1 ) ) ); }
@@ -176,7 +188,7 @@ public static class SoldierArms
 			if ( shots.Count >= MaxShots ) return;
 			var file = CreatureSoundLoader.Sound( mount.Ident, CreatureSoundLoader.Clip( mount, bank, play.Wem ) );
 			if ( file is null ) continue;
-			var handle = Sound.PlayFile( file, Math.Clamp( Volume, 0f, 1f ), 1f );
+			var handle = Sound.PlayFile( file, Math.Clamp( volume, 0f, 1f ), 1f );
 			if ( handle is null || !handle.IsValid() ) continue;
 			handle.Position = position;
 			handle.Distance = 200f * SoldierSettings.Metre;

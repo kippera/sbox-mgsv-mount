@@ -164,7 +164,8 @@ pool tables (`receiverParamSetsBase`, `...Wobbling`, `...System`, `...Sound`, `b
 | stock | {SK, spread recovery multiplier, sway multiplier} |
 | DamageParameterTables ATK row | {ATK, lethal, stamina, impact, …, injury type, source} |
 
-Example: SVG-76 (WP_30001), AM MRS-4 (WP_30101).
+Example: SVG-76 (WP_30001), AM MRS-4 (WP_30101). `WEAPONS_STATS=<weapon id>` prints a gun's raw rows and its
+`GunStats`.
 
 - RC_30101 → base [36] = {720 rpm, 46, 0.35, 46 m, 46, 0.2, 42, 1}.
 - wobble [42] = {0.6, 0.58, 3.5, 0.33, 2.6, 0.17, 0.38}.
@@ -301,7 +302,23 @@ Built 2026-12-21, offline-checked.
 - Files: the soldier files (tell the parent session). The Survive session's effect and Wwise code is only called, not
   changed.
 
-### 5c: player weapons
+### 5c: player weapons (built 2026-12-21)
+
+As built: `GunStats` (Code/Formats) reads the numbers, `GunPrefab` registers a prefab per gun with stats (and an ammo
+resource per bullet), `MgsvGun : BaseCombatWeapon` adds the model in hand and view, the flash and the player's fire
+event to the engine's networked shots. Column findings beyond the table above:
+
+- receiverParamSetsSystem column 2 is the trigger; 89 guns are TRIGGER_COCKING (bolt and pump), 5 burst.
+- bullet column 9 is the round's kind: BULLET_TYPE_SPREAD (shotguns, 46 guns), BULLET_TYPE_SHELL (launchers, missiles).
+- Grenade launchers have no magazine row; they get one round in the tube and eight carried.
+- DamageParameterTables column 4 is a dart's sleep (750 on the tranquiliser pistol, whose life and stamina are 0);
+  blasts have other values there. 123 guns take no life.
+- The tables have no pellet count (8 used) and no reload length (a length per kind).
+- Player fire events exist as `sfx_w_p_<root>_m_active` for rifles, MGs, SMGs, shotguns, snipers and launchers, and
+  `sfx_w_p_<root>_active` for handguns and missiles.
+
+The plan as written:
+
 
 - An `MgsvGun : BaseCombatWeapon` prefab per weapon, tagged `weapon`, with the world model from 5a and no viewmodel
   rig of its own: the sandbox's hands, or third person.

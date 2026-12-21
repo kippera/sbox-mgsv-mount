@@ -11,7 +11,7 @@ Only what has been checked in s&box counts as supported; offline checks alone ar
 
 | Game | Ident | Maps | NPCs | Weapons | Vehicles | Models | Anims | Sounds | Materials |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| [Metal Gear Solid V: The Phantom Pain](https://store.steampowered.com/app/287700) | `mgsvtpp` | ❌ | ⚠️ | ❔ | ❌ | ✅ | ✅ | ❌ | ⚠️ |
+| [Metal Gear Solid V: The Phantom Pain](https://store.steampowered.com/app/287700) | `mgsvtpp` | ❌ | ⚠️ | ⚠️ | ❌ | ✅ | ✅ | ❌ | ⚠️ |
 | [Metal Gear Solid V: Ground Zeroes](https://store.steampowered.com/app/311340) | `mgsvgz` | ❌ | ⚠️ | ❔ | ❌ | ✅ | ✅ | ❌ | ⚠️ |
 | [Metal Gear Survive](https://store.steampowered.com/app/543900) | `mgsurvive` | ❌ | ❔ | ❌ | ❌ | ❔ | ❔ | ❔ | ❔ |
 
@@ -39,11 +39,13 @@ attacks and hits now show the game's own particle effects (built 2026-12-20, off
 wanderers' dissolve, explosions, muzzle flashes, the Lord of Dust's and Gluttony's dust, REX's laser and the Siren
 camera's sight line, read from the game's .vfx files ("Particle effects" below).
 
-Weapons (stage 5a, built 2026-12-21, offline only, so ❔): every gun as one model on the Props page under
+Weapons (⚠️: the 5a models and the soldiers' guns seen in s&box 2026-12-21, the player guns not yet): every gun as one model on the Props page under
 `weapons/<group>/`, assembled from its parts at their connection points, with named points (muzzle, ejection port, left
 hand, ...) and, for the R&D weapons, paint colours as material groups. MGSV soldiers carry their game's gun in the
 right hand (5b, built 2026-12-21; the gun in the hand seen in s&box), firing from its muzzle with its own flash and gunshot.
-Player guns with the game's stats, sounds and effects (5c) come next. See "Weapons" below and
+Player guns (5c, built 2026-12-21, not yet seen in s&box): every TPP gun with stats is a weapon on the spawn menu's
+Weapons page, with the game's rate, trigger, magazine, carried rounds, spread and damage, its own fire sound and flash.
+See "Weapons" below and
 `docs/STAGE5_WEAPONS_RESEARCH.md`.
 
 Models and Materials are static props (stage 1), checked in s&box on 2026-12-17 for both games. Materials are partial:
@@ -355,8 +357,8 @@ keeps them in C++).
 
 ### Weapons
 
-Stages 5a and 5b (built 2026-12-21, not yet seen in s&box beyond the 5a models; research and the plan for 5c in
-`docs/STAGE5_WEAPONS_RESEARCH.md`).
+Stages 5a, 5b and 5c (built 2026-12-21; the 5a models and the soldiers' guns seen in s&box, the player guns not yet;
+research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
 
 - **Which:** The Phantom Pain's are read from its tables (`WeaponCatalog`): 345 in all.
   - Every ready-assembled gun of the equip table, one per model (85: soldiers', buddies' and pickup guns, missiles,
@@ -415,8 +417,28 @@ Stages 5a and 5b (built 2026-12-21, not yet seen in s&box beyond the 5a models; 
   `receiverParamSetsSound`, `WeaponTables.FireSoundRoot`), from TPP's banks. Killed, he drops it as a loose prop (not yet seen in s&box; the gun in the hand, its flash and
   gunshot were, 2026-12-21). The inspector's "Gun" dropdown picks it. The UAV's machine gun also plays a gunshot per round (a rifle's,
   `sfx_w_e_ar00_m_active`: the game posts the UAV's own from code, under a name not known here).
-  Rounds, spread and damage stay the placeholder hitscan until 5c. Console: `mgsv_soldier_guns 0|1`,
+  Their rounds, spread and damage stay the placeholder hitscan (5c's stats are the player's guns'). Console: `mgsv_soldier_guns 0|1`,
   `mgsv_soldier_gun auto|none|<equip id>` (for soldiers spawned after), `mgsv_soldier_gun_volume`.
+- **Player guns** (stage 5c, `GunPrefab`, `MgsvGun`, `GunStats`; built 2026-12-21, not yet seen in s&box): every
+  Phantom Pain weapon with stats (one per model and R&D look) is a sandbox weapon on the spawn menu's Weapons page
+  under the mount, grouped as the props are, at `entities/weapons/<group>/<name>.prefab`. `GunStats` reads its numbers:
+  the receiver row's pools in `EquipParameters.lua` (rate, effective range, reload speed, spread, trigger), the
+  magazine and its bullet, and the receiver's attack row in `DamageParameterTables.lua` (life, stamina, impact, a
+  dart's sleep). They become the engine's:
+  - **Rate and trigger:** 60 / rounds a minute between shots; full-auto guns fire while held, the rest a pull each.
+  - **Ammo:** the magazine, plus the rounds the game carries as a reserve shared by every gun of that bullet
+    (`ammo/mgsv_<bullet>.ammo`).
+  - **Damage:** the game's life points over the soldiers' scale (`mgsv_ai_damage_taken`, 30: a rifle's 600 is 20, five
+    body hits). Darts and rubber rounds tire instead (their stamina, or a dart's sleep four times over, carried as the
+    soldiers' melee stamina: one dart knocks out). Shotguns fire 8 pellets. Launchers' shells burst where they land
+    (5 m, the hand grenade's blast).
+  - **Spread:** the game's least and most, degrees, blooming with each shot and settling in the time its recovery
+    rate takes.
+  - **Reload:** a length per kind (the game's come from animations not played here), over its reload speed.
+  The gun shows in the right hand (`hold_r`) and, in first person, in front of the camera at the hip; the secondary
+  button raises it to the eye (a scoped gun zooms by its scope). Each shot plays its MuzzleFlash at its muzzle point and
+  the player's fire event (`sfx_w_p_<root>[_m]_active`, else the enemy's). Console: `mgsv_gun_volume`. Ground Zeroes'
+  guns have no tables and stay props.
 
 ### Metal Gear Survive
 
@@ -846,7 +868,7 @@ weapon and body part.
   `VFX_SHAPES=1` adds each shape's emitter, life, cells and material, `VFX_SIM=dir` writes per-frame particle CSVs);
   for weapons `WEAPONS=1` (the tables read, the catalogue and every weapon assembled: problems, muzzles, effects;
   `WEAPONS_LIST=text`, `WEAPONS_SHOW=text` for one weapon's parts and points, `WEAPONS_RENDER=a,b WEAPONS_OUT=dir`
-  exports renders with `WEAPONS_PAINT=n`, `WEAPONS_HIDDEN=1` lists the parts' hidden mesh groups, `WEAPONS_PHYSICS=1` each one's collision).
+  exports renders with `WEAPONS_PAINT=n`, `WEAPONS_HIDDEN=1` lists the parts' hidden mesh groups, `WEAPONS_PHYSICS=1` each one's collision, `WEAPONS_STATS=<id>` a gun's stat rows).
 
 `GAME=survive` limits a run to Metal Gear Survive (it runs every probe The Phantom Pain does);
 `QARXML=<folder>` compares each QAR archive with GzsTool's XML listing of it (kapuragu/FoxQarXml, MIT, e.g. its
@@ -889,7 +911,7 @@ backup exists, so mods don't leak into the mount. See `docs/STAGE0_RESEARCH.md`.
 5. Weapons (see `docs/STAGE5_WEAPONS_RESEARCH.md`):
    - 5a: assembled weapon models with points and paints (built);
    - 5b: soldiers hold their real gun, with its muzzle flash and the game's gunshots (built);
-   - 5c: player guns with the game's stats, ammo, sounds and effects.
+   - 5c: player guns with the game's stats, ammo, sounds and effects (built).
 6. Vehicles: drivable jeeps, trucks and APCs from their vehicle setup files.
 
 Order since 2026-12-21: 5 (weapons), then 6 (vehicles), then 4 (maps) last.

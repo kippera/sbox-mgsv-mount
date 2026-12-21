@@ -21,6 +21,9 @@ using FoxEngine.Formats;
 ///   WEAPONS_PAINT=n       with the n-th paint (material group) applied
 ///   WEAPONS_PAINTS=n      offer n paints (default 12, as the mount)
 ///   WEAPONS_HIDDEN=1      census of the mesh groups parts hide by default, with guessed names
+///   WEAPONS_STATS=text    the raw stat rows of the gunBasic weapons whose id contains text (receiver, its pools, barrel,
+///                         magazine, bullet, damage) and the GunStats made of them; WEAPONS=1 adds a census of every gun's
+///                         stats
 ///   WEAPONS_PHYSICS=1     every weapon's collision (pieces, hull points, mass); without it only those with no hull
 /// Returns the number of weapons that failed to build.
 /// </summary>
@@ -31,7 +34,7 @@ public static class WeaponProbe
 	public static int Run( string game, FileIndex index, NameDictionary names )
 	{
 		if ( Env( "WEAPONS" ) != "1" && Env( "WEAPONS_FIND" ) == null && Env( "WEAPONS_LIST" ) == null && Env( "WEAPONS_SHOW" ) == null
-			&& Env( "WEAPONS_RENDER" ) == null && Env( "WEAPONS_GUNS" ) == null ) return 0;
+			&& Env( "WEAPONS_RENDER" ) == null && Env( "WEAPONS_GUNS" ) == null && Env( "WEAPONS_STATS" ) == null ) return 0;
 		paints = null;
 		var watch = Stopwatch.StartNew();
 		var packages = PackageScanner.Build( index, game == "gz" ? names : null, out _, ( n, body ) => Parallel.For( 0, n, body ) );
@@ -73,6 +76,41 @@ public static class WeaponProbe
 				foreach ( var gun in tables.GunBasic.Values.Where( g => guns == "/" || g.WeaponId.Contains( guns ) ) )
 					Console.WriteLine( $"{game}: weapons: {gun.WeaponId} grade {gun.Grade}: " + string.Join( " ", gun.Parts.Where( p => p != null )
 						.Select( p => p + "=" + ( tables.PartFiles.TryGetValue( p, out var f ) ? Path.GetFileNameWithoutExtension( f.Parts ) : "-" ) ) ) );
+
+			Console.WriteLine( $"{game}: weapons: damage rows {tables.Damage.Count}" );
+			if ( Env( "WEAPONS_STATS" ) is { } statsOf )
+				foreach ( var gun in tables.GunBasic.Values.Where( g => g.WeaponId.Contains( statsOf ) ) )
+				{
+					string Show( object[] row ) => row == null ? "-" : "{" + string.Join( ", ", row.Select( v => v?.ToString() ?? "nil" ) ) + "}";
+					object[] Pool( string list, object[] row, int column ) =>
+						row != null && column < row.Length && LuaData.Int( row[column] ) is int i && tables.PartLists.TryGetValue( list, out var l ) && i >= 0 && i < l.Count ? l[i] : null;
+					var rc = tables.Row( "receiver", gun.Receiver );
+					var ba = tables.Row( "barrel", gun.Barrel );
+					var am = tables.Row( "magazine", gun.Magazine );
+					Console.WriteLine( $"{game}: weapons: stats {gun.WeaponId}: receiver {Show( rc )}" );
+					Console.WriteLine( $"    base {Show( Pool( "receiverParamSetsBase", rc, 2 ) )}  wobble {Show( Pool( "receiverParamSetsWobbling", rc, 3 ) )}" );
+					Console.WriteLine( $"    system {Show( Pool( "receiverParamSetsSystem", rc, 4 ) )}  sound {Show( Pool( "receiverParamSetsSound", rc, 5 ) )}" );
+					Console.WriteLine( $"    barrel {Show( ba )} base {Show( Pool( "barrelParamSetsBase", ba, 1 ) )}" );
+					Console.WriteLine( $"    magazine {Show( am )}  stock {Show( tables.Row( "stock", gun.Stock ) )}  sight {Show( tables.Row( "sight", gun.Sight1 ) )}" );
+					if ( am != null && am.Length > 4 && am[4] is string bl )
+					{
+						var bullet = tables.Row( "bullet", bl );
+						Console.WriteLine( $"    bullet {Show( bullet )} base {Show( Pool( "bulletParamSetsBase", bullet, 1 ) )}" );
+					}
+					if ( rc != null && rc.Length > 1 && rc[1] is string atk ) Console.WriteLine( $"    damage {Show( tables.Damage.GetValueOrDefault( atk ) )}" );
+					Console.WriteLine( $"    = {GunStats.For( tables, gun.WeaponId )?.ToString() ?? "no stats"}" );
+				}
+			if ( Env( "WEAPONS" ) == "1" )
+			{
+				// Every gun's stats as the player's guns take them: how many have them, and the spread of each figure
+				var all = tables.GunBasic.Keys.Select( id => GunStats.For( tables, id ) ).Where( g => g != null ).ToList();
+				Console.WriteLine( $"{game}: weapons: stats for {all.Count} of {tables.GunBasic.Count} gunBasic rows; "
+					+ $"no rate {all.Count( g => g.Rpm <= 0 )}, no clip {all.Count( g => g.Clip <= 0 )}, no damage {all.Count( g => g.Lethal <= 0 && g.Stamina <= 0 && g.Sleep <= 0 )}, "
+					+ $"non-lethal {all.Count( g => !g.IsLethal )}, no sound {all.Count( g => g.SoundRoot == null )}; triggers "
+					+ string.Join( ", ", all.GroupBy( g => g.Trigger ).Select( g => $"{g.Key} {g.Count()}" ) ) + "; rounds "
+					+ string.Join( ", ", all.GroupBy( g => g.Round ).Select( g => $"{g.Key} {g.Count()}" ) ) );
+			}
+
 
 			LangFile lang = null;
 			var langData = Read( WeaponCatalog.NamesPath );

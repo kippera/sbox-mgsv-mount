@@ -80,7 +80,9 @@ internal static class WeaponModels
 				equipped[equip] = new Equipped( $"mount://{host.Ident}/{recipe.Id}.vmdl", tables?.FireSoundRoot( recipe.WeaponId ), recipe.Group );
 		}
 		lock ( byEquip ) byEquip[host.Ident] = equipped;
-		Log.Info( $"{host.LogName}: registered {count} weapons ({catalog.Recipes.Count( r => r.Customised )} built from parts) in {timer.ElapsedMilliseconds} ms" );
+		// The player's guns (5c): each with the game's stats, on the spawn menu's Weapons page
+		int guns = tables is null ? 0 : GunPrefab.Register( host, context, taken, tables, catalog.Recipes );
+		Log.Info( $"{host.LogName}: registered {count} weapons ({catalog.Recipes.Count( r => r.Customised )} built from parts, {guns} as player guns) in {timer.ElapsedMilliseconds} ms" );
 		foreach ( var problem in catalog.Problems.Take( 5 ) ) Log.Info( $"{host.LogName}: weapons: {problem}" );
 		return count;
 	}

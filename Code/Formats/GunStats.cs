@@ -1,0 +1,150 @@
+using System;
+using System.Collections.Generic;
+
+namespace FoxEngine.Formats
+{
+	/// <summary>How a gun's trigger works (receiverParamSetsSystem's TRIGGER_*).</summary>
+	public enum GunTrigger { SemiAuto, FullAuto, Burst, Cocking }
+
+	/// <summary>What a gun's rounds are (the bullet row's BULLET_TYPE_*): a bullet, a shotgun's spread, or a shell that bursts.</summary>
+	public enum GunRound { Bullet, Spread, Shell }
+
+	/// <summary>
+	/// A Phantom Pain gun's numbers as the game's tables give them (stage 5c), read from <see cref="WeaponTables"/> by
+	/// weapon id: the receiver row and its pool rows (base, wobbling, system, sound), the magazine, its bullet and the
+	/// receiver's attack row in DamageParameterTables. Units are the game's (metres, degrees, rounds a minute, the
+	/// game's damage points). Engine-neutral.
+	/// </summary>
+	public sealed class GunStats
+	{
+		public string WeaponId;
+
+		/// <summary>"EQP_TYPE_Assault" ...</summary>
+		public string EquipType;
+
+		/// <summary>The fire sound root ("ar00", "hg08").</summary>
+		public string SoundRoot;
+
+		public GunTrigger Trigger;
+		public GunRound Round;
+
+		/// <summary>Rounds a minute (receiverParamSetsBase column 0; a bolt or pump gun's cycle).</summary>
+		public float Rpm;
+
+		/// <summary>Effective range, metres (base column 3).</summary>
+		public float Range;
+
+		/// <summary>Reload speed multiplier (base column 7; 1 is the animation's own pace).</summary>
+		public float ReloadSpeed = 1f;
+
+		/// <summary>Spread, degrees: added per shot, its recovery a second, the settled least and the most (receiverParamSetsWobbling 0, 2, 3, 4).</summary>
+		public float SpreadPerShot, SpreadRecovery, SpreadMin, SpreadMax;
+
+		/// <summary>Rounds in a magazine, and carried besides (magazine row).</summary>
+		public int Clip, Reserve;
+
+		/// <summary>The bullet id ("BL_Rf556x45mm"), its speed in metres a second.</summary>
+		public string Bullet;
+		public float BulletSpeed;
+
+		/// <summary>The attack row: life taken, stamina taken, impact (columns 1, 2, 3), and a dart's sleep (column 4, when it takes no life).</summary>
+		public float Lethal, Stamina, Impact, Sleep;
+
+		/// <summary>The scope's zoom (the first sight's column 1; 0 without one).</summary>
+		public float ScopeZoom;
+
+		/// <summary>Kills (some life taken) rather than only putting to sleep or knocking out.</summary>
+		public bool IsLethal => Lethal > 0f;
+
+		/// <summary>The stats of <paramref name="weaponId"/>, or null when it has no gunBasic or receiver row.</summary>
+		public static GunStats For( WeaponTables tables, string weaponId )
+		{
+			var gun = tables?.Gun( weaponId );
+			var receiver = tables?.Row( "receiver", gun?.Receiver );
+			if ( receiver == null || receiver.Length < 6 ) return null;
+			var stats = new GunStats { WeaponId = weaponId, SoundRoot = tables.FireSoundRoot( weaponId ) };
+
+			var basic = Pool( tables, "receiverParamSetsBase", receiver, 2 );
+			stats.Rpm = Number( basic, 0 );
+			stats.Range = Number( basic, 3 );
+			if ( Number( basic, 7 ) is float speed && speed > 0f ) stats.ReloadSpeed = speed;
+
+			var wobble = Pool( tables, "receiverParamSetsWobbling", receiver, 3 );
+			stats.SpreadPerShot = Number( wobble, 0 );
+			stats.SpreadRecovery = Number( wobble, 2 );
+			stats.SpreadMin = Number( wobble, 3 );
+			stats.SpreadMax = Math.Max( Number( wobble, 4 ), stats.SpreadMin );
+
+			var system = Pool( tables, "receiverParamSetsSystem", receiver, 4 );
+			stats.EquipType = Text( system, 0 );
+			stats.Trigger = Text( system, 2 ) switch
+			{
+				"TRIGGER_FULLAUTO" => GunTrigger.FullAuto,
+				"TRIGGER_3PBURST" => GunTrigger.Burst,
+				"TRIGGER_COCKING" => GunTrigger.Cocking,
+				_ => GunTrigger.SemiAuto,
+			};
+
+			var magazine = tables.Row( "magazine", gun.Magazine );
+			stats.Clip = (int)Number( magazine, 2 );
+			stats.Reserve = (int)Number( magazine, 3 );
+			stats.Bullet = Text( magazine, 4 );
+			var bullet = tables.Row( "bullet", stats.Bullet );
+			stats.BulletSpeed = Number( bullet, 1 );
+			stats.Round = Text( bullet, 9 ) switch
+			{
+				"BULLET_TYPE_SPREAD" => GunRound.Spread,
+				"BULLET_TYPE_SHELL" => GunRound.Shell,
+				_ => GunRound.Bullet,
+			};
+
+			if ( receiver[1] is string attack && tables.Damage.TryGetValue( attack, out var damage ) )
+			{
+				stats.Lethal = Number( damage, 1 );
+				stats.Stamina = Number( damage, 2 );
+				stats.Impact = Number( damage, 3 );
+				// Column 4 is the tranquiliser's sleep on darts (and something else on blasts, which have life to take)
+				if ( stats.Lethal <= 0f ) stats.Sleep = Number( damage, 4 );
+			}
+
+			// Launchers without a magazine row (their rounds come from the grenade tables): one in the tube, a few carried,
+			// and they burst
+			if ( stats.Clip <= 0 && stats.EquipType is "EQP_TYPE_GrenadeLauncher" or "EQP_TYPE_Missile" )
+			{
+				stats.Clip = 1;
+				if ( stats.Reserve <= 0 ) stats.Reserve = 8;
+				stats.Round = GunRound.Shell;
+			}
+
+			var sight = tables.Row( "sight", gun.Sight1 );
+			stats.ScopeZoom = Number( sight, 1 );
+			return stats;
+		}
+
+		static object[] Pool( WeaponTables tables, string list, object[] row, int column )
+		{
+			if ( row == null || column >= row.Length || !( LuaData.Int( row[column] ) is int index ) ) return null;
+			return tables.PartLists.TryGetValue( list, out var rows ) && index >= 0 && index < rows.Count ? rows[index] : null;
+		}
+
+		static float Number( object[] row, int column )
+		{
+			if ( row == null || column >= row.Length ) return 0f;
+			return row[column] switch
+			{
+				double d => (float)d,
+				float f => f,
+				int i => i,
+				long l => l,
+				_ => 0f,
+			};
+		}
+
+		static string Text( object[] row, int column ) => row != null && column < row.Length && row[column] is string text && text.Length > 0 ? text : null;
+
+		public override string ToString() =>
+			$"{WeaponId}: {EquipType} {Trigger} {Rpm:0} rpm, {Clip}+{Reserve} {Bullet} ({Round}, {BulletSpeed:0} m/s), range {Range:0} m, "
+			+ $"spread {SpreadMin:0.##}-{SpreadMax:0.##} (+{SpreadPerShot:0.##}/shot, -{SpreadRecovery:0.##}/s), damage {Lethal:0} lethal {Stamina:0} stamina {Sleep:0} sleep {Impact:0} impact"
+			+ ( ScopeZoom > 0 ? $", scope x{ScopeZoom:0.#}" : "" ) + $", sound {SoundRoot ?? "-"}";
+	}
+}

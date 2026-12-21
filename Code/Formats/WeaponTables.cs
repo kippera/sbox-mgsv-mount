@@ -106,6 +106,7 @@ namespace FoxEngine.Formats
 		public const string ParametersPath = "/Assets/tpp/level_asset/weapon/ParameterTables/parts/EquipParameters.lua";
 		public const string ChimeraPath = "/Tpp/Scripts/Equip/ChimeraPartsPackageTable.lua";
 		public const string DevelopPath = "/Assets/tpp/motherbase/script/EquipDevelopConstSetting.lua";
+		public const string DamagePath = "/Assets/tpp/level_asset/damage/ParameterTables/DamageParameterTables.lua";
 
 		public readonly List<EquipWeaponRow> Equips = new List<EquipWeaponRow>();
 		public readonly Dictionary<string, GunBasicRow> GunBasic = new Dictionary<string, GunBasicRow>( StringComparer.Ordinal );
@@ -134,6 +135,9 @@ namespace FoxEngine.Formats
 		/// <summary>What couldn't be read, for the log.</summary>
 		public readonly List<string> Problems = new List<string>();
 
+		/// <summary>DamageParameterTables' rows by attack id ("ATK_30102"): {id, lethal, stamina, impact, ...}.</summary>
+		public readonly Dictionary<string, object[]> Damage = new Dictionary<string, object[]>( StringComparer.Ordinal );
+
 		/// <summary>
 		/// Reads the tables through <paramref name="read"/> (a game file's bytes by path, null when absent). A table that is
 		/// missing or unreadable is noted in <see cref="Problems"/> and left empty.
@@ -145,6 +149,7 @@ namespace FoxEngine.Formats
 			tables.Run( read, ParametersPath, "TppEquip.ReloadEquipParameterTables2", tables.ReadParameters );
 			tables.Run( read, ChimeraPath, "TppEquip.ReloadChimeraPartsInfoTable", tables.ReadChimera );
 			tables.Run( read, DevelopPath, "TppMotherBaseManagement.RegCstDev", null, tables.ReadDevelop );
+			tables.Run( read, DamagePath, "TppDamage.ReloadDamageParameter", tables.ReadDamage );
 			return tables;
 		}
 
@@ -242,6 +247,18 @@ namespace FoxEngine.Formats
 					};
 					if ( gun.WeaponId != null && !GunBasic.ContainsKey( gun.WeaponId ) ) GunBasic.Add( gun.WeaponId, gun );
 				}
+			}
+		}
+
+		void ReadDamage( LuaTable table )
+		{
+			if ( !( table.Get( "DamageParameter" ) is LuaTable rows ) ) { Problems.Add( $"{DamagePath}: no DamageParameter" ); return; }
+			foreach ( var item in rows.Array )
+			{
+				if ( !( item is LuaTable row ) || row.Length < 2 ) continue;
+				var values = new object[row.Length];
+				for ( int i = 0; i < row.Length; i++ ) values[i] = row.Array[i] is LuaExternal e ? Id( e ) ?? "" : row.Array[i];
+				if ( values[0] is string id && id.Length > 0 && !Damage.ContainsKey( id ) ) Damage.Add( id, values );
 			}
 		}
 
