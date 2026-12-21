@@ -256,7 +256,7 @@ public static class VfxProbe
 				return !( type is "FxConstVectorNode" or "FxColorVectorNode" or "FxRandomVectorNode" or "FxCompositionVectorNode" or "FxMultiplyVectorNode"
 					or "FxTimeScaleVectorNode" or "FxKeyframeVectorNode" or "FxDragTimeVectorNode" or "FxUniformVelocityVectorNode" or "FxUniformVelocityTimeVectorNode"
 					or "FxUniformAccelVectorNode" or "FxVelocityVerletVectorNode" or "FxUniformAccelTimeVectorNode" or "FxSpreadVectorNode" or "FxInterpolateLineVectorNode"
-					or "FxReceiveVectorNode" or "FxGameTimeVectorNode" or "FxLodVectorNode" or "Unnamed_a19c5ab35d73" or "Unnamed_c562fcbd414e"
+					or "FxReceiveVectorNode" or "FxGameTimeVectorNode" or "FxLodVectorNode" or "FxCameraAngleVectorNode" or "Unnamed_a19c5ab35d73" or "Unnamed_c562fcbd414e"
 					or "FxUVMapVectorNode" or "FxUVMapRandomVectorNode" or "FxUVAnimeIntervalVectorNode" );
 		}
 	}

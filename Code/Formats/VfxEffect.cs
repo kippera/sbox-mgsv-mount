@@ -145,7 +145,7 @@ namespace FoxEngine.Formats
 		enum Op
 		{
 			Zero, Pass, Const, Color, Random, Composition, Multiply, TimeScale, Keyframe, DragTime, Velocity, VelocityTime,
-			Accel, AccelTime, Verlet, Spread, Line, Receive, GameTime, Flicker, Product, Lod,
+			Accel, AccelTime, Verlet, Spread, Line, Receive, GameTime, Flicker, Product, Lod, CameraAngle,
 		}
 
 		/// <summary>Makes an effect ready to play. Never throws on content it doesn't know: that is left out with a note.</summary>
@@ -222,6 +222,7 @@ namespace FoxEngine.Formats
 				case "FxReceiveVectorNode": return Op.Receive;
 				case "FxGameTimeVectorNode": return Op.GameTime;
 				case "FxLodVectorNode": return Op.Lod;
+				case "FxCameraAngleVectorNode": return Op.CameraAngle;
 				case "Unnamed_a19c5ab35d73": return Op.Flicker;
 				case "Unnamed_c562fcbd414e": return Op.Product;
 				default: return node.Role is VfxNodeRole.Vector or VfxNodeRole.Unknown ? Op.Pass : Op.Zero;
@@ -425,6 +426,11 @@ namespace FoxEngine.Formats
 			public IReadOnlyDictionary<string, Vector4> Inputs;
 			/// <summary>Metres from the camera to the effect (FxLodVectorNode); 0 when unknown.</summary>
 			public float CameraDistance;
+			/// <summary>
+			/// The way from the effect to the camera, a unit vector in the effect's own axes (Fox: Y up, +Z forward), for
+			/// FxCameraAngleVectorNode; zero when unknown (then the camera counts as side on).
+			/// </summary>
+			public Vector3 CameraDirection;
 		}
 
 		/// <summary>The value of node <paramref name="node"/> for a particle (zero for -1).</summary>
@@ -480,6 +486,13 @@ namespace FoxEngine.Formats
 				}
 				case Op.Keyframe:
 				{
+					if ( a >= 0 && ops[a] == Op.CameraAngle )
+					{
+						// Fed a camera angle, the curve is read at that angle (radians; keys such as 0, 1.3, 3.14 to 0, 1, 0
+						// show a muzzle's side flame side on and hide it seen down the barrel), not over the particle's life
+						float angle = Evaluate( a, s, depth + 1 ).X;
+						return new Vector4( CurveAt( node, 1, angle ), CurveAt( node, 2, angle ), CurveAt( node, 3, angle ), CurveAt( node, 0, angle ) );
+					}
 					var curve = new Vector4( Curve( node, 1, s ), Curve( node, 2, s ), Curve( node, 3, s ), Curve( node, 0, s ) );
 					return a >= 0 ? Evaluate( a, s, depth + 1 ) * curve : curve;
 				}
@@ -567,6 +580,16 @@ namespace FoxEngine.Formats
 					float t = farAt != nearAt ? Math.Clamp( ( s.CameraDistance - nearAt ) / ( farAt - nearAt ), 0f, 1f ) : 0f;
 					return new Vector4( Lerp( near, far, t ) );
 				}
+				case Op.CameraAngle:
+				{
+					// The angle, radians 0 to pi, between one of the effect's axes (property 0: 0 X, 1 Y, 2 Z, its forward)
+					// and the way to the camera. Property 1 (a flag, set in most) is left out. **Inferred** from the curves
+					// it feeds (keyed 0 to 3.14) and the muzzle flashes' look; side on when the camera is unknown.
+					var axis = node.Int( 0 ) switch { 0 => Vector3.UnitX, 1 => Vector3.UnitY, _ => Vector3.UnitZ };
+					var toCamera = s.CameraDirection;
+					float angle = toCamera.LengthSquared() > 1e-6f ? MathF.Acos( Math.Clamp( Vector3.Dot( axis, Vector3.Normalize( toCamera ) ), -1f, 1f ) ) : MathF.PI / 2f;
+					return new Vector4( angle );
+				}
 				case Op.Pass:
 					return a >= 0 ? Evaluate( a, s, depth + 1 ) : Vector4.Zero;
 				default:
@@ -579,6 +602,23 @@ namespace FoxEngine.Formats
 		/// times, 8 + 2 channel its values. Times up to 1 are a share of the particle's life; longer ones are frames.
 		/// A channel with no keys is 1.
 		/// </summary>
+		/// <summary>One channel of a keyframe node read at <paramref name="t"/> in its keys' own units (a camera angle).</summary>
+		static float CurveAt( VfxNode node, int channel, float t )
+		{
+			int count = Math.Min( node.Int( 1 + channel ), Math.Min( node.Count( 7 + 2 * channel ), node.Count( 8 + 2 * channel ) ) );
+			if ( count <= 0 ) return 1f;
+			int timeProperty = 7 + 2 * channel, valueProperty = 8 + 2 * channel;
+			if ( t <= node.Float( timeProperty, 0 ) ) return node.Float( valueProperty, 0 );
+			for ( int k = 1; k < count; k++ )
+			{
+				float t1 = node.Float( timeProperty, k );
+				if ( t > t1 ) continue;
+				float t0 = node.Float( timeProperty, k - 1 );
+				return Lerp( node.Float( valueProperty, k - 1 ), node.Float( valueProperty, k ), t1 > t0 ? ( t - t0 ) / ( t1 - t0 ) : 1f );
+			}
+			return node.Float( valueProperty, count - 1 );
+		}
+
 		static float Curve( VfxNode node, int channel, in Sample s )
 		{
 			int count = Math.Min( node.Int( 1 + channel ), Math.Min( node.Count( 7 + 2 * channel ), node.Count( 8 + 2 * channel ) ) );

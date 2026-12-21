@@ -118,7 +118,13 @@ public sealed class FoxEffect : Component
 			stopAfter -= dt;
 			if ( stopAfter <= 0 ) { stopAfter = -1; Stop(); }
 		}
-		if ( Scene.Camera is { } camera ) playback.CameraDistance = camera.WorldPosition.Distance( WorldPosition ) / SoldierMetre;
+		if ( Scene.Camera is { } camera )
+		{
+			var toCamera = camera.WorldPosition - WorldPosition;
+			playback.CameraDistance = toCamera.Length / SoldierMetre;
+			var local = WorldRotation.Inverse * toCamera.Normal; // s&box axes; in Fox's, X is s&box Y, Y is Z and Z is X
+			playback.CameraDirection = new System.Numerics.Vector3( local.y, local.z, local.x );
+		}
 		playback.Advance( dt );
 		foreach ( var p in playback.Particles ) Draw( p );
 		if ( playback.Finished ) GameObject.Destroy();

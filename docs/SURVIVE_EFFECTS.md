@@ -111,10 +111,16 @@ Property 4 is left out; it reads as the value for another setting (TPP's far lam
 and 4 the other way round). **Inferred.** Passed through as zero it hid every shape it scales: the muzzle flashes'
 smoke and fire showed nothing but their one-frame glow.
 
+FxCameraAngleVectorNode is the angle, 0 to pi radians, between one of the effect's axes (property 0: 0 X, 1 Y, 2 Z,
+the forward) and the way to the camera; property 1, a flag, is left out. It always feeds a keyframe node, which is then
+read at that angle rather than over the particle's life (TPP's UAV flash: 0, 1, 0 at 0, 1.3 and 3.14, so its side
+flame shows side on and fades seen down the barrel). **Inferred** from those curves. Headless (the probe) the camera
+counts as side on.
+
 ## Left out
 
 Passed through (their first input, or zero): FxCameraCorrectionVectorNode (it pulls toward the camera),
-FxEffectTimeScaleVectorNode, FxOrientationVectorNode, FxOrientationAnimeVectorNode, FxCameraAngleVectorNode,
+FxEffectTimeScaleVectorNode, FxOrientationVectorNode, FxOrientationAnimeVectorNode,
 FxPoolVectorNode, WindFxVectorNode, FxOscillateVectorNode and the other unnamed vector classes. Not drawn: trails,
 ribbons, decals, lens flares, spot lights, 2D sprites, primitive models, heat haze (FxDistortionMaterialNode), camera
 shakes and the other program effects. Every one is reported with `survive_effects_debug 1` and by the probe.

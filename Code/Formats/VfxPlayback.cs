@@ -55,6 +55,8 @@ namespace FoxEngine.Formats
 		public Dictionary<string, Vector4> Inputs;
 		/// <summary>Metres from the camera to the effect, for its distance scales (FxLodVectorNode); the owner keeps it current.</summary>
 		public float CameraDistance;
+		/// <summary>The way from the effect to the camera in the effect's axes (Fox), for FxCameraAngleVectorNode; zero: unknown.</summary>
+		public Vector3 CameraDirection;
 
 		public float Time { get; private set; }
 		public bool Stopped { get; private set; }
@@ -252,7 +254,7 @@ namespace FoxEngine.Formats
 		void Update( VfxParticle p, float life )
 		{
 			var shape = p.Shape;
-			var sample = new VfxEffect.Sample { Seed = p.Seed, Age = p.Age, Life = life, EffectTime = Time, Inputs = Inputs, CameraDistance = CameraDistance };
+			var sample = new VfxEffect.Sample { Seed = p.Seed, Age = p.Age, Life = life, EffectTime = Time, Inputs = Inputs, CameraDistance = CameraDistance, CameraDirection = CameraDirection };
 			p.Position = shape.Position >= 0 ? Effect.Evaluate( shape.Position, sample ) : Vector4.Zero;
 			p.Colour = shape.Colour >= 0 ? Effect.Evaluate( shape.Colour, sample ) : Vector4.One;
 			if ( shape.Kind == VfxShapeKind.Light )
