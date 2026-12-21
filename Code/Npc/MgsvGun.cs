@@ -104,7 +104,7 @@ public sealed class MgsvGun : BaseCombatWeapon
 			viewGun.LocalPosition = Vector3.Lerp( HipOffset, EyeOffset, t ) + sway.Position;
 			viewGun.LocalRotation = sway.Rotation;
 			viewGun.Enabled = !scoped;
-			if ( gunParts.IsValid() && gunParts.Sequence.Name != Resource.PlayerArmsLoader.Idle && gunParts.Sequence.IsFinished ) PlayParts( Resource.PlayerArmsLoader.Idle, 1f );
+			if ( gunParts.IsValid() && !IsResting( gunParts.Sequence.Name ) && gunParts.Sequence.IsFinished ) PlayParts( RestClip, 1f );
 		}
 	}
 
@@ -169,29 +169,64 @@ public sealed class MgsvGun : BaseCombatWeapon
 		return new global::Transform( position * scale, Rotation.Slerp( Rotation.Identity, rotation, scale ) );
 	}
 
+	// The sounds of the arms' clip now playing (the game's reload sounds), the next one due, and when the clip started
+	(float Seconds, uint Event)[] clipSounds = Array.Empty<(float, uint)>();
+	int nextSound;
+	float clipStarted, clipRate = 1f;
+
+	[ConVar( "mgsv_gun_handling_volume", Help = "Volume of the MGSV guns' reload and handling sounds in first person (0 off)" )]
+	public static float HandlingVolume { get; set; } = 0.8f;
+
+	/// <summary>The sounds the arms' clip posts as it gets to them, at the gun.</summary>
+	void UpdateClipSounds()
+	{
+		float at = ( Time.Now - clipStarted ) * clipRate;
+		while ( nextSound < clipSounds.Length && clipSounds[nextSound].Seconds <= at )
+		{
+			var where = viewGun.IsValid() ? viewGun.WorldPosition : WorldPosition;
+			SoldierArms.PlayEvent( clipSounds[nextSound++].Event, where, HandlingVolume );
+		}
+	}
+
 	/// <summary>The arms' clip: the reload as it starts (fitted to its time), back to the aim when a shot or reload ends.</summary>
 	void UpdateArms()
 	{
 		if ( IsReloading && !wasReloading ) PlayArms( Resource.PlayerArmsLoader.Reload, ReloadTime );
+		// A reload cut short is silent from there on
+		if ( wasReloading && !IsReloading && arms.Sequence.Name == Resource.PlayerArmsLoader.Reload ) clipSounds = Array.Empty<(float, uint)>();
 		wasReloading = IsReloading;
+		UpdateClipSounds();
 		if ( arms.Sequence.Name != Resource.PlayerArmsLoader.Idle && ( arms.Sequence.IsFinished || !IsReloading && arms.Sequence.Name == Resource.PlayerArmsLoader.Reload ) )
 		{
 			arms.Sequence.Name = Resource.PlayerArmsLoader.Idle;
 			arms.Sequence.Looping = true;
 			arms.PlaybackRate = 1f;
-			PlayParts( Resource.PlayerArmsLoader.Idle, 1f );
+			PlayParts( RestClip, 1f );
 		}
 	}
+
+	/// <summary>Out of rounds in the magazine: the action stays open until the reload.</summary>
+	bool Emptied => Clip1 == 0 && !IsReloading;
+
+	/// <summary>The gun's parts at rest: ready to fire, or held open when the last round has gone (where the gun has that pose).</summary>
+	string RestClip => Emptied && HasParts( Formats.GunMotion.Empty ) ? Formats.GunMotion.Empty : Resource.PlayerArmsLoader.Idle;
+
+	static bool IsResting( string clip ) => clip == Resource.PlayerArmsLoader.Idle || clip == Formats.GunMotion.Empty;
+
+	bool HasParts( string clip ) => gunParts.IsValid() && gunParts.Model is { } model && Enumerable.Range( 0, model.AnimationCount ).Any( i => model.GetAnimationName( i ) == clip );
 
 	/// <summary>The gun's parts play <paramref name="clip"/> from its start (idle loops), in step with the arms.</summary>
 	void PlayParts( string clip, float rate )
 	{
-		if ( !gunParts.IsValid() || gunParts.Model is not { } model || !Enumerable.Range( 0, model.AnimationCount ).Any( i => model.GetAnimationName( i ) == clip ) ) return;
+		if ( !HasParts( clip ) ) return;
 		gunParts.Sequence.Name = clip;
-		gunParts.Sequence.Looping = clip == Resource.PlayerArmsLoader.Idle;
+		gunParts.Sequence.Looping = IsResting( clip );
 		gunParts.Sequence.Time = 0f;
 		gunParts.PlaybackRate = rate;
 	}
+
+	/// <summary>The gun's clip for the arms' <paramref name="clip"/>: the shot that empties the magazine leaves the action open.</summary>
+	string PartsClip( string clip ) => clip == Resource.PlayerArmsLoader.Fire && Emptied && HasParts( Formats.GunMotion.LastShot ) ? Formats.GunMotion.LastShot : clip;
 
 	/// <summary>Plays one of the arms' clips from its start: a reload over <paramref name="seconds"/>, a shot within them.</summary>
 	void PlayArms( string clip, float seconds )
@@ -204,7 +239,11 @@ public sealed class MgsvGun : BaseCombatWeapon
 		// A reload takes the gun's reload time exactly; a shot is hurried only when the next comes sooner
 		bool fit = seconds > 0f && length > 0f && ( clip == Resource.PlayerArmsLoader.Reload || length > seconds );
 		arms.PlaybackRate = fit ? length / seconds : 1f;
-		PlayParts( clip, arms.PlaybackRate );
+		PlayParts( PartsClip( clip ), arms.PlaybackRate );
+		clipSounds = Resource.PlayerArmsLoader.SoundsOf( ArmsPath, clip );
+		nextSound = 0;
+		clipStarted = Time.Now;
+		clipRate = arms.PlaybackRate;
 	}
 
 	/// <summary>The gun stays in the right hand as the arms move (the soldiers' grip, centred in Snake's fist).</summary>
@@ -258,6 +297,7 @@ public sealed class MgsvGun : BaseCombatWeapon
 			arms.Sequence.Looping = true;
 			viewGun = new GameObject( viewRig, true, "gun" );
 			viewGun.LocalTransform = restingGun;
+			SoldierArms.PrepareEvents( Resource.PlayerArmsLoader.SoundsOf( ArmsPath, Resource.PlayerArmsLoader.Reload ).Concat( Resource.PlayerArmsLoader.SoundsOf( ArmsPath, Resource.PlayerArmsLoader.Fire ) ).Select( s => s.Event ) );
 		}
 		else
 		{
@@ -319,7 +359,7 @@ public sealed class MgsvGun : BaseCombatWeapon
 		if ( direction.IsNearZeroLength ) direction = muzzle.Rotation.Forward;
 		if ( Flash is not null ) MgsvEffects.Play( Flash, muzzle.Position, Rotation.LookAt( direction ) );
 		if ( arms.IsValid() ) PlayArms( Resource.PlayerArmsLoader.Fire, PrimaryDelay );
-		else PlayParts( Resource.PlayerArmsLoader.Fire, 1f );
+		else PlayParts( PartsClip( Resource.PlayerArmsLoader.Fire ), 1f );
 		SoldierArms.PlayShot( SoundRoot, muzzle.Position, player: true, volume: Volume );
 	}
 

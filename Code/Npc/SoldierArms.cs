@@ -168,6 +168,41 @@ public static class SoldierArms
 		if ( id != 0 ) CreatureSoundLoader.Prepare( mount, bank, new[] { id } );
 	}
 
+	/// <summary>Starts decoding these Wwise events' sounds (a gun's reload), so the first play isn't missed.</summary>
+	public static void PrepareEvents( IEnumerable<uint> ids )
+	{
+		if ( ids is null || Application.IsDedicatedServer || Effects.MgsvEffects.Mount is not { } mount ) return;
+		if ( TppSoundLoader.BankFor( mount ) is not { } bank ) return;
+		var list = ids.Where( id => id != 0 ).Distinct().ToArray();
+		if ( list.Length > 0 ) CreatureSoundLoader.Prepare( mount, bank, list );
+	}
+
+	/// <summary>
+	/// Plays one of the game's Wwise events at a point (this machine only): a sound an animation posts, as Snake's reload
+	/// does (the magazine out, in, the slide let go).
+	/// </summary>
+	public static void PlayEvent( uint id, Vector3 position, float volume = 1f )
+	{
+		if ( id == 0 || volume <= 0f || Application.IsDedicatedServer || Effects.MgsvEffects.Mount is not { } mount ) return;
+		if ( TppSoundLoader.BankFor( mount ) is not { } bank ) return;
+		List<WwisePlay> plays;
+		try { plays = bank.Player.Resolve( id, null, new Random( Game.Random.Int( 0, int.MaxValue - 1 ) ) ); }
+		catch ( Exception ) { return; }
+		shots.RemoveAll( h => h is null || !h.IsValid() || !h.IsPlaying );
+		foreach ( var play in plays )
+		{
+			if ( shots.Count >= MaxShots ) return;
+			var file = CreatureSoundLoader.Sound( mount.Ident, CreatureSoundLoader.Clip( mount, bank, play.Wem ) );
+			if ( file is null ) continue;
+			var handle = Sound.PlayFile( file, Math.Clamp( volume, 0f, 1f ), 1f );
+			if ( handle is null || !handle.IsValid() ) continue;
+			handle.Position = position;
+			handle.Distance = 20f * SoldierSettings.Metre;
+			handle.MinDistance = 1f * SoldierSettings.Metre;
+			shots.Add( handle );
+		}
+	}
+
 	/// <summary>
 	/// Plays a shot of the gun with this sound root at a point (this machine only); <paramref name="player"/> plays the
 	/// player's version, at <paramref name="volume"/>.

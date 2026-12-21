@@ -507,6 +507,25 @@ namespace FoxEngine.Formats
 		}
 
 		/// <summary>
+		/// The Wwise events a clip (its pieces one after another) posts, at 60 frames a second, in time order: Snake's
+		/// reload sounds (StrCode32 "sd" events; all in common_bank_01 where checked).
+		/// </summary>
+		public static (float Seconds, uint Event)[] Sounds( PlayerArmPicks picks, IEnumerable<string> pieces )
+		{
+			var result = new List<(float, uint)>();
+			int start = 0;
+			foreach ( var name in pieces )
+			{
+				int index = name is null ? -1 : picks.Find( name );
+				if ( index < 0 ) continue;
+				foreach ( var sound in MotionEvents.Sounds( MotionEvents.Read( picks.File.Data, picks.File.Entries[index].EventsOffset ), null ) )
+					if ( sound.WwiseEvent != 0 ) result.Add( ( ( start + sound.Frame ) / 60f, sound.WwiseEvent ) );
+				start += picks.Frames( name );
+			}
+			return result.OrderBy( x => x.Item1 ).ToArray();
+		}
+
+		/// <summary>
 		/// Where to put a clip of <paramref name="family"/> (as <see cref="ViewPlace"/>): by its eyes, as a rule; a reload
 		/// from <see cref="UnnamedReloads"/> (a stance of its own) by its gun instead, its first frame's gun where
 		/// <paramref name="aim"/>'s is, so it starts and ends without a jump.

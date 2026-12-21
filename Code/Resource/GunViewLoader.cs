@@ -92,10 +92,10 @@ internal sealed class GunViewLoader( WeaponRecipe recipe, string family, bool co
 		}
 
 		// Idle first, so it's what plays by default
-		foreach ( var name in new[] { PlayerArmsLoader.Idle, PlayerArmsLoader.Fire, PlayerArmsLoader.Reload } )
+		foreach ( var name in new[] { PlayerArmsLoader.Idle, PlayerArmsLoader.Fire, PlayerArmsLoader.Reload, GunMotion.LastShot, GunMotion.Empty } )
 		{
 			if ( !clips.TryGetValue( name, out var frames ) ) continue;
-			var animation = builder.AddAnimation( name, 60 ).WithLooping( name == PlayerArmsLoader.Idle );
+			var animation = builder.AddAnimation( name, 60 ).WithLooping( name == PlayerArmsLoader.Idle || name == GunMotion.Empty );
 			var frame = new Transform[rig.Bones.Count];
 			foreach ( var locals in frames.Length >= 2 ? frames : new[] { frames[0], frames[0] } )
 			{

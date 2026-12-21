@@ -322,6 +322,23 @@ namespace FoxEngine.Formats
 			result["fire"] = Bake( rig, fire, frameRate, row.Ready, new[] { (fireClip, fire) }, row.Shot );
 			matched = $"shot {row.Shot.Length} moves{( fireClip != null ? " + gun clip" : "" )}";
 			if ( Shift( result["fire"], fireShift ) is > 0 and var heldFire ) matched += $", in the left hand {heldFire} frames";
+			// The last round: the receiver's last-shot moves (a slide that stays back), then held open until the reload
+			if ( row.LastShot.Length > 0 || row.Empty.Length > 0 )
+			{
+				result[LastShot] = Bake( rig, fire, frameRate, row.Ready, new[] { (fireClip, fire) }, row.LastShot.Length > 0 ? row.LastShot : row.Shot );
+				Shift( result[LastShot], fireShift );
+				result[Empty] = Bake( rig, 2, frameRate, row.Ready.Concat( row.Empty ).ToList() );
+				// The last shot ends where the empty pose holds
+				var last = result[LastShot][^1];
+				var open = result[Empty][0];
+				for ( int f = Math.Max( 0, fire - 6 ); f < fire; f++ )
+				{
+					float k = ( f - ( fire - 6 ) + 1 ) / 6f;
+					for ( int b = 1; b < last.Length; b++ )
+						result[LastShot][f][b] = new BoneTransform( Vector3.Lerp( result[LastShot][f][b].Position, open[b].Position, k ), Quaternion.Slerp( result[LastShot][f][b].Rotation, open[b].Rotation, k ) );
+				}
+				matched += $", last shot {row.LastShot.Length} moves, held open {row.Empty.Length}";
+			}
 			if ( picks != null && picks.Reload.Count > 0 )
 			{
 				var pieces = picks.Reload.Select( n => { int k = picks.Frames( n ); return (Matching( archive, k ), k); } ).Where( p => p.k > 0 ).ToList();
@@ -361,6 +378,9 @@ namespace FoxEngine.Formats
 			}
 			return moved;
 		}
+
+		/// <summary>The clips for the last round: the shot that leaves the action open, and the action held open (looping).</summary>
+		public const string LastShot = "lastshot", Empty = "empty";
 
 		/// <summary>Frames over which the magazine eases from the hand into the gun as it goes back in.</summary>
 		const int SeatFrames = 6;

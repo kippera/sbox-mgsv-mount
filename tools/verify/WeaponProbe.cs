@@ -56,6 +56,13 @@ public static class WeaponProbe
 			catch ( Exception e ) { problems.Add( e.GetType().Name + ": " + e.Message ); failures++; }
 			string line = $"{game}: weapons: arms {family.Key} ({family.Count()} guns{( cocking ? ", cocking" : "" )}): ";
 			if ( clips == null ) { Console.WriteLine( line + "no clips " + string.Join( "; ", problems ) ); continue; }
+			// The sounds the clips post (Snake's reload sounds), with their Wwise events
+			if ( PlayerArms.Pick( family.Key, cocking, read ) is { } soundPicks )
+			{
+				var fireSounds = PlayerArms.Sounds( soundPicks, new[] { soundPicks.Fire } );
+				var reloadSounds = PlayerArms.Sounds( soundPicks, soundPicks.Reload );
+				Console.WriteLine( $"{game}: weapons: arms {family.Key}: sounds fire {fireSounds.Length}, reload {reloadSounds.Length}: {string.Join( ",", fireSounds.Concat( reloadSounds ).Select( x => x.Event ).Distinct() )}" );
+			}
 			if ( Env( "WEAPONS_ARMS_GRIP" ) == "1" )
 			{
 				// Where the fist is in gun space (barrel +X, top +Z, left +Y; the grip at the origin), and where the clip's ASR root is
@@ -257,7 +264,7 @@ public static class WeaponProbe
 			try
 			{
 				foreach ( var unit in MotionEvents.Read( archive.Data, archive.Entries[i].EventsOffset ) )
-					Console.WriteLine( $"        {unit.Name:x8} at {string.Join( ",", unit.Sections.Select( x => x.Start ) )}" );
+					Console.WriteLine( $"        {unit.Category:x8}/{unit.Name:x8} at {string.Join( ",", unit.Sections.Select( x => x.Start ) )} ints {string.Join( ",", unit.Ints.Select( x => x.ToString( "x" ) ) )}" );
 			}
 			catch ( Exception e ) { Console.WriteLine( $"        events: {e.Message}" ); }
 		}

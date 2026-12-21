@@ -53,6 +53,15 @@ internal sealed class PlayerArmsLoader( string family, bool cocking ) : Resource
 	/// The gun's place in a loaded arms model at rest, from the eyes (forward, left, up; inches), and on the right hand
 	/// bone (<see cref="PlayerArms.GripInHand"/>: the soldiers' grip, centred in Snake's fist).
 	/// </summary>
+	/// <summary>The sounds Snake's clips post (seconds into the clip at its own speed, Wwise event), by arms model path and clip name.</summary>
+	static readonly Dictionary<string, Dictionary<string, (float Seconds, uint Event)[]>> clipSounds = new( StringComparer.OrdinalIgnoreCase );
+
+	/// <summary>The sounds of one of a loaded arms model's clips ("fire", "reload"), in time order; empty when none.</summary>
+	public static (float Seconds, uint Event)[] SoundsOf( string modelPath, string clip )
+	{
+		lock ( clipSounds ) return modelPath is not null && clipSounds.TryGetValue( modelPath, out var byClip ) && byClip.TryGetValue( clip, out var sounds ) ? sounds : Array.Empty<(float, uint)>();
+	}
+
 	public static bool TryGetGun( string modelPath, out Transform resting, out Transform inHand )
 	{
 		lock ( restingGuns )
@@ -157,6 +166,16 @@ internal sealed class PlayerArmsLoader( string family, bool cocking ) : Resource
 		// A bolt worked after the shot: the right hand leaves the grip and the left holds the gun (only there: elsewhere the
 		// left hand takes a gun in a grip of its own, as a revolver's reload does, and the right hand keeps it)
 		var fireShift = cocking ? PlayerArms.GunShift( geometry, clips.Fire, grip, out _ ) : null;
+		// The sounds the clips post (the magazine out and in, the slide let go, the bolt worked)
+		if ( PlayerArms.Pick( family, cocking, Read ) is { } picks )
+		{
+			var byClip = new Dictionary<string, (float, uint)[]>( StringComparer.Ordinal )
+			{
+				[Fire] = PlayerArms.Sounds( picks, new[] { picks.Fire } ),
+				[Reload] = PlayerArms.Sounds( picks, picks.Reload ),
+			};
+			lock ( clipSounds ) clipSounds[$"mount://{Host.Ident}/{PathFor( family )}"] = byClip;
+		}
 		lock ( gunShifts ) gunShifts[family] = (fireShift, null);
 		if ( clips.Reload is not null && PlayerArms.HandsMagazineOut( family ) && PlayerArms.HandInGun( geometry, clips.Reload, grip ) is { } hand )
 			lock ( reloadHands ) reloadHands[family] = hand;

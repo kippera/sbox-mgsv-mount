@@ -481,9 +481,13 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
     back (the game's fresh one from the pouch isn't drawn apart); launchers keep their round in the tube. While a
     bolt-action rifle's bolt is worked after the shot (sr01, sr02, sr04: the right hand leaves the grip), the rifle
     stays with the left hand (`PlayerArms.GunShift`: placed by each hand, the left's wins where the two part and it
-    keeps the gun nearer the aim), baked into the gun's shot as a move of the whole gun. Not covered:
-    the slide doesn't lock back on the last shot, the bolt-action rifles' and shell-by-shell shotguns'
-    reloads have no gun clip of their length and leave the parts still, the reload sounds aren't played.
+    keeps the gun nearer the aim), baked into the gun's shot as a move of the whole gun. The shot that empties the
+    magazine plays the receiver's last-shot moves and holds the action open (`EquipMotionDataForChimera.lua`'s
+    lastshot and empty rows, clips `lastshot` and `empty`: a pistol's slide stays back) until the reload. Snake's
+    clips play their own sounds (`PlayerArms.Sounds`: the clips' `sd` motion events, Wwise events mostly in
+    `common_bank_01`: the magazine out and in, the slide let go, the bolt worked) in step with the arms, at the gun
+    (console `mgsv_gun_handling_volume`). Not covered: the bolt-action rifles' and shell-by-shell shotguns' reloads
+    have no gun clip of their length and leave the parts still.
   - **Reload:** a length per kind (the game's come from animations not played here), over its reload speed.
   The gun shows in the right hand (`hold_r`) and, in first person, in front of the camera at the hip; the secondary
   button raises it to the eye (a scoped gun zooms by its scope). Each shot plays its MuzzleFlash at its muzzle point and
