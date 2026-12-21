@@ -658,7 +658,7 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
     the Metal Gear Wiki records them from the executable.
   - A hit deals its game damage times its impact over the resistance (an explosion 5500, a bullet 300), and bullets on
     the APCs' and tanks' armour 1.75 times less. The `.parts`' DamageSmoke rises below half life and BrokenSmoke below
-    a quarter. At none it blows up: occupants are thrown out, there's a 6 m blast, and the vehicle stays a dark,
+    a quarter: then it's on fire and blows up 6 s later (`mgsv_vehicle_burn_seconds`) unless finished first. At none it blows up: occupants are thrown out, there's a 6 m blast, and the vehicle stays a dark,
     undrivable wreck.
   - **Guns** (`MgsvVehicleGun`): the game's weapons for each body (TppVehicle2WeaponParameter), on whichever model
     has their bones. The driver aims with the view (the camera's composed view, so in third person the guns go where

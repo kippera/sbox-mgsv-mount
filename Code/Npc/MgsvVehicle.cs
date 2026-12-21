@@ -9,7 +9,8 @@ namespace FoxEngine.Npc;
 /// over the vehicle's resistance (at most all of it), bullets on armour once more over its armour factor. Impact: an
 /// explosion 5500 (a tank shell's), a bullet 300, a bash 100. Life and resistance are the game's (its executable's, as the
 /// Metal Gear Wiki records them; <see cref="Resource.VehiclePrefab"/>).</item>
-/// <item>Below half its life its DamageSmoke rises, below a quarter its BrokenSmoke (the .parts' effects, at their points).</item>
+/// <item>Below half its life its DamageSmoke rises, below a quarter its BrokenSmoke (the .parts' effects, at their points):
+/// it's on fire, and blows up <see cref="BurnSeconds"/> later unless something finishes it first, as the game's do.</item>
 /// <item>At none it blows up (a ground explosion, the game's ATK_VehicleBlast round it), whoever's in it is thrown out
 /// and hurt by the blast, it stops driving and stays a burnt wreck, smoking.</item>
 /// <item>Its crew (mgsv_vehicle_crew): an armed vehicle comes with a soldier of its army at the guns (the east's
@@ -35,6 +36,9 @@ public sealed class MgsvVehicle : Component, Component.IDamageable
 
 	[Sync( SyncFlags.FromHost )] public bool Wrecked { get; private set; }
 
+	[ConVar( "mgsv_vehicle_burn_seconds", Help = "MGSV vehicles on fire (below a quarter of their life) blow up this many seconds later; 0 never" )]
+	public static float BurnSeconds { get; set; } = 6f;
+
 	[ConVar( "mgsv_vehicle_crew", Help = "MGSV vehicles come crewed: 0 empty, 1 a soldier at an armed vehicle's guns, 2 a driver in every vehicle too" )]
 	public static int CrewSetting { get; set; } = 1;
 
@@ -51,6 +55,10 @@ public sealed class MgsvVehicle : Component, Component.IDamageable
 
 	FoxEffect damageSmoke, brokenSmoke;
 	bool shownWrecked;
+	/// <summary>Host: who last hurt it (a burn-out's blast is theirs), and how long it's been on fire.</summary>
+	GameObject lastAttacker;
+	TimeSince sinceAlight;
+	bool alight;
 
 	protected override void OnStart()
 	{
@@ -71,6 +79,7 @@ public sealed class MgsvVehicle : Component, Component.IDamageable
 		float applied = damage * MathF.Min( impact / MathF.Max( Resistance, 1f ), 1f );
 		if ( bullet ) applied /= MathF.Max( ArmourFactor, 1f );
 		Health = MathF.Max( 0f, Health - applied );
+		if ( attacker.IsValid() ) lastAttacker = attacker;
 		if ( Health <= 0f ) Wreck( attacker );
 	}
 
@@ -84,6 +93,7 @@ public sealed class MgsvVehicle : Component, Component.IDamageable
 		float applied = game * MathF.Min( impact / MathF.Max( Resistance, 1f ), 1f );
 		if ( !explosion ) applied /= MathF.Max( ArmourFactor, 1f );
 		Health = MathF.Max( 0f, Health - applied );
+		if ( damage.Attacker.IsValid() ) lastAttacker = damage.Attacker;
 		if ( Health <= 0f ) Wreck( damage.Attacker );
 	}
 
@@ -166,7 +176,11 @@ public sealed class MgsvVehicle : Component, Component.IDamageable
 
 	protected override void OnUpdate()
 	{
-		if ( Networking.IsHost ) Crew();
+		if ( Networking.IsHost )
+		{
+			Crew();
+			Burn();
+		}
 		// Smoke by life, on every machine (life is synced)
 		float share = MaxHealth > 0f ? Health / MaxHealth : 1f;
 		Smoke( ref damageSmoke, DamageSmoke, DamageSmokePoint, share < 0.5f );
@@ -176,6 +190,15 @@ public sealed class MgsvVehicle : Component, Component.IDamageable
 			shownWrecked = true;
 			foreach ( var renderer in GetComponentsInChildren<ModelRenderer>() ) renderer.Tint = new Color( 0.22f, 0.2f, 0.19f );
 		}
+	}
+
+	/// <summary>Host: on fire (below a quarter), it blows up after <see cref="BurnSeconds"/>.</summary>
+	void Burn()
+	{
+		bool burning = Explodes && !Wrecked && MaxHealth > 0f && Health < MaxHealth * 0.25f && BurnSeconds > 0f;
+		if ( burning && !alight ) sinceAlight = 0;
+		alight = burning;
+		if ( burning && sinceAlight > BurnSeconds ) Wreck( lastAttacker );
 	}
 
 	void Smoke( ref FoxEffect effect, string name, Vector3 point, bool on )
