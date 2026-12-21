@@ -279,13 +279,21 @@ public sealed partial class MgsvSoldier : Component.IDamageable
 		go.WorldTransform = head.WithScale( 1f );
 		go.Tags.Add( "debris" );
 		go.AddComponent<ModelRenderer>().Model = model;
-		go.AddComponent<ModelCollider>().Model = model;
+		var shell = go.AddComponent<ModelCollider>();
+		shell.Model = model;
+		// Not colliding till it has cleared his movement box (it starts inside it): LooseHelmet turns it on
+		shell.Enabled = false;
 		var body = go.AddComponent<Rigidbody>();
+		body.MassOverride = 1.5f;
+		body.EnhancedCcd = true;
+		var loose = go.AddComponent<LooseHelmet>();
+		loose.Shell = shell;
+		loose.Wearer = GameObject.GetComponentInChildren<BoxCollider>();
 		go.NetworkSpawn();
-		// Off the back of his head and up, spinning
-		var push = direction.WithZ( 0 ).Normal * Game.Random.Float( 120f, 200f ) + Vector3.Up * Game.Random.Float( 120f, 180f );
+		// Off the back of his head and up, tumbling
+		var push = direction.WithZ( 0 ).Normal * Game.Random.Float( 90f, 150f ) + Vector3.Up * Game.Random.Float( 90f, 130f );
 		body.Velocity = push;
-		body.AngularVelocity = Vector3.Random * 12f;
+		body.AngularVelocity = Vector3.Random * 4f;
 	}
 
 	/// <summary>
