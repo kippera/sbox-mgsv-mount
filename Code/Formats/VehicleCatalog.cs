@@ -1,0 +1,346 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+
+namespace FoxEngine.Formats
+{
+	// Inside the namespace: under s&box a file-level using loses to Sandbox's global Vector3
+	using System.Numerics;
+
+	/// <summary>One wheel of a vehicle (.veh PhxWheelConstraintParam on PhxVehicleAxis), Fox units (metres, kg).</summary>
+	public sealed class VehicleWheel
+	{
+		/// <summary>The wheel's bone (SKL_110_WHEELLF), its axle's index in the .veh and the model bone index it names (-1: none).</summary>
+		public string Bone;
+		public int Axle, ModelBone = -1;
+
+		/// <summary>The bone's bind place (Fox model space) and the physics wheel's offset from it.</summary>
+		public Vector3 Position, Offset;
+		public float Radius, SuspensionLength, MaxSuspensionForce, DampingElong, DampingCompress, Friction, Restitution, Inertia;
+
+		/// <summary>The axle's brake torque (N m) and whether its pair shares torque through a differential.</summary>
+		public float MaxBrakeTorque;
+		public bool Differential;
+
+		/// <summary>The engine's share of torque for this axle (0 when the .veh gives none: equal shares).</summary>
+		public float TorqueShare;
+	}
+
+	/// <summary>A gun a vehicle or one of its turrets carries (TppVehicle2WeaponParameter).</summary>
+	public sealed class VehicleWeapon
+	{
+		public string AttackId, EquipId, BulletId;
+		public int ImplType;
+		/// <summary>Seconds between rounds.</summary>
+		public float FireInterval;
+		/// <summary>A mounted gun's own .parts (the APC's 12.7 mm, "hw03_main0_def_sav0.parts"), where its muzzle is (a connection point of the owner) and its bones.</summary>
+		public string WeaponFile, OwnerPoint, WeaponBone, TurretBone, BarrelBone;
+		/// <summary>Barrel pitch limits and the turret's turn rate, radians and radians a second.</summary>
+		public float MinPitch, MaxPitch, TurnSpeed;
+
+		public override string ToString() => $"{AttackId} ({BulletId}, every {FireInterval:0.###} s, turret {TurretBone}, barrel {BarrelBone}, pitch {MinPitch:0.##}..{MaxPitch:0.##}, {TurnSpeed:0.##} rad/s{( WeaponFile != null ? ", " + Path.GetFileName( WeaponFile ) + " at " + OwnerPoint : "" )})";
+	}
+
+	/// <summary>A turret or weapon pod mounted on a vehicle's body (TppVehicle2AttachmentData).</summary>
+	public sealed class VehicleAttachment
+	{
+		public string Name, PartsFile, ModelFile, ConnectFile, BodyPoint, Bone;
+		public readonly List<VehicleWeapon> Weapons = new List<VehicleWeapon>();
+	}
+
+	/// <summary>An effect the .parts hangs on the vehicle (EffectDescription): exhaust, lamps, broken smoke, fire.</summary>
+	public sealed class VehicleEffect
+	{
+		/// <summary>"ExhaustSmoke", "TailLamp", "BrokenSmoke", "BrokenFire" ...</summary>
+		public string Part, Effect;
+		public readonly List<(string Point, Vector3 Offset)> Points = new List<(string, Vector3)>();
+	}
+
+	/// <summary>A collision box of the body (.ph PhPrimitiveShapeParam type 3), Fox model space, full size.</summary>
+	public sealed class VehicleBox
+	{
+		public Vector3 Centre, Size;
+		public Quaternion Rotation = Quaternion.Identity;
+	}
+
+	/// <summary>
+	/// One of the game's drivable vehicles, from its body (veh_rl_&lt;side&gt;_&lt;kind&gt;.fox2: TppVehicle2BodyData,
+	/// attachments, weapons, sound bank, sight layouts) and the files its .parts names (.ph body and boxes, .veh axles and
+	/// engine, .phsd impact sound, effects).
+	/// </summary>
+	public sealed class VehicleDef
+	{
+		/// <summary>"east_lv", "west_wav_cannon": the body file's name after "veh_rl_".</summary>
+		public string Id;
+		/// <summary>The mecha code ("plv", "mbt"), from the .parts path.</summary>
+		public string Code;
+		public string BodyFile, PartsFile, ModelFile, ConnectFile, PhysicsFile, VehicleFile, SoundFile, TargetFile, SoundBank;
+		public int TypeIndex, BodyImpl;
+
+		/// <summary>From the .ph: mass (kg), centre of mass offset, top speeds (m/s, deg/s), collision boxes.</summary>
+		public float Mass, MaxSpeed, MaxTurn;
+		public Vector3 CentreOfMass;
+		public readonly List<VehicleBox> Boxes = new List<VehicleBox>();
+
+		/// <summary>From the .veh: the wheels in axle order, the engine's torque curve (rpm, N m, engine-brake N m).</summary>
+		public readonly List<VehicleWheel> Wheels = new List<VehicleWheel>();
+		public float[] EngineRpm = Array.Empty<float>(), EngineTorque = Array.Empty<float>(), EngineBrake = Array.Empty<float>();
+
+		public readonly List<VehicleWeapon> Weapons = new List<VehicleWeapon>();
+		public readonly List<VehicleAttachment> Attachments = new List<VehicleAttachment>();
+		public readonly List<VehicleEffect> Effects = new List<VehicleEffect>();
+
+		/// <summary>The sight layouts its gunner sees (UiGraphEntry rawFiles .uilb), for the HUD.</summary>
+		public readonly List<string> Sights = new List<string>();
+
+		public readonly List<string> Problems = new List<string>();
+
+		/// <summary>True for a tracked vehicle (a tank: a single wheel on every axle).</summary>
+		public bool Tracked => Wheels.Count > 0 && Wheels.GroupBy( w => w.Axle ).All( g => g.Count() == 1 );
+
+		/// <summary>Peak engine power, horsepower (torque times speed over the curve).</summary>
+		public float Horsepower
+		{
+			get
+			{
+				float best = 0f;
+				for ( int i = 0; i < Math.Min( EngineRpm.Length, EngineTorque.Length ); i++ ) best = Math.Max( best, EngineTorque[i] * EngineRpm[i] / 7121f );
+				return best;
+			}
+		}
+
+		public override string ToString() => $"{Id} ({Code}): {Mass:0} kg, {Wheels.Count} wheels on {Wheels.Select( w => w.Axle ).Distinct().Count()} axles{( Tracked ? " (tracked)" : "" )}, "
+			+ $"{Horsepower:0} hp, {Weapons.Count + Attachments.Sum( a => a.Weapons.Count )} weapons, {Attachments.Count} attachments, {Effects.Count} effects, {Boxes.Count} boxes";
+	}
+
+	/// <summary>
+	/// The Phantom Pain's drivable vehicles (stage 6): every body under /Assets/tpp/level_asset/vehicle/veh_rl_*.fox2,
+	/// read with the files its .parts names. Engine-neutral; never throws for missing data (see <see cref="VehicleDef.Problems"/>).
+	/// </summary>
+	public static class VehicleCatalog
+	{
+		const string BodyFolder = "/Assets/tpp/level_asset/vehicle/veh_rl_";
+
+		/// <summary>Builds every vehicle. <paramref name="read"/> reads a game file by path (null when missing).</summary>
+		public static List<VehicleDef> Build( PackageIndex packages, Func<string, byte[]> read )
+		{
+			var list = new List<VehicleDef>();
+			var bodies = packages.WithExtension( "fox2" ).Where( f => f.Named && f.Path.StartsWith( BodyFolder, StringComparison.OrdinalIgnoreCase ) && !f.Path.EndsWith( "_block.fox2", StringComparison.OrdinalIgnoreCase ) )
+				.Select( f => f.Path ).Distinct( StringComparer.OrdinalIgnoreCase ).OrderBy( p => p, StringComparer.OrdinalIgnoreCase );
+			foreach ( var path in bodies )
+			{
+				var def = Read( path, read );
+				if ( def != null ) list.Add( def );
+			}
+			return list;
+		}
+
+		static FoxDataSet Data( string path, Func<string, byte[]> read, List<string> problems )
+		{
+			if ( string.IsNullOrEmpty( path ) ) return null;
+			var bytes = read( path );
+			if ( bytes == null ) { problems.Add( $"{path} not found" ); return null; }
+			try
+			{
+				return FoxDataSet.Read( bytes );
+			}
+			catch ( Exception e ) when ( e is InvalidDataException || e is ArgumentException || e is IndexOutOfRangeException )
+			{
+				problems.Add( $"{path} couldn't be read: {e.Message}" );
+				return null;
+			}
+		}
+
+		/// <summary>One vehicle from its body file; null when the file holds no body.</summary>
+		public static VehicleDef Read( string bodyPath, Func<string, byte[]> read )
+		{
+			var problems = new List<string>();
+			var set = Data( bodyPath, read, problems );
+			var body = set?.FirstOfClass( "TppVehicle2BodyData" );
+			if ( body == null ) return null;
+			var def = new VehicleDef
+			{
+				BodyFile = bodyPath,
+				Id = Path.GetFileNameWithoutExtension( bodyPath ).Substring( "veh_rl_".Length ),
+				TypeIndex = Convert.ToInt32( body.Get( "vehicleTypeIndex" )?.First ?? 0 ),
+				BodyImpl = Convert.ToInt32( body.Get( "bodyImplTypeIndex" )?.First ?? 0 ),
+				PartsFile = body.GetString( "partsFile" ),
+			};
+			def.Problems.AddRange( problems );
+			foreach ( var weapon in body.GetEntities( "weaponParams" ) ) def.Weapons.Add( Weapon( weapon ) );
+			foreach ( var entity in set.OfClass( "TppVehicle2AttachmentData" ) )
+			{
+				var attachment = new VehicleAttachment
+				{
+					Name = entity.Name,
+					PartsFile = entity.GetString( "attachmentFile" ),
+					BodyPoint = entity.GetString( "bodyCnpName" ),
+					Bone = entity.GetString( "attachmentBoneName" ),
+				};
+				foreach ( var weapon in entity.GetEntities( "weaponParams" ) ) attachment.Weapons.Add( Weapon( weapon ) );
+				var parts = Data( attachment.PartsFile, read, def.Problems )?.FirstOfClass( "ModelDescription" );
+				attachment.ModelFile = parts?.GetString( "modelFile" );
+				attachment.ConnectFile = parts?.GetString( "connectPointFile" );
+				def.Attachments.Add( attachment );
+			}
+			def.SoundBank = set.FirstOfClass( "SoundPackage" )?.GetString( "soundDataFile" );
+			foreach ( var ui in set.OfClass( "UiGraphEntry" ) ) def.Sights.AddRange( ui.GetStrings( "rawFiles" ) );
+
+			if ( def.PartsFile != null )
+			{
+				int at = def.PartsFile.IndexOf( "/mecha/", StringComparison.OrdinalIgnoreCase );
+				if ( at >= 0 ) def.Code = def.PartsFile.Substring( at + 7 ).Split( '/' )[0];
+			}
+			ReadParts( def, read );
+			ReadPhysics( def, read );
+			ReadVehicle( def, read );
+			return def;
+		}
+
+		static VehicleWeapon Weapon( FoxDataEntity entity ) => new VehicleWeapon
+		{
+			AttackId = entity.GetString( "attackId" ),
+			EquipId = NullIfEmpty( entity.GetString( "equipId" ) ),
+			BulletId = entity.GetString( "bulletId" ),
+			ImplType = Convert.ToInt32( entity.Get( "weaponImplTypeIndex" )?.First ?? 0 ),
+			FireInterval = entity.GetValue( "fireInterval", 0f ),
+			WeaponFile = NullIfEmpty( entity.GetString( "weaponFile" ) ),
+			OwnerPoint = NullIfEmpty( entity.GetString( "ownerCnpName" ) ),
+			WeaponBone = NullIfEmpty( entity.GetString( "weaponBoneName" ) ),
+			TurretBone = NullIfEmpty( entity.GetString( "turretBoneName" ) ),
+			BarrelBone = NullIfEmpty( entity.GetString( "barrelBoneName" ) ),
+			MinPitch = entity.GetValue( "minPitch", 0f ),
+			MaxPitch = entity.GetValue( "maxPitch", 0f ),
+			TurnSpeed = entity.GetValue( "rotSpeed", 0f ),
+		};
+
+		static string NullIfEmpty( string text ) => string.IsNullOrEmpty( text ) ? null : text;
+
+		static void ReadParts( VehicleDef def, Func<string, byte[]> read )
+		{
+			var set = Data( def.PartsFile, read, def.Problems );
+			if ( set == null ) return;
+			foreach ( var entity in set.Entities )
+			{
+				switch ( entity.ClassName )
+				{
+					case "ModelDescription":
+						def.ModelFile ??= entity.GetString( "modelFile" );
+						def.ConnectFile ??= NullIfEmpty( entity.GetString( "connectPointFile" ) );
+						break;
+					case "PhysicsDescription": def.PhysicsFile ??= entity.GetString( "physicsFile" ); break;
+					case "VehicleDescription": def.VehicleFile ??= entity.GetString( "vehicleFile" ); break;
+					case "SoundDescription": def.SoundFile ??= entity.GetString( "soundFile" ); break;
+					case "FoxTargetDescription": def.TargetFile ??= entity.GetString( "targetFile" ); break;
+					case "EffectDescription":
+					{
+						var effect = new VehicleEffect { Part = entity.GetString( "partName" ), Effect = NullIfEmpty( entity.GetString( "effectFileFromVfxFileLoader" ) ) };
+						var points = entity.GetStrings( "connectDestinationCnpNames" );
+						var offsets = entity.Get( "offsetCnpPositions" );
+						for ( int i = 0; i < points.Count; i++ )
+							effect.Points.Add( (points[i], offsets != null && i < offsets.Count && offsets.Values[i] is Vector3 v ? v : Vector3.Zero) );
+						if ( effect.Effect != null ) def.Effects.Add( effect );
+						break;
+					}
+				}
+			}
+		}
+
+		static void ReadPhysics( VehicleDef def, Func<string, byte[]> read )
+		{
+			var set = Data( def.PhysicsFile, read, def.Problems );
+			if ( set == null ) return;
+			var body = set.FirstOfClass( "PhRigidBodyParam" );
+			if ( body != null )
+			{
+				def.Mass = body.GetValue( "mass", 0f );
+				def.CentreOfMass = body.GetValue( "centerOfMassOffset", Vector3.Zero );
+				def.MaxSpeed = body.GetValue( "maxLinearVelocity", 0f );
+				def.MaxTurn = body.GetValue( "maxAngularVelocity", 0f );
+			}
+			foreach ( var shape in set.OfClass( "PhPrimitiveShapeParam" ) )
+			{
+				if ( Convert.ToInt32( shape.Get( "type" )?.First ?? 0 ) != 3 ) continue;
+				def.Boxes.Add( new VehicleBox
+				{
+					Centre = shape.GetValue( "offset", Vector3.Zero ),
+					Size = shape.GetValue( "size", Vector3.Zero ) * 2f,
+					Rotation = shape.GetValue( "rotation", Quaternion.Identity ),
+				} );
+			}
+		}
+
+		static void ReadVehicle( VehicleDef def, Func<string, byte[]> read )
+		{
+			var set = Data( def.VehicleFile, read, def.Problems );
+			if ( set == null ) return;
+			var axles = set.OfClass( "PhxVehicleAxis" ).ToList();
+			var engine = set.FirstOfClass( "PhxVehicleNormalEngine" );
+			var shares = engine?.Get( "torqueDistributions" )?.Values.OfType<float>().ToArray() ?? Array.Empty<float>();
+			for ( int a = 0; a < axles.Count; a++ )
+			{
+				var axle = axles[a];
+				var param = axle.GetEntity( "vehicleAxisParam" );
+				var wheel = axle.GetEntity( "wheelConstraintParam" );
+				foreach ( var unit in axle.GetEntities( "wheelAssociationUnitParams" ) )
+				{
+					def.Wheels.Add( new VehicleWheel
+					{
+						Bone = unit.GetString( "boneName" ),
+						Axle = a,
+						Offset = wheel?.GetValue( "wheelPositionOffset", Vector3.Zero ) ?? Vector3.Zero,
+						Radius = wheel?.GetValue( "radius", 0.4f ) ?? 0.4f,
+						SuspensionLength = wheel?.GetValue( "suspensionLength", 0.3f ) ?? 0.3f,
+						MaxSuspensionForce = wheel?.GetValue( "maxSuspensionForce", 1f ) ?? 1f,
+						DampingElong = wheel?.GetValue( "dampingFactorElong", 0.02f ) ?? 0.02f,
+						DampingCompress = wheel?.GetValue( "dampingFactorCompress", 0.003f ) ?? 0.003f,
+						Friction = wheel?.GetValue( "friction", 1f ) ?? 1f,
+						Restitution = wheel?.GetValue( "restitution", 0.1f ) ?? 0.1f,
+						Inertia = wheel?.GetValue( "inertia", 1f ) ?? 1f,
+						MaxBrakeTorque = param?.GetValue( "maxBreakTorque", 0f ) ?? 0f,
+						Differential = param?.GetValue( "useDifferential", false ) ?? false,
+						TorqueShare = a < shares.Length ? shares[a] : 0f,
+					} );
+				}
+			}
+			var curve = engine?.GetEntity( "vehicleNormalEngineParam" );
+			if ( curve != null )
+			{
+				def.EngineRpm = curve.Get( "specPointAngularVelocity" )?.Values.OfType<float>().ToArray() ?? Array.Empty<float>();
+				def.EngineTorque = curve.Get( "specPointTorque" )?.Values.OfType<float>().ToArray() ?? Array.Empty<float>();
+				def.EngineBrake = curve.Get( "specPointBreakTorque" )?.Values.OfType<float>().ToArray() ?? Array.Empty<float>();
+			}
+		}
+
+		/// <summary>
+		/// Names a model's bones from the names the vehicle's files mention (wheels, turrets, barrels): the model stores
+		/// hashes only. Returns name by bone index for those it knows.
+		/// </summary>
+		public static Dictionary<int, string> NameBones( FmdlFile model, IEnumerable<string> candidates )
+		{
+			var byHash = new Dictionary<ulong, string>();
+			foreach ( var name in candidates )
+				if ( !string.IsNullOrEmpty( name ) ) byHash[FmdlNames.Hash( name ) & 0xFFFFFFFFFFFFUL] = name;
+			var names = new Dictionary<int, string>();
+			for ( int b = 0; b < model.Bones.Count; b++ )
+				if ( byHash.TryGetValue( model.Bones[b].NameHash & 0xFFFFFFFFFFFFUL, out var name ) ) names[b] = name;
+			return names;
+		}
+
+		/// <summary>Every bone name a vehicle's files mention.</summary>
+		public static IEnumerable<string> BoneNames( VehicleDef def )
+		{
+			foreach ( var wheel in def.Wheels ) yield return wheel.Bone;
+			foreach ( var weapon in def.Weapons.Concat( def.Attachments.SelectMany( a => a.Weapons ) ) )
+			{
+				yield return weapon.TurretBone;
+				yield return weapon.BarrelBone;
+				yield return weapon.WeaponBone;
+			}
+			yield return "SKL_000_ROOT";
+			yield return "SKL_001_TURRET";
+			yield return "SKL_002_BARREL";
+		}
+	}
+}

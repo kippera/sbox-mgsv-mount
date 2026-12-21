@@ -1,0 +1,204 @@
+using FoxEngine.Formats;
+using FoxEngine.Mounts;
+
+namespace FoxEngine.Resource;
+
+/// <summary>
+/// A Phantom Pain vehicle's body (stage 6) as one skinned model, from its .parts' model (<see cref="VehicleCatalog"/>),
+/// built as the characters are (<see cref="CharacterBuilder"/>: every visible mesh skinned to the model's bones), its
+/// bones under the names the vehicle's files give them (the wheels' SKL_110_WHEELLF and so on, which
+/// <see cref="Npc.MgsvVehicleDrive"/> moves), every connection point of its .fcnp an attachment in model space (seats
+/// CNP_ppos_*, lights, exhaust, damage smoke). It collides as the game's .ph boxes (the body; the wheels hold it up),
+/// metal, with the game's mass, and bullets hit its exact surface (a trace mesh).
+/// </summary>
+internal sealed class VehicleLoader( VehicleDef def ) : ResourceLoader<FoxMount>
+{
+	struct Vertex
+	{
+		[VertexLayout.Position] public Vector3 Position;
+		[VertexLayout.Normal] public Vector3 Normal;
+		[VertexLayout.Tangent] public Vector4 Tangent;
+		[VertexLayout.TexCoord] public Vector2 Uv;
+		[VertexLayout.TexCoord( 1 )] public Vector2 Uv2;
+		[VertexLayout.BlendIndices] public Color32 Bones;
+		[VertexLayout.BlendWeight] public Color32 Weights;
+	}
+
+	/// <summary>The steering wheel's bone.</summary>
+	public const string HandleBone = "SKL_001_HANDLE";
+
+	/// <summary>The model's resource path for a vehicle (no extension).</summary>
+	public static string ResourcePathOf( VehicleDef def ) => $"vehicles/{def.Code}/{def.Id}";
+
+	/// <summary>What the prefab needs of a built body: bone places, connection points and which wheel bone is which (s&amp;box units, model space).</summary>
+	internal sealed class Rig
+	{
+		public readonly Dictionary<string, Vector3> Bones = new( StringComparer.OrdinalIgnoreCase );
+		public readonly Dictionary<string, global::Transform> Points = new( StringComparer.OrdinalIgnoreCase );
+		public float GroundOffset;
+	}
+
+	static readonly Dictionary<string, Rig> rigs = new( StringComparer.OrdinalIgnoreCase );
+
+	internal static Rig RigOf( Model model )
+	{
+		if ( model is null ) return null;
+		lock ( rigs )
+		{
+			if ( model.ResourcePath is { Length: > 0 } path && rigs.TryGetValue( path, out var rig ) ) return rig;
+			if ( model.Name is { Length: > 0 } name && rigs.TryGetValue( name, out rig ) ) return rig;
+		}
+		return null;
+	}
+
+	protected override object Load()
+	{
+		var timer = System.Diagnostics.Stopwatch.StartNew();
+		var builder = Model.Builder.WithName( Path );
+		CharacterGeometry geometry;
+		var recipe = new CharacterRecipe { Id = Path, Title = def.Id, Group = "Vehicles", Source = def.PartsFile };
+		recipe.Models.Add( def.ModelFile );
+		try
+		{
+			geometry = CharacterLoader.Builders.For( Host ).Build( recipe );
+		}
+		catch ( Exception e )
+		{
+			Log.Warning( e, $"{Host.LogName}: couldn't build vehicle {def.Id}; loaded empty" );
+			return builder.Create();
+		}
+		foreach ( var problem in geometry.Problems.Distinct().Take( 8 ) ) Log.Warning( $"{Host.LogName}: vehicle {def.Id}: {problem}" );
+		if ( geometry.IsEmpty ) return builder.Create();
+
+		// The points' parents and the files' bone names, by hash (the model keeps hashes only)
+		ConnectPointFile points = null;
+		if ( def.ConnectFile is not null && ReadGameFile( def.ConnectFile ) is { } cnp )
+		{
+			try { points = ConnectPointFile.Read( cnp ); }
+			catch ( Exception e ) when ( e is System.IO.InvalidDataException ) { Log.Warning( $"{Host.LogName}: vehicle {def.Id}: {def.ConnectFile}: {e.Message}" ); }
+		}
+		var candidates = VehicleCatalog.BoneNames( def ).Append( HandleBone ).Concat( points?.Points.Select( p => p.Parent ) ?? Enumerable.Empty<string>() )
+			.Where( n => !string.IsNullOrEmpty( n ) ).Distinct().ToList();
+		var byHash = new Dictionary<ulong, string>();
+		foreach ( var name in candidates ) byHash[FmdlNames.Hash( name ) & 0xFFFFFFFFFFFFUL] = name;
+		// The wheels' bind places (the .veh names only the bones)
+		foreach ( var wheel in def.Wheels )
+		{
+			ulong hash = FmdlNames.Hash( wheel.Bone ) & 0xFFFFFFFFFFFFUL;
+			var bone = geometry.Bones.FirstOrDefault( x => ( x.NameHash & 0xFFFFFFFFFFFFUL ) == hash );
+			if ( bone is not null ) wheel.Position = bone.FoxPosition;
+		}
+
+		// Bones, named from the files where they can be
+		var rig = new Rig { GroundOffset = geometry.GroundOffset };
+		var map = new int[geometry.Bones.Count];
+		var names = new string[geometry.Bones.Count];
+		var used = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
+		for ( int b = 0; b < geometry.Bones.Count; b++ )
+		{
+			var bone = geometry.Bones[b];
+			string name = byHash.TryGetValue( bone.NameHash & 0xFFFFFFFFFFFFUL, out var known ) ? known : bone.Name;
+			if ( !used.Add( name ) ) { name = $"{name}_{b}"; used.Add( name ); }
+			names[b] = name;
+			var at = ToEngine( bone.Position );
+			rig.Bones[name] = at;
+			builder.AddBone( name, at, Rotation.Identity, bone.Parent >= 0 ? names[bone.Parent] : null );
+			map[b] = b;
+		}
+		int count = geometry.Bones.Count;
+
+		var problems = new List<string>();
+		var bounds = new BBox( ToEngine( geometry.Min ), ToEngine( geometry.Max ) );
+		var meshMaterials = new Material[geometry.Batches.Count];
+		for ( int b = 0; b < geometry.Batches.Count; b++ )
+		{
+			var batch = geometry.Batches[b];
+			if ( !batch.DrawnByDefault ) continue;
+			var source = batch.Mesh;
+			var vertices = new Vertex[source.Positions.Count];
+			for ( int i = 0; i < vertices.Length; i++ )
+			{
+				var t = source.Tangents[i];
+				vertices[i] = new Vertex
+				{
+					Position = ToEngine( source.Positions[i] ),
+					Normal = ToEngine( source.Normals[i] ),
+					Tangent = new Vector4( t.X, t.Y, t.Z, t.W ),
+					Uv = new Vector2( source.Uvs[i].X, source.Uvs[i].Y ),
+					Uv2 = i < source.Uvs2.Count ? new Vector2( source.Uvs2[i].X, source.Uvs2[i].Y ) : Vector2.Zero,
+				};
+				(vertices[i].Bones, vertices[i].Weights) = Pack( batch, i, map );
+			}
+			meshMaterials[b] = Host.GetMaterial( source.Surface, batch.Package, problems );
+			var mesh = new Mesh( meshMaterials[b] );
+			mesh.CreateVertexBuffer<Vertex>( vertices.Length, vertices );
+			mesh.CreateIndexBuffer( source.Indices.Count, source.Indices );
+			// The wheels drop and turn: a little room all round
+			mesh.Bounds = bounds.Grow( 24f );
+			builder.AddMesh( mesh );
+		}
+
+		// Connection points as attachments, in model space (their parent bone's bind place, Fox's offset and turn)
+		if ( points is not null )
+		{
+			foreach ( var point in points.Points )
+			{
+				var parentAt = point.Parent is not null && rig.Bones.TryGetValue( point.Parent, out var p ) ? p : new Vector3( 0, 0, geometry.GroundOffset );
+				var at = parentAt + ToEngine( FmdlCoordinates.Position( point.Translation ) );
+				var q = point.Rotation;
+				var axis = FmdlCoordinates.Direction( new System.Numerics.Vector3( q.X, q.Y, q.Z ) );
+				var turn = new Rotation( axis.X, axis.Y, axis.Z, q.W );
+				var place = new global::Transform( at, turn );
+				rig.Points[point.Name] = place;
+				builder.AddAttachment( point.Name, place.Position, place.Rotation, null );
+			}
+		}
+
+		// Collision: the game's boxes, its mass; bullets on the exact surface
+		builder.WithSurface( "metal" );
+		builder.WithMass( def.Mass > 0 ? def.Mass : 1000f );
+		var lift = new Vector3( 0, 0, geometry.GroundOffset );
+		foreach ( var box in def.Boxes )
+		{
+			var centre = ToEngine( FmdlCoordinates.Position( box.Centre ) ) + lift;
+			var size = ToEngine( FmdlCoordinates.Position( box.Size ) );
+			var axis = FmdlCoordinates.Direction( new System.Numerics.Vector3( box.Rotation.X, box.Rotation.Y, box.Rotation.Z ) );
+			builder.AddCollisionBox( new Vector3( MathF.Abs( size.x ), MathF.Abs( size.y ), MathF.Abs( size.z ) ) * 0.5f, centre, new Rotation( axis.X, axis.Y, axis.Z, box.Rotation.W ) );
+		}
+		if ( def.Boxes.Count == 0 && geometry.SolidPoints.Count >= 4 && ConvexHull.Build( geometry.SolidPoints ) is { Points.Count: >= 4 } hull )
+			builder.AddCollisionHull( hull.Points.Select( ToEngine ).ToList() );
+		if ( geometry.SolidIndices.Count > 0 ) builder.AddTraceMesh( geometry.SolidPoints.Select( ToEngine ).ToList(), geometry.SolidIndices );
+
+		lock ( rigs ) rigs[Path] = rig;
+		var result = builder.Create();
+		foreach ( var problem in problems.Distinct().Take( 8 ) ) Log.Warning( $"{Host.LogName}: vehicle {def.Id}: {problem}" );
+		Log.Info( $"{Host.LogName}: vehicle {def.Id} built in {timer.ElapsedMilliseconds} ms: {count} bones, {def.Wheels.Count} wheels, "
+			+ $"{geometry.Batches.Count} meshes, {rig.Points.Count} points, {def.Boxes.Count} boxes, {def.Mass:0} kg" );
+		return result;
+	}
+
+	byte[] ReadGameFile( string path )
+	{
+		if ( Host.Packages is { } packages && packages.TryGet( path, out var packaged ) ) return packages.Read( packaged );
+		return Host.Files is { } files && files.TryGet( path, out var location ) ? location.Read() : null;
+	}
+
+	/// <summary>A vertex's four influences, remapped to the rig's bones, as bytes; weights sum to 255.</summary>
+	static (Color32, Color32) Pack( CharacterBatch batch, int vertex, int[] map )
+	{
+		Span<byte> index = stackalloc byte[4];
+		Span<byte> weight = stackalloc byte[4];
+		int sum = 0;
+		for ( int k = 0; k < 4; k++ )
+		{
+			int bone = batch.Bones[vertex * 4 + k];
+			index[k] = (byte)Math.Clamp( bone >= 0 && bone < map.Length ? map[bone] : 0, 0, 255 );
+			weight[k] = (byte)MathF.Round( batch.Weights[vertex * 4 + k] * 255 );
+			sum += weight[k];
+		}
+		weight[0] = (byte)Math.Clamp( weight[0] + 255 - sum, 0, 255 );
+		return (new Color32( index[0], index[1], index[2], index[3] ), new Color32( weight[0], weight[1], weight[2], weight[3] ));
+	}
+
+	static Vector3 ToEngine( System.Numerics.Vector3 v ) => new( v.X, v.Y, v.Z );
+}

@@ -11,7 +11,7 @@ Only what has been checked in s&box counts as supported; offline checks alone ar
 
 | Game | Ident | Maps | NPCs | Weapons | Vehicles | Models | Anims | Sounds | Materials |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| [Metal Gear Solid V: The Phantom Pain](https://store.steampowered.com/app/287700) | `mgsvtpp` | ❌ | ⚠️ | ⚠️ | ❌ | ✅ | ✅ | ❌ | ⚠️ |
+| [Metal Gear Solid V: The Phantom Pain](https://store.steampowered.com/app/287700) | `mgsvtpp` | ❌ | ⚠️ | ⚠️ | ⚠️ | ✅ | ✅ | ❌ | ⚠️ |
 | [Metal Gear Solid V: Ground Zeroes](https://store.steampowered.com/app/311340) | `mgsvgz` | ❌ | ⚠️ | ❔ | ❌ | ✅ | ✅ | ❌ | ⚠️ |
 | [Metal Gear Survive](https://store.steampowered.com/app/543900) | `mgsurvive` | ❌ | ❔ | ❌ | ❌ | ❔ | ❔ | ❔ | ❔ |
 
@@ -110,7 +110,7 @@ What the features above are built on:
 | Weapon tables (`.lua`) | Weapons, their parts and stats | ❔ | ➖ | `EquipIdTable.lua`, `EquipParameters.lua` (the level_asset copy), `ChimeraPartsPackageTable.lua` and `EquipDevelopConstSetting.lua`, run by the data-only Lua reader (`WeaponTables`): 178 equip weapons, 499 gunBasic rows, 587 part files, 120 paints, 439 R&D weapons. GZ keeps its weapons in code. |
 | `.lng2` | Display text | ❔ | ➖ | `LangFile`: the weapons' names (`tpp_weapon.eng.lng2`, 678 entries). |
 | `.fox2`, `.lba`, `.htre`, `.tre2` | Map data | ❌ | ❌ | Stage 4 |
-| `.veh` / `.vdp` | Vehicle setup | ❌ | ❌ | Stage 6 |
+| `.veh` / `.vdp` | Vehicle setup | ❔ | ❌ | TPP: the 10 vehicle bodies' `.veh` (wheels, suspension, grip, drive split, torque curve) and `.ph` (mass, centre of mass, body boxes) are read (`VehicleCatalog`, probe `VEHICLES=1`); `.vdp` is not. |
 | `.vfx` | Particle effect | ❔ | ❌ | Survive only. Every effect parses offline (Survive 1068, TPP 1217) and plays headless; 13 are drawn on Survive's creatures with s&box particles. See "Particle effects" and `docs/SURVIVE_EFFECTS.md`. |
 | `.sbp` / `.wem` / `.bnk` | Sound | ⚠️ | ⚠️ | MGSV: TPP's v88 banks: the soldiers' voice banks, their animations' sound events and the effects' sounds (84 packages indexed). Survive: its creature banks (v118, 147 of its 227 packages: the rest are voice, music and stubs), read a slice at a time; PCM, IMA ADPCM and Vorbis decoded (offline: all 492 sounds its creatures' clips can play). See "Creature sounds". |
 
@@ -565,6 +565,36 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
   object, so a hit reaches nobody and rings off its metal); lowered it covers the left of the body, the secondary
   button brings it round to the middle. Primary bashes with its edge: the game's `ATK_ShieldSlash` stamina (1600) to
   whoever is within 1.6 m in front, and a shove.
+
+### Vehicles
+
+Stage 6, started 2026-12-21; built but not yet seen in s&box.
+
+- **Wheeled vehicles** (`VehicleCatalog`, `VehicleLoader`, `VehiclePrefab`, `MgsvVehicleDrive`, `MgsvVehicle`): the
+  Phantom Pain's ten vehicle bodies are on the Entities page under the game, under their in-game names: ZaAZ-S84/4W
+  and APE T-41LV (4WDs), Zi-GRA 6T and BOAR-53CT (trucks), ZHUK BR-3 and ZHUK RS-ZO, STOUT IFV-SC and STOUT IFV-FS
+  (APCs), and TT77 NOSOROG and M84A MAGLOADER (tanks).
+  - Each is the body's model with its bones under the files' names and every connection point of its `.fcnp` as an
+    attachment. It collides as the `.ph` boxes, with the `.ph` mass and centre of mass. The APCs' turrets and
+    launchers are fitted at their points, fixed for now.
+  - It drives on its own component, as the Halo mount drives its vehicles, not the sandbox's buggy (a four-wheel car
+    only). Each wheel of the `.veh` is a ray holding the body up on a spring and damper. Its tyre drives, brakes and
+    holds sideways up to the axle's `friction`. The engine follows the `.veh` torque curve's shape, split by its
+    `torqueDistributions` (evenly when there are none).
+  - The gearing and top speeds are not in the files, so they are set by kind. Peak push is 4 m/s² for the 4WDs, 2.4 for
+    the trucks, 2.6 for the APCs and 2.2 for the tanks. Top speeds are 50-55 mph, 42, 45 and 30-32.
+  - Tanks drive their two tracks apart to steer, and turn on the spot.
+  - Seats are the `CNP_ppos_*` points. The one nearest the steering wheel drives; the rest ride. Forward/back and
+    left/right drive, Jump is the handbrake, Run boosts. In third person a chase camera follows.
+  - Damage: life and resistance are the game's (body life 2300 for the 4WDs and trucks, 2800 for the APCs, 4500 for
+    the tanks). Resistance is 510 for the 4WDs, 2500 for the trucks, 15300 for the APCs and 20400 for the tanks, as
+    the Metal Gear Wiki records them from the executable.
+  - A hit deals its game damage times its impact over the resistance (an explosion 5500, a bullet 300), and bullets on
+    the APCs' and tanks' armour 1.75 times less. The `.parts`' DamageSmoke rises below half life and BrokenSmoke below
+    a quarter. At none it blows up: occupants are thrown out, there's a 6 m blast, and the vehicle stays a dark,
+    undrivable wreck.
+  - Not yet: sounds, lights, turret and gun control (tanks, APCs), soldiers riding or driving, tyres shot out, the
+    steering wheel turning.
 
 ### Metal Gear Survive
 

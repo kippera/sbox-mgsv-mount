@@ -1,0 +1,313 @@
+namespace FoxEngine.Npc;
+
+/// <summary>One of a vehicle's wheels as the game's .veh has it (s&amp;box units, model space).</summary>
+public sealed class MgsvWheel
+{
+	/// <summary>The model's bone for the wheel (moved by the suspension and rolled, as the game does it).</summary>
+	public string Bone { get; set; }
+	/// <summary>Where the wheel's centre sits at rest on flat ground: its bone's bind place.</summary>
+	public Vector3 Rest { get; set; }
+	public float Radius { get; set; } = 13f;
+	/// <summary>Suspension travel (the .veh's suspensionLength).</summary>
+	public float Travel { get; set; } = 12f;
+	/// <summary>The .veh's maxSuspensionForce: the spring's push at full travel, in the wheel's share of the weight, halved.</summary>
+	public float Stiffness { get; set; } = 1.8f;
+	/// <summary>Tyre grip (the .veh's friction: the force it holds over the weight on it).</summary>
+	public float Grip { get; set; } = 1f;
+	/// <summary>Share of the engine's drive (the .veh's torqueDistributions; even when the file has none).</summary>
+	public float Drive { get; set; }
+	/// <summary>Turns with the steering (wheeled vehicles' front axles).</summary>
+	public bool Steers { get; set; }
+	/// <summary>Brakes with the handbrake (the rear axles).</summary>
+	public bool Handbrake { get; set; }
+	/// <summary>Which side it is (+1 left, -1 right): a tracked vehicle drives each side on its own.</summary>
+	public float Side { get; set; }
+}
+
+/// <summary>
+/// Drives a Phantom Pain vehicle (stage 6), as the game's own vehicle physics does and as the Halo mount drives its own
+/// (its own component, not the sandbox's buggy): a ray per wheel holds the body up on a spring and damper, and each
+/// tyre pushes it along and holds it sideways up to its grip, all from the game's .veh (wheel places, radii, travel,
+/// springs, grip per axle, drive split, the engine's torque curve).
+/// <list type="bullet">
+/// <item>Whoever sits in <see cref="Seat"/> drives: forward/back, steer, Jump the handbrake, Run a boost. Their input
+/// goes to the host, which runs the physics; every machine moves the wheels for itself.</item>
+/// <item>Tracked vehicles (a tank: one wheel per axle) steer by driving the two sides apart and turn on the spot.</item>
+/// <item>The files keep the engine's torque curve but not its gearing (the game's executable has that): the drive
+/// follows the curve's shape over the speed range, reaching <see cref="Acceleration"/> at its peak, up to
+/// <see cref="TopSpeed"/>.</item>
+/// </list>
+/// </summary>
+public sealed class MgsvVehicleDrive : Component, ICameraModifier
+{
+	[Property] public BaseChair Seat { get; set; }
+	[Property] public List<MgsvWheel> Wheels { get; set; } = new();
+	[Property] public bool Tracked { get; set; }
+
+	/// <summary>Top speed forward and back, miles an hour.</summary>
+	[Property, Group( "Engine" )] public float TopSpeed { get; set; } = 50f;
+	[Property, Group( "Engine" )] public float ReverseSpeed { get; set; } = 15f;
+	/// <summary>Push at the torque curve's peak, metres per second squared.</summary>
+	[Property, Group( "Engine" )] public float Acceleration { get; set; } = 3f;
+	/// <summary>The game's engine torque curve (specPointTorque over specPointAngularVelocity).</summary>
+	[Property, Group( "Engine" )] public List<float> CurveRpm { get; set; } = new();
+	[Property, Group( "Engine" )] public List<float> CurveTorque { get; set; } = new();
+	/// <summary>Brakes, metres per second squared (the tyres' grip limits it).</summary>
+	[Property, Group( "Engine" )] public float Braking { get; set; } = 8f;
+	/// <summary>Steering lock at a crawl and at top speed, degrees.</summary>
+	[Property, Group( "Steering" )] public float SteerLock { get; set; } = 35f;
+	[Property, Group( "Steering" )] public float SteerAtSpeed { get; set; } = 12f;
+
+	/// <summary>Chase camera, s&amp;box units.</summary>
+	[Property, Group( "Camera" )] public float CameraDistance { get; set; } = 300f;
+	[Property, Group( "Camera" )] public float CameraHeight { get; set; } = 120f;
+
+	[Sync( SyncFlags.FromHost )] public float Steer { get; private set; }
+	[Sync( SyncFlags.FromHost )] public float Throttle { get; private set; }
+	/// <summary>Engine speed over the curve's range, 0-1 (sounds).</summary>
+	[Sync( SyncFlags.FromHost )] public float Rev { get; private set; }
+
+	/// <summary>Forward speed, s&amp;box units a second (every machine: from how the vehicle moved).</summary>
+	public float Speed { get; private set; }
+
+	const float Metre = SoldierSettings.Metre;
+	const float Mph = 17.6f;
+
+	// Host: the driver's controls
+	float inThrottle, inSteer;
+	bool inHandbrake, inBoost;
+	TimeSince sinceInput;
+
+	// Each wheel: last compression (damping), and its roll on this machine
+	float[] compression = Array.Empty<float>(), roll = Array.Empty<float>(), shown = Array.Empty<float>();
+	Rigidbody body;
+	Vector3 lastPosition;
+
+	protected override void OnStart()
+	{
+		body = GetComponent<Rigidbody>();
+		compression = new float[Wheels.Count];
+		roll = new float[Wheels.Count];
+		shown = new float[Wheels.Count];
+		lastPosition = WorldPosition;
+		// Even drive when the file splits none
+		float total = Wheels.Sum( w => w.Drive );
+		if ( total <= 0f ) foreach ( var w in Wheels ) w.Drive = 1f / Math.Max( Wheels.Count, 1 );
+	}
+
+	PlayerController Driver => Seat.IsValid() ? Seat.GetOccupant() : null;
+
+	public bool Disabled => GetComponent<MgsvVehicle>() is { Wrecked: true };
+
+	protected override void OnUpdate()
+	{
+		// The driver's machine reads the controls and sends them on
+		var driver = Driver;
+		if ( driver.IsValid() && !driver.IsProxy )
+		{
+			var move = Input.AnalogMove;
+			float throttle = Math.Clamp( move.x, -1f, 1f ), steer = Math.Clamp( -move.y, -1f, 1f );
+			bool handbrake = Input.Down( "jump" ), boost = Input.Down( "run" );
+			if ( Networking.IsHost ) Controls( throttle, steer, handbrake, boost );
+			else SendControls( throttle, steer, handbrake, boost );
+		}
+	}
+
+	[Rpc.Host( NetFlags.Unreliable )]
+	void SendControls( float throttle, float steer, bool handbrake, bool boost )
+	{
+		var driver = Driver;
+		if ( !driver.IsValid() || driver.Network.Owner != Rpc.Caller ) return;
+		Controls( throttle, steer, handbrake, boost );
+	}
+
+	void Controls( float throttle, float steer, bool handbrake, bool boost )
+	{
+		inThrottle = Math.Clamp( throttle, -1f, 1f );
+		inSteer = Math.Clamp( steer, -1f, 1f );
+		inHandbrake = handbrake;
+		inBoost = boost;
+		sinceInput = 0;
+	}
+
+	protected override void OnFixedUpdate()
+	{
+		if ( !Networking.IsHost || !body.IsValid() || body.PhysicsBody is not { } physics || Wheels.Count == 0 ) return;
+		float dt = Time.Delta;
+		if ( dt <= 0f ) return;
+
+		// Nobody driving (or the input stopped coming): coast to a stop
+		bool driven = Driver.IsValid() && sinceInput < 0.5f && !Disabled;
+		float wantThrottle = driven ? inThrottle : 0f, wantSteer = driven ? inSteer : 0f;
+		bool handbrake = driven ? inHandbrake : true;
+
+		var rotation = WorldRotation;
+		var up = rotation.Up;
+		var forward = rotation.Forward;
+		var velocity = physics.Velocity;
+		float forwardSpeed = velocity.Dot( forward );
+		float top = TopSpeed * Mph * ( inBoost ? 1.15f : 1f ), back = ReverseSpeed * Mph;
+		float speedShare = Math.Clamp( MathF.Abs( forwardSpeed ) / MathF.Max( top, 1f ), 0f, 1f );
+
+		// Steering eases in, less of it at speed
+		float lockDegrees = MathX.Lerp( SteerLock, SteerAtSpeed, speedShare );
+		Steer = Steer.Approach( wantSteer, dt * 3f );
+		Throttle = wantThrottle;
+
+		// Forward or back: pushing against the way it's rolling brakes first
+		bool braking = MathF.Abs( wantThrottle ) > 0.05f && MathF.Sign( wantThrottle ) != MathF.Sign( forwardSpeed ) && MathF.Abs( forwardSpeed ) > 1f * Metre;
+		float drive = braking ? 0f : wantThrottle;
+		if ( drive > 0f && forwardSpeed > top ) drive = 0f;
+		if ( drive < 0f && forwardSpeed < -back ) drive = 0f;
+		Rev = MathX.Lerp( Rev, Math.Clamp( speedShare + MathF.Abs( drive ) * 0.15f, 0f, 1f ), dt * 4f );
+		float push = MathF.Abs( drive ) > 0f ? Acceleration * Metre * physics.Mass * Curve( Rev ) * drive : 0f;
+
+		var gravity = Scene.PhysicsWorld.Gravity.Length * MathF.Max( body.GravityScale, 0f );
+		float share = physics.Mass / Wheels.Count;
+		float weight = share * gravity;
+		bool parked = MathF.Abs( wantThrottle ) < 0.05f && velocity.Length < 1.5f * Metre;
+
+		for ( int i = 0; i < Wheels.Count; i++ )
+		{
+			var wheel = Wheels[i];
+			float travel = MathF.Max( wheel.Travel, 1f );
+			float stiffness = MathF.Max( wheel.Stiffness, 0.5f ) * 2f * weight / travel;
+			float rest = weight / stiffness;
+			var hard = WorldTransform.PointToWorld( wheel.Rest + Vector3.Up * ( travel - rest ) );
+			var trace = Scene.Trace.Ray( hard, hard - up * ( travel + wheel.Radius ) ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "player", "ragdoll", "debris" ).Run();
+			if ( !trace.Hit )
+			{
+				compression[i] = 0f;
+				continue;
+			}
+			float squeeze = Math.Clamp( travel + wheel.Radius - trace.Distance, 0f, travel * 1.5f );
+			float closing = ( squeeze - compression[i] ) / dt;
+			compression[i] = squeeze;
+			float damping = 2f * 0.35f * MathF.Sqrt( stiffness * share );
+			float load = MathF.Max( 0f, stiffness * squeeze + damping * closing );
+			if ( squeeze > travel ) load += stiffness * 6f * ( squeeze - travel );
+			physics.ApplyImpulseAt( trace.HitPosition, up * load * dt );
+
+			// The tyre: along it the drive or brake, across it all the grip it has, within its grip
+			var normal = trace.Normal;
+			var heading = wheel.Steers && !Tracked ? Rotation.FromAxis( up, Steer * lockDegrees ) * forward : forward;
+			var along = ( heading - normal * heading.Dot( normal ) ).Normal;
+			var across = normal.Cross( along ).Normal;
+			var contactVelocity = physics.GetVelocityAtPoint( trace.HitPosition );
+			if ( trace.Body is { } ground && ground.BodyType == PhysicsBodyType.Dynamic ) contactVelocity -= ground.GetVelocityAtPoint( trace.HitPosition );
+			float rolling = contactVelocity.Dot( along ), sliding = contactVelocity.Dot( across );
+			float limit = MathF.Max( wheel.Grip, 0.1f ) * MathF.Min( load, weight * 3f );
+
+			float side = -sliding * share / dt;
+			if ( handbrake && wheel.Handbrake && driven ) side *= 0.35f;
+			if ( Tracked && MathF.Abs( Steer ) > 0.05f ) side *= 0.5f;
+
+			float lengthwise = push * wheel.Drive;
+			if ( Tracked )
+			{
+				// Each track drives its own way: turning slows one side and speeds the other
+				float turn = Steer * wheel.Side;
+				float pivot = Acceleration * Metre * physics.Mass * wheel.Drive * 0.8f;
+				lengthwise = lengthwise * ( 1f - MathF.Abs( turn ) * 0.5f ) - pivot * turn;
+			}
+			bool stopping = braking || parked || ( handbrake && wheel.Handbrake );
+			if ( stopping )
+			{
+				float stop = -rolling * share / dt;
+				float brake = Braking * Metre * share;
+				lengthwise += Math.Clamp( stop, -brake, brake );
+			}
+			else lengthwise -= rolling * share * 0.02f;
+
+			var force = along * lengthwise + across * side;
+			if ( force.Length > limit ) force = force.Normal * limit;
+			physics.ApplyImpulseAt( trace.HitPosition, force * dt );
+			if ( trace.Body is { } other && other.BodyType == PhysicsBodyType.Dynamic ) other.ApplyImpulseAt( trace.HitPosition, -force * dt );
+		}
+	}
+
+	/// <summary>The torque curve's height at a share of its range, over its peak (0-1); flat when there's none.</summary>
+	float Curve( float at )
+	{
+		int n = Math.Min( CurveRpm.Count, CurveTorque.Count );
+		if ( n < 2 ) return 1f;
+		// The range used: from the first point to the last but one (the last is the cut-off)
+		int last = Math.Max( 1, n - 2 );
+		float rpm = MathX.Lerp( CurveRpm[0], CurveRpm[last], Math.Clamp( at, 0f, 1f ) );
+		float peak = CurveTorque.Take( n ).Max();
+		if ( peak <= 0f ) return 1f;
+		for ( int i = 1; i < n; i++ )
+		{
+			if ( rpm > CurveRpm[i] ) continue;
+			float span = CurveRpm[i] - CurveRpm[i - 1];
+			float t = span > 0f ? ( rpm - CurveRpm[i - 1] ) / span : 0f;
+			return MathX.Lerp( CurveTorque[i - 1], CurveTorque[i], t ) / peak;
+		}
+		return CurveTorque[n - 1] / peak;
+	}
+
+	protected override void OnPreRender()
+	{
+		// Every machine: forward speed from how it moved, the wheels on the ground and rolling
+		float dt = MathF.Max( Time.Delta, 1e-4f );
+		var moved = ( WorldPosition - lastPosition ) / dt;
+		lastPosition = WorldPosition;
+		Speed = MathX.Lerp( Speed, moved.Dot( WorldRotation.Forward ), MathF.Min( 1f, dt * 10f ) );
+		if ( GetComponent<SkinnedModelRenderer>() is not { } renderer || !renderer.CreateBoneObjects ) return;
+		if ( shown.Length != Wheels.Count ) { shown = new float[Wheels.Count]; roll = new float[Wheels.Count]; }
+		var up = WorldRotation.Up;
+		float lockDegrees = MathX.Lerp( SteerLock, SteerAtSpeed, Math.Clamp( MathF.Abs( Speed ) / MathF.Max( TopSpeed * Mph, 1f ), 0f, 1f ) );
+		for ( int i = 0; i < Wheels.Count; i++ )
+		{
+			var wheel = Wheels[i];
+			var bone = renderer.GetBoneObject( wheel.Bone );
+			if ( !bone.IsValid() ) continue;
+			float travel = MathF.Max( wheel.Travel, 1f );
+			var hard = WorldTransform.PointToWorld( wheel.Rest + Vector3.Up * travel * 0.5f );
+			var trace = Scene.Trace.Ray( hard, hard - up * ( travel * 1.5f + wheel.Radius ) ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "player", "ragdoll", "debris" ).Run();
+			// How far the wheel hangs below its rest place (negative: pushed up)
+			float drop = trace.Hit ? trace.Distance - wheel.Radius - travel * 0.5f : travel * 0.5f;
+			drop = Math.Clamp( drop, -travel * 0.6f, travel * 0.6f );
+			shown[i] = MathX.Lerp( shown[i], drop, MathF.Min( 1f, dt * 20f ) );
+			float side = Tracked ? Steer * wheel.Side * 2f * Metre : 0f;
+			roll[i] = ( roll[i] + ( Speed - side ) * dt / MathF.Max( wheel.Radius, 1f ) * 57.2958f ) % 360f;
+			float steer = wheel.Steers && !Tracked ? Steer * lockDegrees : 0f;
+			bone.Flags |= GameObjectFlags.ProceduralBone;
+			bone.WorldPosition = WorldTransform.PointToWorld( wheel.Rest - Vector3.Up * shown[i] );
+			bone.WorldRotation = WorldRotation * Rotation.FromYaw( steer ) * Rotation.FromPitch( roll[i] );
+		}
+	}
+
+	// The chase camera, for the driver in third person
+
+	int ICameraModifier.CameraOrder => 100;
+	float camYaw, camPitch;
+	Angles look;
+	bool camActive;
+
+	void ICameraModifier.ModifyCamera( CameraComponent camera, ref CameraView view )
+	{
+		if ( Scene.Camera != camera ) return;
+		var driver = Driver;
+		if ( !driver.IsValid() || driver.IsProxy || !driver.ThirdPerson )
+		{
+			camActive = false;
+			return;
+		}
+		float dt = MathF.Max( Time.Delta, 1e-4f );
+		var angles = WorldRotation.Angles();
+		if ( !camActive ) { camYaw = angles.yaw; camPitch = 0f; look = default; camActive = true; }
+		camYaw += MathX.DeltaDegrees( camYaw, angles.yaw ) * MathF.Min( 1f, dt * 4f );
+		camPitch = MathX.Lerp( camPitch, angles.pitch.Clamp( -30f, 30f ) * 0.5f, MathF.Min( 1f, dt * 6f ) );
+		var input = Input.AnalogLook;
+		look.yaw = MathX.DeltaDegrees( 0f, look.yaw + input.yaw );
+		look.pitch = ( look.pitch + input.pitch ).Clamp( -40f, 70f );
+		var orbit = Rotation.From( camPitch + look.pitch, camYaw + look.yaw, 0f );
+		var pivot = WorldPosition + Vector3.Up * CameraHeight * 0.6f;
+		var wanted = pivot + orbit.Backward * CameraDistance + Vector3.Up * CameraHeight * 0.4f;
+		var trace = Scene.Trace.Sphere( 8f, pivot, wanted ).WithTag( "world" ).IgnoreGameObjectHierarchy( GameObject ).Run();
+		var at = trace.Hit ? trace.EndPosition : wanted;
+		view.Position = at;
+		view.Rotation = Rotation.LookAt( pivot + Rotation.FromYaw( camYaw ) * Vector3.Forward * 60f - at, Vector3.Up );
+	}
+}

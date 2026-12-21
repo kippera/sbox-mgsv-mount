@@ -162,6 +162,9 @@ public abstract class FoxMount : BaseGameMount
 		int weapons = WeaponModels.Register( this, context, taken );
 		// Survive's player weapons (stage S5): melee, bows, guns and throwables, with the game's numbers
 		if ( Game == FoxGame.Survive ) weapons += Resource.SurviveWeaponRegistry.Register( this, context, taken );
+		// The vehicles (stage 6): the game's bodies, drivable, on the Entities page
+		int vehicles = Game == FoxGame.Tpp ? VehiclePrefab.Register( this, context, taken ) : 0;
+		if ( vehicles > 0 ) Log.Info( $"{LogName}: registered {vehicles} vehicles" );
 		var iconTimer = System.Diagnostics.Stopwatch.StartNew();
 		int icons = CachePrefabIcons();
 		if ( icons > 0 ) Log.Info( $"{LogName}: cached {icons} NPC icons from their models' thumbnails in {iconTimer.ElapsedMilliseconds} ms" );
