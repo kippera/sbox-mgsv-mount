@@ -201,7 +201,7 @@ namespace FoxEngine.Formats
 		/// How much of each upper arm stays, from the elbow up: the view is moved forward of the eyes (the hands sit in view,
 		/// not under the chin), which brings the shoulders up to the camera, so they go.
 		/// </summary>
-		const float UpperArmKept = 0.55f;
+		const float UpperArmKept = 0.15f;
 
 		/// <summary>
 		/// Drops every triangle that isn't mostly forearm and hand, or the lower part of an upper arm
@@ -303,7 +303,7 @@ namespace FoxEngine.Formats
 		/// below, so the hands and gun sit in the picture rather than under the chin as the game's camera-at-the-eyes has
 		/// them. The arms move with it (<see cref="ViewShift"/>).
 		/// </summary>
-		public static readonly Vector3 RestingGrip = new Vector3( 13f, -2.5f, -5.5f );
+		public static readonly Vector3 RestingGrip = new Vector3( 11f, -2.5f, -7.5f );
 
 		/// <summary>How far to move the whole view so a gun resting at <paramref name="gun"/> (from <see cref="ViewPlace"/>) rests at <see cref="RestingGrip"/>; never back.</summary>
 		public static BoneTransform ViewShift( BoneTransform gun )

@@ -436,7 +436,7 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
   - **Spread:** the game's least and most, degrees, blooming with each shot and settling in the time its recovery
     rate takes.
   - **First person** (`PlayerArms`, `PlayerArmsLoader`; built 2026-12-21, not yet seen in s&box): Snake's arms and
-    hands (his body and bionic arm cut down to the forearms, hands and lower upper arms) hold the gun, playing the
+    hands (his body and bionic arm cut down to the forearms and hands, from just above the elbows) hold the gun, playing the
     game's own player clips for its family. The receiver model's code names the archive
     (`/Assets/tpp/motion/mtar/player2/Receiver/pl_rcvr_<family>.mtar`: ar00, hg01, sr02 ...), which holds the shot
     (`snap<family>_s_fre`; bolt and pump guns take `_s_fre2`, which also works the action) and the reload (`_s_fre_rld`,
