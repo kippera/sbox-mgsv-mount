@@ -27,7 +27,7 @@ public sealed class FoxEffect : Component
 	/// <summary>Repeats until stopped.</summary>
 	[Property] public bool Looping { get; set; }
 
-	/// <summary>Particles move with the effect as it moves (a sight line, a beam); otherwise they stay where they were born.</summary>
+	/// <summary>Particles move with the effect as it moves (a sight line, a beam); otherwise they stay where they were born (lights always move with it).</summary>
 	[Property] public bool FollowOrigin { get; set; }
 
 	/// <summary>
@@ -215,7 +215,9 @@ public sealed class FoxEffect : Component
 		int slot = Slot( view, p.Cell );
 		var owner = FoxEffectRenderers.Get( Scene, shape, view.Cells, view.Model, slot );
 		if ( owner is null ) return;
-		if ( FollowOrigin ) handle.Origin = WorldTransform;
+		// A light follows the effect wherever it goes: a long-lived light born where a moving thing caught fire would
+		// stay there, while the sprites around it, born again and again, keep up with the thing
+		if ( FollowOrigin || shape.Kind == VfxShapeKind.Light ) handle.Origin = WorldTransform;
 
 		// A plane is placed by its pivot: its middle is off the particle's position by the pivot's offset, turned
 		var rotation = FoxRotation( p.Rotation );
