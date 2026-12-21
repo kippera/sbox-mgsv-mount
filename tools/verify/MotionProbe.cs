@@ -599,6 +599,12 @@ public static class MotionProbe
 			var handUp = Vector3.Transform( Vector3.UnitY, worldTurn[b] );
 			Console.WriteLine( $"    check wrist {hand}: forearm {Show( forearmDirection )}, hand {Show( handDirection )}, bend {Math.Acos( Math.Clamp( Vector3.Dot( forearmDirection, handDirection ), -1, 1 ) ) * 180 / Math.PI:0} deg; forearm up {Show( forearmTwist )}, hand up {Show( handUp )}" );
 		}
+		// Where the right hand's own axes point (Fox space; the character faces +Z, up is +Y): which one a gun at
+		// CNP_RIGHT_HAND has to lie along
+		int rhand = bones.FindIndex( x => x.Name == "SKL_023_RHAND" );
+		if ( rhand >= 0 )
+			Console.WriteLine( $"    check right hand axes: x {Show( Vector3.Transform( Vector3.UnitX, worldTurn[rhand] ) )}, y {Show( Vector3.Transform( Vector3.UnitY, worldTurn[rhand] ) )}, "
+				+ $"z {Show( Vector3.Transform( Vector3.UnitZ, worldTurn[rhand] ) )}" );
 		Console.WriteLine( $"    check lowest bone at frame 0: {lowest:0.000} m above the ground (bind {bones.Min( x => x.FoxPosition.Y ) + ground:0.000}); model origin {ground:0.000} m above the soles" );
 		return 0;
 	}

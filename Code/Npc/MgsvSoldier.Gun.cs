@@ -78,7 +78,7 @@ public sealed partial class MgsvSoldier
 	{
 		transform = default;
 		if ( gunInfo is null || !Renderer.IsValid() || !Renderer.TryGetBoneTransform( SoldierArms.HandBone, out var hand ) ) return false;
-		transform = hand.WithScale( 1f ).ToWorld( new global::Transform( SoldierArms.HandOffset ) );
+		transform = hand.WithScale( 1f ).ToWorld( new global::Transform( SoldierArms.HandOffset, SoldierArms.HandRotation ) );
 		return true;
 	}
 

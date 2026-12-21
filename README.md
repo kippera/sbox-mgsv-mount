@@ -401,7 +401,9 @@ Stages 5a and 5b (built 2026-12-21, not yet seen in s&box beyond the 5a models; 
   MGSV soldier carries the ready-assembled gun the game gives his side and role (TppEnemy.lua's normal tier): Soviets
   Eastern guns, the PF Western ones, the Skulls and Diamond Dogs their own; "_mcg" bodies a machine gun, "_snp" a
   sniper rifle, every other body the side's rifle. It sits at CNP_RIGHT_HAND on his hand bone (0.08 m along
-  `SKL_023_RHAND`, as every soldier body's .fcnp has it) and follows his animation. The equip id is his `Gun`
+  `SKL_023_RHAND`, as every soldier body's .fcnp has it), turned so the barrel runs along the fingers and the top
+  faces the back of the hand (measured from the rifle ready pose: the point itself has no turn), and follows his
+  animation. The equip id is his `Gun`
   property (synced, settable in the inspector; "none" leaves him unarmed); every machine builds the gun itself as a
   local object. Rounds leave from its `muzzle` point with its own MuzzleFlash effect, and its gunshot: the enemy's fire
   event of its sound root (`sfx_w_e_<root>_m_active`, or `_active` for handguns; the root from the receiver's row in

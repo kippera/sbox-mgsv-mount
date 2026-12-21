@@ -30,6 +30,14 @@ public static class SoldierArms
 	public const string HandBone = "SKL_023_RHAND";
 	public static readonly Vector3 HandOffset = new( 0f, -0.08f * 39.3701f, 0f );
 
+	/// <summary>
+	/// How the gun lies in the hand (s&amp;box space, the hand bone's frame): barrel along the hand's -Y (the fingers' way,
+	/// Fox -X), top along +X (Fox +Z), left along -Z. Measured from the game's rifle ready pose (enetasr_s_rdy_idl:
+	/// the hand's Fox -X points forward, +Z up, -Y to his left; tools/verify.sh MOTION_DUMP prints the axes), since the
+	/// game turns the weapon in code rather than by CNP_RIGHT_HAND, which has none.
+	/// </summary>
+	public static readonly Rotation HandRotation = Rotation.LookAt( new Vector3( 0f, -1f, 0f ), new Vector3( 1f, 0f, 0f ) );
+
 	/// <summary>The weapons a side's riflemen, machine gunners and snipers carry.</summary>
 	sealed record Kit( string Rifle, string MachineGun, string Sniper );
 
