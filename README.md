@@ -632,18 +632,22 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
   and APE T-41LV (4WDs), Zi-GRA 6T and BOAR-53CT (trucks), ZHUK BR-3 and ZHUK RS-ZO, STOUT IFV-SC and STOUT IFV-FS
   (APCs), and TT77 NOSOROG and M84A MAGLOADER (tanks).
   - Each is the body's model with its bones under the files' names and every connection point of its `.fcnp` as an
-    attachment. It collides as the `.ph` boxes, with the `.ph` mass and centre of mass. The STOUTs' turrets and the
+    attachment. It collides as the `.ph` boxes (box colliders on the body: a skinned model's own collision doesn't hold on
+    a rigid body), with the `.ph` mass and centre of mass. The STOUTs' turrets and the
     ZHUK RS-ZO's rocket pod are rigged models of their own, fitted at their points. Wheels, turrets and barrels are
     posed bone by bone (`MgsvVehiclePose`), each bone under its parent, so a turret takes its barrel, hatches and the
     seats on them round with it.
   - It drives on its own component, as the Halo mount drives its vehicles, not the sandbox's buggy (a four-wheel car
     only). Each wheel of the `.veh` is a ray holding the body up on a spring and damper. Its tyre drives, brakes and
-    holds sideways up to the axle's `friction`. The engine follows the `.veh` torque curve's shape, split by its
+    holds sideways up to the axle's `friction`, taking out part of its slide each physics step (all of it at once, every
+    wheel at its own corner, set the hull shaking). The engine follows the `.veh` torque curve's shape, split by its
     `torqueDistributions` (evenly when there are none).
   - The gearing and top speeds are not in the files, so they are set by kind. Peak push is 4 m/s² for the 4WDs, 2.4 for
     the trucks, 2.6 for the APCs and 2.2 for the tanks. Top speeds are 50-55 mph, 42, 45 and 30-32.
   - Tanks drive their two tracks apart to steer, and turn on the spot.
-  - Seats are the `CNP_ppos_*` points. The one nearest the steering wheel drives; the rest ride. Forward/back and
+  - Seats are the `CNP_ppos_*` points. The one nearest the steering wheel drives; the rest ride. Looking at the body
+    and pressing Use takes the free seat nearest the look (`MgsvVehicleSeats`); each seat's chair counts only whoever
+    sits in it. Seated, your own weapon is put away (no shooting from a seat, as in the game). Forward/back and
     left/right drive, Jump is the handbrake, Run boosts, Reload sounds the horn, the flashlight key switches the lights.
     In third person a chase camera follows.
   - Damage: life and resistance are the game's (body life 2300 for the 4WDs and trucks, 2800 for the APCs, 4500 for
@@ -654,8 +658,8 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
     a quarter. At none it blows up: occupants are thrown out, there's a 6 m blast, and the vehicle stays a dark,
     undrivable wreck.
   - **Guns** (`MgsvVehicleGun`): the game's weapons for each body (TppVehicle2WeaponParameter), on whichever model
-    has their bones. The driver aims with the view: in third person the camera keeps its own heading as the hull
-    turns. Each gun swings round at the game's turning speed within its elevation limits and fires where its barrel
+    has their bones. The driver aims with the view (the camera's composed view, so in third person the guns go where
+    the chase camera looks): in third person the camera keeps its own heading as the hull turns. Each gun swings round at the game's turning speed within its elevation limits and fires where its barrel
     points, with its crosshair there (the game's `UI_rtcl_*`, dim while it reloads). Primary fires the first gun,
     secondary the second.
     - Tanks: the main gun (one shot every 5 s, 22° a second) and the cupola's 12.7 mm HMG (the `hw03`/`hw01` gun
@@ -708,8 +712,8 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
     with a minigun (`uth0_mgun0`) at each, and the stub wings (`uth0_wepn0`) with a rocket pod (`uth0_rckt0`) at
     each of their four stations.
   - The rotors spin on their bones about their blur effects' points (`CNP_roter_f`/`_b`); the Krokodil's tail has two
-    bones at its hub, both turned. The body collides as seven convex slices along its length, built from what the
-    rotors don't carry.
+    bones at its hub, both turned. The body collides as seven boxes along its length, round what the rotors don't
+    carry.
   - Flight is ours, after Rust's helicopters (as the Rust Vehicles addon flies them); the game keeps its own in the
     executable. The rotor takes 5 s to run up once someone's at the controls and runs down without them. Its thrust
     is along the body's up: enough to hold the height, more to climb, less to sink. Tilted, part of it pushes the
@@ -747,7 +751,9 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
     Each piece rides its bone as the clips move it.
   - Walking is ours (the game's is in the executable), paced by the clips' own root travel: it jogs at 5.7 m/s,
     steps at 1.8 m/s and rolls flat out at 16.8 m/s. Its legs are a stiff spring that holds its feet on the ground, so
-    it steps up kerbs and climbs slopes. Its body collides as what is above its knees, kept upright. Every machine
+    it steps up kerbs and climbs slopes. Its body collides as a box round what is above its knees, kept upright. It is
+    heavy: it gathers pace at 3.5 m/s², runs on when the stick is let go (3 m/s², a roll longer), digs in at 4.5 m/s²
+    driven against its way, and its turns build up and die away. Every machine
     plays the clip for the gait the host picks, at the rate that keeps its feet with the ground.
   - Controls: it faces where the pilot looks and moves on the stick from there (forward, back, sideways). Duck
     steps slowly, Run drops it onto its wheels and rolls it ahead, turning less sharply. Primary fires the gatling
@@ -773,7 +779,8 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
   - Riding is ours (the game's is in the executable). The stick steers where the view looks: the horse turns that way,
     more slowly the faster it goes, and on the spot from a stand. It canters by default, walks with Duck and gallops
     with Run. Jump clears about a metre at a trot or faster, Reload rears it with a whinny, and secondary fire
-    (standing) drops dung. Its legs are a spring like the walker's. The rider sits on the saddle, riding the horse's
+    (standing) drops dung. Its legs are a spring like the walker's; its body collides as a box round what is above its
+    knees. The rider sits on the saddle, riding the horse's
     back as the clips move it, with a free orbit camera.
   - Sounds as the game's animal script sets them up (`SoundTppAnimal.lua`): hooves `sfx_m_Anml_Foot_Grd_*` (hind) and
     `sfx_m_Anml_Arm_Grd_*` (fore) through `anml_type_switch` `hrs_sdl` and `anml_foot_switch` (the ground's symbol and

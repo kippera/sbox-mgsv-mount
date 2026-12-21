@@ -139,7 +139,7 @@ internal sealed class WalkerPrefab( VehicleDef def, string modelPath ) : Resourc
 		renderer.CreateBoneObjects = false;
 		renderer.UseAnimGraph = false;
 		go.AddComponent<MgsvVehiclePose>();
-		go.AddComponent<ModelCollider>().Model = model;
+		VehiclePrefab.Colliders( go, VehicleLoader.RigOf( model ), model );
 		var body = go.AddComponent<Rigidbody>();
 		body.MassOverride = Mass;
 		body.EnhancedCcd = true;
@@ -222,6 +222,8 @@ internal sealed class WalkerPrefab( VehicleDef def, string modelPath ) : Resourc
 	void Seat( GameObject go, VehicleLoader.Rig rig, MgsvVehicleDrive drive, MgsvWalker walker, float lift )
 	{
 		var chair = go.AddComponent<BaseChair>();
+		// Hands on the controls: the player's own weapon is put away (the game has no shooting from a seat)
+		chair.AllowWeapons = false;
 		var sit = new GameObject( go, true, "pilot sit" );
 		if ( rig is not null && rig.PointBones.TryGetValue( "CNP_ppos_a", out var on ) )
 		{

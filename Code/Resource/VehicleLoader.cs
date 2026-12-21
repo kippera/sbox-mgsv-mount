@@ -45,6 +45,11 @@ internal sealed class VehicleLoader( VehicleDef def ) : ResourceLoader<FoxMount>
 		/// <summary>A walker's baked loops: their length (seconds) and the sounds their motion events post (seconds in, the anim event or Wwise event).</summary>
 		public readonly Dictionary<string, float> ClipLengths = new( StringComparer.OrdinalIgnoreCase );
 		public readonly Dictionary<string, List<(float At, string AnimEvent, uint Event)>> ClipSounds = new( StringComparer.OrdinalIgnoreCase );
+		/// <summary>
+		/// What it collides as, model space: the game's .ph boxes, or boxes round what it's built of. The prefabs make these
+		/// BoxColliders (as the UAV's hull is): a skinned model's own collision doesn't hold on its rigidbody.
+		/// </summary>
+		public readonly List<(Vector3 Centre, Vector3 Extents, Rotation Turn)> Boxes = new();
 	}
 
 	static readonly Dictionary<string, Rig> rigs = new( StringComparer.OrdinalIgnoreCase );
@@ -201,18 +206,25 @@ internal sealed class VehicleLoader( VehicleDef def ) : ResourceLoader<FoxMount>
 			var centre = ToEngine( FmdlCoordinates.Position( box.Centre ) ) + lift;
 			var size = ToEngine( FmdlCoordinates.Position( box.Size ) );
 			var axis = FmdlCoordinates.Direction( new System.Numerics.Vector3( box.Rotation.X, box.Rotation.Y, box.Rotation.Z ) );
-			builder.AddCollisionBox( new Vector3( MathF.Abs( size.x ), MathF.Abs( size.y ), MathF.Abs( size.z ) ) * 0.5f, centre, new Rotation( axis.X, axis.Y, axis.Z, box.Rotation.W ) );
+			var extents = new Vector3( MathF.Abs( size.x ), MathF.Abs( size.y ), MathF.Abs( size.z ) ) * 0.5f;
+			var turn = new Rotation( axis.X, axis.Y, axis.Z, box.Rotation.W );
+			builder.AddCollisionBox( extents, centre, turn );
+			rig.Boxes.Add( (centre, extents, turn) );
 		}
-		if ( def.Rotors.Count > 0 ) RotorlessHulls( builder, geometry, names, def.Rotors );
+		if ( def.Rotors.Count > 0 ) RotorlessHulls( builder, geometry, names, def.Rotors, rig );
 		// A walker or horse stands on its legs (MgsvWalker, MgsvHorse hold it up): it collides as what is above its knees
 		else if ( def.GameRig is not null && geometry.SolidPoints.Count >= 4 )
 		{
 			float knees = geometry.Min.Z + ( geometry.Max.Z - geometry.Min.Z ) * 0.45f;
 			var upper = geometry.SolidPoints.Where( p => p.Z >= knees ).ToList();
 			if ( upper.Count >= 8 && ConvexHull.Build( upper ) is { Points.Count: >= 4 } body ) builder.AddCollisionHull( body.Points.Select( ToEngine ).ToList() );
+			if ( upper.Count >= 8 ) rig.Boxes.Add( Around( upper.Select( ToEngine ), 0.9f ) );
 		}
 		else if ( def.Boxes.Count == 0 && geometry.SolidPoints.Count >= 4 && ConvexHull.Build( geometry.SolidPoints ) is { Points.Count: >= 4 } hull )
+		{
 			builder.AddCollisionHull( hull.Points.Select( ToEngine ).ToList() );
+			rig.Boxes.Add( Around( geometry.SolidPoints.Select( ToEngine ), 1f ) );
+		}
 		if ( geometry.SolidIndices.Count > 0 ) builder.AddTraceMesh( geometry.SolidPoints.Select( ToEngine ).ToList(), geometry.SolidIndices );
 
 		lock ( rigs ) rigs[Path] = rig;
@@ -229,7 +241,7 @@ internal sealed class VehicleLoader( VehicleDef def ) : ResourceLoader<FoxMount>
 	/// its length, a convex piece each (the nose, the cabin, the tail boom ...), so the boom isn't a solid wedge to the
 	/// ground and the blades don't sweep the floor.
 	/// </summary>
-	static void RotorlessHulls( ModelBuilder builder, CharacterGeometry geometry, string[] names, List<string> rotors )
+	static void RotorlessHulls( ModelBuilder builder, CharacterGeometry geometry, string[] names, List<string> rotors, Rig rig )
 	{
 		var spinning = new bool[geometry.Bones.Count];
 		for ( int b = 0; b < geometry.Bones.Count; b++ )
@@ -261,7 +273,23 @@ internal sealed class VehicleLoader( VehicleDef def ) : ResourceLoader<FoxMount>
 			float from = back + step * n - step * 0.1f, to = back + step * ( n + 1 ) + step * 0.1f;
 			var slice = points.Where( p => p.x >= from && p.x <= to ).Select( p => new System.Numerics.Vector3( p.x, p.y, p.z ) ).ToList();
 			if ( slice.Count >= 8 && ConvexHull.Build( slice ) is { Points.Count: >= 4 } piece ) builder.AddCollisionHull( piece.Points.Select( ToEngine ).ToList() );
+			// Its box: a little inside the slice's own, so the tail boom's isn't a slab
+			if ( slice.Count >= 8 ) rig.Boxes.Add( Around( slice.Select( ToEngine ), 0.85f ) );
 		}
+	}
+
+	/// <summary>The box round some points (model space), its sides drawn in by <paramref name="shrink"/> about the middle.</summary>
+	static (Vector3 Centre, Vector3 Extents, Rotation Turn) Around( IEnumerable<Vector3> points, float shrink )
+	{
+		var min = new Vector3( float.MaxValue );
+		var max = new Vector3( float.MinValue );
+		foreach ( var p in points )
+		{
+			min = Vector3.Min( min, p );
+			max = Vector3.Max( max, p );
+		}
+		var extents = ( max - min ) * 0.5f * shrink;
+		return ((min + max) * 0.5f, new Vector3( MathF.Max( extents.x, 4f ), MathF.Max( extents.y, 4f ), MathF.Max( extents.z, 4f ) ), Rotation.Identity);
 	}
 
 	byte[] ReadGameFile( string path )

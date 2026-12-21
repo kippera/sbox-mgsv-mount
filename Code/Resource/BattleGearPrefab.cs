@@ -175,6 +175,8 @@ internal sealed class BattleGearPrefab : ResourceLoader<FoxMount>
 	static void Seat( GameObject go, MgsvVehicleDrive drive, Vector3 turretPivot )
 	{
 		var chair = go.AddComponent<BaseChair>();
+		// Hands on the controls: the player's own weapon is put away (the game has no shooting from a seat)
+		chair.AllowWeapons = false;
 		var sit = new GameObject( go, true, "pilot sit" );
 		sit.LocalPosition = new Vector3( -1.0f * M, 0f, 0.6f * M );
 		var eye = new GameObject( sit, true, "eye" );

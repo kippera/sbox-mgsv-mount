@@ -225,6 +225,10 @@ public static class VehicleProbe
 			foreach ( var clip in clips )
 			{
 				float speed = MotionLibrary.GroundSpeed( geometry, clip, out var way );
+				// Where its lowest skin sits on the clip's first frame, played as the model plays it (in place, lifted by the ground offset)
+				var (skin, _) = CharacterPose.Skin( geometry, new CharacterPose( geometry, clip, CharacterPose.RootMotion.InPlace ).Model( 0 ) );
+				float low = skin.SelectMany( l => l ).Min( p => p.Z );
+				Console.WriteLine( $"{game}: vehicles: horse clip {clip.Name}: lowest point {low:0.0} in on frame 0" );
 				Console.WriteLine( $"{game}: vehicles: horse clip {clip.Name}: {clip.FrameCount} frames, {speed:0.00} m/s ({way.X:0.0}, {way.Z:0.0}), "
 					+ $"sounds [{string.Join( " ", clip.Sounds.Select( x => x.AnimEvent ?? x.WwiseEvent.ToString() ).Distinct() )}]" );
 			}
@@ -276,6 +280,33 @@ public static class VehicleProbe
 				}
 				catch ( Exception e ) { Console.WriteLine( $"{game}: vehicles: horse clip {reference.Role}: {e.Message}" ); }
 			}
+		}
+		// VEHICLES_FIT=<id>: the body as VehicleLoader builds it (s&box units, raised to stand on its lowest point) against
+		// its collision boxes, wheels and seats, to see that the boxes wrap the body
+		if ( Environment.GetEnvironmentVariable( "VEHICLES_FIT" ) is { } fitId && vehicles.FirstOrDefault( v => v.Id == fitId ) is { } fit )
+		{
+			var variations = new FormVariationLibrary( index, packages );
+			variations.EnsureLoaded();
+			var builder = new CharacterBuilder( packages, variations, FmdlNames.CreateDefault() );
+			var recipe = new CharacterRecipe { Id = fit.Id, Group = "Vehicles", Source = fit.PartsFile };
+			recipe.Models.Add( fit.ModelFile );
+			var geometry = builder.Build( recipe );
+			var lift = new System.Numerics.Vector3( 0, 0, geometry.GroundOffset );
+			Console.WriteLine( $"{game}: vehicles: fit {fit.Id}: drawn {geometry.Min} .. {geometry.Max}, solid points {geometry.SolidPoints.Count} ({( geometry.SolidPoints.Count > 0 ? $"{geometry.SolidPoints.Aggregate( System.Numerics.Vector3.Min )} .. {geometry.SolidPoints.Aggregate( System.Numerics.Vector3.Max )}" : "" )}), ground offset {geometry.GroundOffset:0.0}" );
+			foreach ( var batch in geometry.Batches )
+			{
+				var ps = batch.Mesh.Positions;
+				if ( ps.Count == 0 ) continue;
+				var lo = ps.Aggregate( System.Numerics.Vector3.Min ); var hi = ps.Aggregate( System.Numerics.Vector3.Max );
+				Console.WriteLine( $"      batch {( batch.DrawnByDefault ? "" : "(hidden) " )}{ps.Count} points: {lo} .. {hi}" );
+			}
+			foreach ( var box in fit.Boxes )
+			{
+				var c = FmdlCoordinates.Position( box.Centre ) + lift;
+				var s = FmdlCoordinates.Position( box.Size ) * 0.5f;
+				Console.WriteLine( $"      box {c - s} .. {c + s}" );
+			}
+			foreach ( var b in geometry.Bones.Where( b => b.Name != null ) ) Console.WriteLine( $"      bone {b.Name} at {b.Position}" );
 		}
 		foreach ( var piece in new[] { "mgm0_mgun0_def", "mgm0_towm0_def", "mgm1_shed0_def", "mgm0_sids0_def", "mgm0_sids1_def", "mgm1_head0_def", "mgm1_rarm0_def" } )
 		{

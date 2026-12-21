@@ -30,8 +30,15 @@ public sealed class MgsvWalker : Component
 	/// <summary>How fast it turns to face the view on foot and rolling, degrees a second.</summary>
 	[Property, Group( "Walk" )] public float TurnRate { get; set; } = 150f;
 	[Property, Group( "Walk" )] public float RollTurnRate { get; set; } = 70f;
-	/// <summary>Speeding up and slowing down, metres a second squared.</summary>
-	[Property, Group( "Walk" )] public float Acceleration { get; set; } = 8f;
+	/// <summary>
+	/// A heavy machine's pace changes, metres a second squared: speeding up, coasting down with the stick let go (a roll
+	/// runs on longer), and pushing against the way it's going. How fast its turning picks up and dies, degrees a second
+	/// squared.
+	/// </summary>
+	[Property, Group( "Walk" )] public float Acceleration { get; set; } = 3.5f;
+	[Property, Group( "Walk" )] public float Coasting { get; set; } = 3f;
+	[Property, Group( "Walk" )] public float Reversing { get; set; } = 4.5f;
+	[Property, Group( "Walk" )] public float TurnAcceleration { get; set; } = 300f;
 
 	/// <summary>The pieces riding its bones (guns, head, shields, the arm): each set at its place from the bone every frame.</summary>
 	[Property, Group( "Pieces" )] public List<GameObject> Pieces { get; set; } = new();
@@ -55,7 +62,7 @@ public sealed class MgsvWalker : Component
 
 	SkinnedModelRenderer renderer;
 	VehicleLoader.Rig rig;
-	float compression, airTime, rollHold;
+	float compression, airTime, rollHold, yawSpeed;
 	bool fallen;
 	string shownGait;
 	float lastTime;
@@ -135,7 +142,9 @@ public sealed class MgsvWalker : Component
 				yawRate = Math.Clamp( delta * 4f, -turnRate, turnRate );
 			}
 		}
-		physics.AngularVelocity = new Vector3( 0f, 0f, yawRate.DegreeToRadian() );
+		// Its turn builds and dies away rather than snapping
+		yawSpeed = yawSpeed.Approach( yawRate, TurnAcceleration * dt );
+		physics.AngularVelocity = new Vector3( 0f, 0f, yawSpeed.DegreeToRadian() );
 
 		// The stick, in its own frame: forward, back, sideways; rolling only goes ahead
 		var heading = WorldRotation.Forward.WithZ( 0f ).Normal;
@@ -148,10 +157,14 @@ public sealed class MgsvWalker : Component
 		var level = velocity.WithZ( 0f );
 		if ( Grounded )
 		{
-			float accel = ( roll ? Acceleration * 0.6f : Acceleration ) * Metre;
 			var change = want3 - level;
-			// Braking from a roll is harder than speeding up
-			float most = accel * ( change.Dot( level ) < 0f ? 1.6f : 1f ) * dt;
+			// Heavy: it gathers pace slowly and runs on when let go, a roll longest; driven against its way it digs in harder
+			bool slowing = change.Dot( level ) < 0f;
+			bool pushing = want3.Length > 1f;
+			float rate = !slowing ? Acceleration * ( roll ? 0.6f : 1f )
+				: pushing ? Reversing
+				: Coasting * ( level.Length > ( RunSpeed + 0.5f ) * Metre ? 0.8f : 1f );
+			float most = rate * Metre * dt;
 			if ( change.Length > most ) change = change.Normal * most;
 			physics.ApplyForce( change / dt * mass );
 		}

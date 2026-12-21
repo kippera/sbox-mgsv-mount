@@ -325,7 +325,7 @@ public sealed class MgsvVehicleGun : Component
 		var muzzle = Muzzle( out var direction );
 		var trace = Scene.Trace.Ray( muzzle, muzzle + direction * 800f * Metre ).IgnoreGameObjectHierarchy( GameObject.Root ).WithoutTags( "trigger", "playerclip" ).Run();
 		var point = trace.Hit ? trace.HitPosition : trace.EndPosition;
-		if ( Vector3.Dot( point - camera.WorldPosition, camera.WorldRotation.Forward ) <= 0f ) return;
+		if ( Vector3.Dot( point - camera.View.Position, camera.View.Rotation.Forward ) <= 0f ) return;
 		var size = Screen.Size;
 		var normal = camera.PointToScreenNormal( point );
 		var at = new Vector2( normal.x * size.x, normal.y * size.y );

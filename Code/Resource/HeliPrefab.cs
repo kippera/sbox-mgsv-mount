@@ -144,7 +144,7 @@ internal sealed class HeliPrefab( VehicleDef def, string modelPath ) : ResourceL
 		renderer.CreateBoneObjects = false;
 		renderer.UseAnimGraph = false;
 		var pose = go.AddComponent<MgsvVehiclePose>();
-		go.AddComponent<ModelCollider>().Model = model;
+		VehiclePrefab.Colliders( go, VehicleLoader.RigOf( model ), model );
 		var body = go.AddComponent<Rigidbody>();
 		body.MassOverride = stats.Item4;
 		body.EnhancedCcd = true;
@@ -295,21 +295,18 @@ internal sealed class HeliPrefab( VehicleDef def, string modelPath ) : ResourceL
 			pilotSeat = "pilot";
 			gunnerSeat = "gunner";
 		}
+		var allSeats = new List<BaseChair>();
 		foreach ( var (key, place) in seats )
 		{
 			bool pilot = key == pilotSeat;
 			string label = key.StartsWith( "CNP_pos_", StringComparison.Ordinal ) ? key.Substring( 8 ) : key;
-			var seatObject = pilot ? go : new GameObject( go, true, "seat " + label );
-			if ( !pilot )
-			{
-				seatObject.LocalPosition = place.Position;
-				var hit = seatObject.AddComponent<BoxCollider>();
-				hit.Scale = new Vector3( 16f, 16f, 16f );
-				hit.Center = Vector3.Up * 12f;
-			}
-			var chair = seatObject.AddComponent<BaseChair>();
+			// The chair sits on its own seat; looking at the body picks the seat nearest the look (MgsvVehicleSeats)
 			var sit = new GameObject( go, true, label + " sit" );
 			sit.LocalTransform = new global::Transform( place.Position - Vector3.Up * 4f, Rotation.FromYaw( place.Rotation.Yaw() ) );
+			var chair = sit.AddComponent<BaseChair>();
+			// Hands on the controls: the player's own weapon is put away (the game has no shooting from a seat)
+			chair.AllowWeapons = false;
+			allSeats.Add( chair );
 			var eye = new GameObject( sit, true, "eye" );
 			eye.LocalPosition = new Vector3( 0f, 0f, 30f );
 			chair.SeatPosition = sit;
@@ -327,6 +324,7 @@ internal sealed class HeliPrefab( VehicleDef def, string modelPath ) : ResourceL
 			if ( pilot ) drive.Seat = chair;
 			else if ( key == gunnerSeat ) drive.GunnerSeat = chair;
 		}
+		go.AddComponent<MgsvVehicleSeats>().Seats = allSeats;
 	}
 
 	static Vector3 Fox( float x, float y, float z, float lift ) => new Vector3( z, x, y ) * M + Vector3.Up * lift;

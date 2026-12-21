@@ -121,6 +121,8 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 
 	const float Metre = SoldierSettings.Metre;
 	const float Mph = 17.6f;
+	/// <summary>How much of a tyre's slide its grip takes out each physics step.</summary>
+	const float TyreHold = 0.3f;
 
 	// Host: the driver's controls
 	float inThrottle, inSteer;
@@ -203,8 +205,10 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 	{
 		var camera = Scene.Camera;
 		if ( !camera.IsValid() ) return WorldPosition + WorldRotation.Forward * 100f * Metre;
-		var from = camera.WorldPosition;
-		var to = from + camera.WorldRotation.Forward * 800f * Metre;
+		// The view as composed (the chase camera in third person moves it off the camera's own transform)
+		var view = camera.View;
+		var from = view.Position;
+		var to = from + view.Rotation.Forward * 800f * Metre;
 		var trace = Scene.Trace.Ray( from, to ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "playerclip", "player" ).Run();
 		return trace.Hit ? trace.HitPosition : to;
 	}
@@ -322,7 +326,8 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 				continue;
 			}
 			float squeeze = Math.Clamp( travel + radius - trace.Distance, 0f, travel * 1.5f );
-			float closing = ( squeeze - compression[i] ) / dt;
+			// Touching down: no closing speed from nothing (the damper would kick it off the ground)
+			float closing = compression[i] > 0f ? ( squeeze - compression[i] ) / dt : 0f;
 			compression[i] = squeeze;
 			float damping = 2f * 0.35f * MathF.Sqrt( stiffness * share );
 			float load = MathF.Max( 0f, stiffness * squeeze + damping * closing );
@@ -340,7 +345,10 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 			float limit = MathF.Max( wheel.Grip, 0.1f ) * ( flat ? 0.55f : 1f ) * MathF.Min( load, weight * 3f );
 			if ( !Tracked ) slip = MathF.Max( slip, ( MathF.Abs( sliding ) - 2.5f * Metre ) / ( 8f * Metre ) );
 
-			float side = -sliding * share / dt;
+			// Held sideways and stopped a part each step, not all at once: the tyres sit under and off the centre of
+			// mass, so every wheel cancelling its own slide in one step overshoots through the body's turn and sets it
+			// shaking (a heavy hull's eight wheels badly)
+			float side = -sliding * share / dt * TyreHold;
 			if ( handbrake && wheel.Handbrake && driven ) side *= 0.35f;
 			if ( Tracked && MathF.Abs( Steer ) > 0.05f ) side *= 0.5f;
 
@@ -355,7 +363,7 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 			bool stopping = braking || parked || ( handbrake && wheel.Handbrake );
 			if ( stopping )
 			{
-				float stop = -rolling * share / dt;
+				float stop = -rolling * share / dt * TyreHold;
 				float brake = Braking * Metre * share;
 				lengthwise += Math.Clamp( stop, -brake, brake );
 			}
