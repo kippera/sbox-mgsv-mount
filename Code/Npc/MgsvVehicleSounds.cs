@@ -28,6 +28,10 @@ public sealed class MgsvVehicleSounds : Component, Component.ICollisionListener
 
 	[Property] public string EngineEvent { get; set; }
 	[Property] public string EngineStopEvent { get; set; }
+	/// <summary>How far the engine carries, metres (a helicopter's rotor much further than a jeep).</summary>
+	[Property] public float EngineDistance { get; set; } = 80f;
+	/// <summary>A rotor's sound: it fades in and rises in pitch as the rotor runs up (<see cref="MgsvVehicleDrive.Rev"/>), and fades out as it runs down.</summary>
+	[Property] public bool Rotor { get; set; }
 	[Property] public string HornEvent { get; set; }
 	[Property] public string SkidEvent { get; set; }
 	[Property] public string ImpactEvent { get; set; } = "Play_sfx_c_impact";
@@ -42,7 +46,7 @@ public sealed class MgsvVehicleSounds : Component, Component.ICollisionListener
 	protected override void OnStart()
 	{
 		drive = GetComponent<MgsvVehicleDrive>();
-		engine = EngineEvent is null ? null : new WwiseLoop( EngineEvent ) { Blend = true, Distance = 80f * Metre, MinDistance = 4f * Metre };
+		engine = EngineEvent is null ? null : new WwiseLoop( EngineEvent ) { Blend = true, Distance = EngineDistance * Metre, MinDistance = ( Rotor ? 10f : 4f ) * Metre };
 		horn = HornEvent is null ? null : new WwiseLoop( HornEvent ) { Distance = 120f * Metre, MinDistance = 6f * Metre };
 		skid = SkidEvent is null ? null : new WwiseLoop( SkidEvent ) { Distance = 50f * Metre, MinDistance = 3f * Metre };
 	}
@@ -65,7 +69,8 @@ public sealed class MgsvVehicleSounds : Component, Component.ICollisionListener
 			engine?.Stop();
 			Play( EngineStopEvent, at, 1f, 60f );
 		}
-		if ( running ) engine.Set( at, 0.8f, 0.85f + 0.45f * drive.Rev, drive.Rev );
+		if ( running && Rotor ) engine.Set( at, 0.9f * MathF.Sqrt( Math.Clamp( drive.Rev, 0f, 1f ) ), 0.55f + 0.5f * drive.Rev, drive.Rev );
+		else if ( running ) engine.Set( at, 0.8f, 0.85f + 0.45f * drive.Rev, drive.Rev );
 
 		Hold( horn, drive.Horn, at, 1f, 1f );
 		float slip = Math.Clamp( drive.Slip, 0f, 1f );

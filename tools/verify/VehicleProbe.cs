@@ -29,6 +29,28 @@ public static class VehicleProbe
 		var vehicles = VehicleCatalog.Build( packages, Read );
 		var tables = WeaponTables.Read( Read );
 		string Row( object[] row ) => row == null ? "none" : string.Join( ", ", row.Select( v => v?.ToString() ?? "nil" ) );
+		// VEHICLES_ROWS=a,b: these ids' bullet, blast and attack rows (helicopter weapons, which no .veh names)
+		foreach ( var id in ( Environment.GetEnvironmentVariable( "VEHICLES_ROWS" ) ?? "" ).Split( ',', StringSplitOptions.RemoveEmptyEntries ) )
+			Console.WriteLine( $"{game}: vehicles: rows {id}: bullet {Row( tables.Row( "bullet", id ) )} | blast {Row( tables.Blasts.TryGetValue( id, out var bl ) ? bl : null )} | attack {Row( tables.Damage.TryGetValue( id, out var at ) ? at : null )}" );
+		// VEHICLES_MODEL=a.fmdl[|b.fcnp];...: a model's bones (named from VEHICLES_NAMES=a,b and SKL_nnn_WORD guesses for
+		// VEHICLES_WORDS=w1,w2) and its connection points, for bodies no .veh describes (the helicopters)
+		foreach ( var spec in ( Environment.GetEnvironmentVariable( "VEHICLES_MODEL" ) ?? "" ).Split( ';', StringSplitOptions.RemoveEmptyEntries ) )
+		{
+			var parts = spec.Split( '|' );
+			if ( Read( parts[0] ) is not { } data ) { Fail( $"{parts[0]}: not found" ); continue; }
+			var model = FmdlFile.Read( data, FmdlNames.CreateDefault() );
+			var points = parts.Length > 1 && Read( parts[1] ) is { } c ? ConnectPointFile.Read( c ) : null;
+			var candidates = new List<string>( ( Environment.GetEnvironmentVariable( "VEHICLES_NAMES" ) ?? "" ).Split( ',', StringSplitOptions.RemoveEmptyEntries ) );
+			candidates.Add( "SKL_000_ROOT" );
+			if ( points != null ) candidates.AddRange( points.Points.Select( p => p.Parent ).Where( n => n != null ) );
+			foreach ( var word in ( Environment.GetEnvironmentVariable( "VEHICLES_WORDS" ) ?? "" ).Split( ',', StringSplitOptions.RemoveEmptyEntries ) )
+				for ( int n = 0; n < 60; n++ ) candidates.Add( $"SKL_{n:000}_{word}" );
+			var named = VehicleCatalog.NameBones( model, candidates );
+			Console.WriteLine( $"{game}: vehicles: model {parts[0]}: {model.Bones.Count} bones, {model.Meshes.Count} meshes" );
+			for ( int b = 0; b < model.Bones.Count; b++ )
+				Console.WriteLine( $"      bone {b} {( named.TryGetValue( b, out var bn ) ? bn : model.Bones[b].NameHash.ToString( "x12" ) )} parent {model.Bones[b].Parent} at {model.Bones[b].WorldPosition}" );
+			foreach ( var p in points?.Points ?? new List<ConnectPoint>() ) Console.WriteLine( $"      cnp {p.Name} on {p.Parent} at {p.Translation} rot {p.Rotation}" );
+		}
 		Console.WriteLine( $"{game}: vehicles: {vehicles.Count} bodies" );
 		var fmdlNames = FmdlNames.CreateDefault();
 		foreach ( var def in vehicles )
@@ -97,6 +119,34 @@ public static class VehicleProbe
 				foreach ( var p in points.Points ) Console.WriteLine( $"    cnp {p.Name} on {p.Parent ?? p.ParentHash.ToString( "x8" )} at {p.Translation} rot {p.Rotation}" );
 			}
 		}
+
+		// The helicopters (no .veh): their .parts, bones the flight and guns turn, the points the prefab needs, the
+		// Blackfoot's pieces, the weapon rows and the sound events
+		var helis = VehicleCatalog.Helicopters( Read );
+		if ( helis.Count != 2 ) Fail( $"helicopters: {helis.Count} of 2" );
+		foreach ( var def in helis )
+		{
+			foreach ( var problem in def.Problems ) Fail( $"{def.Id}: {problem}" );
+			var data = def.ModelFile != null ? Read( def.ModelFile ) : null;
+			if ( data == null ) { Fail( $"{def.Id}: model {def.ModelFile} not found" ); continue; }
+			var model = FmdlFile.Read( data, fmdlNames );
+			var points = def.ConnectFile != null && Read( def.ConnectFile ) is { } cnp ? ConnectPointFile.Read( cnp ) : null;
+			var named = VehicleCatalog.NameBones( model, VehicleCatalog.BoneNames( def ) );
+			foreach ( var bone in def.Bones ) if ( !named.ContainsValue( bone ) ) Fail( $"{def.Id}: bone {bone} isn't in {def.ModelFile}" );
+			var wanted = def.Code == "uth" ? new[] { "CNP_roter_f", "CNP_roter_b", "CNP_pos_psr", "CNP_wglamp_l", "CNP_bklamp", "CNP_smo_lf" }
+				: new[] { "CNP_roter_f", "CNP_roter_b", "CNP_mzf", "CNP_hlight", "CNP_MUZZLE_FLASH_LL", "CNP_MUZZLE_FLASH_RR", "CNP_pos_rfl", "CNP_smo_l" };
+			foreach ( var name in wanted ) if ( points?.Points.Any( p => p.Name == name ) != true ) Fail( $"{def.Id}: no {name}" );
+			Console.WriteLine( $"{game}: vehicles: helicopter {def.Id} ({def.Code}): {model.Bones.Count} bones, rotors {string.Join( "/", def.Rotors )}, "
+				+ $"{points?.Points.Count ?? 0} points, effects {string.Join( " ", def.Effects.Select( e => e.Part + "=" + e.Effect ) )}" );
+			if ( def.Code == "uth" )
+				foreach ( var piece in new[] { "uth0_arms0_def", "uth0_arms1_def", "uth0_mgun0_def", "uth0_wepn0_def", "uth0_rckt0_def" } )
+				{
+					string file = "/Assets/tpp/mecha/uth/Scenes/" + piece;
+					if ( Read( file + ".fmdl" ) is null || Read( file + ".fcnp" ) is null ) Fail( $"{def.Id}: piece {piece} not found" );
+				}
+		}
+		foreach ( var row in new[] { "BL_HeliChainGun", "BL_uth0_ammo1" } ) if ( tables.Row( "bullet", row ) is null ) Fail( $"helicopters: no bullet row {row}" );
+		foreach ( var row in new[] { "ATK_HeliMiniGun", "ATK_HeliChainGun", "ATK_uth0_ammo1" } ) if ( !tables.Damage.ContainsKey( row ) ) Fail( $"helicopters: no attack row {row}" );
 		return failures;
 	}
 }

@@ -172,7 +172,8 @@ internal sealed class VehicleLoader( VehicleDef def ) : ResourceLoader<FoxMount>
 			var axis = FmdlCoordinates.Direction( new System.Numerics.Vector3( box.Rotation.X, box.Rotation.Y, box.Rotation.Z ) );
 			builder.AddCollisionBox( new Vector3( MathF.Abs( size.x ), MathF.Abs( size.y ), MathF.Abs( size.z ) ) * 0.5f, centre, new Rotation( axis.X, axis.Y, axis.Z, box.Rotation.W ) );
 		}
-		if ( def.Boxes.Count == 0 && geometry.SolidPoints.Count >= 4 && ConvexHull.Build( geometry.SolidPoints ) is { Points.Count: >= 4 } hull )
+		if ( def.Rotors.Count > 0 ) RotorlessHulls( builder, geometry, names, def.Rotors );
+		else if ( def.Boxes.Count == 0 && geometry.SolidPoints.Count >= 4 && ConvexHull.Build( geometry.SolidPoints ) is { Points.Count: >= 4 } hull )
 			builder.AddCollisionHull( hull.Points.Select( ToEngine ).ToList() );
 		if ( geometry.SolidIndices.Count > 0 ) builder.AddTraceMesh( geometry.SolidPoints.Select( ToEngine ).ToList(), geometry.SolidIndices );
 
@@ -182,6 +183,46 @@ internal sealed class VehicleLoader( VehicleDef def ) : ResourceLoader<FoxMount>
 		Log.Info( $"{Host.LogName}: vehicle {def.Id} built in {timer.ElapsedMilliseconds} ms: {count} bones, {def.Wheels.Count} wheels, "
 			+ $"{geometry.Batches.Count} meshes, {rig.Points.Count} points, {def.Boxes.Count} boxes, {def.Mass:0} kg" );
 		return result;
+	}
+
+	/// <summary>
+	/// A helicopter's collision: what its rotors don't carry (each vertex goes with its heaviest bone), cut into slices along
+	/// its length, a convex piece each (the nose, the cabin, the tail boom ...), so the boom isn't a solid wedge to the
+	/// ground and the blades don't sweep the floor.
+	/// </summary>
+	static void RotorlessHulls( ModelBuilder builder, CharacterGeometry geometry, string[] names, List<string> rotors )
+	{
+		var spinning = new bool[geometry.Bones.Count];
+		for ( int b = 0; b < geometry.Bones.Count; b++ )
+		{
+			int parent = geometry.Bones[b].Parent;
+			spinning[b] = rotors.Contains( names[b], StringComparer.OrdinalIgnoreCase ) || parent >= 0 && parent < b && spinning[parent];
+		}
+		var points = new List<Vector3>();
+		foreach ( var batch in geometry.Batches )
+		{
+			if ( !batch.DrawnByDefault ) continue;
+			var positions = batch.Mesh.Positions;
+			for ( int i = 0; i < positions.Count; i++ )
+			{
+				int heaviest = 0;
+				for ( int k = 1; k < 4 && i * 4 + k < batch.Weights.Count; k++ )
+					if ( batch.Weights[i * 4 + k] > batch.Weights[i * 4 + heaviest] ) heaviest = k;
+				int bone = i * 4 + heaviest < batch.Bones.Count ? batch.Bones[i * 4 + heaviest] : 0;
+				if ( bone >= 0 && bone < spinning.Length && spinning[bone] ) continue;
+				points.Add( ToEngine( positions[i] ) );
+			}
+		}
+		if ( points.Count < 4 ) return;
+		const int slices = 7;
+		float back = points.Min( p => p.x ), front = points.Max( p => p.x ), step = ( front - back ) / slices;
+		for ( int n = 0; n < slices; n++ )
+		{
+			// Each slice overlaps the next a little, so the pieces join
+			float from = back + step * n - step * 0.1f, to = back + step * ( n + 1 ) + step * 0.1f;
+			var slice = points.Where( p => p.x >= from && p.x <= to ).Select( p => new System.Numerics.Vector3( p.x, p.y, p.z ) ).ToList();
+			if ( slice.Count >= 8 && ConvexHull.Build( slice ) is { Points.Count: >= 4 } piece ) builder.AddCollisionHull( piece.Points.Select( ToEngine ).ToList() );
+		}
 	}
 
 	byte[] ReadGameFile( string path )

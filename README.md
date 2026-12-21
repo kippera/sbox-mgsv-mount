@@ -637,6 +637,40 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
     (or where he's hunting them) over open ground and stops at a fighting distance; blocked, he backs off and tries
     again. He doesn't route round buildings. A player who takes the wheel throws out any crew hostile to them; 0 spawns
     them empty.
+- **Helicopters** (`VehicleCatalog.Helicopters`, `HeliPrefab`, `MgsvHeliFlight`): the UTH-66 BLACKFOOT (the Diamond
+  Dogs' Pequod, `uth0_main0_def.parts`) and the HP-48 KROKODIL (the enemy's, `sbh0_main0_ene_v00.parts`), on the
+  Entities page with the vehicles. Their `.parts` give the body, its points and its effects; the rest is set by hand.
+  - The Blackfoot is put together as its TppHeli2Parameter lists it: the body, the door gun arms (`uth0_arms0`/`1`)
+    with a minigun (`uth0_mgun0`) at each, and the stub wings (`uth0_wepn0`) with a rocket pod (`uth0_rckt0`) at
+    each of their four stations.
+  - The rotors spin on their bones about their blur effects' points (`CNP_roter_f`/`_b`); the Krokodil's tail has two
+    bones at its hub, both turned. The body collides as seven convex slices along its length, built from what the
+    rotors don't carry.
+  - Flight is ours, after Rust's helicopters (as the Rust Vehicles addon flies them); the game keeps its own in the
+    executable. The rotor takes 5 s to run up once someone's at the controls and runs down without them. Its thrust
+    is along the body's up: enough to hold the height, more to climb, less to sink. Tilted, part of it pushes the
+    helicopter along. Air drag holds it to its top speed at full tilt, and side-slip dies away so it flies the way it
+    faces. Shot down, the rotor loses its drive and it spins as it falls.
+  - Controls: forward/back tilts the nose down and up (22-24°, more with Run, which also climbs faster), left/right
+    turns it and it banks into the turn at speed, Jump climbs and Duck sinks (about 10 m/s). Let go and it levels out
+    and holds its height. The camera is the armed vehicles' free orbit; the guns aim at the view.
+  - The guns, from the game's rows: the Blackfoot's door miniguns (BL_HeliChainGun, ATK_HeliMiniGun) are primary, each
+    firing only on its side of the cabin. Its four rocket pods (BL/ATK_uth0_ammo1, 7.5 m blast) are secondary, a
+    6-rocket salvo from each, then 6 s. The Krokodil's chin chain gun (ATK_HeliChainGun) turns and elevates on its
+    bones; its rocket pods are part of its body (`CNP_MUZZLE_FLASH_LL` ...). The fire intervals aren't in the tables.
+  - Seats: the Blackfoot's `CNP_pos_*`, its pilot in the right-hand seat (`psr`), eight riding. The game seats the
+    Krokodil's pilot and gunner by animation, so their seats are placed by hand in its two canopies; five ride in the
+    cabin. A Soviet soldier crews the Krokodil's guns (`mgsv_vehicle_crew`); the Blackfoot comes empty.
+  - Life and resistance as the game's executable has them: 5600 and 9000 for the Blackfoot, 2800 and 6000 for the
+    Krokodil. Masses (7000 and 8500 kg) and top speeds (120 and 135 mph) are set by hand. The heli damage smokes from
+    their `.fpk` rise from the engines below half and a quarter of their life.
+  - Effects and sounds: the downwash (`fx_tpp_mchuthdnwblr04_s5MG`, with its wind) on the ground under it, the
+    `.parts`' position lights while the rotor turns, the searchlight on the flashlight key (the Blackfoot's on its
+    wings, the Krokodil's at its chin), and the Blackfoot's flares (Reload, `fx_tpp_smkflr01_m1` and
+    `sfx_m_heli_flare`). The rotor's sound is the cabin's rotor loop (`sfx_m_heli_rotate_int`), rising with the rotor;
+    the banks name no outside engine event that could be found. The minigun plays its fire loop and run-down
+    (`sfx_m_heli_minigun_fire`, `stop_sfx_m_heli_minigun_fire`); the chain gun plays the soldiers' heavy machine gun
+    shot.
 
 ### Metal Gear Survive
 
@@ -1207,7 +1241,8 @@ backup exists, so mods don't leak into the mount. See `docs/STAGE0_RESEARCH.md`.
    - 5a: assembled weapon models with points and paints (built);
    - 5b: soldiers hold their real gun, with its muzzle flash and the game's gunshots (built);
    - 5c: player guns with the game's stats, ammo, sounds and effects (built).
-6. Vehicles: drivable jeeps, trucks and APCs from their vehicle setup files.
+6. Vehicles: drivable jeeps, trucks, APCs and tanks from their vehicle setup files, then the helicopters, the walkers,
+   D-Horse and Battle Gear.
 
 Order since 2026-12-21: 5 (weapons), then 6 (vehicles), then 4 (maps) last.
 

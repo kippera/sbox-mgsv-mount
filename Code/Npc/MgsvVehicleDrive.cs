@@ -101,11 +101,14 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 	// Each wheel: last compression (damping), and its roll on this machine
 	float[] compression = Array.Empty<float>(), roll = Array.Empty<float>(), shown = Array.Empty<float>();
 	Rigidbody body;
+	/// <summary>A helicopter's flight (it has no wheels): the controls fly it instead.</summary>
+	MgsvHeliFlight flight;
 	Vector3 lastPosition;
 
 	protected override void OnStart()
 	{
 		body = GetComponent<Rigidbody>();
+		flight = GetComponent<MgsvHeliFlight>();
 		compression = new float[Wheels.Count];
 		roll = new float[Wheels.Count];
 		shown = new float[Wheels.Count];
@@ -141,7 +144,8 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 			// Left positive, as a yaw is (the move's y is left)
 			float throttle = Math.Clamp( move.x, -1f, 1f ), steer = Math.Clamp( move.y, -1f, 1f );
 			bool handbrake = Input.Down( "jump" ), boost = Input.Down( "run" );
-			int fire = ( Input.Down( "attack1" ) ? 1 : 0 ) | ( Input.Down( "attack2" ) ? 2 : 0 ) | ( Input.Down( "reload" ) ? HornBit : 0 );
+			int fire = ( Input.Down( "attack1" ) ? 1 : 0 ) | ( Input.Down( "attack2" ) ? 2 : 0 ) | ( Input.Down( "reload" ) ? HornBit : 0 )
+				| ( Input.Down( "duck" ) ? DescendBit : 0 );
 			if ( Input.Pressed( "flashlight" ) )
 			{
 				if ( Networking.IsHost ) SwitchLights();
@@ -165,7 +169,7 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 		return trace.Hit ? trace.HitPosition : to;
 	}
 
-	const int HornBit = 4;
+	const int HornBit = 4, DescendBit = 8;
 
 	[Rpc.Host]
 	void AskLights()
@@ -197,9 +201,14 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 
 	protected override void OnFixedUpdate()
 	{
-		if ( !Networking.IsHost || !body.IsValid() || body.PhysicsBody is not { } physics || Wheels.Count == 0 ) return;
+		if ( !Networking.IsHost || !body.IsValid() || body.PhysicsBody is not { } physics || Wheels.Count == 0 && flight is null ) return;
 		float dt = Time.Delta;
 		if ( dt <= 0f ) return;
+		if ( flight.IsValid() )
+		{
+			Fly( physics, dt );
+			return;
+		}
 
 		Running = Seat.IsValid() && Seat.IsOccupied && !Disabled;
 		Horn = Driver.IsValid() && sinceInput < 0.5f && ( triggers & HornBit ) != 0 && !Disabled;
@@ -300,6 +309,27 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 			if ( trace.Body is { } other && other.BodyType == PhysicsBodyType.Dynamic ) other.ApplyImpulseAt( trace.HitPosition, -force * dt );
 		}
 		Slip = MathX.Lerp( Slip, Math.Clamp( slip, 0f, 1f ), dt * 8f );
+	}
+
+	/// <summary>
+	/// Host: a helicopter's step. The pilot's stick flies it (jump climbs, duck sinks, reload throws flares); a soldier at
+	/// the controls keeps it where it is; the guns and the crew as on the ground.
+	/// </summary>
+	void Fly( PhysicsBody physics, float dt )
+	{
+		CrewAim();
+		bool piloted = Driver.IsValid() && sinceInput < 0.5f && !Disabled;
+		bool soldier = !Driver.IsValid() && Seat.IsValid() && Seat.GetOccupant<MgsvSoldier>() is not null && !Disabled;
+		float climb = piloted ? ( inHandbrake ? 1f : 0f ) - ( ( triggers & DescendBit ) != 0 ? 1f : 0f ) : 0f;
+		flight.Fly( physics, dt, piloted || soldier || Driver.IsValid() && !Disabled, Disabled, piloted ? inThrottle : 0f, piloted ? inSteer : 0f, climb, piloted && inBoost );
+		if ( piloted && ( triggers & HornBit ) != 0 ) flight.Flare();
+		Running = flight.Spin > 0.05f;
+		Rev = flight.Work;
+		Throttle = piloted ? inThrottle : 0f;
+		Steer = piloted ? inSteer : 0f;
+		Horn = false;
+		BrakeLights = false;
+		Slip = 0f;
 	}
 
 	/// <summary>A flat tyre's height, of a whole one's.</summary>
@@ -464,7 +494,8 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 		{
 			camActive = false;
 			// In first person, armed: the view is through the primary gun's sight, zoomed, under its reticle
-			if ( driver.IsValid() && !driver.IsProxy && Armed && Primary is { } gun )
+			if ( driver.IsValid() && !driver.IsProxy && Armed && flight.IsValid() ) DrawGunHud( camera );
+			else if ( driver.IsValid() && !driver.IsProxy && Armed && Primary is { } gun )
 			{
 				view.Position = gun.SightPosition();
 				view.FieldOfView *= 0.55f;

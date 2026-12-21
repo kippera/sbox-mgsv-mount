@@ -41,6 +41,8 @@ public sealed class MgsvVehicleGun : Component
 	[Property, Group( "Aim" )] public float MinElevation { get; set; } = -5f;
 	[Property, Group( "Aim" )] public float MaxElevation { get; set; } = 45f;
 	[Property, Group( "Aim" )] public float TurnSpeed { get; set; } = 22f;
+	/// <summary>How far the turret turns either way (degrees, left positive): a door gun's arc. Aimed outside it, it holds its fire.</summary>
+	[Property, Group( "Aim" )] public Vector2 YawRange { get; set; } = new Vector2( -180f, 180f );
 
 	/// <summary>Seconds between shots.</summary>
 	[Property, Group( "Round" )] public float Interval { get; set; } = 5f;
@@ -74,6 +76,9 @@ public sealed class MgsvVehicleGun : Component
 	[Property, Group( "Effects" )] public float ReloadDelay { get; set; } = 1.2f;
 	[Property, Group( "Effects" )] public string TurnEvent { get; set; }
 	[Property, Group( "Effects" )] public string TurnStopEvent { get; set; }
+	/// <summary>A sound that loops while it fires and the one that ends it (a minigun's), instead of one a shot.</summary>
+	[Property, Group( "Effects" )] public string FireLoopEvent { get; set; }
+	[Property, Group( "Effects" )] public string FireStopEvent { get; set; }
 
 	/// <summary>Where it's turned (degrees from straight ahead, left positive) and elevated (up positive).</summary>
 	[Sync( SyncFlags.FromHost )] public float Yaw { get; private set; }
@@ -82,8 +87,8 @@ public sealed class MgsvVehicleGun : Component
 	const float Metre = SoldierSettings.Metre;
 	TimeSince sinceShot, sinceTube;
 	int salvoLeft;
-	bool aligned;
-	WwiseLoop turning;
+	bool aligned, outOfArc;
+	WwiseLoop turning, firing;
 	float lastYaw;
 	TimeSince sinceTurned;
 
@@ -96,12 +101,34 @@ public sealed class MgsvVehicleGun : Component
 		MgsvEffects.AllowBroadcast( effects );
 		MgsvEffects.Preload( effects );
 		if ( !string.IsNullOrEmpty( TurnEvent ) ) turning = new WwiseLoop( TurnEvent ) { Distance = 40f * Metre, MinDistance = 3f * Metre };
+		if ( !string.IsNullOrEmpty( FireLoopEvent ) ) firing = new WwiseLoop( FireLoopEvent ) { Distance = 300f * Metre, MinDistance = 6f * Metre };
 		lastYaw = Yaw;
 	}
 
-	bool prepared;
+	bool prepared, firePrepared;
 
-	protected override void OnDestroy() => turning?.Stop();
+	protected override void OnDestroy()
+	{
+		turning?.Stop();
+		firing?.Stop();
+	}
+
+	/// <summary>Every machine: the fire loop while shots keep coming, its tail when they stop.</summary>
+	void FireSound()
+	{
+		if ( firing is null || Application.IsDedicatedServer ) return;
+		if ( !firePrepared ) firePrepared = MgsvVehicleSounds.Prepare( new[] { FireLoopEvent, FireStopEvent } );
+		var at = Muzzle( out _ );
+		if ( sinceShot < Interval + 0.15f )
+		{
+			if ( firing.Start( at, oneShots: false ) ) firing.Set( at, 1f, 1f );
+		}
+		else if ( firing.Playing )
+		{
+			firing.Stop();
+			MgsvVehicleSounds.Play( FireStopEvent, at, 1f, 300f );
+		}
+	}
 
 	/// <summary>Every machine: the turret's whine while it turns, its clunk when it stops.</summary>
 	void TurnSound()
@@ -128,6 +155,7 @@ public sealed class MgsvVehicleGun : Component
 		// Every machine: the bones (and the hung gun) where the angles say
 		if ( !Pose.IsValid() ) return;
 		TurnSound();
+		FireSound();
 		if ( !string.IsNullOrEmpty( TurretBone ) ) Pose.Turn( TurretBone, Rotation.FromYaw( Yaw ) );
 		if ( !string.IsNullOrEmpty( BarrelBone ) && Pose.HasBone( BarrelBone ) ) Pose.Turn( BarrelBone, Rotation.FromPitch( -Elevation ) );
 		if ( Mounted.IsValid() )
@@ -151,8 +179,11 @@ public sealed class MgsvVehicleGun : Component
 			var pivot = Pose.World( TurretBone ).Position;
 			var local = frame.Rotation.Inverse * ( aim - pivot );
 			float want = MathF.Atan2( local.y, local.x ).RadianToDegree();
-			Yaw = Approach( Yaw, want, TurnSpeed * dt );
-			aligned = MathF.Abs( Angles.NormalizeAngle( want - Yaw ) ) < 2f;
+			bool arc = YawRange.y - YawRange.x < 359f;
+			float held = arc ? Math.Clamp( want, YawRange.x, YawRange.y ) : want;
+			outOfArc = arc && MathF.Abs( held - want ) > 5f;
+			Yaw = arc ? Math.Clamp( Yaw + Math.Clamp( held - Yaw, -TurnSpeed * dt, TurnSpeed * dt ), YawRange.x, YawRange.y ) : Approach( Yaw, want, TurnSpeed * dt );
+			aligned = MathF.Abs( Angles.NormalizeAngle( held - Yaw ) ) < 2f;
 		}
 		else aligned = true;
 
@@ -172,6 +203,7 @@ public sealed class MgsvVehicleGun : Component
 		aligned &= MathF.Abs( wantElevation - Elevation ) < 2f;
 		// A soldier at the guns fires only once it's on them, and within reach
 		if ( drive.CrewAiming && ( !aligned || aim.Distance( muzzle ) > MaxRange ) ) return;
+		if ( outOfArc ) return;
 
 		if ( salvoLeft > 0 && sinceTube >= SalvoGap ) Tube( drive );
 		else if ( salvoLeft == 0 && drive.TriggerDown( Slot ) && sinceShot >= Interval )

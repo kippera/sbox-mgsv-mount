@@ -99,6 +99,15 @@ namespace FoxEngine.Formats
 
 		public readonly List<string> Problems = new List<string>();
 
+		/// <summary>Bone names known from elsewhere (the helicopters' rotors, gun mounts and searchlights: no .veh names them).</summary>
+		public readonly List<string> Bones = new List<string>();
+
+		/// <summary>
+		/// A helicopter's rotor bones (main first): they spin, and no collision is built from what they carry (the body
+		/// collides as convex pieces of the rest, cut along its length).
+		/// </summary>
+		public readonly List<string> Rotors = new List<string>();
+
 		/// <summary>True for a tracked vehicle (a tank: a single wheel on every axle).</summary>
 		public bool Tracked => Wheels.Count > 0 && Wheels.GroupBy( w => w.Axle ).All( g => g.Count() == 1 );
 
@@ -135,6 +144,35 @@ namespace FoxEngine.Formats
 			{
 				var def = Read( path, read );
 				if ( def != null ) list.Add( def );
+			}
+			return list;
+		}
+
+		/// <summary>
+		/// The helicopters: the UTH-66 Blackfoot (the Diamond Dogs' Pequod, uth0_main0_def.parts) and the HP-48 Krokodil (the
+		/// enemy's, sbh0_main0_ene_v00.parts), as their TppHeli2Parameter files name their bodies. Their flight and the rest
+		/// are in the executable, not the files; the bones the files don't name are added by hand.
+		/// </summary>
+		public static List<VehicleDef> Helicopters( Func<string, byte[]> read )
+		{
+			var list = new List<VehicleDef>();
+			foreach ( var (id, parts, rotors, bones) in new[]
+			{
+				("support_heli", "/Assets/tpp/parts/mecha/uth/uth0_main0_def.parts", new[] { "SKL_001_ROTER", "SKL_003_RROTER" },
+					new[] { "SKL_014_LDOORL", "SKL_015_LDOORR", "SKL_016_TIREL", "SKL_017_TIRER", "SKL_008_LGHBA" }),
+				("enemy_heli", "/Assets/tpp/parts/mecha/sbh/sbh0_main0_ene_v00.parts", new[] { "SKL_003_MAINROTOR", "SKL_005_SUBROTIN", "SKL_006_SUBROTOUT" },
+					new[] { "SKL_001_GUNBASE", "SKL_002_GUN", "SKL_007_LUPDOOR", "SKL_008_LLWDOOR", "SKL_010_RUPDOOR", "SKL_011_RLWDOOR",
+						"SKL_013_LLIGHT", "SKL_014_RLIGHT", "SKL_017_TIREL", "SKL_018_TIRER", "SKL_019_TIREB", "SKL_020_SPOT" }),
+			} )
+			{
+				var def = new VehicleDef { Id = id, PartsFile = parts };
+				int at = parts.IndexOf( "/mecha/", StringComparison.OrdinalIgnoreCase );
+				def.Code = parts.Substring( at + 7 ).Split( '/' )[0];
+				def.Rotors.AddRange( rotors );
+				def.Bones.AddRange( rotors );
+				def.Bones.AddRange( bones );
+				ReadParts( def, read );
+				if ( def.ModelFile != null ) list.Add( def );
 			}
 			return list;
 		}
@@ -245,7 +283,9 @@ namespace FoxEngine.Formats
 					case "FoxTargetDescription": def.TargetFile ??= entity.GetString( "targetFile" ); break;
 					case "EffectDescription":
 					{
+						// By name, else by file (the helicopters' .parts point at the .vfx)
 						var effect = new VehicleEffect { Part = entity.GetString( "partName" ), Effect = NullIfEmpty( entity.GetString( "effectFileFromVfxFileLoader" ) ) };
+						if ( effect.Effect == null && NullIfEmpty( entity.GetString( "effectFileFromFilePtr" ) ) is { } vfx ) effect.Effect = Path.GetFileNameWithoutExtension( vfx );
 						var points = entity.GetStrings( "connectDestinationCnpNames" );
 						var offsets = entity.Get( "offsetCnpPositions" );
 						for ( int i = 0; i < points.Count; i++ )
@@ -341,6 +381,7 @@ namespace FoxEngine.Formats
 		/// <summary>Every bone name a vehicle's files mention.</summary>
 		public static IEnumerable<string> BoneNames( VehicleDef def )
 		{
+			foreach ( var bone in def.Bones ) yield return bone;
 			foreach ( var wheel in def.Wheels ) yield return wheel.Bone;
 			foreach ( var weapon in def.Weapons.Concat( def.Attachments.SelectMany( a => a.Weapons ) ) )
 			{

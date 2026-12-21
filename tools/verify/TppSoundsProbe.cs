@@ -155,6 +155,18 @@ public static class TppSoundsProbe
 				+ $"{decoded} decoded ({string.Join( "/", codecs )}, {seconds:0.0} s)" );
 		}
 
+		// TPP_SOUNDS_BANK=text: every event a package whose name contains text holds, named where the names know it, with
+		// how many wems one posting plays and in all and their length
+		if ( Env( "TPP_SOUNDS_BANK" ) is { } bankText )
+			foreach ( var id in library.Events.Where( e => library.PackageOf( e ) is { } p && p.Contains( bankText, StringComparison.OrdinalIgnoreCase ) ).OrderBy( e => wwnames.Show( e ) ) )
+			{
+				var wems = player.All( id ).Select( p => p.Wem ).Distinct().ToList();
+				float length = 0;
+				foreach ( var wem in wems.Take( 6 ) )
+					if ( library.ReadWem( wem ) is { } bytes && WwiseAudio.Decode( bytes, $"{id}_{wem}", books, 1, out _ ) is { } clip ) length = Math.Max( length, clip.Seconds );
+				Console.WriteLine( $"{game}: tpp sounds: bank {library.PackageOf( id )}: {wwnames.Show( id )}: plays {player.Resolve( id, null, new Random( 1 ) ).Count}/{wems.Count}, longest {length:0.0} s" );
+			}
+
 		if ( Env( "TPP_SOUNDS_CLIPS" ) is { } setName ) failures += Clips( game, index, packages, library, player, wwnames, setName, books );
 
 		Console.WriteLine( $"{game}: tpp sounds: {( failures == 0 ? "OK" : failures + " FAILURES" )}" );
