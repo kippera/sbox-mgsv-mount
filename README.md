@@ -478,7 +478,10 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
     carried twice by each magazine reload) until the hand next brings it back to the gun, then eases into place over
     6 frames; the magazine is the gun's magazine part, or in a ready-assembled model its mesh group `…41b84e943dfc`
     (an unknown name; the magazine in every model checked) on a bone of its own. The same magazine goes out and comes
-    back (the game's fresh one from the pouch isn't drawn apart); launchers keep their round in the tube. Not covered:
+    back (the game's fresh one from the pouch isn't drawn apart); launchers keep their round in the tube. While a
+    bolt-action rifle's bolt is worked after the shot (sr01, sr02, sr04: the right hand leaves the grip), the rifle
+    stays with the left hand (`PlayerArms.GunShift`: placed by each hand, the left's wins where the two part and it
+    keeps the gun nearer the aim), baked into the gun's shot as a move of the whole gun. Not covered:
     the slide doesn't lock back on the last shot, the bolt-action rifles' and shell-by-shell shotguns'
     reloads have no gun clip of their length and leave the parts still, the reload sounds aren't played.
   - **Reload:** a length per kind (the game's come from animations not played here), over its reload speed.

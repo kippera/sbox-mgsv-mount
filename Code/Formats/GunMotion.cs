@@ -311,7 +311,7 @@ namespace FoxEngine.Formats
 		/// <paramref name="matched"/> names what each took from the game's clips.
 		/// </summary>
 		public static Dictionary<string, BoneTransform[][]> Clips( GunRig rig, GunMotionRow row, PlayerArmPicks picks, Func<string, byte[]> read,
-			out string matched, float frameRate = 60, BoneTransform[] reloadHand = null )
+			out string matched, float frameRate = 60, BoneTransform[] reloadHand = null, BoneTransform[] fireShift = null, BoneTransform[] reloadShift = null )
 		{
 			var archive = Archive( row.Archives, read );
 			var result = new Dictionary<string, BoneTransform[][]>( StringComparer.Ordinal );
@@ -321,6 +321,7 @@ namespace FoxEngine.Formats
 			var fireClip = Matching( archive, fire );
 			result["fire"] = Bake( rig, fire, frameRate, row.Ready, new[] { (fireClip, fire) }, row.Shot );
 			matched = $"shot {row.Shot.Length} moves{( fireClip != null ? " + gun clip" : "" )}";
+			if ( Shift( result["fire"], fireShift ) is > 0 and var heldFire ) matched += $", in the left hand {heldFire} frames";
 			if ( picks != null && picks.Reload.Count > 0 )
 			{
 				var pieces = picks.Reload.Select( n => { int k = picks.Frames( n ); return (Matching( archive, k ), k); } ).Where( p => p.k > 0 ).ToList();
@@ -328,13 +329,14 @@ namespace FoxEngine.Formats
 				{
 					var reload = Bake( rig, pieces.Sum( p => p.k ), frameRate, row.Ready, pieces );
 					matched += $", reload {pieces.Count( p => p.Item1 != null )}/{pieces.Count} gun clips";
+					if ( Shift( reload, reloadShift ) is > 0 and var heldReload ) matched += $" (in the left hand {heldReload} frames)";
 					// The magazine out in the left hand, from where the hand takes it to where it puts it back
 					int start = 0, carried = 0;
 					foreach ( var name in picks.Reload )
 					{
 						int length = picks.Frames( name );
 						if ( length <= 0 ) continue;
-						if ( picks.MagazineFrames( name ) is { } window ) carried += InHand( rig, reload, reloadHand, start + window.Out, start + window.In, start + length );
+						if ( picks.MagazineFrames( name ) is { } window ) carried += InHand( rig, reload, reloadHand, reloadShift, start + window.Out, start + window.In, start + length );
 						start += length;
 					}
 					if ( rig.Magazines.Count > 0 ) matched += carried > 0 ? $", magazine in the hand {carried} frames" : ", magazine stays in";
@@ -342,6 +344,22 @@ namespace FoxEngine.Formats
 				}
 			}
 			return result;
+		}
+
+		/// <summary>
+		/// Moves the whole gun (its root) each frame by <paramref name="shift"/> (<see cref="PlayerArms.GunShift"/>: the left
+		/// hand holding it while the right works the action). Returns the frames it moves.
+		/// </summary>
+		static int Shift( BoneTransform[][] frames, BoneTransform[] shift )
+		{
+			if ( shift == null ) return 0;
+			int moved = 0;
+			for ( int f = 0; f < frames.Length && f < shift.Length; f++ )
+			{
+				frames[f][0] = shift[f];
+				if ( shift[f].Position.LengthSquared() > 1e-4f || Math.Abs( shift[f].Rotation.W ) < 0.99999f ) moved++;
+			}
+			return moved;
 		}
 
 		/// <summary>Frames over which the magazine eases from the hand into the gun as it goes back in.</summary>
@@ -354,11 +372,13 @@ namespace FoxEngine.Formats
 		/// from the pouch goes in there; the event's second frame, <paramref name="fallback"/>, is the pouch). Over the last
 		/// few frames it eases into place. Returns the frames carried.
 		/// </summary>
-		static int InHand( GunRig rig, BoneTransform[][] frames, BoneTransform[] hand, int taken, int fallback, int end )
+		static int InHand( GunRig rig, BoneTransform[][] frames, BoneTransform[] hand, BoneTransform[] shift, int taken, int fallback, int end )
 		{
 			if ( hand == null || rig.Magazines.Count == 0 || taken < 0 || taken >= hand.Length ) return 0;
 			end = Math.Min( Math.Min( end, hand.Length ), frames.Length );
-			var fromHand = PlayerArms.Inverse( hand[taken] );
+			// The gun where it is each frame (moved when the left hand holds it); the magazine leaves from where it was
+			BoneTransform Home( int f ) => shift != null && f < shift.Length ? shift[f] : BoneTransform.Identity;
+			var fromHand = PlayerArms.Inverse( hand[taken] ).Then( Home( taken ) );
 			var centre = rig.MagazineCentre;
 
 			// Home again: the closest after being carried away (inches, and a twentieth of an inch a degree turned)
@@ -367,7 +387,7 @@ namespace FoxEngine.Formats
 			bool away = false;
 			for ( int f = taken + 1; f < end; f++ )
 			{
-				var move = hand[f].Then( fromHand );
+				var move = PlayerArms.Inverse( Home( f ) ).Then( hand[f].Then( fromHand ) );
 				float distance = ( move.Apply( centre ) - centre ).Length();
 				if ( !away ) { away = distance > 4f; continue; }
 				if ( back >= 0 && best < 3f && distance > bestDistance + 3f ) break;
@@ -380,21 +400,22 @@ namespace FoxEngine.Formats
 			int count = 0;
 			for ( int f = taken; f < back; f++ )
 			{
-				var move = hand[f].Then( fromHand );
+				var home = Home( f );
+				var full = hand[f].Then( fromHand );
+				var move = full;
 				float seat = Math.Clamp( ( f - ( back - SeatFrames ) ) / (float)SeatFrames, 0f, 1f );
-				if ( seat > 0f ) move = new BoneTransform( Vector3.Lerp( move.Position, Vector3.Zero, seat ), Quaternion.Slerp( move.Rotation, Quaternion.Identity, seat ) );
-				// About the magazine's middle, so the ease doesn't swing it round the grip
+				// Eased home about the magazine's middle, so it doesn't swing round the grip
 				if ( seat > 0f )
 				{
-					var full = hand[f].Then( fromHand );
-					var at = Vector3.Lerp( full.Apply( centre ), centre, seat );
-					move = new BoneTransform( at - Vector3.Transform( centre, move.Rotation ), move.Rotation );
+					var turn = Quaternion.Slerp( full.Rotation, home.Rotation, seat );
+					var at = Vector3.Lerp( full.Apply( centre ), home.Apply( centre ), seat );
+					move = new BoneTransform( at - Vector3.Transform( centre, turn ), turn );
 				}
 				foreach ( int m in rig.Magazines )
 				{
 					int parent = rig.Bones[m].Parent;
 					var parentRest = parent >= 0 ? rig.Rest( parent ) : BoneTransform.Identity;
-					frames[f][m] = PlayerArms.Inverse( parentRest ).Then( move ).Then( rig.Rest( m ) );
+					frames[f][m] = PlayerArms.Inverse( home.Then( parentRest ) ).Then( move ).Then( rig.Rest( m ) );
 				}
 				count++;
 			}

@@ -150,12 +150,22 @@ public static class WeaponProbe
 				var rig = GunRig.Build( weapon );
 				var row = GunMotionTable.Read( read ).For( gunRecipe.Source, tables.Gun( gunRecipe.WeaponId )?.Receiver );
 				var reloadHand = clips.Reload != null && PlayerArms.HandsMagazineOut( family.Key ) ? PlayerArms.HandInGun( geometry, clips.Reload, grip ) : null;
-				var baked = GunMotion.Clips( rig, row, PlayerArms.Pick( family.Key, cocking, read ), read, out var matched, reloadHand: reloadHand );
+				var fireShift = Env( "WEAPONS_ARMS_NOSHIFT" ) == "1" || !cocking ? null : PlayerArms.GunShift( geometry, clips.Fire, grip, out _ );
+				BoneTransform[] reloadShift = null;
+				var baked = GunMotion.Clips( rig, row, PlayerArms.Pick( family.Key, cocking, read ), read, out var matched, reloadHand: reloadHand, fireShift: fireShift, reloadShift: reloadShift );
 				var gunFrames = baked[clip == clips.Reload && baked.ContainsKey( "reload" ) ? "reload" : "fire"];
 				var posed = PosedGun( weapon, rig, gunFrames[Math.Clamp( frame, 0, gunFrames.Length - 1 )] );
 				var gunTo = view.Then( hand );
 				for ( int b = 0; b < weapon.Geometry.Batches.Count; b++ ) Add( posed[b], weapon.Geometry.Batches[b].Indices, gunTo.Apply );
 				Console.WriteLine( $"{game}: weapons: arms {family.Key}: gun {gunRecipe.Id}: {matched}; magazine bones {rig.Magazines.Count}" );
+				// WEAPONS_ARMS_SHIFT=1: how much the left hand holds the gun, each clip (one digit a frame, 0-9)
+				if ( Env( "WEAPONS_ARMS_SHIFT" ) == "1" )
+					foreach ( var shifted in new[] { clips.Fire, clips.Reload } )
+					{
+						if ( shifted == null ) continue;
+						var moves = PlayerArms.GunShift( geometry, shifted, grip, out var held );
+						Console.WriteLine( $"{game}: weapons: arms {family.Key}: left hand holds the gun in {shifted.Name}: " + ( moves == null ? "never" : string.Concat( held.Select( x => (char)( '0' + (int)MathF.Round( x * 9 ) ) ) ) ) );
+					}
 				// WEAPONS_ARMS_MAGAZINE=1: how far the magazine would be from home, held from the first magazine event on
 				if ( Env( "WEAPONS_ARMS_MAGAZINE" ) == "1" && reloadHand != null && PlayArmPicksFirst( family.Key, cocking, read ) is { } window )
 				{

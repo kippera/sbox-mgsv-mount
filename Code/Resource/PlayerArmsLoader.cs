@@ -34,6 +34,15 @@ internal sealed class PlayerArmsLoader( string family, bool cocking ) : Resource
 	/// <summary>Snake's left hand in the gun's space on each frame of a family's reload, once its arms are built: where the magazine goes.</summary>
 	static readonly Dictionary<string, BoneTransform[]> reloadHands = new( StringComparer.OrdinalIgnoreCase );
 
+	/// <summary>How the gun moves off the right hand (the left holding it) through a family's shot and reload, once its arms are built.</summary>
+	static readonly Dictionary<string, (BoneTransform[] Fire, BoneTransform[] Reload)> gunShifts = new( StringComparer.OrdinalIgnoreCase );
+
+	/// <summary>The gun's moves off the right hand in the family's shot and reload (<see cref="PlayerArms.GunShift"/>; null where it stays on it).</summary>
+	public static (BoneTransform[] Fire, BoneTransform[] Reload) GunShifts( string family )
+	{
+		lock ( gunShifts ) return family is not null && gunShifts.TryGetValue( family, out var shifts ) ? shifts : (null, null);
+	}
+
 	/// <summary>The left hand's place in the gun's space through the family's reload (<see cref="PlayerArms.HandInGun"/>), or null before its arms are built.</summary>
 	public static BoneTransform[] ReloadHand( string family )
 	{
@@ -145,6 +154,10 @@ internal sealed class PlayerArmsLoader( string family, bool cocking ) : Resource
 		var grip = PlayerArms.GripInHand( geometry, idle, PlayerArms.GripNudge, out _ );
 		PlayerArms.ViewPlace( geometry, idle, grip, out var resting );
 		lock ( restingGuns ) restingGuns[$"mount://{Host.Ident}/{PathFor( family )}"] = (AnimationBaker.ToEngine( shift.Then( resting ) ), AnimationBaker.ToEngine( grip ));
+		// A bolt worked after the shot: the right hand leaves the grip and the left holds the gun (only there: elsewhere the
+		// left hand takes a gun in a grip of its own, as a revolver's reload does, and the right hand keeps it)
+		var fireShift = cocking ? PlayerArms.GunShift( geometry, clips.Fire, grip, out _ ) : null;
+		lock ( gunShifts ) gunShifts[family] = (fireShift, null);
 		if ( clips.Reload is not null && PlayerArms.HandsMagazineOut( family ) && PlayerArms.HandInGun( geometry, clips.Reload, grip ) is { } hand )
 			lock ( reloadHands ) reloadHands[family] = hand;
 		foreach ( var clip in new[] { idle, clips.Fire, clips.Reload } )

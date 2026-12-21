@@ -638,6 +638,67 @@ namespace FoxEngine.Formats
 			return head >= 0 ? model[head].Apply( EyeFromHead ) : Vector3.Zero;
 		}
 
+		/// <summary>
+		/// Where the gun goes while a hand leaves it, as a turn and move in the gun's own space (the gun on the right hand
+		/// at <paramref name="grip"/>), each frame of <paramref name="clip"/>; null when it never leaves. The gun hangs on
+		/// the right hand, but the right hand works a bolt or a charging handle: then the gun stays with the left. Each
+		/// frame the gun is placed both ways, by the right hand and by the left as it held it on the first frame; where the
+		/// two part (a hand has left) and the left's keeps the gun nearer its first place in view (the hand that
+		/// left carried the right's away), the left's wins. A left hand fetching a magazine or working a pump carries its
+		/// own away instead, and the right hand keeps the gun. <paramref name="weights"/>: how much the left hand holds it. Used for
+		/// a bolt worked after the shot: a left hand that takes the gun in a grip of its own (a revolver's reload) would put
+		/// it in the wrong place.
+		/// </summary>
+		public static BoneTransform[] GunShift( CharacterGeometry geometry, AnimationClip clip, BoneTransform grip, out float[] weights )
+		{
+			weights = null;
+			int right = geometry.FindBone( RightHand ), left = geometry.FindBone( LeftHand );
+			if ( right < 0 || left < 0 ) return null;
+			var pose = new CharacterPose( geometry, clip, CharacterPose.RootMotion.Keep );
+			int frames = pose.FrameCount;
+			var byRight = new BoneTransform[frames];
+			var byLeft = new BoneTransform[frames];
+			var raw = new float[frames];
+			BoneTransform leftHold = default, aimed = default;
+			static float Smooth( float x, float from, float to ) { float t = Math.Clamp( ( x - from ) / ( to - from ), 0f, 1f ); return t * t * ( 3 - 2 * t ); }
+			for ( int f = 0; f < frames; f++ )
+			{
+				var model = pose.Model( f );
+				byRight[f] = model[right].Then( grip );
+				if ( f == 0 )
+				{
+					leftHold = Inverse( model[left] ).Then( byRight[0] );
+					aimed = byRight[0];
+				}
+				byLeft[f] = model[left].Then( leftHold );
+				// Against the clip's first frame, as the camera is (each clip is placed once, by its first frame)
+				float apart = Vector3.Distance( byRight[f].Position, byLeft[f].Position );
+				float offRight = Vector3.Distance( byRight[f].Position, aimed.Position );
+				float offLeft = Vector3.Distance( byLeft[f].Position, aimed.Position );
+				raw[f] = Smooth( apart, 0.75f, 2f ) * Smooth( offRight - offLeft, 0.75f, 2.5f );
+			}
+			// Steadied over a few frames, so the gun doesn't flick between hands
+			weights = new float[frames];
+			bool any = false;
+			for ( int f = 0; f < frames; f++ )
+			{
+				float sum = 0;
+				int n = 0;
+				for ( int k = Math.Max( 0, f - 3 ); k <= Math.Min( frames - 1, f + 3 ); k++ ) { sum += raw[k]; n++; }
+				weights[f] = sum / n;
+				any |= weights[f] > 0.01f;
+			}
+			if ( !any ) return null;
+			var result = new BoneTransform[frames];
+			for ( int f = 0; f < frames; f++ )
+			{
+				float w = weights[f];
+				var held = w <= 0 ? byRight[f] : new BoneTransform( Vector3.Lerp( byRight[f].Position, byLeft[f].Position, w ), Quaternion.Slerp( byRight[f].Rotation, byLeft[f].Rotation, w ) );
+				result[f] = Inverse( byRight[f] ).Then( held );
+			}
+			return result;
+		}
+
 		public static BoneTransform Inverse( BoneTransform t )
 		{
 			var turn = Quaternion.Conjugate( t.Rotation );

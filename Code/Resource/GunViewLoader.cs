@@ -47,7 +47,9 @@ internal sealed class GunViewLoader( WeaponRecipe recipe, string family, bool co
 			rig = GunRig.Build( weapon );
 			var picks = family is null ? null : PlayerArms.Pick( family, cocking, Read );
 			// The arms are built first (the gun is put in their hand): their reload's left hand carries the magazine
-			clips = GunMotion.Clips( rig, motion, picks, Read, out matched, reloadHand: PlayerArmsLoader.ReloadHand( family ) );
+			// ... and the gun stays with the left hand while the right works the action
+			var shifts = PlayerArmsLoader.GunShifts( family );
+			clips = GunMotion.Clips( rig, motion, picks, Read, out matched, reloadHand: PlayerArmsLoader.ReloadHand( family ), fireShift: shifts.Fire, reloadShift: shifts.Reload );
 		}
 		catch ( Exception e )
 		{
