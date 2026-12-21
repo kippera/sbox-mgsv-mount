@@ -9,7 +9,8 @@ namespace FoxEngine.Npc;
 /// once, with the blow landing at the clip's own hit frame. An attack starts when its target is in its range and it is
 /// ready (each has its own cooldown); the body turns to the target through the windup and is committed after it, so a
 /// step aside makes it miss. A lunge's root travel (the baker leaves it out) is covered by the mover, stopping short of
-/// the target. A grab that lands holds on (the hold loop) and bites until you get away or it lets go; the buried
+/// the target. A grab that lands holds on (the hold loop), pinning you in front of it (the Hold part), and bites until
+/// you struggle free or it lets go; the buried
 /// Mimic's grab from under the floor runs here too, started by its Burrow part. A burst fires
 /// hitscan rounds (the Gecko's gatling from its barrel, the Siren camera's shots); missiles fly from their tubes (the
 /// Gecko's pod) and home in (<see cref="SurviveMissile"/>). Only the host decides and deals damage; every client
@@ -227,26 +228,18 @@ public sealed partial class SurviveWanderer
 			struck.Add( victim );
 			SurviveDamage.Deal( GameObject, victim, a.Damage, chest, middle, a.Knockback );
 			// A grab holds the first one it catches
-			if ( a.Kind == AttackKind.Grab && held is null )
-			{
-				held = victim;
-				sinceHold = 0;
-				nextBite = a.Tick;
-				Holding = true;
-				Movement?.Stop();
-			}
+			if ( a.Kind == AttackKind.Grab && held is null ) BeginHold( victim, a );
 		}
 	}
 
-	/// <summary>A grab's hold: it faces them and bites every tick until they get away, it has held long enough, or they fall.</summary>
+	/// <summary>A grab's hold: it faces them and bites every tick until they get away, it has held long enough, or they fall (the pin is the Hold part).</summary>
 	void HoldOn( SurviveAttack a )
 	{
 		bool gone = !held.IsValid() || !IsLiveTarget( held ) || ( held.GetComponent<BaseNpc>() is { } npc && npc.Health <= 0 );
 		bool away = gone || WorldPosition.WithZ( 0 ).Distance( held.WorldPosition.WithZ( 0 ) ) > ( a.Reach + 0.6f ) * SoldierSettings.Metre;
 		if ( away || sinceHold > a.HoldMax )
 		{
-			held = null;
-			Holding = false;
+			ReleaseHold( gone ? "they fell" : away ? "they got away" : "held long enough" );
 			FinishAttack();
 			return;
 		}
@@ -300,10 +293,10 @@ public sealed partial class SurviveWanderer
 		attackTarget = null;
 	}
 
-	/// <summary>Drops the attack under way (the schedule ended: it lost them, or was hurt).</summary>
+	/// <summary>Drops the attack under way, letting go of whoever it holds (the schedule ended: it lost them, or was hurt).</summary>
 	internal void CancelAttack()
 	{
-		if ( held is not null ) { held = null; Holding = false; }
+		if ( held is not null ) ReleaseHold( "cancelled" );
 		FinishAttack();
 	}
 
@@ -313,9 +306,11 @@ public sealed partial class SurviveWanderer
 		if ( exploded || Profile.BlastRadius <= 0 ) return;
 		exploded = true;
 		float radius = Profile.BlastRadius * SoldierSettings.Metre;
-		var centre = WorldPosition + Vector3.Up * 40f;
+		// From the head sac, where the game plays its "EXP_Head" (SKL_050_NECK), which bursts; else about the chest
+		var centre = SacPosition() ?? WorldPosition + Vector3.Up * 40f;
+		BurstSac();
 		if ( SoldierSettings.Debug ) DebugOverlay.Sphere( new Sphere( centre, radius ), new Color( 1f, 0.55f, 0.15f, 0.6f ), 0.6f, default, false );
-		SurviveEffects.Broadcast( SurviveEffects.BomberExplosion, WorldPosition, Rotation.FromYaw( WorldRotation.Yaw() ) );
+		SurviveEffects.Broadcast( SurviveEffects.BomberExplosion, centre, Rotation.FromYaw( WorldRotation.Yaw() ) );
 		EmitStimulus( StimulusKinds.Gunshot, 4000f, 2f );
 		SurviveDamage.Blast( Scene, GameObject, this, centre, radius, Profile.BlastDamage, victims );
 	}

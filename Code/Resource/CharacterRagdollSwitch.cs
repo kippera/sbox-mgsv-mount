@@ -20,9 +20,17 @@ public sealed class CharacterRagdollSwitch : Component, Component.IDamageable
 
 	bool switched;
 
+	/// <summary>
+	/// Host: a hit on this part, passed on instead of dropping it, when anything listens (a Survive boss: it decides
+	/// whether its parts drop, <see cref="Npc.SurviveBoss"/>). Set up on each machine as the listener starts; not saved.
+	/// </summary>
+	public event Action<CharacterRagdollSwitch, DamageInfo> Hurt;
+
 	void IDamageable.OnDamage( in DamageInfo damage )
 	{
-		if ( IsProxy || switched || ManualOnly ) return;
+		if ( IsProxy || switched ) return;
+		if ( Hurt is not null ) { Hurt( this, damage ); return; }
+		if ( ManualOnly ) return;
 		switched = true;
 		ToRagdoll( damage.Position, damage.Impulse ?? Vector3.Zero );
 	}

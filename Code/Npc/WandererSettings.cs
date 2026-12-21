@@ -22,6 +22,35 @@ public static class WandererSettings
 	[ConVar( "mgsv_ai_alarm_range", Help = "Metres within which a Metal Gear Survive Siren camera's alarm sends wanderers and creatures after you" )]
 	public static float AlarmRange { get; set; } = 40f;
 
+	// Health and weak points: the game's life and defence (SurviveVitals), the sandbox's damage scaled to the game's
+
+	/// <summary>The level Survive creatures spawn at: life grows 3% a level for wanderers, 5% for the rest (the game's table).</summary>
+	[ConVar( "survive_npc_level", Help = "Level (1-99) MG Survive wanderers, creatures and bosses spawn at: their life grows with it as in the game" )]
+	public static int Level { get => level; set => level = Math.Clamp( value, SurviveVitals.MinLevel, SurviveVitals.MaxLevel ); }
+	static int level = 1;
+
+	/// <summary>
+	/// Sandbox damage to the game's on Survive creatures: a sandbox M4 round (16) lands as 96, so a level 1 wanderer
+	/// (240) takes three body hits, or two on a crystal (×2) or the head (×1.5).
+	/// </summary>
+	[ConVar( "survive_damage_taken", Help = "Multiplier from sandbox damage to MG Survive damage on its creatures (default 6: a wanderer takes about 3 rifle body hits, 2 on a crystal)" )]
+	public static float DamageTaken { get; set; } = 6f;
+
+	/// <summary>
+	/// On top of <see cref="DamageTaken"/>, for the bosses with life (Gluttony, Aerial): at 1 Gluttony takes about 625
+	/// rifle rounds on the body, at the default 4 about 156 (Aerial about 78 on its weak points).
+	/// </summary>
+	[ConVar( "survive_boss_damage", Help = "Extra damage multiplier for MG Survive's Gluttony and Aerial, on top of survive_damage_taken (default 4: Gluttony takes about 156 rifle body hits)" )]
+	public static float BossDamage { get; set; } = 4f;
+
+	/// <summary>A hit on an ordinary head (the game's "weak" buff: +50%).</summary>
+	[ConVar( "survive_weak_damage", Help = "Damage multiplier for a hit on an MG Survive creature's head (default 1.5)" )]
+	public static float WeakDamage { get; set; } = 1.5f;
+
+	/// <summary>A hit on a crystal, a sac or the Gecko's and Aerial's weak points (the game's "very weak" buff: +100%).</summary>
+	[ConVar( "survive_very_weak_damage", Help = "Damage multiplier for a hit on an MG Survive creature's glowing crystal or sac, the Gecko's head or the Aerial's weak points (default 2)" )]
+	public static float VeryWeakDamage { get; set; } = 2f;
+
 	static SoldierSenses soldierTable, bossTable;
 	static bool read;
 

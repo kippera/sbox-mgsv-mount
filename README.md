@@ -24,7 +24,7 @@ installed): the player built from its clothing parts, base staff with faces from
 characters, Wanderers and their outfits, creatures, bosses and Metal Gears, each with a ragdoll. S3 gives all 145 of
 them Survive's own motion sets (or The Phantom Pain's animal sets it ships): they spawn standing and playing their idle
 (Metal Gear RAY, which has no looping clip, holds the settled end of its arrival), and turn into their ragdoll on the
-first hit. S3b makes the 49 Wanderers
+first hit (the NPCs and the killable bosses since 2026-12-21 only once their health runs out). S3b makes the 49 Wanderers
 and the Spider, Mimic and Gecko into NPCs that wander, notice you by Survive's own sight and hearing tables, come to
 look and go for you. S3c makes them attack, each kind in its own way with the game's own attack clips (swipes, grabs,
 charging blows, the Shell's crystal slam, the Bomber's blast, the Spider's pounce, the Mimic's tail stab and leap, the
@@ -573,8 +573,8 @@ hearing ranges and weather rates are the game's and the rest is ours (`WandererP
 - Each looks four times a second at its own moment, so a crowd doesn't scan on one frame, and its engine senses
   layer scans players only (not the other NPCs). The engine turns an NPC into its path only above 20 in/s, so a
   wanderer shambling at 21 turns itself below that. `mgsv_ai_debug 1` shows its
-  mood, meter and cone, and the spot it is going to look at; `mgsv_ai_weather` applies to it too. The first hit still
-  drops it as a ragdoll.
+  mood, meter and cone, and the spot it is going to look at; `mgsv_ai_weather` applies to it too. It drops as a ragdoll
+  when its life runs out (see "Health and weak points" below).
 
 Known gaps (S3b): no reactions or limb loss (3d); the Metal Gears stay as they were; no lying wanderers that rise;
 the wanderers don't alert each other (only the Siren camera does, S3c); each one carries a navigation agent and the
@@ -641,6 +641,21 @@ Ranges are from its centre to yours. The human-sized wanderers close in to about
   that throws you back is also tagged "explosion", which the sandbox player is pushed away by. Only the player's side
   is hurt (players, Diamond Dogs staff and other NPCs a wanderer is hostile to), never another wanderer or creature,
   and the Bomber's blast neither. Gunfire rounds, missile launches and the blast are heard by other NPCs like a gunshot.
+- **A grab pins you** (`SurviveWanderer.Hold`, `GrabSettings`), much as the sandbox's barnacles hold their prey: the
+  host keeps who is held, how far in front (where they were caught, 0.8 m up to the grab's reach) and the grab's
+  longest hold, all synced, and the held player's own machine (their movement is simulated there) stops their walking,
+  jumping and falling every physics tick and pulls them to that point in front of the grabber, at the height they were
+  caught (no higher than the grabber's feet when caught mid-jump; 8 times the offset a second, at most 160 inches a
+  second). Their look and their weapon are left alone, so
+  they can shoot or hit the grabber, and any hurt makes it let go. Pressing Jump, Use or Attack 6 times
+  (`mgsv_ai_grab_escape`, 0: no struggling free) breaks free: their machine counts the presses and tells the host,
+  which lets go; the grabber then makes no attack for 1.5 s (`mgsv_ai_grab_stagger`) and no grab for 2.5 s. Both are
+  the host's values. Every end of a hold goes through one release (`ReleaseHold`): held long enough, struggled free,
+  hurt, the schedule ended, the victim dead or out of reach (teleported, respawned), the grabber disabled, removed or
+  dropped as a ragdoll. The pin is only applied while the synced hold says so, so it needs no undoing, and the held
+  machine also stops on its own a second past the grab's longest hold. An NPC victim (a Diamond Dogs soldier) is
+  carried (`BaseNpc.StartCarry`, which lets go of its mover) and pulled to the same point by the host through its
+  body's velocity, as the barnacles pull theirs, until the hold ends. `mgsv_ai_debug 1` logs each hold and why it ended.
 - **Guns and launchers** (`SurviveGuns`, `MuzzlePoint`): a burst or a missile attack fires from muzzle points on the
   model's bones, taking turns, so the animation carries them. A weapon hung on the body is a chain of connection
   points: the Gecko's gatling (`gec0_rgun0`) and missile pod (`gec0_ltwo0`) are separate parts at its arms' `CNP_WP_R`
@@ -656,8 +671,8 @@ Ranges are from its centre to yours. The human-sized wanderers close in to about
   up), with its box shrunk to the lure (0.9 m). Buried it sees nothing, doesn't move and doesn't stir for footsteps:
   the lure waits for someone to come close. Someone stepping within 2.3 m (across the ground, about level) is grabbed
   from under the floor: it turns unseen to face them and a tendril shoots 2.2 m along the floor from the hole (#16,
-  25 f, baked where the game puts it, as the lure is; its end held while it holds on). Caught, they are bitten every
-  0.8 s until they pull 2.7 m away or 2.4 s pass; caught or missed, it then flips up out of its hole (#4, 40 f) and
+  25 f, baked where the game puts it, as the lure is; its end held while it holds on). Caught, they are pinned where
+  the tendril caught them and bitten every 0.8 s until they struggle free, it is hurt or 2.4 s pass; caught or missed, it then flips up out of its hole (#4, 40 f) and
   pulls its tail out (#21, 34 f) and goes for them. Someone lingering within 3 m out of reach for 2 s, a gunshot within
   6 m, a Siren camera's alarm or a hit brings it out without grabbing (a hit also lets go of whoever it holds), facing
   what woke it, then it goes for whoever came close or hit it, or to look at the noise; a hit while buried, grabbing
@@ -737,8 +752,8 @@ Ranges are from its centre to yours. The human-sized wanderers close in to about
     a millimetre on the level; in height they part by -1.6 to +2.6 m through the walk (+2.2 to +2.8 m in the idle, as
     the clips have them), and each segment's middle stays within 5 m of the head's path. A segment that drops (hit)
     leaves those behind it standing where they are, idling (taken off the moving root, removed with the character).
-  - Both: they hurt only the player's side; their per-bone boxes follow the bones as the root moves; the first hit still
-    turns a part into its ragdoll. `mgsv_ai_debug 1` shows the state and speed.
+  - Both: they hurt only the player's side; their per-bone boxes follow the bones as the root moves; Gluttony drops as its
+    ragdoll when its life runs out, the Lord of Dust can't be hurt (see "Health and weak points" below). `mgsv_ai_debug 1` shows the state and speed.
 - **Shagohod's clips**: its archive holds summon clips only (Shagohod_layers: idle #3, its only loop, with the launcher
   raised; launcher raise #0; rampage runs #2 and #5; arrival and departure #1 and #4), so its drive is a stretch of the
   rampage run #5, frames 609-705 (the screws turning at speed, launcher down, the two ends 6 cm apart), baked as a loop
@@ -779,9 +794,9 @@ Ranges are from its centre to yours. The human-sized wanderers close in to about
     only when an optional local list was present at build time (`Assets/dictionary/local/survive_wwnames.txt`, the
     wwiser-utils list for Survive, git-ignored).
 
-Known gaps (S3c): no hit reactions (3d), so any shot still drops a wanderer mid-swing; a grab doesn't hold the player
-in place (holding needs the sandbox game's own controller), it only bites while you stay close; the Mimic's ground grab
-doesn't slow or root you as the game's does, its tendril holds still while it holds on (no hold loop is known), and
+Known gaps (S3c): no hit reactions (3d): a shot it lives through only stops its swing; a held player is pulled
+to the grab point but neither turned to face the grabber nor shown a struggle prompt, and nothing plays on the player's
+body; the Mimic's tendril holds still while it holds on (no hold loop is known), and
 the emerge clip starts from the lure pose, so the tendril snaps back as it comes out; the Mimic
 only goes back under at the spot it was put (where it can find a path to it), and something waking it while it burrows
 cuts straight to the emerge clips; no Gecko poison gas, no summoned wanderers;
@@ -796,14 +811,33 @@ Aerial's icicles have no effect, so their flight and burst stay debug lines);
 Shagohod's jets are debug lines too (drawn wherever the overlay shows), it drives level (no pitch or roll on slopes),
 passes through anything lower than 1.8 m, moves by setting its position (it doesn't push the player; the ram's
 knockback does), its drive loop is a slowing stretch of a run played at a third of its speed, and it pops between
-the drive (launcher down) and the idle (raised) unless the taunt raises it first; one hit still drops it, as any statue;
+the drive (launcher down) and the idle (raised) unless the taunt raises it first; it can't be hurt, as in the game;
 Gluttony and the Lord of Dust walk level (no pitch on slopes) and set their position (they push the player only through
 their bone boxes); the Lord of Dust's segments are placed on each machine from the head's movement (not synced), its
 segments cut corners a little on bends (straight 49 m chords of a curved path), it can't turn to face anyone it has
 walked past without circling, and its hanging joints still part in height through the walk as the clip has them; the
-Bomber leaves its body behind
-rather than bursting, and isn't spared by a stab in the back; no fence or barricade attacks (the in-place pounding
+Bomber's head sac bursts but its body drops whole as a ragdoll, and it isn't spared by a stab in the back; no fence or barricade attacks (the in-place pounding
 clips exist); every number above is our tuning (no data file carries them).
+
+Health and weak points (built 2026-12-21, offline only). Survive's wanderers, creatures and bosses have the game's own
+life and defence, from its `SsdNpcLevelParameters.param` (`SurviveVitals`; values and sources in
+`docs/SURVIVE_RESEARCH.md`, "Health and weak points"): a plain wanderer 240 at level 1, the Dasher 480, the Bomber 720,
+the armoured wanderers 600 with five times the defence, the Shell 960 and the infected Seth 6000 (their crystal arms
+ten and fifty times as hard), the Spider 100, the Mimic and Siren camera 160, Gluttony and Aerial 20000 (three times
+the defence). Life grows with `survive_npc_level` (1-99) as the game's does: 3% a level for wanderers, 5% for the
+rest. The Gecko has no entry and gets a guessed 4000; the Lord of Dust, REX and the Shagohod have no life in the game
+and can't be hurt. The sandbox's damage is scaled by `survive_damage_taken` (6: a rifle round does 96, three body hits
+for a wanderer), and on Gluttony and Aerial also by `survive_boss_damage` (4: Gluttony takes about 156 rifle rounds on
+the body rather than 625). Wanderers and the Gecko are shot on hitboxes built from their ragdoll bodies, as the soldiers
+are (`SurviveHitboxes`): the head is weak (x1.5, `survive_weak_damage`), and the glowing crystals on a wanderer's head
+and back, the Bomber's head sac and the Gecko's head are very weak (x2, `survive_very_weak_damage`); the crystals are
+found in each model's own glowing meshes, so every wanderer type's sit where its model has them. The creatures with
+no weak point (the Spider, the Mimic, the Siren camera) are shot on their box as a whole, as before. A hit it lives
+through stops its attack and turns it on whoever fired. The Bomber goes off from its head sac (the bone the game plays
+its "EXP_Head" on), which bursts: the sac's meshes are split into a body group of their own and hidden on every
+machine, in the ragdoll too. Gluttony's head and Aerial's four glowing dome quarters (from their `.tgt` files) are
+weak points found by where a hit lands on their bone boxes; at no life a boss stops, dissolves and drops as its
+ragdoll. Not done: limb and part life (breaking a Shell's arm, Aerial's films over its weak points), hit reactions.
 
 Known gaps (sounds): only the creatures' own animation sounds: no weapon, impact, explosion, ambience or music
 sounds, no voice lines (the effects post their own few sounds; the "fx" motion events are read past, not played); footsteps
@@ -874,7 +908,8 @@ weapon and body part.
   builds every character, `CATALOG_BUILD=all` all of them, `CATALOG_RENDER=a,b CATALOG_OUT=dir` exports renders, with
   `RENDER_CHOICES="headgear=2;gas mask=1"` and `RENDER_MATERIAL="skin 4"` picking body and material groups;
   `CATALOG_TSV=path` writes one line per built character for diffing two builds' default outfits),
-  `ATTACH=1` (connection points and the models hung at them) and `DRESS=1` (white-placeholder models and their dressing);
+  `ATTACH=1` (connection points and the models hung at them), `DRESS=1` (white-placeholder models and their dressing) and
+  `VITALS=1` (Survive: each character's life at levels 1 and 99, defence, hit areas and weak points, the Bomber's sac);
   for animation `MOTION=1` (every `.frig`, `.mtar` and clip decoded and checked), `MOTIONCAT=1` (the core clip sets and
   which set each character gets) and `POSE=1` (animation space checks; `POSE_CLIP=core#idle POSE_FRAMES=quarters
   POSE_OUT=dir` exports posed frames for rendering, `POSE_BAKE=all` decodes every character's clips as the mount does);

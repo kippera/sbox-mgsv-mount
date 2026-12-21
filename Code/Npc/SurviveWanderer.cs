@@ -18,7 +18,8 @@ public enum WandererMood { Calm, Curious, Hunting }
 /// part); losing them, it goes to where they were. A sentinel (the Siren camera) flies (<see cref="SurviveFlyer"/>): it
 /// patrols about where it was put, follows whoever it has seen at a distance, watching them, and raises the alarm. The Mimic waits buried as a lure, grabs from under the floor whoever steps close, and
 /// comes out (the Burrow part).
-/// The first hit drops it as a ragdoll (3d brings reactions; a buried Mimic comes out instead); a Bomber blows up as it drops.
+/// It has the game's life and weak points and dies when its life runs out (the Damage part); a buried Mimic comes out
+/// for a hit instead, and a Bomber blows up when hurt.
 /// How fast it walks, runs and turns, what kind it is and how it attacks come from its <see cref="WandererProfile"/>.
 /// </summary>
 [Title( "Survive Wanderer" ), Category( "Metal Gear Survive" ), Icon( "visibility" )]
@@ -47,7 +48,7 @@ public sealed partial class SurviveWanderer : BaseNpc
 	/// <summary>True for one that flies (the Siren camera, <see cref="SurviveFlyer"/>): it moves and turns by its flyer, never on the navigation mesh.</summary>
 	internal bool Flies => ( flyer ??= GetComponent<SurviveFlyer>() ).IsValid() && flyer.Steers;
 
-	/// <summary>The jointed version of its model, dropped in its place when it is hit.</summary>
+	/// <summary>The jointed version of its model, left in its place when it dies.</summary>
 	[Property] public CharacterRagdollSwitch Ragdoll { get; set; }
 
 	/// <summary>What it is about. Synced: every client picks its animation from it.</summary>
@@ -87,6 +88,7 @@ public sealed partial class SurviveWanderer : BaseNpc
 		nextScan = Game.Random.Float( 0f, ScanInterval );
 		StartBuried();
 		SurviveEffects.Preload( ProfileSet );
+		ApplyVitals();
 		base.OnStart();
 	}
 
@@ -190,44 +192,14 @@ public sealed partial class SurviveWanderer : BaseNpc
 		return false;
 	}
 
-	protected override void OnDamaged( IDamageable.DamageEvent damage )
-	{
-		base.OnDamaged( damage );
-		CancelAttack();
-		// A Mimic under the floor comes out for a hit rather than dropping
-		if ( Profile.Buried && ( IsProxy ? Burrow is BurrowState.Buried or BurrowState.Grabbing : HitUnderground( damage.DamageInfo ) ) ) return;
-		// The hit (host: every machine plays it)
-		if ( !IsProxy && Fleshy ) HitEffect( damage.DamageInfo );
-		// A Bomber goes off when it is hurt (shooting one sets it off, as in the game)
-		if ( !IsProxy && WandererSettings.Attack && Profile.BlastRadius > 0 ) Explode();
-		// Stage 3b: the first hit drops it, as in 3a; reactions come in 3d
-		if ( Ragdoll.IsValid() )
-		{
-			var info = damage.DamageInfo;
-			Ragdoll.ToRagdoll( info.Position, info.Impulse ?? Vector3.Zero );
-			// It dissolves as it drops, as the game's wanderers do (a Bomber has blown up instead)
-			if ( !IsProxy && Fleshy && Profile.BlastRadius <= 0 ) SurviveEffects.Broadcast( SurviveEffects.WandererDissolve, WorldPosition, WorldRotation );
-		}
-	}
-
-	/// <summary>A wanderer of flesh (not the Siren camera, not the Gecko machine): it bleeds and dissolves.</summary>
-	bool Fleshy => Profile.Kind != WandererKind.Sentinel && ProfileSet != "ssd_gekkou";
-
-	/// <summary>The wanderer's hit effect where the blow or round landed, facing back toward where it came from.</summary>
-	void HitEffect( DamageInfo info )
-	{
-		var at = info.Position.LengthSquared > 1f ? info.Position : WorldPosition + Vector3.Up * MathF.Max( EyeHeight * 0.7f, 10f );
-		var back = info.Origin - at;
-		var facing = back.LengthSquared > 1f ? Rotation.LookAt( back.Normal ) : WorldRotation;
-		SurviveEffects.Broadcast( SurviveEffects.WandererHit, at, facing );
-	}
-
 	protected override void OnUpdate()
 	{
 		base.OnUpdate();
 		UpdateHull();
+		ApplySac();
 		Animate();
 		UpdateSightLine();
+		UpdateStruggle();
 		if ( SoldierSettings.Debug ) DrawDebug();
 	}
 

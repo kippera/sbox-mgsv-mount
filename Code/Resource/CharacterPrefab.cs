@@ -25,7 +25,8 @@ namespace FoxEngine.Resource;
 /// bones that move with it (<see cref="CharacterBoneColliders"/>), so you can walk between its legs and shots hit only its
 /// body.
 /// Survive's Aerial and REX attack from where they stand (<see cref="SurviveBoss"/>); Gluttony and the Lord of Dust walk
-/// (below).</item>
+/// (below). Survive's bosses don't drop at the first hit: Gluttony and Aerial have the game's life and drop when it runs
+/// out, the Lord of Dust, REX and the Shagohod can't be hurt.</item>
 /// <item>A creature that flies (<see cref="FlyerProfiles"/>: the Siren camera, Aerial) is baked as stored and gets a
 /// <see cref="SurviveFlyer"/> that holds it in the air and flies it, with no navigation; its box sits about its body (Aerial,
 /// huge, has the boxes on its bones instead).</item>
@@ -64,7 +65,7 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 			// Huge ones first, animated or not: a standing box on a moving body is capped at a person's size. One that moves by
 			// itself (Shagohod, Gluttony, Lord of Dust) is such a statue too, whatever its size
 			else if ( standing is { IsError: false } && ragdoll is { IsError: false } && ( standing.Bounds.Size.z > HugeHeight || idle && MachineProfiles.Find( set?.Name ) is not null ) )
-				Statue( go, standing, ragdoll, idle, recipe.Id, set?.Name );
+				Statue( go, standing, ragdoll, idle, recipe.Id, set?.Name, Host.Game == FoxGame.Survive ? SurviveVitals.Find( recipe ) : null );
 			else if ( wanderer is not null && idle && ( wanderer.Kind == WandererKind.Sentinel || HasAnimation( standing, MotionRoles.Walk ) ) ) Wanderer( go, title, standing, ragdoll, wanderer );
 			else if ( idle ) Standing( go, standing, ragdoll );
 			else if ( ragdoll is { IsError: false } ) Ragdoll( go, ragdoll );
@@ -132,9 +133,11 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 	/// One whose set has attacks (<see cref="BossProfiles"/>: Gluttony, Aerial, Lord of Dust, REX, Shagohod) gets a
 	/// <see cref="SurviveBoss"/> on the root. One that moves (<see cref="MachineProfiles"/>) also gets a
 	/// <see cref="SurviveMover"/> on the root, which moves it (a chain's head, and the rest with a <see cref="SurviveChain"/>);
-	/// where it can't move, the mover parks it and the boss turns it as a statue.
+	/// where it can't move, the mover parks it and the boss turns it as a statue. A boss with life (Gluttony, Aerial) takes
+	/// the hits on its parts and dies when it runs out; one without (Lord of Dust, REX, Shagohod) can't be hurt: its parts'
+	/// switches pass their hits to it rather than dropping (<see cref="SurviveBoss"/>'s Damage part).
 	/// </summary>
-	static void Statue( GameObject go, Model model, Model ragdoll, bool idle, string recipeId, string set )
+	static void Statue( GameObject go, Model model, Model ragdoll, bool idle, string recipeId, string set, SurviveVitals vitals )
 	{
 		var chain = CharacterChains.Find( recipeId );
 		var parts = new List<SkinnedModelRenderer>();
@@ -156,6 +159,8 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 		var boss = go.AddComponent<SurviveBoss>();
 		boss.ProfileSet = set;
 		boss.Parts = parts;
+		// Its life (Gluttony, Aerial), or none: the Lord of Dust, REX and the Shagohod can't be hurt
+		boss.VitalsId = vitals?.Id;
 		if ( flyer is not null )
 		{
 			var flying = go.AddComponent<SurviveFlyer>();
@@ -332,7 +337,17 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 		float metre = SoldierSettings.Metre;
 		float walk = profile.Walk * metre, run = profile.PursuitSpeed * metre;
 		float height, radius;
-		var hull = go.AddComponent<BoxCollider>();
+		// With hitboxes (SurviveHitboxes: its crystals and weak points) the hull goes on a child tagged "playercontroller", as
+		// the soldier's: it blocks players and props, the sandbox's guns trace past it onto the hitboxes. Without (no weak
+		// point: the Spider, the Mimic, the Siren camera), it is the hull that is shot, on the root as before
+		bool hitboxes = SurviveHitboxes.For( model.ResourcePath ) is { Hitboxes: true };
+		var hullObject = go;
+		if ( hitboxes )
+		{
+			hullObject = new GameObject( go, true, "Hull" );
+			hullObject.Tags.Add( "playercontroller" );
+		}
+		var hull = hullObject.AddComponent<BoxCollider>();
 		if ( profile.Human )
 		{
 			// As the soldier: a person's height and a narrow box
@@ -397,6 +412,13 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 		renderer.Sequence.Looping = true;
 		renderer.Sequence.Blending = true;
 
+		if ( hitboxes )
+		{
+			var areas = go.AddComponent<ModelHitboxes>();
+			areas.Renderer = renderer;
+			areas.Target = go;
+		}
+
 		var wanderer = go.AddComponent<SurviveWanderer>();
 		wanderer.DisplayName = title;
 		wanderer.Faction = Factions.Monster;
@@ -409,7 +431,10 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 		wanderer.StopDistance = 1.5f * metre + ( profile.Human ? 0f : radius );
 		wanderer.AttackDistance = profile.Approach * metre;
 		wanderer.EyeHeight = profile.Human ? MathF.Max( height - 6f, 40f ) : MathF.Max( height * 0.85f, 8f );
-		wanderer.Health = wanderer.MaxHealth = 1000;
+		// The game's life (SurviveVitals) at level 1; the host sets it again at survive_npc_level as it spawns
+		var vitals = Host.Game == FoxGame.Survive ? SurviveVitals.Find( recipe ) : null;
+		wanderer.VitalsId = vitals?.Id;
+		wanderer.Health = wanderer.MaxHealth = vitals is { Killable: true } ? vitals.LifeAt( 1 ) : 1000;
 		if ( flyer is not null )
 		{
 			// It sees and fires from its body, about its origin

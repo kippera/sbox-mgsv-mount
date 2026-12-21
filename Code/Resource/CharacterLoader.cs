@@ -61,6 +61,9 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 		return null;
 	}
 
+	/// <summary>A Survive creature's health and weak points (<see cref="SurviveVitals"/>), or null.</summary>
+	SurviveVitals Vitals => Host.Game == FoxGame.Survive ? SurviveVitals.Find( recipe ) : null;
+
 	/// <summary>The one-choice body group holding the meshes every outfit draws, when a character has body groups.</summary>
 	const string BaseGroup = "body";
 
@@ -73,6 +76,8 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 		try
 		{
 			geometry = Builders.For( Host ).Build( recipe );
+			// The Bomber's head sac in a body group of its own, so it can burst (the ragdoll too, so it stays burst)
+			if ( Vitals?.Id == "bomber" ) SurviveSac.Separate( geometry );
 			layout = CharacterRagdoll.Build( geometry );
 		}
 		catch ( Exception e )
@@ -174,6 +179,9 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 		// A soldier's hit areas (stage 3d): flesh, or metal under his helmet and armour
 		if ( !ragdoll && clips is { Count: > 0 } && clips.Any( c => c.Name == MotionRoles.Notice ) )
 			SoldierHitboxes.Add( builder, geometry, layout, recipe, Path, ToEngine );
+		// A Survive creature's hit areas and weak points (its glowing crystals and sacs)
+		else if ( !ragdoll && Vitals is { } vitals )
+			SurviveHitboxes.Add( builder, geometry, layout, vitals, Path, ToEngine );
 		int baked = 0;
 		if ( clips is { Count: > 0 } )
 		{

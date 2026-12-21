@@ -195,10 +195,68 @@ RAY's arrival end as idle (`MotionClipRef.HeldFrame`); Shagohod's set adds a dri
 (`MotionClipRef.RangeStart`/`RangeEnd`) and the launcher raise, every clip turned to face the front
 (`MotionClipRef.FaceForward`), and it drives (`MachineProfiles`, `SurviveMover`); a new `ssd_bomber`
 set (zmb2) adds the Bomber's slam over the wanderer set; the Siren camera gets a sentinel profile. `SENSES=1` lists
-every attack and checks its roles and frames; `MOTIONCAT=1` checks each attack clip's length against its archive.
+every attack and checks its roles and frames; `MOTIONCAT=1` checks each attack clip's length against its archive. A grab that
+lands pins whoever it caught (`SurviveWanderer.Hold`, after the way the sandbox's barnacles hold prey): the host syncs
+who is held and where, and the held player's own machine stops their movement and pulls them to the grab point in
+front of the grabber, leaving their look and weapon free; pressing Jump, Use or Attack 6 times (`mgsv_ai_grab_escape`)
+breaks free and staggers the grabber, any hurt makes it let go, and every end of a hold goes through one release.
 
-Open for the owner: reading the motion events at load time instead of the written-in hit frames; the grab holding the
-player in place (needs the sandbox game's controller); the Mimic's ground grab slowing or rooting you; Gecko gas, Aerial
+Open for the owner: reading the motion events at load time instead of the written-in hit frames; the game's struggle
+prompt and the held player's camera turned to the grabber (the pin leaves both alone); Gecko gas, Aerial
 icicles, Lord of Dust summoning wanderers; fence and barricade pounding (Zombie_layers #54, #210 and other in-place
 strikes); the Dasher's leap (#45 into #145) and dive tackles as more Dasher patterns; crawler attacks once lying
 wanderers exist (3d).
+
+## Health and weak points (2026-12-21)
+Where the numbers come from (read offline; raw dumps and the decoder stay out of the project):
+- **`SsdNpcLevelParameters.param`** holds every enemy's life, defence and level rates. It is encrypted: Blowfish in ECB
+  mode with a 16-byte key found in `mgv.exe`, then zlib, then JSON. The key and the decoder are not in this repository;
+  the values below are written into `Code/Formats/SurviveVitals.cs` by hand, naming the file as their source.
+- **Life at level 1** (`baseParam`): wanderer (zmb4) 240, Shell (zmb1) 960, infected Seth (mbs2/mbs3) 6000, Dasher
+  (zmb5) 480, Bomber (zmb2) 720, armoured (`baseParam_armor`) 600, the Pack, WCS and XOF wanderers (zmb10-12) 240,
+  Spider (isc2) 100, Mimic (isc0) 160, Siren camera (isc3) 160, Gluttony (bss0) 20000, Aerial (bss1) 20000.
+- **Level scaling** (levels 1 to 99): life × (100 + rate × (level − 1)) / 100, rate 3 for the zombie types and 5 for
+  the rest (checked against every row: a level 99 wanderer has 946, Gluttony 118000).
+- **Defence**: damage × 1000 / defence. Shell: right arm 10000, legs 2000; Seth: right arm 50000, legs 3000; armoured
+  5000 everywhere; Gluttony and Aerial 3000. The insects have 0, read as 1000 (no change). The Siren camera's defence
+  rate grows with level from a base of 0, so it stays at 1000 here.
+- **Weak points**: the game's buffs are "weak" (+50%) and "very weak" (+100%). The `.tgt` target files place them:
+  Gluttony `Head` on `SKL_201_NECK` (a 0.75 m sphere, weak), Aerial `WeakPointLF/RF/LB/RB` on `SKL_013_HEAD` (boxes
+  1.3 × 2.3 × 1.3 m at ±0.503, 0.76, ±0.482, very weak), the Gecko `Weak_Head` on `SKL_007_HEAD`. A wanderer's `.tgt`
+  `Head` sphere (0, 0.63, 0.03) is the whole head, not the crystal.
+
+What the mount infers:
+- **Crystals and sacs come from the meshes.** The glowing (emissive) batches of each wanderer model are its crystals
+  and sacs: each becomes a box over the vertices its triangles use (under 4 cm skipped), on the bone that carries most
+  of their weight, named "head" or "back" by whether it sits above `SKL_003_NECK` (`SurviveWeakPoints.FromMesh`). So
+  each wanderer type's crystals sit where its model has them (a plain wanderer: a head crystal on `SKL_004_HEAD` and
+  a back crystal on `SKL_002_CHEST`; the Pack's big head crystal is weighted to the chest, so its box follows the chest).
+  The written table is used only where a model has no glowing mesh.
+- **zmb7 is the armoured wanderer** (catalogued as "Armored wanderer" and "Armored gunner"), so it gets the armoured
+  row (600, defence 5000), not the plain 240.
+- **The Gecko has no row**: 4000 is a guess (with the 5% rate); marked `Guess` in the code and in `VITALS=1`.
+- **The Lord of Dust (kij0), REX, RAY and the Shagohod have no life**: they can't be hurt.
+- **Sandbox damage to the game's**: × `survive_damage_taken` (6). A sandbox rifle round (16) lands as 96: a level 1
+  wanderer takes 3 body hits or 2 on a crystal or the head, the Shell 10 (5 on a crystal), the armoured wanderer about
+  32 on its plates. The bosses would be long fights at that alone (Gluttony about 625 rifle rounds on the body, 417 on
+  the head; Aerial about 312 on its weak points), so their hits are also × `survive_boss_damage` (4): Gluttony about
+  156 rounds on the body (104 on the head), Aerial about 78 on its weak points.
+- **Hit areas**: wanderers and the Gecko get model hitboxes from their ragdoll bodies (`SurviveHitboxes`),
+  tagged `ssd_head`, `ssd_body`, `ssd_arm_l`, `ssd_arm_r`, `ssd_leg` (not the sandbox's `head` tag, which doubles NPC
+  damage) plus `weak` on the head, and a box per crystal or sac tagged `veryweak`; their box moves to a child tagged
+  `playercontroller`, which the sandbox's guns pass. The Spider, the Mimic and the Siren camera have no weak point and
+  get no hitboxes: they are shot on their box, the buried Mimic on its box shrunk to the lure. The bosses are shot on their bone
+  boxes; their weak points are found by putting the hit position in the bone's space as it stands (8 in of slack).
+- **The Bomber's head sac** is the triangles mostly weighted to `SKL_050_NECK`, `SKL_051_NECK` and their children
+  (`SurviveSac`): split into a "head sac" body group (intact, burst) in both the standing and the ragdoll model. The
+  game plays its `EXP_Head` effect on `SKL_050_NECK`; the blast and its damage centre there, and the group switches to
+  burst on every machine (synced) before the ragdoll copies it. Offline: 4380 triangles from three meshes, 0.48-1.31 m
+  above the waist, 1.22 m wide.
+
+`VITALS=1 GAME=survive` lists each character's life at levels 1 and 99, defence, hit areas and every weak point
+(bone found, offset, size, mesh vertices inside) and fails on a weak point off its bone or out of the mesh: 59
+characters of 19 kinds, 110 weak points, 0 failures.
+
+Unknowns and left out: part and limb life (the game's `maxLimbLife`, breaking the Shell's and Seth's crystal arms);
+Aerial's films that close over its weak points; the Gecko's life and the defence of its armour; hit reactions (the
+Survive sets have no flinch clips); the death effects of the bosses (they use the wanderers' dissolve).

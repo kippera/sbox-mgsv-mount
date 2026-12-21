@@ -192,7 +192,8 @@ public sealed partial class SurviveWanderer
 		if ( hullLow == low ) return;
 		if ( hull is null )
 		{
-			hull = GetComponent<BoxCollider>();
+			// On the root, or on the "Hull" child when the model has hitboxes (CharacterPrefab)
+			hull = GetComponentInChildren<BoxCollider>();
 			if ( !hull.IsValid() ) return;
 			hullCentre = hull.Center;
 			hullScale = hull.Scale;

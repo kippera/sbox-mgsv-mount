@@ -22,9 +22,10 @@ namespace FoxEngine.Npc;
 /// and are carried by a lunge's root travel; the Lord of Dust's other segments follow its head (<see cref="SurviveChain"/>).
 /// Parked (no open ground), it is a statue like the others, without the ram.
 /// One that flies (Aerial) has a <see cref="SurviveFlyer"/>: it flies and turns it, and swoops it in for its pierce.
+/// Gluttony and Aerial have the game's life and die when it runs out; the others can't be hurt (the Damage part).
 /// </summary>
 [Title( "Survive Boss" ), Category( "Metal Gear Survive" ), Icon( "warning" )]
-public sealed class SurviveBoss : Component
+public sealed partial class SurviveBoss : Component
 {
 	/// <summary>The motion set whose <see cref="BossProfiles"/> attacks it uses ("ssd_gluttony" ...).</summary>
 	[Property] public string ProfileSet { get; set; }
@@ -75,10 +76,13 @@ public sealed class SurviveBoss : Component
 		flyer = GetComponent<SurviveFlyer>();
 		SurviveEffects.Preload( ProfileSet );
 		chain = GetComponent<SurviveChain>();
-		if ( Parts is { Count: > 0 } && Parts.TrueForAll( part => part.IsValid() ) ) return;
-		var found = new List<SkinnedModelRenderer>( GetComponentsInChildren<SkinnedModelRenderer>( true, true ) );
-		found.Sort( ( a, b ) => Front( b ).CompareTo( Front( a ) ) );
-		Parts = found;
+		if ( !( Parts is { Count: > 0 } && Parts.TrueForAll( part => part.IsValid() ) ) )
+		{
+			var found = new List<SkinnedModelRenderer>( GetComponentsInChildren<SkinnedModelRenderer>( true, true ) );
+			found.Sort( ( a, b ) => Front( b ).CompareTo( Front( a ) ) );
+			Parts = found;
+		}
+		StartDamage();
 	}
 
 	float Front( SkinnedModelRenderer part ) => part.GameObject == GameObject ? float.MaxValue : WorldTransform.PointToLocal( part.WorldPosition ).x;
@@ -87,6 +91,7 @@ public sealed class SurviveBoss : Component
 	{
 		AnimateParts();
 		if ( IsProxy ) return;
+		if ( Dead ) { UpdateDead(); return; }
 		var head = Head;
 		if ( !head.IsValid() ) return;
 		attacks ??= BossProfiles.Find( ProfileSet );

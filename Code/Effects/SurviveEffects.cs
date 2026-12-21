@@ -56,11 +56,12 @@ public static class SurviveEffects
 	{
 		switch ( set )
 		{
-			case "ssd_wanderer": case "ssd_dasher": case "ssd_mimic": return new[] { WandererHit, WandererDissolve };
+			case "ssd_wanderer": case "ssd_dasher": case "ssd_shell": case "ssd_mimic": case "ssd_spider": return new[] { WandererHit, WandererDissolve };
 			case "ssd_bomber": return new[] { WandererHit, BomberExplosion };
 			case "ssd_gekkou": return new[] { GatlingFlash, MissileLaunch, MissileExplosion };
 			case "ssd_kaiju": return new[] { DustBreath, DustStamp };
-			case "ssd_gluttony": return new[] { GluttonyBite, GluttonySweep };
+			case "ssd_gluttony": return new[] { GluttonyBite, GluttonySweep, WandererDissolve };
+			case "ssd_aerial": return new[] { WandererDissolve };
 			case "ssd_rex": return new[] { GatlingFlash, MissileLaunch, RexMissileExplosion, RexLaser };
 			case "ssd_shagohod": return new[] { GatlingFlash };
 			case "ssd_sirencamera": return new[] { SightLine, GatlingFlash };
