@@ -65,7 +65,9 @@ public sealed class MgsvWalker : Component
 	float compression, airTime, rollHold, yawSpeed;
 	bool fallen;
 	string shownGait;
-	float lastTime;
+	float lastTime, gaitClock;
+	Sandbox.Animation.Graph graph;
+	bool graphTried;
 
 	protected override void OnStart()
 	{
@@ -220,11 +222,23 @@ public sealed class MgsvWalker : Component
 		if ( shownGait != Gait )
 		{
 			shownGait = Gait;
-			renderer.Sequence.Name = Gait;
-			renderer.Sequence.Looping = true;
+			gaitClock = 0f;
 			lastTime = 0f;
+			if ( !VehicleGraph.Use( renderer, ref graph, ref graphTried ) )
+			{
+				renderer.Sequence.Name = Gait;
+				renderer.Sequence.Looping = true;
+			}
 		}
-		renderer.Sequence.PlaybackRate = GaitRate;
+		// Faded from gait to gait by its graph (else cut from clip to clip)
+		if ( VehicleGraph.Use( renderer, ref graph, ref graphTried ) )
+		{
+			renderer.Parameters.Set( "gait", Gait );
+			renderer.Parameters.Set( "acting", true );
+			renderer.PlaybackRate = GaitRate;
+		}
+		else renderer.Sequence.PlaybackRate = GaitRate;
+		gaitClock += Time.Delta * GaitRate;
 		Footfalls();
 		// The pieces ride their bones as the clip moves them
 		for ( int i = 0; i < Pieces.Count && i < PieceBones.Count && i < PiecePlaces.Count; i++ )
@@ -240,7 +254,7 @@ public sealed class MgsvWalker : Component
 	{
 		if ( Application.IsDedicatedServer || rig is null || !rig.ClipSounds.TryGetValue( Gait, out var sounds ) || sounds.Count == 0 ) return;
 		if ( !rig.ClipLengths.TryGetValue( Gait, out var length ) || length <= 0f ) return;
-		float now = renderer.Sequence.Time % length;
+		float now = gaitClock % length;
 		float before = lastTime;
 		lastTime = now;
 		bool wrapped = now < before;

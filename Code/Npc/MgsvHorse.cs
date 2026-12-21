@@ -221,22 +221,38 @@ public sealed class MgsvHorse : Component
 
 	string shownGait;
 	int shownAct;
-	float lastTime;
+	float lastTime, gaitClock;
+	Sandbox.Animation.Graph graph;
+	bool graphTried;
 
 	protected override void OnUpdate()
 	{
 		if ( !renderer.IsValid() ) return;
 		bool once = HorseRoles.IsOnce( Gait );
+		bool replay = false;
 		if ( shownGait != Gait || once && shownAct != ActNumber )
 		{
+			replay = once && shownGait == Gait;
 			shownGait = Gait;
 			shownAct = ActNumber;
-			renderer.Sequence.Name = Gait;
-			renderer.Sequence.Looping = !once;
-			renderer.Sequence.Time = 0f;
+			gaitClock = 0f;
 			lastTime = -1f;
+			if ( !VehicleGraph.Use( renderer, ref graph, ref graphTried ) )
+			{
+				renderer.Sequence.Name = Gait;
+				renderer.Sequence.Looping = !once;
+				renderer.Sequence.Time = 0f;
+			}
 		}
-		renderer.Sequence.PlaybackRate = GaitRate;
+		if ( VehicleGraph.Use( renderer, ref graph, ref graphTried ) )
+		{
+			// Faded from gait to gait; the same once-played role again: acting dropped a frame
+			renderer.Parameters.Set( "gait", Gait );
+			renderer.Parameters.Set( "acting", !replay );
+			renderer.PlaybackRate = GaitRate;
+		}
+		else renderer.Sequence.PlaybackRate = GaitRate;
+		gaitClock += Time.Delta * GaitRate;
 		Sounds( once );
 		for ( int i = 0; i < Pieces.Count && i < PieceBones.Count && i < PiecePlaces.Count; i++ )
 		{
@@ -289,7 +305,7 @@ public sealed class MgsvHorse : Component
 	{
 		if ( Application.IsDedicatedServer || rig is null || !rig.ClipSounds.TryGetValue( Gait, out var sounds ) || sounds.Count == 0 ) return;
 		if ( !rig.ClipLengths.TryGetValue( Gait, out var length ) || length <= 0f ) return;
-		float now = once ? MathF.Min( renderer.Sequence.Time, length ) : renderer.Sequence.Time % length;
+		float now = once ? MathF.Min( gaitClock, length ) : gaitClock % length;
 		float before = lastTime;
 		lastTime = now;
 		if ( before < 0f ) before = -0.001f;

@@ -764,7 +764,9 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
     idle, the weapon-ready step and jog in eight directions (`rdywlk_*`, `rdyrun_*`: `f000`, `l045` ... `r135`; it
     takes the nearest to the way it's going, kept until the way is 10° into another's eighth so it doesn't flicker)
     and the roll on its feet's wheels
-    (`rol_mov_lp`, `rol_mov_high_lp`, `rol_idl_lp`), baked in place (`MotionCatalog` set `tpp_walkergear`).
+    (`rol_mov_lp`, `rol_mov_high_lp`, `rol_idl_lp`), baked in place (`MotionCatalog` set `tpp_walkergear`). They
+    play through an animation graph built from the same clips (`VehicleGraphLoader`), fading 0.3 s from gait to
+    gait.
   - Put together from the pieces its level files list: the Walker Gear with its front and side shields
     (`mgm1_shed0`, `mgm0_sids0/1`), the D-Walker with its head (`mgm1_head0`) and third arm (`mgm1_rarm0`). Both carry
     the gatling (`mgm0_mgun0`) in the right hand and the missile pod (`mgm0_towm0`) in the left (`CNP_awp_r`/`_l`).
@@ -795,7 +797,9 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
   - Its own ridden clips (`MotionCatalog` set `tpp_dhorse`, from `TppHorse2_layers.mtar`, clips `adsn_*`): idle and
     two idle fidgets, walk, walk back, turns on the spot, trot, canter and gallop with their leaning turns, rearing
     (`adsn_whiii`), dung, the jump and the fall. They are baked in place and paced by their own root travel (trot
-    4.0, canter 6.3, gallop 14.5 m/s).
+    4.0, canter 6.3, gallop 14.5 m/s). They play through an animation graph built from the same clips
+    (`VehicleGraphLoader`, `vehicle.ag` below the model, as the soldiers' is), fading 0.3 s from gait to gait
+    rather than cutting; its footfalls keep to the gait's own clock. Without the graph it cuts from clip to clip.
   - Riding is ours (the game's is in the executable). The stick steers where the view looks: the horse turns that way,
     more slowly the faster it goes, and on the spot from a stand. It canters by default, walks with Duck and gallops
     with Run. Jump clears about a metre at a trot or faster, and Walk (Alt) drops dung (standing). The rider keeps

@@ -72,6 +72,16 @@ internal sealed class VehicleLoader( VehicleDef def ) : ResourceLoader<FoxMount>
 		return null;
 	}
 
+	/// <summary>"vehicle.ag" below a walker or the D-Horse: its animation graph (<see cref="VehicleGraphLoader"/>).</summary>
+	protected override ResourceLoader ResolveChild( string name, out ResourceType type )
+	{
+		type = ResourceType.Model;
+		if ( def.GameRig is null && def.MotionSet is null || !name.Equals( VehicleGraphLoader.ChildName, StringComparison.OrdinalIgnoreCase ) ) return null;
+		type = ResourceType.AnimationGraph;
+		Func<string, bool> once = def.Code == "hrs" ? HorseRoles.IsOnce : _ => false;
+		return new VehicleGraphLoader( Path, once ) { Flags = ResourceFlags.DeveloperOnly };
+	}
+
 	protected override object Load()
 	{
 		var timer = System.Diagnostics.Stopwatch.StartNew();
@@ -205,6 +215,8 @@ internal sealed class VehicleLoader( VehicleDef def ) : ResourceLoader<FoxMount>
 		int baked = clips is { Count: > 0 } ? AnimationBaker.Add( builder, geometry, clips, problems, CharacterPose.RootMotion.InPlace ) : 0;
 		// Its footfalls and the like, posted by the clips' motion events (CreatureSounds)
 		if ( baked > 0 ) CreatureSoundLoader.Remember( Path, clips );
+		// ... and its animation graph, from the same clips (VehicleGraphLoader)
+		if ( baked > 0 ) VehicleGraphLoader.Remember( Path, geometry, clips, names );
 
 		// Collision: the game's boxes, its mass; bullets on the exact surface
 		builder.WithSurface( "metal" );
