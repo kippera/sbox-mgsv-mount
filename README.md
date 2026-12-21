@@ -808,6 +808,8 @@ backup exists, so mods don't leak into the mount. See `docs/STAGE0_RESEARCH.md`.
 5. Weapons: models, ammo GameResources, stats from the game's Lua tables.
 6. Vehicles: drivable jeeps, trucks and APCs from their vehicle setup files.
 
+Order since 2026-12-21: 5 (weapons), then 6 (vehicles), then 4 (maps) last.
+
 Metal Gear Survive follows the same stages (see `docs/SURVIVE_RESEARCH.md`): S0 readers and the mount, S1 props, S2
 characters (avatar parts, NPCs, Wanderers and other creatures; asset roots `/Assets/tpp` + `/Assets/ssd`), S3 animation
 (Survive's own motion sets), S3b wanderer behaviour, S3c attacks (all built, awaiting s&box test), S4 maps (Dite, Africa, base camp),
