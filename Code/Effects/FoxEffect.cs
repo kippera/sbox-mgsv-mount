@@ -154,7 +154,7 @@ public sealed class FoxEffect : Component
 		}
 
 		var effect = prepared.Effect;
-		playback = new VfxPlayback( effect, (uint)Game.Random.Int( 1, int.MaxValue ), Looping, FoxEffectSettings.MaxPerEffect )
+		playback = new VfxPlayback( effect, (uint)Game.Random.Int( 1, int.MaxValue - 1 ), Looping, FoxEffectSettings.MaxPerEffect )
 		{
 			MaySpawn = () => live < FoxEffectSettings.MaxTotal,
 			Spawned = OnSpawned,
@@ -336,7 +336,7 @@ public sealed class FoxEffect : Component
 		var bank = CreatureSoundLoader.BankFor( mount );
 		if ( bank is null ) return 0;
 		int played = 0;
-		var random = new Random( Game.Random.Int( 0, int.MaxValue ) );
+		var random = new Random( Game.Random.Int( 0, int.MaxValue - 1 ) );
 		foreach ( var sound in effect.Sounds )
 		{
 			if ( sound.Event is null ) continue;

@@ -117,7 +117,7 @@ public static class MgsvEffects
 		var prepared = FoxEffectLibrary.Get( mount, name, out _ );
 		if ( prepared is null || prepared.Effect.Sounds.Count == 0 ) return;
 		playing.RemoveAll( h => h is null || !h.IsValid() || !h.IsPlaying );
-		var random = new Random( Game.Random.Int( 0, int.MaxValue ) );
+		var random = new Random( Game.Random.Int( 0, int.MaxValue - 1 ) );
 		foreach ( var sound in prepared.Effect.Sounds )
 		{
 			if ( sound.Event is null ) continue;

@@ -95,7 +95,7 @@ public sealed partial class MgsvSoldier : Component.IAnimationEvent
 		uint id = SurviveSounds.EventFor( new ClipSoundEvent { WwiseEvent = wwise, AnimEvent = anim }, bank.Setup, bank.Soldier, bank.Library.HasEvent );
 		if ( id == 0 ) return;
 		List<WwisePlay> plays;
-		try { plays = bank.Player.Resolve( id, TppSounds.SoldierSwitches( Ground(), Step() ), new Random( Game.Random.Int( 0, int.MaxValue ) ) ); }
+		try { plays = bank.Player.Resolve( id, TppSounds.SoldierSwitches( Ground(), Step() ), new Random( Game.Random.Int( 0, int.MaxValue - 1 ) ) ); }
 		catch ( Exception ) { return; }
 
 		var root = Renderer.IsValid() ? Renderer.GameObject : GameObject;
