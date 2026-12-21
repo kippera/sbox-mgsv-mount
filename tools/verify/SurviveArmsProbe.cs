@@ -11,34 +11,38 @@ using FoxEngine.Formats;
 /// Survive's first-person arms (stage S5, <see cref="SurviveArms"/>), built offline as the mount builds them. Enabled with
 /// SURVIVE_ARMS=1 (GAME=survive).
 ///   SURVIVE_ARMS=1          for the male and female survivor: the arms model (base body, bare arm, sleeve; cut to the
-///                           arms), the hands' connection points; then every melee class and the bow: each clip it bakes
-///                           decoded, the view placed, and each weapon of the class in the hand (the off hand's grip
-///                           against the weapon's own point for it), the weapon in view at rest and in the blow; every gun
-///                           family a Survive gun uses: its clips (Survive's pl_rcvr archives, the slingshot's own),
-///                           the barrel along the view and the gun at rest in view
+///                           arms), the hands' connection points; then every melee class and the bow: its first-person
+///                           clips (SurviveFirstPerson) baked, each checked: the names and lengths the weapons play, the
+///                           hands on their targets, nothing within 4 in of the eyes, the pose carried from clip to clip,
+///                           and each weapon of the class in the hand: in view at rest and clear of the crosshair, the
+///                           off hand on the weapon's own left_hand point, every blow fastest and crossing the view in its
+///                           hit window, the charge and the full draw in view, the bow's arrow ahead and its nock drawn;
+///                           every gun family a Survive gun uses: its clips (Survive's pl_rcvr archives, the slingshot's
+///                           own), the barrel along the view and the gun at rest in view
 ///   SURVIVE_ARMS_SEX=m|f    one survivor only
 ///   SURVIVE_ARMS_ONLY=kind  one kind only (OneHanded, TwoHanded, Spear, Hammer, Bow, Gun, or a gun family "hg00")
-///   SURVIVE_ARMS_FRAMING, SURVIVE_ARMS_STANCE  other framings and stance moves to try (see below)
-///   SURVIVE_ARMS_TRACK=clip[/step],...  the hands and weapon tip in view through clips
+///   SURVIVE_ARMS_TRACK=clip[/step],...  the weapon's grip, the hands and the weapon's tip in view through clips
 ///   SURVIVE_ARMS_OUT=dir    untextured OBJs of the arms with the weapon in hand, in view space (camera at the origin
 ///                           looking down +X, up +Z), for QA renders outside the project:
-///   SURVIVE_ARMS_FRAMES=a,b clip:frame or clip:first-last/step per kind (default idle:0 and the blow's middle); "all"
-///                           for every 10th frame of every clip, "all/5" every 5th
-/// Fails on a missing model, bone or clip, a clip that drives no bone, an off hand far from its grip on a two-handed
-/// weapon, a weapon not in view at rest or in the blow, neither weapon nor hand in view at any blow's hit (the middle
-/// of its window), the hand out of view in a held charge, a weapon hand out of view through the whole idle, a gun
-/// family with no clips, a barrel not along the view, or a gun out of view in its reload.
+///   SURVIVE_ARMS_FRAMES=a,b clip:frame or clip:first-last/step per kind (default idle:0, each blow's hit, the holds);
+///                           "all" for every 10th frame of every clip, "all/5" every 5th
+/// Fails on a missing model, bone or clip, a clip the weapons play missing or of another length, a hand more than 1 in
+/// from its target, an arm or weapon within 4 in of the eyes, a clip that starts or ends away from the pose it follows or
+/// leads into (the hands, or the elbows more than 1.25 in), an off hand far from its grip on a two-handed weapon, a weapon
+/// not in view at rest or over the crosshair, a blow fastest outside its hit window or not crossing the view in it,
+/// neither weapon nor hand in view at a blow's hit or through a held charge or full draw, the bow's arrow not ahead or its
+/// nock not drawn, a gun family with no clips, a barrel not along the view, or a gun out of view in its reload.
 /// </summary>
 public static class SurviveArmsProbe
 {
 	static string Env( string name ) => Environment.GetEnvironmentVariable( name ) is { Length: > 0 } value ? value : null;
 	static string V( Vector3 v ) => $"({v.X:0.0}, {v.Y:0.0}, {v.Z:0.0})";
 
-	/// <summary>How far (inches) the off hand may be from the weapon's own grip for it, on average over the idle.</summary>
-	/// <summary>Weapons whose own left_hand point the clips' left hand doesn't reach (the model's, not the arms'): reported, not failed.</summary>
+	/// <summary>Weapons whose own left_hand point isn't where their class's is (<see cref="SurviveFirstPerson.OffGrip"/>): reported, not failed.</summary>
 	static readonly HashSet<string> OffHandOutliers = new HashSet<string> { "bl18" };
 
-	const float OffHandTolerance = 8f;
+	/// <summary>How far (inches) the off hand may be from the weapon's own grip for it, on any frame.</summary>
+	const float OffHandTolerance = 1.5f;
 
 	/// <summary>Gun families whose reload takes the gun out of view even held in place (the revolver's cylinder swung out): reported, not failed.</summary>
 	static readonly HashSet<string> ReloadOutliers = new HashSet<string> { "hg06" };
@@ -68,29 +72,6 @@ public static class SurviveArmsProbe
 		bool Exists( string path ) => path != null && ( packages.TryGet( path, out _ ) || index.TryGet( path, out _ ) );
 
 		string only = Env( "SURVIVE_ARMS_ONLY" );
-		// SURVIVE_ARMS_REST=kind:forward,left,up[,roll,pitch,yaw];...  try other resting places
-		foreach ( var item in ( Env( "SURVIVE_ARMS_REST" ) ?? "" ).Split( ';', StringSplitOptions.RemoveEmptyEntries ) )
-			if ( item.Split( ':' ) is { Length: 2 } kv && Enum.TryParse<SurviveArmsKind>( kv[0], true, out var restKind ) )
-			{
-				var n = kv[1].Split( ',' ).Select( x => float.Parse( x, System.Globalization.CultureInfo.InvariantCulture ) ).ToArray();
-				SurviveArms.Resting[restKind] = (new Vector3( n[0], n[1], n[2] ), n.Length >= 6 ? new Vector3( n[3], n[4], n[5] ) : Vector3.Zero);
-			}
-		// SURVIVE_ARMS_FRAMING=kind:clip:eye|hand[:follow]:frame,forward,left,up,roll,pitch,yaw[,follow];frame,...|...  try other framings
-		// (a clip with no keys: none); SURVIVE_ARMS_STANCE=kind:forward,left,up,roll,pitch,yaw;...  other stance moves
-		foreach ( var item in ( Env( "SURVIVE_ARMS_FRAMING" ) ?? "" ).Split( '|', StringSplitOptions.RemoveEmptyEntries ) )
-			if ( item.Split( ':' ) is { Length: 4 or 5 } kv && Enum.TryParse<SurviveArmsKind>( kv[0], true, out var framingKind ) )
-			{
-				var keys = kv[^1].Split( ';', StringSplitOptions.RemoveEmptyEntries ).Select( k => k.Split( ',' ).Select( x => float.Parse( x, System.Globalization.CultureInfo.InvariantCulture ) ).ToArray() )
-					.Select( n => ((int)n[0], new Vector3( n[1], n[2], n[3] ), new Vector3( n[4], n[5], n[6] ), n.Length > 7 ? n[7] : float.NaN) ).ToArray();
-				if ( !SurviveArms.Framings.TryGetValue( framingKind, out var table ) ) SurviveArms.Framings[framingKind] = table = new Dictionary<string, SurviveArmsFraming>();
-				table[kv[1]] = new SurviveArmsFraming { Pivot = kv[2] == "hand" ? SurviveArmsPivot.Hand : SurviveArmsPivot.Eye, Keys = kv.Length == 5 ? keys.Select( k => (k.Item1, k.Item2, k.Item3, float.IsNaN( k.Item4 ) ? float.Parse( kv[3], System.Globalization.CultureInfo.InvariantCulture ) : k.Item4) ).ToArray() : keys };
-			}
-		foreach ( var item in ( Env( "SURVIVE_ARMS_STANCE" ) ?? "" ).Split( ';', StringSplitOptions.RemoveEmptyEntries ) )
-			if ( item.Split( ':' ) is { Length: 2 } kv && Enum.TryParse<SurviveArmsKind>( kv[0], true, out var stanceKind ) )
-			{
-				var n = kv[1].Split( ',' ).Select( x => float.Parse( x, System.Globalization.CultureInfo.InvariantCulture ) ).ToArray();
-				SurviveArms.Stance[stanceKind] = (new Vector3( n[0], n[1], n[2] ), new Vector3( n[3], n[4], n[5] ));
-			}
 		// SURVIVE_ARMS_LAUNCHER=forward,left,up  another resting place for launchers; SURVIVE_ARMS_RELOAD_KEEP=x  another reload keep
 		if ( Env( "SURVIVE_ARMS_LAUNCHER" ) is { } launcher && launcher.Split( ',' ).Select( x => float.Parse( x, System.Globalization.CultureInfo.InvariantCulture ) ).ToArray() is { Length: 3 } l )
 			foreach ( var key in SurviveArms.LauncherGrips.Keys.ToList() ) SurviveArms.LauncherGrips[key] = new Vector3( l[0], l[1], l[2] );
@@ -117,8 +98,6 @@ public static class SurviveArmsProbe
 			catch ( Exception e ) { Fail( $"{w.Id}: {e.GetType().Name}: {e.Message}" ); }
 			return weapons[w.Id] = built;
 		}
-		static BoneTransform PointOf( WeaponGeometry g, string name ) => g != null && g.Points.TryGetValue( name, out var p ) ? new BoneTransform( p.Position, p.Rotation ) : BoneTransform.Identity;
-		static bool Has( WeaponGeometry g, string name ) => g != null && g.Points.ContainsKey( name );
 
 		foreach ( bool female in sexes )
 		{
@@ -134,139 +113,11 @@ public static class SurviveArmsProbe
 				if ( geometry.FindBone( bone ) < 0 ) Fail( $"{who}: no bone {bone}" );
 			int rh = geometry.FindBone( PlayerArms.RightHand ), lh = geometry.FindBone( PlayerArms.LeftHand );
 
-			// Melee classes and the bow
+			// Melee classes and the bow: their first-person clips
 			foreach ( var kind in new[] { SurviveArmsKind.OneHanded, SurviveArmsKind.TwoHanded, SurviveArmsKind.Spear, SurviveArmsKind.Hammer, SurviveArmsKind.Bow } )
 			{
 				if ( only != null && !string.Equals( only, kind.ToString(), StringComparison.OrdinalIgnoreCase ) ) continue;
-				bool bow = kind == SurviveArmsKind.Bow;
-				var weaponClass = kind switch { SurviveArmsKind.OneHanded => SurviveWeaponClass.OneHanded, SurviveArmsKind.TwoHanded => SurviveWeaponClass.TwoHanded, SurviveArmsKind.Spear => SurviveWeaponClass.Spear, SurviveArmsKind.Hammer => SurviveWeaponClass.Hammer, _ => SurviveWeaponClass.Bow };
-				var plan = bow ? SurviveArms.BowClips( SurviveWeaponClips.Bow ) : SurviveArms.MeleeClips( SurviveWeaponClips.For( weaponClass ), kind );
-				var clips = new Dictionary<string, AnimationClip>();
-				foreach ( var item in plan )
-				{
-					var clip = SurviveArms.Decode( archive, rig, geometry, item );
-					if ( clip == null ) { Fail( $"{who} {kind}: clip {item} missing or drives no bone" ); continue; }
-					var pose = new CharacterPose( geometry, clip, CharacterPose.RootMotion.Keep );
-					if ( pose.MatchedBones < 20 ) Fail( $"{who} {kind}: {item.Name} drives only {pose.MatchedBones} bones" );
-					if ( item.Hold < 0 && clip.FrameCount != item.Clip.Frames - item.Start ) Fail( $"{who} {kind}: {item.Name} has {clip.FrameCount} frames, the table {item.Clip.Frames} less {item.Start}" );
-					clips[item.Name] = clip;
-				}
-				if ( !clips.TryGetValue( SurviveArms.Names.Idle, out var idle ) ) { Fail( $"{who} {kind}: no idle" ); continue; }
-				clips.TryGetValue( SurviveArms.Names.BowHold, out var hold );
-				if ( bow && hold == null ) { Fail( $"{who} bow: no full-draw hold" ); continue; }
-				var view = bow ? SurviveArms.BowView( geometry, idle, hold ) : SurviveArms.MeleeView( geometry, idle, kind, clips.GetValueOrDefault( SurviveArms.Names.Draw ) );
-				float follow = view.Follow;
-				var places = clips.ToDictionary( c => c.Key, c => SurviveArms.FollowPlaces( geometry, c.Value, view ) );
-				// Eye drift: how far the camera would have gone with the eyes, and how far it goes
-				var drift = clips.Select( c =>
-				{
-					var pose = new CharacterPose( geometry, c.Value, CharacterPose.RootMotion.Keep );
-					float most = 0;
-					for ( int f = 0; f < pose.FrameCount; f += 2 ) most = Math.Max( most, ( PlayerArms.Eye( geometry, pose.Model( f ) ) - view.RestEye - new Vector3( pose.Model( f )[0].Position.X, pose.Model( f )[0].Position.Y, 0 ) ).Length() );
-					return (c.Key, most);
-				} ).OrderByDescending( x => x.most ).First();
-				Say( $"{who} {kind}: {clips.Count} clips ({string.Join( ", ", clips.Values.Select( c => $"{c.Name} {c.FrameCount} f" ) )}); eyes at rest {V( view.RestEye )}, most eye move {drift.most:0.0} in ({drift.Key}), the camera follows {follow:P0}; hand at rest {V( view.RestBone )} pulled {V( view.Pull )}{string.Concat( view.Anchors.Skip( 1 ).Select( a => $", in the stance {V( a.Rest )} pulled {V( a.Pull )}" ) )}" );
-
-				// Each weapon of the class in the hand
-				var members = SurviveWeapons.All.Where( w => w.Class == weaponClass ).ToList();
-				foreach ( var w in members )
-				{
-					var g = Weapon( w );
-					if ( g == null ) continue;
-					string hand = bow ? "left_hand" : "right_hand";
-					if ( !Has( g, hand ) ) { Say( $"{who} {kind}: {w.Id} {w.Code}: no {hand} point (held at its origin)" ); }
-					var onHand = bow ? SurviveArms.BowOnHand( geometry, hold, leftPoint, PointOf( g, hand ) ) : SurviveArms.WeaponOnHand( rightPoint, PointOf( g, hand ) );
-					var tip = g.Points.TryGetValue( bow ? "muzzle" : "dmgp_a", out var tipPoint ) ? tipPoint.Position : new Vector3( g.Geometry.Max.X, 0, 0 );
-					var notes = new List<string>();
-					// The off hand on its grip (two-handed weapons): the weapon's own point against the body's, through the idle
-					string off = bow ? "right_hand" : "left_hand";
-					if ( !bow && Has( g, off ) )
-					{
-						float sum = 0, worst = 0;
-						var leftAt = SurviveArms.Track( geometry, idle, places[SurviveArms.Names.Idle], lh );
-						var rightAt = SurviveArms.Track( geometry, idle, places[SurviveArms.Names.Idle], rh );
-						for ( int f = 0; f < leftAt.Length; f++ )
-						{
-							var grip = rightAt[f].Then( onHand ).Then( PointOf( g, off ) ).Position;
-							float d = Vector3.Distance( grip, leftAt[f].Then( leftPoint ).Position );
-							sum += d;
-							worst = Math.Max( worst, d );
-						}
-						float mean = sum / leftAt.Length;
-						notes.Add( $"off hand {mean:0.0} in from its grip at rest (worst {worst:0.0})" );
-						if ( mean > OffHandTolerance && kind != SurviveArmsKind.OneHanded && OffHandOutliers.Contains( w.Code ) ) notes.Add( "a known outlier (its left_hand point is up the haft, not where the clip's hand is)" );
-						else if ( mean > OffHandTolerance && kind != SurviveArmsKind.OneHanded ) Fail( $"{who} {kind}: {w.Id}: the left hand is {mean:0.0} in from the weapon's left_hand point at rest" );
-					}
-					// In view: the weapon's grip or tip at rest, and its tip at the blow
-					var restRight = SurviveArms.Track( geometry, idle, places[SurviveArms.Names.Idle], bow ? lh : rh );
-					var restWeapon = restRight[0].Then( onHand );
-					bool restSeen = Enumerable.Range( 0, 9 ).Any( i => InView( restWeapon.Apply( Vector3.Lerp( Vector3.Zero, tip, i / 8f ) ) ) );
-					notes.Add( $"at rest grip {V( restWeapon.Position )}, tip {V( restWeapon.Apply( tip ) )}{( restSeen ? "" : " NOT IN VIEW" )}" );
-					if ( !restSeen ) Fail( $"{who} {kind}: {w.Id}: not in view at rest" );
-					// The hand holding it shows through the idle (else the weapon floats in view): its point in view on some frames
-					int handSeen = restRight.Count( h => InView( h.Then( bow ? leftPoint : rightPoint ).Position ) );
-					notes.Add( $"its hand in view on {handSeen} of {restRight.Length} idle frames" );
-					if ( handSeen == 0 ) Fail( $"{who} {kind}: {w.Id}: the hand holding it is out of view through the idle (the weapon floats)" );
-					var blowName = bow ? SurviveArms.Names.BowHold : SurviveArms.Names.Combo1;
-					if ( clips.TryGetValue( blowName, out var blow ) )
-					{
-						var item = plan.First( p => p.Name == blowName ).Clip;
-						// A blow is seen when the weapon is in view on some frame of the half second up to its hit's end (the
-						// windup or the strike: a low blow leaves the view as it lands); the bow at full draw's first frame
-						var blowTrack = SurviveArms.Track( geometry, blow, places[blowName], bow ? lh : rh );
-						int last = bow ? 0 : Math.Clamp( item.HitEnd, 0, blow.FrameCount - 1 );
-						int first = bow ? 0 : Math.Max( 0, Math.Min( item.HitStart, last ) - 30 );
-						bool SeenAt( int f ) => Enumerable.Range( 0, 9 ).Any( i => InView( blowTrack[f].Then( onHand ).Apply( Vector3.Lerp( Vector3.Zero, tip, i / 8f ) ) ) );
-						int at = bow ? 0 : Math.Max( 0, ( item.HitStart + item.HitEnd ) / 2 );
-						int seenAt = Enumerable.Range( first, last - first + 1 ).Where( SeenAt ).DefaultIfEmpty( -1 ).First();
-						if ( seenAt >= 0 && !bow ) at = SeenAt( Math.Min( at, blow.FrameCount - 1 ) ) ? at : seenAt;
-						var blowHand = blowTrack[Math.Min( at, blow.FrameCount - 1 )].Then( onHand );
-						bool seen = seenAt >= 0;
-						notes.Add( $"{blowName} frame {at}: grip {V( blowHand.Position )}, tip {V( blowHand.Apply( tip ) )}{( seen ? "" : " NOT IN VIEW" )}" );
-						if ( !seen ) Fail( $"{who} {kind}: {w.Id}: not in view in {blowName}" );
-						if ( bow )
-						{
-							// The arrow along the view; the string hand at the nock
-							var stringRest = PointOf( g, "ammo" ).Position;
-							var draws = SurviveArms.StringDraw( SurviveArms.Track( geometry, blow, places[blowName], lh ), SurviveArms.Track( geometry, blow, places[blowName], rh ), onHand, rightPoint, stringRest, 40f, 8f );
-							var arrow = blowHand.ApplyDirection( Vector3.UnitX );
-							notes.Add( $"arrow along ({arrow.X:0.00}, {arrow.Y:0.00}, {arrow.Z:0.00}), string drawn {draws.Average():0.0} in at full draw" );
-							if ( arrow.X < 0.9f ) Fail( $"{who} bow: {w.Id}: the arrow points ({arrow.X:0.00}, {arrow.Y:0.00}, {arrow.Z:0.00}), not ahead" );
-							if ( draws.Average() < 6f ) Fail( $"{who} bow: {w.Id}: the right hand isn't at the string at full draw" );
-							// The nock as the view puts it (the right hand's point in the bow's space): drawn back at full draw, at rest when idle
-							var bowAt = blowHand;
-							var handInBow = PlayerArms.Inverse( bowAt ).Apply( SurviveArms.Track( geometry, blow, places[blowName], rh )[0].Then( rightPoint ).Position );
-							var nock = SurviveArms.Nock( stringRest, handInBow, 26f, 6f );
-							var idleBow = restRight[0].Then( onHand );
-							var idleHand = PlayerArms.Inverse( idleBow ).Apply( SurviveArms.Track( geometry, idle, places[SurviveArms.Names.Idle], rh )[0].Then( rightPoint ).Position );
-							var idleNock = SurviveArms.Nock( stringRest, idleHand, 26f, 6f );
-							notes.Add( $"nock drawn {stringRest.X - nock.X:0.0} in at full draw, {stringRest.X - idleNock.X:0.0} at rest" );
-							if ( stringRest.X - nock.X < 6f ) Fail( $"{who} bow: {w.Id}: the nock isn't drawn at full draw" );
-						}
-					}
-					// Every blow (the combo's and the charged strike) shows the weapon or its hand in view through its hit window
-					if ( !bow )
-						foreach ( var blowItem in plan.Where( p => p.Clip.HitStart >= 0 && clips.ContainsKey( p.Name ) ) )
-						{
-							var track = SurviveArms.Track( geometry, clips[blowItem.Name], places[blowItem.Name], rh );
-							int hs = Math.Clamp( blowItem.Clip.HitStart, 0, track.Length - 1 ), he = Math.Clamp( blowItem.Clip.HitEnd, hs, track.Length - 1 );
-							bool Shown( int f ) => InView( track[f].Then( rightPoint ).Position ) || Enumerable.Range( 0, 9 ).Any( i => InView( track[f].Then( onHand ).Apply( Vector3.Lerp( Vector3.Zero, tip, i / 8f ) ) ) );
-							int shown = Enumerable.Range( hs, he - hs + 1 ).Count( Shown );
-							notes.Add( $"{blowItem.Name} hit {hs}-{he} in view on {shown}/{he - hs + 1}" );
-							if ( !Shown( ( hs + he ) / 2 ) ) Fail( $"{who} {kind}: {w.Id}: {blowItem.Name}: neither the weapon nor its hand in view at the hit (frame {( hs + he ) / 2})" );
-						}
-					// A held charge shows the weapon cocked back, or the hand holding it, on every frame
-					if ( !bow && clips.TryGetValue( SurviveArms.Names.ChargeHold, out var chargeHold ) )
-					{
-						var track = SurviveArms.Track( geometry, chargeHold, places[SurviveArms.Names.ChargeHold], rh );
-						int shown = track.Count( h => InView( h.Then( rightPoint ).Position ) || Enumerable.Range( 0, 9 ).Any( i => InView( h.Then( onHand ).Apply( Vector3.Lerp( Vector3.Zero, tip, i / 8f ) ) ) ) );
-						notes.Add( $"in view through the charge hold on {shown}/{track.Length}" );
-						if ( shown < track.Length ) Fail( $"{who} {kind}: {w.Id}: neither the weapon nor its hand in view on {track.Length - shown} frames of the charge hold" );
-					}
-					Say( $"{who} {kind}: {w.Id} {w.Code}: " + string.Join( "; ", notes ) );
-					if ( Env( "SURVIVE_ARMS_TRACK" ) is { } trackList && w == members.First() ) Trace( who, kind, geometry, clips, places, view, onHand, tip, bow ? lh : rh, bow ? rh : lh, trackList, Has( g, off ) ? PointOf( g, off ).Position : (Vector3?)null, bow ? rightPoint : leftPoint );
-					if ( outDir != null && w == members.First() ) Export( outDir, $"{who}_{kind}", geometry, clips, places, plan, g, onHand, bow ? lh : rh, frameList );
-				}
+				Kind( who, kind, geometry, archive, rig, rightPoint, leftPoint, Weapon, Fail, Say, outDir, frameList );
 			}
 
 			// Guns: each family a Survive gun fires with
@@ -342,32 +193,294 @@ public static class SurviveArmsProbe
 		return failures;
 	}
 
-	/// <summary>
-	/// SURVIVE_ARMS_TRACK=clip[/step],...: each clip's weapon hand, off hand and weapon tip in view space (forward, left,
-	/// up) every few frames, with the eyes' move from rest and how much of the pull is on.
-	/// </summary>
-	static void Trace( string who, SurviveArmsKind kind, CharacterGeometry geometry, Dictionary<string, AnimationClip> clips, Dictionary<string, BoneTransform[]> places,
-		SurviveArmsView view, BoneTransform onHand, Vector3 tip, int hand, int other, string list, Vector3? offGrip, BoneTransform offPoint )
+	/// <summary>The clips the weapons play for a kind and their lengths (frames), as the game's clips run (the draws as cut before).</summary>
+	static IEnumerable<(string Name, int Frames)> Expected( SurviveArmsKind kind )
 	{
-		int root = geometry.Bones.FindIndex( b => b.Parent < 0 );
+		if ( kind == SurviveArmsKind.Bow )
+		{
+			var b = SurviveWeaponClips.Bow;
+			return new[] { (SurviveArms.Names.Idle, 1), (SurviveArms.Names.Draw, b.Ready.Frames - 14), (SurviveArms.Names.BowDraw, b.Draw.Frames), (SurviveArms.Names.BowHold, b.Hold.Frames), (SurviveArms.Names.BowRelease, b.Release.Frames), (SurviveArms.Names.BowRecover, b.Recover.Frames) };
+		}
+		var c = SurviveFirstPerson.ClipsOf( kind );
+		int cut = kind switch { SurviveArmsKind.OneHanded => 16, SurviveArmsKind.TwoHanded => 34, SurviveArmsKind.Hammer => 36, _ => 0 };
+		return new[]
+		{
+			(SurviveArms.Names.Idle, c.Idle.Frames), (SurviveArms.Names.Draw, c.Draw.Frames - cut), (SurviveArms.Names.Holster, c.Holster.Frames),
+			(SurviveArms.Names.ChargeStart, c.ChargeStart.Frames), (SurviveArms.Names.ChargeLoop, c.ChargeLoop.Frames), (SurviveArms.Names.ChargeHold, c.ChargeHold.Frames),
+			(SurviveArms.Names.ChargeCancel, c.ChargeCancel.Frames), (SurviveArms.Names.Charged, c.ChargedStrike.Frames),
+			(SurviveArms.Names.Combo1, c.Combo[0].Frames), (SurviveArms.Names.Combo2, c.Combo[1].Frames), (SurviveArms.Names.Combo3, c.Combo[2].Frames),
+		};
+	}
+
+	/// <summary>Where a clip's pose must meet another's: (clip, frame, clip, frame); -1 is the last frame.</summary>
+	static IEnumerable<(string, int, string, int)> Joins( SurviveArmsKind kind, Dictionary<string, SurviveFpBaked> clips )
+	{
+		string idle = SurviveArms.Names.Idle;
+		if ( kind == SurviveArmsKind.Bow )
+			return new[] { (SurviveArms.Names.Draw, -1, idle, 0), (idle, 0, SurviveArms.Names.BowDraw, 0), (SurviveArms.Names.BowDraw, -1, SurviveArms.Names.BowHold, 0), (SurviveArms.Names.BowHold, -1, SurviveArms.Names.BowHold, 0),
+				(SurviveArms.Names.BowHold, 0, SurviveArms.Names.BowRelease, 0), (SurviveArms.Names.BowRelease, -1, SurviveArms.Names.BowRecover, 0), (SurviveArms.Names.BowRecover, -1, idle, 0) };
+		var list = new List<(string, int, string, int)>
+		{
+			(SurviveArms.Names.Draw, -1, idle, 0), (idle, -1, idle, 0), (idle, 0, SurviveArms.Names.Holster, 0), (idle, 0, SurviveArms.Names.ChargeStart, 0),
+			(SurviveArms.Names.ChargeStart, -1, SurviveArms.Names.ChargeHold, 0), (SurviveArms.Names.ChargeHold, -1, SurviveArms.Names.ChargeHold, 0), (SurviveArms.Names.ChargeLoop, -1, SurviveArms.Names.ChargeLoop, 0),
+			(SurviveArms.Names.ChargeHold, 0, SurviveArms.Names.ChargeCancel, 0), (SurviveArms.Names.ChargeCancel, -1, idle, 0), (SurviveArms.Names.ChargeHold, 0, SurviveArms.Names.Charged, 0),
+		};
+		foreach ( var blow in new[] { SurviveArms.Names.Combo1, SurviveArms.Names.Combo2, SurviveArms.Names.Combo3, SurviveArms.Names.Charged } )
+		{
+			if ( !clips.TryGetValue( blow, out var b ) ) continue;
+			if ( blow != SurviveArms.Names.Charged ) list.Add( (idle, 0, blow, 0) );
+			// Back in the idle by the time the weapon goes back to it (the hit's end and 0.3 s)
+			list.Add( (blow, Math.Min( b.Clip.Frames - 1, b.Clip.HitEnd + 22 ), idle, 0) );
+		}
+		return list;
+	}
+
+	/// <summary>
+	/// A melee class's or the bow's first-person arms: the clips baked (SurviveFirstPerson) and checked, then each weapon
+	/// of the class in the hand.
+	/// </summary>
+	static void Kind( string who, SurviveArmsKind kind, CharacterGeometry geometry, MtarFile archive, FoxRig rig, BoneTransform rightPoint, BoneTransform leftPoint,
+		Func<SurviveWeapon, WeaponGeometry> weaponOf, Action<string> fail, Action<string> say, string outDir, string frameList )
+	{
+		bool bow = kind == SurviveArmsKind.Bow;
+		string label = $"{who} {kind}";
+		var (rightClip, leftClip) = SurviveFirstPerson.FingerClips( kind );
+		var rightFingers = SurviveArms.Decode( archive, rig, geometry, rightClip, "fingers" );
+		var leftFingers = SurviveArms.Decode( archive, rig, geometry, leftClip, "fingers" );
+		if ( rightFingers == null || leftFingers == null ) fail( $"{label}: the fingers' clips not found" );
+		var baked = SurviveFirstPerson.Bake( kind, geometry, rightPoint, leftPoint, rightFingers, leftFingers );
+		if ( baked.Count == 0 ) { fail( $"{label}: nothing baked (the arms' bones?)" ); return; }
+		var clips = baked.ToDictionary( b => b.Clip.Name, StringComparer.Ordinal );
+		int rh = geometry.FindBone( PlayerArms.RightHand ), lh = geometry.FindBone( PlayerArms.LeftHand );
+		var models = baked.ToDictionary( b => b.Clip.Name, b => b.Locals.Select( l => CharacterPose.ToModel( geometry, l ) ).ToArray(), StringComparer.Ordinal );
+
+		// The names and lengths the weapons play
+		foreach ( var (name, frames) in Expected( kind ) )
+		{
+			if ( !clips.TryGetValue( name, out var b ) ) fail( $"{label}: no clip {name}" );
+			else if ( b.Clip.Frames != frames ) fail( $"{label}: {name} has {b.Clip.Frames} frames, the weapons play {frames}" );
+		}
+		// The hands on their targets; how far the shoulders slid, the wrists bent and twisted
+		foreach ( var b in baked )
+			if ( b.RightMiss > 1f || b.LeftMiss > 1f ) fail( $"{label}: {b.Clip.Name}: a hand {Math.Max( b.RightMiss, b.LeftMiss ):0.0} in from its target" );
+		say( $"{label}: {baked.Count} clips: " + string.Join( "; ", baked.Select( b => $"{b.Clip.Name} {b.Clip.Frames} f miss {Math.Max( b.RightMiss, b.LeftMiss ):0.00} slide {b.Slide:0.0} wrist {b.Bend:0}/{b.Twist:0}°" ) ) );
+		// Each clip starts where the one before it leaves the hands and elbows, and ends where the next takes them
+		var joins = new List<string>();
+		int re = geometry.FindBone( "SKL_022_RFARM" ), le = geometry.FindBone( "SKL_012_LFARM" );
+		foreach ( var (from, fromFrame, to, toFrame) in Joins( kind, clips ) )
+		{
+			if ( !models.TryGetValue( from, out var a ) || !models.TryGetValue( to, out var c ) ) continue;
+			var pa = a[fromFrame < 0 ? a.Length - 1 : Math.Min( fromFrame, a.Length - 1 )];
+			var pc = c[toFrame < 0 ? c.Length - 1 : Math.Min( toFrame, c.Length - 1 )];
+			float jump = Math.Max( Vector3.Distance( pa[rh].Position, pc[rh].Position ), Vector3.Distance( pa[lh].Position, pc[lh].Position ) );
+			// The elbows too: the IK can settle an elbow two ways for the same hand
+			float elbows = Math.Max( Vector3.Distance( pa[re].Position, pc[re].Position ), Vector3.Distance( pa[le].Position, pc[le].Position ) );
+			if ( jump > 0.75f ) fail( $"{label}: {from}:{fromFrame} to {to}:{toFrame}: the hands jump {jump:0.0} in" );
+			if ( elbows > ElbowJumpAllowed ) fail( $"{label}: {from}:{fromFrame} to {to}:{toFrame}: the elbows jump {elbows:0.0} in" );
+			joins.Add( $"{from}>{to} {jump:0.0}/{elbows:0.0}" );
+		}
+		say( $"{label}: joins (inches, hands/elbows): {string.Join( ", ", joins )}" );
+		// Nothing of the arms within 4 in of the eyes (every other frame)
+		float nearest = float.MaxValue;
+		string nearAt = "";
+		foreach ( var b in baked )
+			for ( int f = 0; f < b.Clip.Frames; f += 2 )
+			{
+				var (skin, _) = CharacterPose.Skin( geometry, models[b.Clip.Name][f] );
+				foreach ( var batch in skin ) foreach ( var v in batch ) { float d = v.Length(); if ( d < nearest ) { nearest = d; nearAt = $"{b.Clip.Name}:{f} at {V( v )}"; } }
+			}
+		say( $"{label}: the arms come {nearest:0.0} in from the eyes at nearest ({nearAt})" );
+		if ( nearest < NearestAllowed ) fail( $"{label}: the arms come {nearest:0.0} in from the eyes ({nearAt})" );
+
+		// Each weapon of the class in the hand
+		var weaponClass = kind switch { SurviveArmsKind.OneHanded => SurviveWeaponClass.OneHanded, SurviveArmsKind.TwoHanded => SurviveWeaponClass.TwoHanded, SurviveArmsKind.Spear => SurviveWeaponClass.Spear, SurviveArmsKind.Hammer => SurviveWeaponClass.Hammer, _ => SurviveWeaponClass.Bow };
+		var rightGrip = SurviveFirstPerson.RightGrip( rightPoint, kind );
+		var leftGrip = SurviveFirstPerson.LeftGrip( leftPoint );
+		var bowGrip = SurviveFirstPerson.BowGrip( leftPoint );
+		var members = SurviveWeapons.All.Where( w => w.Class == weaponClass ).ToList();
+		bool exported = false;
+		foreach ( var w in members )
+		{
+			var g = weaponOf( w );
+			if ( g == null ) continue;
+			string hand = bow ? "left_hand" : "right_hand";
+			if ( !Has( g, hand ) ) say( $"{label}: {w.Id} {w.Code}: no {hand} point (held at its origin)" );
+			var onHand = bow ? bowGrip.Then( new BoneTransform( -PointOf( g, hand ).Position, Quaternion.Identity ) ) : rightGrip.Then( PlayerArms.Inverse( PointOf( g, hand ) ) );
+			int holding = bow ? lh : rh;
+			BoneTransform Place( string clip, int f ) => models[clip][Math.Clamp( f, 0, models[clip].Length - 1 )][holding].Then( onHand );
+			var grip = PointOf( g, hand ).Position;
+			var tip = g.Points.TryGetValue( bow ? "muzzle" : "dmgp_a", out var tipPoint ) ? tipPoint.Position : new Vector3( g.Geometry.Max.X, 0, 0 );
+			bool Seen( BoneTransform at ) => Enumerable.Range( 0, 9 ).Any( i => InView( at.Apply( Vector3.Lerp( grip, tip, i / 8f ) ) ) );
+			bool HandSeen( string clip, int f ) => InView( models[clip][Math.Clamp( f, 0, models[clip].Length - 1 )][holding].Then( bow ? leftGrip : rightGrip ).Position );
+			var notes = new List<string>();
+
+			// The off hand on the handle (two-handed classes): on the line through the weapon's right_hand and
+			// left_hand points, between them (or as far up it as the class's hands slide), through every clip
+			if ( SurviveFirstPerson.OffGrip.ContainsKey( kind ) && Has( g, "left_hand" ) )
+			{
+				var a = PointOf( g, "right_hand" ).Position;
+				var b = PointOf( g, "left_hand" ).Position;
+				float worst = 0f, sum = 0f;
+				int count = 0;
+				foreach ( var pair in models )
+					foreach ( var model in pair.Value )
+					{
+						var at = PlayerArms.Inverse( model[rh].Then( onHand ) ).Apply( model[lh].Then( leftGrip ).Position );
+						float d = Vector3.Distance( at, ClosestOn( a, b, at ) );
+						worst = Math.Max( worst, d );
+						sum += d;
+						count++;
+					}
+				notes.Add( $"off hand {sum / count:0.0} in from the handle (worst {worst:0.0})" );
+				if ( worst > OffHandTolerance && OffHandOutliers.Contains( w.Code ) ) notes.Add( "a known outlier (its left_hand point isn't where the class's is)" );
+				else if ( worst > OffHandTolerance ) fail( $"{label}: {w.Id}: the left hand is {worst:0.0} in off the handle" );
+			}
+
+			// At rest: in view on every frame of the idle, not over the crosshair
+			string idle = SurviveArms.Names.Idle;
+			var rest = Place( idle, 0 );
+			int restSeen = Enumerable.Range( 0, models[idle].Length ).Count( f => Seen( Place( idle, f ) ) );
+			notes.Add( $"at rest grip {V( rest.Apply( grip ) )}, tip {V( rest.Apply( tip ) )}, in view on {restSeen}/{models[idle].Length}" );
+			if ( restSeen < models[idle].Length ) fail( $"{label}: {w.Id}: not in view at rest" );
+			if ( Covers( g, rest ) ) fail( $"{label}: {w.Id}: over the crosshair at rest" );
+
+			// The blows: fastest in the hit window, crossing the middle of the view there, in view (or its hand) at the hit
+			foreach ( var b in baked.Where( b => b.Clip.HitStart >= 0 ) )
+			{
+				string name = b.Clip.Name;
+				int hs = b.Clip.HitStart, he = Math.Min( b.Clip.HitEnd, b.Clip.Frames - 1 );
+				var tips = Enumerable.Range( 0, b.Clip.Frames ).Select( f => Place( name, f ).Apply( tip ) ).ToArray();
+				// The blow's fastest frame (up to just after the hit); the way back to the ready pose no faster
+				int after = Math.Min( tips.Length - 1, he + 4 );
+				float Speed( int f ) => Vector3.Distance( tips[f], tips[f - 1] ) * SurviveClip.FramesPerSecond / 39.37f;
+				int fastest = Enumerable.Range( 1, after ).OrderByDescending( Speed ).First();
+				float speed = Speed( fastest );
+				float back = Enumerable.Range( after + 1, Math.Max( 0, tips.Length - after - 1 ) ).Select( Speed ).DefaultIfEmpty( 0f ).Max();
+				if ( back > speed ) fail( $"{label}: {w.Id}: {name}: the way back ({back:0.0} m/s) faster than the blow ({speed:0.0} m/s)" );
+				float closest = Enumerable.Range( hs, he - hs + 1 ).Min( f => Enumerable.Range( 0, 9 ).Min( i => FromMiddle( Place( name, f ).Apply( Vector3.Lerp( grip, tip, i / 8f ) ) ) ) );
+				int middle = ( hs + he ) / 2;
+				bool shown = Seen( Place( name, middle ) ) || HandSeen( name, middle );
+				notes.Add( $"{name} hit {hs}-{he}: fastest at {fastest} ({speed:0.0} m/s, back {back:0.0}), {closest:0}° from the middle{( shown ? "" : ", NOT IN VIEW" )}" );
+				if ( fastest < hs - 1 || fastest > he + 1 ) fail( $"{label}: {w.Id}: {name}: fastest at frame {fastest}, outside its hit window {hs}-{he}" );
+				if ( closest > CrossWithin ) fail( $"{label}: {w.Id}: {name}: comes no nearer than {closest:0}° to the middle of the view in its hit window" );
+				if ( !shown ) fail( $"{label}: {w.Id}: {name}: neither the weapon nor its hand in view at the hit (frame {middle})" );
+			}
+			// Held: the charge, the full draw: the weapon or its hand in view on every frame
+			foreach ( var held in new[] { SurviveArms.Names.ChargeHold, SurviveArms.Names.ChargeLoop, SurviveArms.Names.BowHold } )
+			{
+				if ( !models.ContainsKey( held ) ) continue;
+				int seen = Enumerable.Range( 0, models[held].Length ).Count( f => Seen( Place( held, f ) ) || HandSeen( held, f ) );
+				notes.Add( $"{held} in view on {seen}/{models[held].Length}" );
+				if ( seen < models[held].Length ) fail( $"{label}: {w.Id}: neither the weapon nor its hand in view on {models[held].Length - seen} frames of {held}" );
+			}
+			if ( bow )
+			{
+				// The arrow ahead at full draw, its head by the crosshair; the nock drawn by the string hand, at rest otherwise
+				var full = Place( SurviveArms.Names.BowHold, 0 );
+				var arrow = full.ApplyDirection( Vector3.UnitX );
+				float head = FromMiddle( full.Apply( tip ) );
+				var stringRest = g.Points.TryGetValue( "ammo", out var ammo ) ? ammo.Position : PointOf( g, "right_hand" ).Position;
+				float Drawn( string clip, int f )
+				{
+					var at = Place( clip, f );
+					var handInBow = PlayerArms.Inverse( at ).Apply( models[clip][Math.Clamp( f, 0, models[clip].Length - 1 )][rh].Then( rightGrip ).Position );
+					return stringRest.X - SurviveArms.Nock( stringRest, handInBow, 26f, 6f ).X;
+				}
+				float drawn = Drawn( SurviveArms.Names.BowHold, 0 ), atRest = Drawn( idle, 0 );
+				float loosed = Enumerable.Range( 6, Math.Max( 0, models[SurviveArms.Names.BowRelease].Length - 6 ) ).Select( f => Drawn( SurviveArms.Names.BowRelease, f ) ).DefaultIfEmpty( 0f ).Max();
+				notes.Add( $"arrow along ({arrow.X:0.00}, {arrow.Y:0.00}, {arrow.Z:0.00}), its head {head:0}° from the middle; nock drawn {drawn:0.0} in at full draw, {atRest:0.0} at rest, {loosed:0.0} once loosed" );
+				if ( arrow.X < 0.95f ) fail( $"{label}: {w.Id}: the arrow points ({arrow.X:0.00}, {arrow.Y:0.00}, {arrow.Z:0.00}), not ahead" );
+				if ( head > 15f ) fail( $"{label}: {w.Id}: the arrow's head {head:0}° from the crosshair at full draw" );
+				if ( Covers( g, full ) ) notes.Add( "over the crosshair at full draw" );
+				if ( drawn < 6f ) fail( $"{label}: {w.Id}: the nock isn't drawn at full draw" );
+				if ( atRest > 0f || loosed > 0f ) fail( $"{label}: {w.Id}: the nock drawn at rest or after the release" );
+			}
+			// Nothing of the weapon within 4 in of the eyes (the class's first weapon, every other frame)
+			if ( w == members.First() )
+			{
+				float near = float.MaxValue;
+				string at = "";
+				foreach ( var b in baked )
+					for ( int f = 0; f < b.Clip.Frames; f += 2 )
+					{
+						var place = Place( b.Clip.Name, f );
+						foreach ( var batch in g.Geometry.Batches ) foreach ( var v in batch.Positions ) { float d = place.Apply( v ).Length(); if ( d < near ) { near = d; at = $"{b.Clip.Name}:{f}"; } }
+					}
+				notes.Add( $"the weapon {near:0.0} in from the eyes at nearest ({at})" );
+				if ( near < NearestAllowed ) fail( $"{label}: {w.Id}: the weapon comes {near:0.0} in from the eyes ({at})" );
+			}
+			say( $"{label}: {w.Id} {w.Code}: " + string.Join( "; ", notes ) );
+			if ( Env( "SURVIVE_ARMS_TRACK" ) is { } trackList && w == members.First() ) Trace( label, models, trackList, rh, lh, ( c, f ) => Place( c, f ), tip );
+			if ( outDir != null && !exported )
+			{
+				exported = true;
+				Export( outDir, $"{who}_{kind}", geometry, baked, models, g, onHand, holding, frameList );
+			}
+		}
+	}
+
+	/// <summary>How far (inches) the elbows may move where one clip hands over to the next.</summary>
+	const float ElbowJumpAllowed = 1.25f;
+
+	/// <summary>How near (inches) the arms or the weapon may come to the eyes.</summary>
+	const float NearestAllowed = 4f;
+
+	/// <summary>How near (degrees) to the middle of the view a blow's weapon must come in its hit window.</summary>
+	const float CrossWithin = 20f;
+
+	static BoneTransform PointOf( WeaponGeometry g, string name ) => g != null && g.Points.TryGetValue( name, out var p ) ? new BoneTransform( p.Position, p.Rotation ) : BoneTransform.Identity;
+	static bool Has( WeaponGeometry g, string name ) => g != null && g.Points.ContainsKey( name );
+
+	/// <summary>The point of the segment a-b nearest <paramref name="p"/>.</summary>
+	static Vector3 ClosestOn( Vector3 a, Vector3 b, Vector3 p )
+	{
+		var ab = b - a;
+		float t = ab.LengthSquared() < 1e-6f ? 0f : Math.Clamp( Vector3.Dot( p - a, ab ) / ab.LengthSquared(), 0f, 1f );
+		return a + ab * t;
+	}
+
+	/// <summary>The angle (degrees) of a view-space point from the middle of the view (180 behind the eyes).</summary>
+	static float FromMiddle( Vector3 p ) => MathF.Acos( Math.Clamp( p.X / Math.Max( p.Length(), 1e-4f ), -1f, 1f ) ) * 180f / MathF.PI;
+
+	/// <summary>Whether the weapon, placed in view, covers the crosshair (a triangle in front of the eyes over the middle, or within 1.5° of it).</summary>
+	static bool Covers( WeaponGeometry g, BoneTransform place )
+	{
+		const float Margin = 0.026f;
+		var probes = new[] { Vector2.Zero, new Vector2( Margin, 0 ), new Vector2( -Margin, 0 ), new Vector2( 0, Margin ), new Vector2( 0, -Margin ) };
+		foreach ( var batch in g.Geometry.Batches )
+		{
+			var points = batch.Positions.Select( v => place.Apply( v ) ).ToArray();
+			for ( int t = 0; t + 2 < batch.Indices.Count; t += 3 )
+			{
+				var a = points[batch.Indices[t]]; var b = points[batch.Indices[t + 1]]; var c = points[batch.Indices[t + 2]];
+				if ( a.X < 1f || b.X < 1f || c.X < 1f ) continue;
+				var pa = new Vector2( a.Y / a.X, a.Z / a.X ); var pb = new Vector2( b.Y / b.X, b.Z / b.X ); var pc = new Vector2( c.Y / c.X, c.Z / c.X );
+				foreach ( var q in probes ) if ( Inside( q, pa, pb, pc ) ) return true;
+			}
+		}
+		return false;
+	}
+
+	static bool Inside( Vector2 p, Vector2 a, Vector2 b, Vector2 c )
+	{
+		float Side( Vector2 u, Vector2 v, Vector2 w ) => ( v.X - u.X ) * ( w.Y - u.Y ) - ( v.Y - u.Y ) * ( w.X - u.X );
+		float d1 = Side( a, b, p ), d2 = Side( b, c, p ), d3 = Side( c, a, p );
+		bool negative = d1 < 0 || d2 < 0 || d3 < 0, positive = d1 > 0 || d2 > 0 || d3 > 0;
+		return !( negative && positive );
+	}
+
+	/// <summary>SURVIVE_ARMS_TRACK=clip[/step],...: each clip's weapon grip and tip and the two hands in view space every few frames.</summary>
+	static void Trace( string label, Dictionary<string, BoneTransform[][]> models, string list, int rh, int lh, Func<string, int, BoneTransform> place, Vector3 tip )
+	{
 		foreach ( var item in list.Split( ',', StringSplitOptions.RemoveEmptyEntries ) )
 		{
 			var parts = item.Split( '/' );
 			int step = parts.Length > 1 && int.TryParse( parts[1], out int s ) && s > 0 ? s : 5;
-			if ( !clips.TryGetValue( parts[0], out var clip ) ) continue;
-			var pose = new CharacterPose( geometry, clip, CharacterPose.RootMotion.Keep );
-			var a = SurviveArms.Track( geometry, clip, places[parts[0]], hand );
-			var b = SurviveArms.Track( geometry, clip, places[parts[0]], other );
-			for ( int f = 0; f < pose.FrameCount; f += step )
+			if ( !models.TryGetValue( parts[0], out var frames ) ) continue;
+			for ( int f = 0; f < frames.Length; f += step )
 			{
-				var model = pose.Model( f );
-				var floor = new Vector3( model[root].Position.X, model[root].Position.Y, 0 );
-				var eye = PlayerArms.Eye( geometry, model ) - floor - view.RestEye;
-				var unpulled = view.Place( geometry, model, root );
-				float away = Vector3.Distance( unpulled.Apply( model[view.Bone].Position ), view.RestBone );
-				var w = a[f].Then( onHand );
-				string grip = offGrip is { } og ? $" grip {Vector3.Distance( w.Apply( og ), b[f].Then( offPoint ).Position ):0.0}" : "";
-				Console.WriteLine( $"{who} {kind} {parts[0]} {f,3}: hand {V( a[f].Position )} off {V( b[f].Position )} tip {V( w.Apply( tip ) )} eye {V( eye )} away {away:0.0}{grip}" );
+				var w = place( parts[0], f );
+				Console.WriteLine( $"{label} {parts[0]} {f,3}: weapon {V( w.Position )} tip {V( w.Apply( tip ) )} right {V( frames[f][rh].Position )} left {V( frames[f][lh].Position )}" );
 			}
 		}
 	}
@@ -432,14 +545,14 @@ public static class SurviveArmsProbe
 	}
 
 	/// <summary>OBJs of the arms and the weapon at a few frames, in view space.</summary>
-	static void Export( string outDir, string stem, CharacterGeometry geometry, Dictionary<string, AnimationClip> clips, Dictionary<string, BoneTransform[]> places,
-		List<SurviveArmsClip> plan, WeaponGeometry weapon, BoneTransform onHand, int handBone, string frameList )
+	static void Export( string outDir, string stem, CharacterGeometry geometry, List<SurviveFpBaked> baked, Dictionary<string, BoneTransform[][]> models,
+		WeaponGeometry weapon, BoneTransform onHand, int handBone, string frameList )
 	{
 		var picks = new List<(string Clip, int Frame)>();
 		if ( frameList != null && frameList.StartsWith( "all" ) )
 		{
 			int step = frameList.Length > 4 && int.TryParse( frameList.Substring( 4 ), out int s ) && s > 0 ? s : 10;
-			foreach ( var clip in clips.Values ) for ( int f = 0; f < clip.FrameCount; f += step ) picks.Add( (clip.Name, f) );
+			foreach ( var b in baked ) for ( int f = 0; f < b.Clip.Frames; f += step ) picks.Add( (b.Clip.Name, f) );
 		}
 		else if ( frameList != null )
 		{
@@ -458,19 +571,15 @@ public static class SurviveArmsProbe
 		else
 		{
 			picks.Add( (SurviveArms.Names.Idle, 0) );
-			foreach ( var item in plan.Where( p => p.Clip.HitStart >= 0 ) ) picks.Add( (item.Name, ( item.Clip.HitStart + item.Clip.HitEnd ) / 2) );
-			if ( clips.ContainsKey( SurviveArms.Names.BowHold ) ) picks.Add( (SurviveArms.Names.BowHold, 0) );
-			if ( clips.ContainsKey( SurviveArms.Names.ChargeHold ) ) picks.Add( (SurviveArms.Names.ChargeHold, 0) );
+			foreach ( var b in baked.Where( b => b.Clip.HitStart >= 0 ) ) picks.Add( (b.Clip.Name, ( b.Clip.HitStart + b.Clip.HitEnd ) / 2) );
+			foreach ( var held in new[] { SurviveArms.Names.ChargeHold, SurviveArms.Names.BowHold } ) picks.Add( (held, 0) );
 		}
 		Directory.CreateDirectory( outDir );
-		var locals = new BoneTransform[geometry.Bones.Count];
 		foreach ( var (name, frame) in picks )
 		{
-			if ( !clips.TryGetValue( name, out var clip ) ) continue;
-			var pose = new CharacterPose( geometry, clip, CharacterPose.RootMotion.Keep );
-			int f = Math.Clamp( frame, 0, pose.FrameCount - 1 );
-			SurviveArms.Frame( pose, f, places[name][f], locals );
-			WriteObj( Path.Combine( outDir, $"{stem}_{name}_{f:000}.obj" ), geometry, CharacterPose.ToModel( geometry, locals ), weapon, onHand, handBone );
+			if ( !models.TryGetValue( name, out var frames ) ) continue;
+			int f = Math.Clamp( frame, 0, frames.Length - 1 );
+			WriteObj( Path.Combine( outDir, $"{stem}_{name}_{f:000}.obj" ), geometry, frames[f], weapon, onHand, handBone );
 		}
 	}
 }

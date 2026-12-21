@@ -338,37 +338,51 @@ Survive has no first-person clips: its player is a third-person avatar. The moun
   weapon's `left_hand` point is then 2.2 in (bats, axes), 5.9-6.5 in (hammers) and 6.0 in (spears) from the left hand
   through the idle, which supports the rule; the Jet Axe (bl18) is the exception at 19.7 in, one-handed blades
   ignore their `left_hand` point.
-- **Melee and bow clips**: the class's `SsdPlayer_layers.mtar` clips (`SurviveWeaponClips`) on the whole avatar. The view
-  takes out the root's travel on the floor, puts the camera at the idle's eyes (`SKL_430/431_EYE`) plus 30% of the
-  eyes' move from there (inferred, chosen by eye), and keeps its turn steady (level, along the body's +X; the bow's
-  along the arrow, from the right hand to the left at full draw's first frame). The idles hold the weapon at the
-  shoulder or hip, 18-26 in behind the eyes, so the arms are pulled into view: the weapon hand to a resting place
-  and turned about it, fully at rest and fading out as the hand moves 8 to 32 in away, so blows keep their own reach.
-  Resting places (forward, left, up in inches; roll, pitch, yaw in degrees; chosen from offline renders, inferred):
-  one-handed (18, -10, -10; -25, 0, -25), two-handed and hammer (18, -8, -12 and 17, -8, -9; -20, 20, -30), spear
-  (18, -9, -8.5; -20, -20, -15), bow's left hand (20, 12, -10; -60, 0, 0: tuned by eye 2026-12-21 from 18, 7, -7
-  unturned, whose diagonal string crossed the crosshair: the bow now stands upright left of the middle), each with
-  the hand showing at the bottom of a 90° view on part of the idle at least (the hammer's and spear's first places,
-  13 and 12 in down, left the weapon floating with no hand in view). The bow's idle is the ready clip's last frame held.
-- **Tuning pass (2026-12-21, all values tuned by eye from offline renders, inferred)**:
-  - *Stance*: each melee class's draw ends in a stance (the weapon at the hip, the body turned) that the combo's
-    blows and the charge start from and end in, 15-30 in from the idle's hold, so the pull never reached it and the
-    first 0.3-0.8 s of every blow showed nothing. A second anchor puts the hand there where the idle's pull puts it,
-    turned as it is there (the weapon shows as at rest). The pull is now about the hand where it is: each anchor's
-    move and turn shared by inverse square distance, the whole fading out from 8 to 32 in from the nearest.
-  - *Framing* (`SurviveArms.Framings`): keys of a move, a turn about the eyes and the eye follow, eased between
-    frames, per clip. Hammer combo1 (hit 113-124): turned up 20° at 108, 40-45° with the arms 8 in out at 113-117,
-    30° at 123, none at 100 and 134: the head, which swings round under the eyes from the right hip to the left, sweeps
-    across the lower middle as it lands. Hammer combo2 (from 100 to 175), the charged strike (42-130) and combo3's
-    start (0-60): 25° up, so the head driven into the ground shows below the crosshair. Two-handed charge (start from
-    frame 30 to 80, then the hold): the camera follows all of the eyes' move (the head goes 20 in left as the body
-    winds up) and the arms 4 in right, 2 up: the hands at the upper right, the weapon down the right edge. One-handed
-    charge (20 to 59, the hold): all of the eyes' move, 6 in right and 30° right about the eyes. Spear charge (0 to
-    19, the hold): 6 in forward, 8 up, 15° up. Spear combo2 (the overhand thrust, the right hand by the ear, the left
-    16 in off the spear's grip in the clip): forward 12, right 6, down 17, 20° right from 16 to 34; forward 12, right
-    4, down 14, 15° right from 44 to 65; none at 6 and 82. Spear draw: 6 in forward and 25° left at 19 (none at 12, 27).
-  - *Draws* start partway in (`SurviveArms.DrawStart`, frames cut): one-handed 16, two-handed 34, hammer 36, spear 0
-    (framed instead), the bow's ready 14: before that the weapon is behind the back or at the hip.
+- **Melee and bow (procedural, rebuilt 2026-12-21)**: the first build played the class's `SsdPlayer_layers.mtar`
+  clips (`SurviveWeaponClips`) on the whole avatar and pulled the arms into view (resting places, a second anchor
+  for the stance the draw ends in, per-clip framings turning the camera about the eyes, draws cut short). It never
+  looked right: the clips are made for a camera behind the body, so the weapon spends most of each blow behind the
+  eyes or at the hip, and every fix moved the arms off their own motion. The melee and bow arms are now animated in
+  code (`SurviveFirstPerson`), our choice; the guns keep the game's clips.
+  - *Keys*: each clip is keyframes of the weapon's grip in view space (+X forward, +Z up, +Y left, inches): where it
+    is, the line along the blade, haft or arrow, the side its edge or face looks to, the body's turn about the
+    upright and lean forward, and (hammers) how far the left hand has slid up the handle. Between keys a cubic
+    (Hermite) with eased ends and smooth tangents through the strike, directions blended as vectors. The idle
+    breathes (a slow lift), the held charge and full draw tremble. Each clip keeps the game's name and length (the
+    draws as cut before: one-handed 16 frames, two-handed 34, hammer 36, the bow's ready 14), so `SurviveMelee` and
+    `SurviveBow` play them unchanged. A blow: wound up from the ready pose, cocked just before the hit window,
+    crossing the middle of the view at the window's start plus 3 frames (or its middle, if sooner), through by the
+    window's end, settled and back to ready by the end plus 20 frames (the weapon goes back to its idle at the end
+    plus 0.3 s, blended).
+  - *Grip*: the game's swings lead with the weapon's -Y in every hit window (measured on the classes' clips), while
+    the edge of every blade and the face of every hammer is its -Z, so held by the points unturned every blow would
+    land with the flat. The grip turns the weapon 90° about its line in the hand (`SurviveFirstPerson.RightGrip`: the
+    right_hand point then -90° about +X; the left hand +90°), the edge leading as the knuckles do. The spear's rear
+    hand is turned the other way (+90°, palm up under the haft), and its haft's -Z faces right, so the front hand
+    closes over the haft with its forearm in from the lower left and the rear forearm comes from the right (with
+    both knuckles down the front hand showed only its back, a lump on the haft). The bow's grip
+    puts its riser along the left thumb and the arrow along the knuckles. `SurviveArmsLoader.Info.RightPoint` and
+    `LeftPoint` are these for melee and the bow (the guns keep the game's points).
+  - *Arms*: two-bone IK on the body's own bone lengths (upper arm 11.2 in, forearm 10.0 for the man). The shoulders
+    sit 7 in below the eyes, 3 in behind and 7.4 to each side (the bind's, moved up and forward 2 and 1.5 in, our
+    choice), turned and leaned by the pose; a hand out of reach draws its shoulder up to 5 in toward it. The elbow is
+    swung about the shoulder-wrist line to where the wrist bends and twists least, near out-and-down and near the
+    last frame's, and away from the eyes (no bone line within 8 in). The same hands can leave an elbow settled two
+    ways, so a clip solved only forward could end with its elbow up to 15 in from where the next clip starts it (a
+    pop on every return to the idle): each clip is solved forward from the elbows the clip before leaves it and back
+    from those the next one starts with, crossing over (eased over 16 frames) where the two agree, by the time the
+    hands come to rest; loops go round twice. The elbows' swings are then eased frame to frame (the search is 5°
+    apart, an inch of jerk at the elbow). The forearm's two twist bones take a share of
+    the hand's twist and the elbow helper half the bend (all are heavily skinned); the fingers are the game's grip,
+    from the class's idle (the bow's hold). The right hand holds the grip; the left a two-handed weapon's own
+    `left_hand` point (two-handed 5.5 in down the handle, hammer 23.6 less its slide, spear 19.7 ahead), or rests low
+    at the left for one-handed; the bow's grip is in the left hand and the right is on the string.
+  - *Values* (inches, view space, chosen by eye from offline renders, inferred): one-handed ready (15, -8, -7.5),
+    the blade up and forward; two-handed (15, -7, -8); hammer (14, -6, -5) with the head up at the right; spear's rear
+    hand (-4, -12, -13) aiming at (52, -2.5, -3), the body turned 25° side-on; the bow at rest (16, 9, -9), at full
+    draw the nock at (4, 0.5, -7.5) under the chin and the arrow aimed at (90, 0, 0), the bow 22 in ahead canted about
+    40° to the left, its upper limb clear of the crosshair.
+- **Tuning pass for guns (2026-12-21, all values tuned by eye from offline renders, inferred)**:
   - *Guns*: each reload moved back toward where the gun rests by 85% of the gun's travel from it (keep 0.15; the
     revolver hg06 as it is: held up, its left arm crossed the eyes); a handgun's shot held back past 2 in by 70% (hg02's
     kick threw the hands through the eyes); a cocking gun's shot and empty reload keep the gun in the left hand while
@@ -380,19 +394,23 @@ Survive has no first-person clips: its player is a third-person avatar. The moun
   game's hand rule with the point's stored turn would lay it on its side: the bow is turned to the arrow's line
   instead (inferred). Its string's nock is the bone `SKL_002_STRING_B` (at `ammo`); the nock and the arrow follow the
   right hand's point back along the arrow (up to 26 in, while the hand is within 6 in of the line; our choice). At
-  full draw the hand is 22-23 in back.
+  full draw the nock is 13 in back; on the release the hand leaves the line, so the string snaps back.
 - **Guns**: Survive ships The Phantom Pain's player gun archives at the same paths (`pl_rcvr_<family>.mtar`) and the
   slingshot's own (`/Assets/ssd/motion/mtar/player/equip/receiver/pl_rcvr_hg20.mtar`, whose clips carry hg01's names);
   they go through `PlayerArms` unchanged with the survivor's body. A gun's family is its sound code (the receiver's
   model code). Every family the guns use has its clips (ar00, ar01, gl00, hg00, hg02, hg06, hg08, hg10, hg20, ms00-03,
   sg01-03, sm00, sm01, sr00, sr01, sr03, sr04).
 
-`SURVIVE_ARMS=1 GAME=survive` builds both bodies' arms for every melee class, the bow and every gun family offline:
-every clip decodes and drives the arms, each weapon sits on the hand, the off hand is on a two-handed weapon's grip,
-the weapon and the hand holding it are in view at rest, the weapon in the half second up to each first blow's hit,
-the weapon or its hand in view at the middle of every blow's hit window (combo1-3 and the charged strike) and on every
-frame of a held charge, the bow's arrow points ahead and its nock is drawn, every gun clip keeps the barrel along the
-view and every reload keeps some of the gun in view (launchers and the revolver reported) (0 failures).
-`SURVIVE_ARMS_OUT` writes the frames as OBJs for checking by eye (gun families too: the aim, a shot frame and the
-middle of the reload); `SURVIVE_ARMS_TRACK`, `SURVIVE_ARMS_FRAMING`, `SURVIVE_ARMS_STANCE`, `SURVIVE_ARMS_LAUNCHER`
-and `SURVIVE_ARMS_RELOAD_KEEP` print the hands' paths and try other values.
+`SURVIVE_ARMS=1 GAME=survive` builds both bodies' arms for every melee class, the bow and every gun family offline.
+Melee and bow: every clip the weapons play is there with the game's name and length; each hand reaches its target
+(within 1 in); the clips meet where one hands over to the next (the hands within 0.75 in, the elbows within 1.25);
+no arm or weapon vertex comes within 4 in of the eyes; the left hand stays on a two-handed weapon's handle; each
+weapon is in view on every idle frame and
+not over the crosshair; each blow is fastest inside its hit window (and no faster on the way back), comes within 20°
+of the middle of the view there, and shows the weapon or its hand at the hit; the held charge and full draw show it
+on every frame; the arrow points ahead with its head near the crosshair and the nock is drawn at full draw only.
+Guns: every gun clip keeps the barrel along the view and every reload keeps some of the gun in view (launchers and
+the revolver reported) (0 failures). `SURVIVE_ARMS_OUT` writes frames as OBJs for checking by eye (melee and bow:
+the idle, each blow's hit and the holds, or `SURVIVE_ARMS_FRAMES` as `clip:frame` or `clip:first-last/step`; gun
+families: the aim, a shot frame and the middle of the reload); `SURVIVE_ARMS_TRACK=clip/step,...` prints the weapon's
+and hands' paths, `SURVIVE_ARMS_LAUNCHER` and `SURVIVE_ARMS_RELOAD_KEEP` try other gun values.

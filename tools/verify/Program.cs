@@ -53,8 +53,9 @@ using FoxEngine.Formats;
 ///   SURVIVE_WEAPONS=1 SurviveWeaponsProbe (GAME=survive): every Survive player weapon: name, model built, numbers, sounds
 ///                     found in the banks, its class's clips found in SsdPlayer_layers.mtar (SURVIVE_WEAPONS_FILTER, _QUIET)
 ///   SURVIVE_ARMS=1    SurviveArmsProbe (GAME=survive): the survivor's first-person arms for every melee class, the bow and
-///                     every gun family: clips decoded, the weapon on the hand, the off hand on its grip, in view at rest and
-///                     in the blow, the bow's arrow and nock (SURVIVE_ARMS_SEX=m|f, _ONLY=kind, _OUT=dir of OBJs, _FRAMES, _REST)
+///                     every gun family: the melee and bow clips built in code (names, lengths, reach, joins, clear of the
+///                     eyes, in view at rest and in the blow, the arrow and nock), the gun clips on the hand and in view
+///                     (SURVIVE_ARMS_SEX=m|f, _ONLY=kind, _OUT=dir of OBJs, _FRAMES, _TRACK)
 ///   POSE=1            PoseProbe: animation space checks, synthetic clips with known answers, and catalogue clips
 ///                     decoded as the mount bakes them, posed and exported (POSE_RECIPE, POSE_CLIP=core#idle,
 ///                     POSE_FRAMES=quarters, POSE_OUT, POSE_SWEEP)

@@ -253,7 +253,7 @@ public sealed class SurviveMelee : SurviveHeldWeapon
 			if ( !PlayArms( SurviveArms.Names.ChargeCancel ) ) PlayArms( SurviveArms.Names.Idle, looping: true );
 			return;
 		}
-		// A swing's clip runs on past its recovery (to a stance with the arms down): back to the idle there
+		// A swing's clip runs on past its recovery (its length is the game's): back to the idle there
 		if ( now is SurviveArms.Names.Combo1 or SurviveArms.Names.Combo2 or SurviveArms.Names.Combo3 or SurviveArms.Names.Charged )
 		{
 			PlayArms( SurviveArms.Names.Idle, looping: true );

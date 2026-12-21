@@ -6,11 +6,12 @@ namespace FoxEngine.Resource;
 /// <summary>
 /// The survivor's arms for one kind of Survive weapon in first person (stage S5, <see cref="SurviveArms"/>): the avatar
 /// (male or female) cut down to the arms and hands, with the kind's clips baked in view space (the eyes at the model's
-/// origin, looking down +X). Melee classes and the bow play Survive's own full-body clips from SsdPlayer_layers.mtar,
-/// put in view by <see cref="SurviveArms.FollowPlaces"/> ("idle", "draw", "holster", "combo1-3", "charge_start",
-/// "charge_loop", "charge_hold", "charge_cancel", "charged"; the bow's "idle", "draw", "bow_draw", "bow_hold",
-/// "bow_release", "bow_recover"); a gun family plays the player gun clips Survive ships again from The Phantom Pain,
-/// through <see cref="PlayerArms"/> as Snake's arms do ("idle", "fire", "reload", "reload_empty"). Built the first time a
+/// origin, looking down +X). Melee classes and the bow play first-person motion made for them
+/// (<see cref="SurviveFirstPerson"/>: the weapon's grip keyed in view, the arms solved to it; "idle", "draw", "holster",
+/// "combo1-3", "charge_start", "charge_loop", "charge_hold", "charge_cancel", "charged"; the bow's "idle", "draw",
+/// "bow_draw", "bow_hold", "bow_release", "bow_recover"), the fingers closed as the game's own clips for the class close
+/// them; a gun family plays the player gun clips Survive ships again from The Phantom Pain, through
+/// <see cref="PlayerArms"/> as Snake's arms do ("idle", "fire", "reload", "reload_empty"). Built the first time a
 /// weapon of the kind is taken in hand; what the weapon needs to sit in the hand (<see cref="InfoOf"/>) is kept by
 /// model path. Anything missing gives an empty model, and the weapon shows alone. Registered as
 /// player/survive_arms_&lt;m|f&gt;_&lt;kind or family&gt;.vmdl.
@@ -31,10 +32,14 @@ internal sealed class SurviveArmsLoader( SurviveArmsKind kind, string family, bo
 	/// <summary>What a weapon needs to ride a built arms model: the hands' connection points, the bow's grip, the gun's place.</summary>
 	public sealed class Info
 	{
-		/// <summary>The body's hand points (CNP_RIGHT_HAND, CNP_LEFT_HAND) in their hand bones' space (engine units).</summary>
+		/// <summary>
+		/// Where a weapon's right_hand and left_hand points go on their hand bones (engine units, the bones' space): the
+		/// body's CNP_RIGHT_HAND and CNP_LEFT_HAND, turned for a melee class as its weapons sit in the fist
+		/// (<see cref="SurviveFirstPerson.RightGrip"/>).
+		/// </summary>
 		public Transform RightPoint, LeftPoint;
 
-		/// <summary>The bow: where its left_hand point goes on the left hand bone and how it's turned (<see cref="SurviveArms.BowGripOnHand"/>).</summary>
+		/// <summary>The bow: where its left_hand point goes on the left hand bone and how it's turned (<see cref="SurviveFirstPerson.BowGrip"/>).</summary>
 		public Transform BowGrip;
 
 		/// <summary>A gun: where it sits in the model at rest (from the eyes) and on the right hand bone.</summary>
@@ -123,7 +128,7 @@ internal sealed class SurviveArmsLoader( SurviveArmsKind kind, string family, bo
 		var problems = new List<string>();
 		var info = new Info();
 		CharacterGeometry geometry;
-		var baked = new List<(AnimationClip Clip, Func<int, BoneTransform> Place, Dictionary<int, int> Twins)>();
+		var baked = new List<Baked>();
 		try
 		{
 			geometry = CharacterLoader.Builders.For( Host ).Build( SurviveArms.Recipe( female ) );
@@ -134,10 +139,11 @@ internal sealed class SurviveArmsLoader( SurviveArmsKind kind, string family, bo
 				return builder.Create();
 			}
 			var (right, left) = SurviveArms.HandPoints( Read );
-			info.RightPoint = AnimationBaker.ToEngine( right );
-			info.LeftPoint = AnimationBaker.ToEngine( left );
-			if ( kind == SurviveArmsKind.Gun ) PlanGun( geometry, info, baked, problems );
-			else PlanClips( geometry, left, info, baked, problems );
+			bool gun = kind == SurviveArmsKind.Gun;
+			info.RightPoint = AnimationBaker.ToEngine( gun ? right : SurviveFirstPerson.RightGrip( right, kind ) );
+			info.LeftPoint = AnimationBaker.ToEngine( gun ? left : SurviveFirstPerson.LeftGrip( left ) );
+			if ( gun ) PlanGun( geometry, info, baked, problems );
+			else PlanClips( geometry, right, left, info, baked, problems );
 		}
 		catch ( Exception e )
 		{
@@ -180,54 +186,49 @@ internal sealed class SurviveArmsLoader( SurviveArmsKind kind, string family, bo
 		}
 
 		// The idle first: it plays by default
-		foreach ( var (clip, place, twins) in baked )
+		foreach ( var clip in baked )
 		{
-			Bake( builder, geometry, clip, place, twins );
-			info.Lengths[clip.Name] = clip.FrameCount / ( clip.FrameRate > 0 ? clip.FrameRate : 60f );
+			Bake( builder, geometry, clip );
+			info.Lengths[clip.Name] = clip.Frames / clip.Rate;
 		}
 		var result = builder.Create();
 		lock ( infos ) infos[$"mount://{Host.Ident}/{PathFor( kind, family, female )}"] = info;
-		Log.Info( $"{Host.LogName}: {Who} in {timer.ElapsedMilliseconds} ms: {geometry.TriangleCount} triangles, {string.Join( ", ", baked.Select( b => $"{b.Clip.Name} ({b.Clip.FrameCount})" ) )}" );
+		Log.Info( $"{Host.LogName}: {Who} in {timer.ElapsedMilliseconds} ms: {geometry.TriangleCount} triangles, {string.Join( ", ", baked.Select( b => $"{b.Name} ({b.Frames})" ) )}" );
 		foreach ( var problem in problems.Distinct().Take( 6 ) ) Log.Warning( $"{Host.LogName}: {Who}: {problem}" );
 		return result;
 	}
 
-	/// <summary>A melee class's or the bow's clips from SsdPlayer_layers.mtar, each frame put in view.</summary>
-	void PlanClips( CharacterGeometry geometry, BoneTransform leftPoint, Info info, List<(AnimationClip, Func<int, BoneTransform>, Dictionary<int, int>)> baked, List<string> problems )
+	/// <summary>One clip to bake: its name, frames and rate, whether it loops, and each frame's local bone transforms.</summary>
+	sealed record Baked( string Name, int Frames, float Rate, bool Looping, Action<int, BoneTransform[]> Frame );
+
+	/// <summary>
+	/// A melee class's or the bow's first-person clips (<see cref="SurviveFirstPerson"/>), the fingers closed as the class's
+	/// own game clip closes them (SsdPlayer_layers.mtar; left open when it can't be read).
+	/// </summary>
+	void PlanClips( CharacterGeometry geometry, BoneTransform rightPoint, BoneTransform leftPoint, Info info, List<Baked> baked, List<string> problems )
 	{
-		var archive = MtarFile.Read( Read( SurviveWeaponClips.Archive ) ?? throw new InvalidOperationException( $"{SurviveWeaponClips.Archive} not found" ) );
-		var rig = FoxRig.Read( Read( SurviveArms.Rig ) ?? throw new InvalidOperationException( $"{SurviveArms.Rig} not found" ) );
-		bool bow = kind == SurviveArmsKind.Bow;
-		var type = kind switch
+		AnimationClip rightFingers = null, leftFingers = null;
+		try
 		{
-			SurviveArmsKind.OneHanded => SurviveWeaponClass.OneHanded,
-			SurviveArmsKind.TwoHanded => SurviveWeaponClass.TwoHanded,
-			SurviveArmsKind.Spear => SurviveWeaponClass.Spear,
-			SurviveArmsKind.Hammer => SurviveWeaponClass.Hammer,
-			_ => SurviveWeaponClass.Bow,
-		};
-		var plan = bow ? SurviveArms.BowClips( SurviveWeaponClips.Bow ) : SurviveArms.MeleeClips( SurviveWeaponClips.For( type ), kind );
-		var clips = new List<AnimationClip>();
-		foreach ( var item in plan )
-		{
-			var clip = SurviveArms.Decode( archive, rig, geometry, item );
-			if ( clip is null ) problems.Add( $"{item} missing or drives no bone" );
-			else clips.Add( clip );
+			var archive = Read( SurviveWeaponClips.Archive ) is { } data ? MtarFile.Read( data ) : null;
+			var rig = Read( SurviveArms.Rig ) is { } rigData ? FoxRig.Read( rigData ) : null;
+			var (right, left) = SurviveFirstPerson.FingerClips( kind );
+			rightFingers = SurviveArms.Decode( archive, rig, geometry, right, "fingers" );
+			leftFingers = SurviveArms.Decode( archive, rig, geometry, left, "fingers" );
 		}
-		var idle = clips.FirstOrDefault( c => c.Name == SurviveArms.Names.Idle );
-		var hold = clips.FirstOrDefault( c => c.Name == SurviveArms.Names.BowHold );
-		if ( idle is null || bow && hold is null ) { problems.Add( "no idle" ); return; }
-		var view = bow ? SurviveArms.BowView( geometry, idle, hold ) : SurviveArms.MeleeView( geometry, idle, kind, clips.FirstOrDefault( c => c.Name == SurviveArms.Names.Draw ) );
-		if ( bow ) info.BowGrip = AnimationBaker.ToEngine( SurviveArms.BowGripOnHand( geometry, hold, leftPoint ) );
-		foreach ( var clip in clips )
+		catch ( Exception e ) when ( e is System.IO.InvalidDataException or InvalidOperationException ) { problems.Add( $"the fingers' clips: {e.Message}" ); }
+		if ( rightFingers is null || leftFingers is null ) problems.Add( "the fingers' clips not found; the hands open" );
+		if ( kind == SurviveArmsKind.Bow ) info.BowGrip = AnimationBaker.ToEngine( SurviveFirstPerson.BowGrip( leftPoint ) );
+		foreach ( var clip in SurviveFirstPerson.Bake( kind, geometry, rightPoint, leftPoint, rightFingers, leftFingers ) )
 		{
-			var places = SurviveArms.FollowPlaces( geometry, clip, view );
-			baked.Add( (clip, f => places[Math.Clamp( f, 0, places.Length - 1 )], null) );
+			var locals = clip.Locals;
+			baked.Add( new Baked( clip.Clip.Name, clip.Clip.Frames, SurviveClip.FramesPerSecond, clip.Clip.Looping, ( f, into ) => Array.Copy( locals[Math.Clamp( f, 0, locals.Length - 1 )], into, into.Length ) ) );
 		}
+		if ( baked.Count == 0 ) problems.Add( "the arms' bones not found" );
 	}
 
 	/// <summary>A gun family's clips (The Phantom Pain's, Survive's copies; the slingshot's own) placed as Snake's are.</summary>
-	void PlanGun( CharacterGeometry geometry, Info info, List<(AnimationClip, Func<int, BoneTransform>, Dictionary<int, int>)> baked, List<string> problems )
+	void PlanGun( CharacterGeometry geometry, Info info, List<Baked> baked, List<string> problems )
 	{
 		string clipFamily = SurviveArms.ClipFamily( family, Read, out var reader );
 		var clips = PlayerArms.Clips( clipFamily, cocking, reader, geometry, problems );
@@ -251,32 +252,40 @@ internal sealed class SurviveArmsLoader( SurviveArmsKind kind, string family, bo
 			var place = shift.Then( PlayerArms.ClipPlace( geometry, clipFamily, clip, idle, grip ) );
 			if ( clip == idle )
 			{
-				baked.Add( (clip, _ => place, twins) );
+				baked.Add( Placed( geometry, clip, _ => place, twins ) );
 				continue;
 			}
 			// The shot and the reloads keep the gun in view (SurviveArms.GunPlaces)
 			var (keep, free) = SurviveArms.GunHold( family, clip != clips.Fire );
 			var places = SurviveArms.GunPlaces( geometry, clip, place, grip, rest, keep, free );
-			baked.Add( (clip, f => places[Math.Clamp( f, 0, places.Length - 1 )], twins) );
+			baked.Add( Placed( geometry, clip, f => places[Math.Clamp( f, 0, places.Length - 1 )], twins ) );
 			// A bolt worked (the shot, the reload from empty): the left hand keeps the gun, as Snake's arms do
 			if ( cocking && ( clip == clips.Fire || clip == clips.ReloadEmpty ) && PlayerArms.GunShift( geometry, clip, grip, out _ ) is { } gunShift )
 				info.GunShifts[clip.Name] = gunShift.Select( AnimationBaker.ToEngine ).ToArray();
 		}
 	}
 
-	/// <summary>The clip as a model animation, every root moved by its frame's place.</summary>
-	static void Bake( ModelBuilder builder, CharacterGeometry geometry, AnimationClip clip, Func<int, BoneTransform> placeAt, Dictionary<int, int> twins )
+	/// <summary>A game clip to bake, every root moved by its frame's place and the twins copied (<see cref="PlayerArms.Frame"/>).</summary>
+	static Baked Placed( CharacterGeometry geometry, AnimationClip clip, Func<int, BoneTransform> placeAt, Dictionary<int, int> twins )
 	{
 		var pose = new CharacterPose( geometry, clip, CharacterPose.RootMotion.Keep );
-		var locals = new BoneTransform[geometry.Bones.Count];
-		var frame = new Transform[geometry.Bones.Count];
-		var animation = builder.AddAnimation( clip.Name, clip.FrameRate > 0 ? clip.FrameRate : 60 ).WithLooping( clip.Looping || clip.Name == SurviveArms.Names.Idle );
-		int frames = Math.Max( pose.FrameCount, 2 );
-		for ( int f = 0; f < frames; f++ )
+		return new Baked( clip.Name, pose.FrameCount, clip.FrameRate > 0 ? clip.FrameRate : 60f, clip.Looping, ( f, locals ) =>
 		{
 			int at = Math.Min( f, pose.FrameCount - 1 );
-			if ( twins is not null ) PlayerArms.Frame( pose, at, placeAt( at ), twins, locals );
-			else SurviveArms.Frame( pose, at, placeAt( at ), locals );
+			PlayerArms.Frame( pose, at, placeAt( at ), twins, locals );
+		} );
+	}
+
+	/// <summary>A clip as a model animation (at least two frames).</summary>
+	static void Bake( ModelBuilder builder, CharacterGeometry geometry, Baked clip )
+	{
+		var locals = new BoneTransform[geometry.Bones.Count];
+		var frame = new Transform[geometry.Bones.Count];
+		var animation = builder.AddAnimation( clip.Name, clip.Rate ).WithLooping( clip.Looping || clip.Name == SurviveArms.Names.Idle );
+		int frames = Math.Max( clip.Frames, 2 );
+		for ( int f = 0; f < frames; f++ )
+		{
+			clip.Frame( Math.Min( f, clip.Frames - 1 ), locals );
 			for ( int b = 0; b < locals.Length; b++ ) frame[b] = AnimationBaker.ToEngine( locals[b] );
 			animation.AddFrame( frame );
 		}

@@ -1262,23 +1262,25 @@ when the mount loads (86 named; the rest, mostly the launchers and submachine gu
   and net mine, and the decoys.
 - **Damage**: the game's numbers over `survive_damage_taken`, which Survive's creatures multiply back, so a blow takes
   the game's life points off a wanderer (before weak points and defence).
-- **First person** (`SurviveArmsLoader`, `SurviveArms`; built 2026-12-21, not yet seen in s&box): the survivor's own
-  arms hold the weapon: the avatar's base body, bare arm and first outfit's sleeve, cut down to the arms as Snake's are
-  (`survive_arms` picks male, the default, female, or none for the weapon alone). Each melee class and the bow play
-  their own full-body clips from `SsdPlayer_layers.mtar` in view: the idle, the draw on taking it out, the combo's
-  three blows (each from its start at the move's speed, so the blade crosses the view as the blow lands), the
-  charge's start and hold, its cancel and the charged strike; the bow's draw over the draw time, its hold at full
-  draw, its release and recovery. The camera sits at the eyes with its turn steady and keeps 30% of the head's travel,
-  so a swing reads as the arms moving; at rest, and in the stance the draw ends in and the blows start from, the arms
-  are drawn into view low on the right (the game's idles carry the weapon at the shoulder, its stance at the hip, out
-  of a first-person view) and swing out to their own reach. Where a clip still takes the weapon out of view, it has a
-  framing of its own (`SurviveArms.Framings`): the hammer's first blow and its ground strikes turned up about the eyes
-  so the head sweeps or lands below the crosshair, the charge holds with the camera following the eyes so the weapon
-  shows cocked back at the right, the spear's overhand thrust moved out and down so the forearm clears the crosshair.
-  The draws start partway in, where the weapon comes into view (`SurviveArms.DrawStart`). The weapon rides the
-  right hand by the game's rule (the body's `CNP_RIGHT_HAND` less the weapon's own `right_hand` point), which puts a
-  two-handed weapon's grip within 2-7 in of the left hand; the bow rides the left hand turned along the arrow, and the
-  nocked arrow and the string's nock (its bone, the bow's model built with its bones) follow the right hand back.
+- **First person** (`SurviveArmsLoader`, `SurviveArms`, `SurviveFirstPerson`; built 2026-12-21, melee and bow rebuilt
+  the same day, not yet seen in s&box): the survivor's own arms hold the weapon: the avatar's base body, bare arm and
+  first outfit's sleeve, cut down to the arms as Snake's are (`survive_arms` picks male, the default, female, or none
+  for the weapon alone). The melee classes and the bow are animated in code for a first-person view (the game's own
+  clips are third-person, made for a camera behind the body): each clip is keyframes of the weapon's grip in view,
+  eased between, with the arms reaching it by two-bone IK (the right hand on the grip, the left on a two-handed
+  weapon's own `left_hand` point or the bow's grip, the elbows out and down, the wrists bent and twisted least, each
+  elbow carried smoothly into the next clip, the fingers as the game's idle grips). Every clip keeps the game's name
+  and length, so the weapons drive them as before. One-handed: ready low at the right with the blade up and forward; a
+  forehand cut from the upper right to the lower left, a backhand back across, an overhead chop. Two-handed: a flat
+  swing to the left, a diagonal back down to the right, a cut from over the right shoulder. Hammer: slow wind-ups, an
+  overhead smash through the middle, a sweep to the left and one back to the right, the left hand sliding up the
+  handle. Spear: the haft in from the lower right with the point by the crosshair, the front hand over it with its
+  forearm in from the lower left, both hands driving thrusts along it. Each blow crosses the middle of the view early
+  in the game's hit window; the charge cocks the weapon high at the right edge and trembles, and the charged strike is
+  the biggest blow. The bow stands upright in the left hand at the left; drawing raises it canted in front with the
+  arrow along the crosshair while the right hand pulls the string to under the chin; the release snaps the hand off
+  the string with a small kick of the bow. The nocked arrow and the string's nock (its bone, the bow's model built
+  with its bones) follow the right hand back.
   Guns play the player gun clips Survive ships again from The Phantom Pain (the slingshot its own) through Snake's
   arms pipeline: the aim, the shot and the reload fitted to the reload time, raised to the eye by moving the arms.
   A reload keeps the gun in view (the arms follow 15% of the gun's drop to the chest; the revolver's as it is), a

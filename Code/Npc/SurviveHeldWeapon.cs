@@ -272,7 +272,8 @@ public abstract class SurviveHeldWeapon : BaseCombatWeapon
 
 	/// <summary>
 	/// Where the weapon sits on the hand bone (its space), and whether that's the left: by default the right, the body's
-	/// CNP_RIGHT_HAND less the weapon's own right_hand point (the game's rule; <see cref="SurviveArms.WeaponOnHand"/>).
+	/// CNP_RIGHT_HAND less the weapon's own right_hand point (the game's rule; <see cref="SurviveArms.WeaponOnHand"/>),
+	/// the body's point turned about the weapon's line for a melee class (<see cref="SurviveFirstPerson.RightGrip"/>).
 	/// </summary>
 	private protected virtual bool PlaceInHand( Resource.SurviveArmsLoader.Info info, Model model, out global::Transform inHand, out bool left )
 	{
