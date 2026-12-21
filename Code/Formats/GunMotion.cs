@@ -312,7 +312,7 @@ namespace FoxEngine.Formats
 		/// </summary>
 		public static Dictionary<string, BoneTransform[][]> Clips( GunRig rig, GunMotionRow row, PlayerArmPicks picks, Func<string, byte[]> read,
 			out string matched, float frameRate = 60, BoneTransform[] reloadHand = null, BoneTransform[] fireShift = null, BoneTransform[] reloadShift = null,
-			BoneTransform[] emptyHand = null, BoneTransform[] emptyShift = null )
+			BoneTransform[] emptyHand = null, BoneTransform[] emptyShift = null, bool spentRound = false )
 		{
 			var archive = Archive( row.Archives, read );
 			var result = new Dictionary<string, BoneTransform[][]>( StringComparer.Ordinal );
@@ -324,7 +324,8 @@ namespace FoxEngine.Formats
 			matched = $"shot {row.Shot.Length} moves{( fireClip != null ? " + gun clip" : "" )}";
 			if ( Shift( result["fire"], fireShift ) is > 0 and var heldFire ) matched += $", in the left hand {heldFire} frames";
 			// The last round: the receiver's last-shot moves (a slide that stays back), then held open until the reload
-			if ( row.LastShot.Length > 0 || row.Empty.Length > 0 )
+			spentRound &= rig.Magazines.Count > 0;
+			if ( row.LastShot.Length > 0 || row.Empty.Length > 0 || spentRound )
 			{
 				result[LastShot] = Bake( rig, fire, frameRate, row.Ready, new[] { (fireClip, fire) }, row.LastShot.Length > 0 ? row.LastShot : row.Shot );
 				Shift( result[LastShot], fireShift );
@@ -339,6 +340,13 @@ namespace FoxEngine.Formats
 						result[LastShot][f][b] = new BoneTransform( Vector3.Lerp( result[LastShot][f][b].Position, open[b].Position, k ), Quaternion.Slerp( result[LastShot][f][b].Rotation, open[b].Rotation, k ) );
 				}
 				matched += $", last shot {row.LastShot.Length} moves, held open {row.Empty.Length}";
+				// A launcher's round leaves with the shot
+				if ( spentRound )
+				{
+					Spend( rig, result[LastShot], 1, fire );
+					Spend( rig, result[Empty], 0, result[Empty].Length );
+					matched += ", round spent";
+				}
 			}
 			// Clips of other lengths only for pieces with none of their own, and never one that's another's exactly
 			var claimed = new HashSet<GaniClip>();
@@ -347,9 +355,15 @@ namespace FoxEngine.Formats
 				foreach ( var name in picks.Reload.Concat( picks.ReloadEmpty ) )
 					if ( Matching( archive, picks.Frames( name ) ) is { } exact ) claimed.Add( exact );
 			if ( picks != null && BakeReload( rig, row, picks, picks.Reload, archive, claimed, frameRate, reloadHand, reloadShift, "reload", ref matched ) is { } reload )
+			{
+				if ( spentRound ) Spend( rig, reload, 0, RoundIn( picks, picks.Reload, reload.Length ) );
 				result["reload"] = reload;
+			}
 			if ( picks != null && BakeReload( rig, row, picks, picks.ReloadEmpty, archive, claimed, frameRate, emptyHand, emptyShift, "empty reload", ref matched ) is { } emptyReload )
+			{
+				if ( spentRound ) Spend( rig, emptyReload, 0, RoundIn( picks, picks.ReloadEmpty, emptyReload.Length ) );
 				result[ReloadEmpty] = emptyReload;
+			}
 			return result;
 		}
 
@@ -382,6 +396,31 @@ namespace FoxEngine.Formats
 			}
 			if ( rig.Magazines.Count > 0 ) matched += carried > 0 ? $", magazine in the hand {carried} frames" : ", magazine stays in";
 			return reload;
+		}
+
+		/// <summary>Where a spent round is put: far off over the gun, out of view (the bones carry no scale to hide it by).</summary>
+		static readonly BoneTransform Gone = new BoneTransform( new Vector3( 0f, 0f, 5000f ), Quaternion.Identity );
+
+		/// <summary>The magazine bones (a launcher's round) gone from frame <paramref name="from"/> until <paramref name="until"/>.</summary>
+		static void Spend( GunRig rig, BoneTransform[][] frames, int from, int until )
+		{
+			for ( int f = Math.Max( from, 0 ); f < Math.Min( until, frames.Length ); f++ )
+				foreach ( int m in rig.Magazines ) frames[f][m] = Gone;
+		}
+
+		/// <summary>
+		/// The frame a reload puts the new round in: the second frame of its first magazine event (where the hand brings
+		/// it), else a little past halfway.
+		/// </summary>
+		static int RoundIn( PlayerArmPicks picks, IReadOnlyList<string> names, int frames )
+		{
+			int start = 0;
+			foreach ( var name in names )
+			{
+				if ( picks.MagazineFrames( name ) is { } window && window.In > 0 ) return start + window.In;
+				start += picks.Frames( name );
+			}
+			return (int)( frames * 0.55f );
 		}
 
 		/// <summary>

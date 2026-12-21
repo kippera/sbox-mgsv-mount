@@ -162,7 +162,7 @@ public static class WeaponProbe
 				BoneTransform[] reloadShift = null;
 				var emptyHand = clips.ReloadEmpty != null && PlayerArms.HandsMagazineOut( family.Key ) ? PlayerArms.HandInGun( geometry, clips.ReloadEmpty, grip ) : null;
 				var emptyShift = Env( "WEAPONS_ARMS_NOSHIFT" ) == "1" || !cocking || clips.ReloadEmpty == null ? null : PlayerArms.GunShift( geometry, clips.ReloadEmpty, grip, out _ );
-				var baked = GunMotion.Clips( rig, row, PlayerArms.Pick( family.Key, cocking, read ), read, out var matched, reloadHand: reloadHand, fireShift: fireShift, reloadShift: reloadShift, emptyHand: emptyHand, emptyShift: emptyShift );
+				var baked = GunMotion.Clips( rig, row, PlayerArms.Pick( family.Key, cocking, read ), read, out var matched, reloadHand: reloadHand, fireShift: fireShift, reloadShift: reloadShift, emptyHand: emptyHand, emptyShift: emptyShift, spentRound: PlayerArms.SpendsRound( family.Key ) );
 				var gunFrames = baked[clip == clips.Reload && baked.ContainsKey( "reload" ) ? "reload" : clip == clips.ReloadEmpty && baked.ContainsKey( GunMotion.ReloadEmpty ) ? GunMotion.ReloadEmpty : "fire"];
 				var posed = PosedGun( weapon, rig, gunFrames[Math.Clamp( frame, 0, gunFrames.Length - 1 )] );
 				var gunTo = view.Then( hand );
@@ -446,7 +446,7 @@ public static class WeaponProbe
 				line += $"; Snake's shot {fire} frames: {( GunMotion.Matching( clips, fire ) is { } c ? "gun clip " + c.PathHash.ToString( "x" ) : "no gun clip" )}";
 				line += "; reload " + string.Join( " + ", picks.Reload.Select( n => { int k = picks.Frames( n ); return $"{k} frames: " + ( GunMotion.Matching( clips, k ) is { } m ? "gun clip" : "none" ); } ) );
 			}
-			GunMotion.Clips( rig, row, picks, read, out var matched );
+			GunMotion.Clips( rig, row, picks, read, out var matched, spentRound: PlayerArms.SpendsRound( family ) );
 			line += $"; baked: {matched}";
 			// WEAPONS_GUNMOTION_CLIPS=1: each gun clip's bones and how far each turns (degrees) or slides (inches), sampled every 6 frames
 			if ( Env( "WEAPONS_GUNMOTION_CLIPS" ) == "1" )
@@ -479,7 +479,7 @@ public static class WeaponProbe
 				{
 					var kv = spec.Split( ':' );
 					int at = int.Parse( kv[1] );
-					var baked = GunMotion.Clips( rig, row, picks, read, out _ )[kv[0]];
+					var baked = GunMotion.Clips( rig, row, picks, read, out _, spentRound: PlayerArms.SpendsRound( family ) )[kv[0]];
 					var locals = baked[Math.Clamp( at, 0, baked.Length - 1 )];
 					var model = new BoneTransform[rig.Bones.Count];
 					for ( int b = 0; b < model.Length; b++ ) model[b] = rig.Bones[b].Parent >= 0 ? model[rig.Bones[b].Parent].Then( locals[b] ) : locals[b];

@@ -50,7 +50,7 @@ internal sealed class GunViewLoader( WeaponRecipe recipe, string family, bool co
 			// ... and the gun stays with the left hand while the right works the action
 			var shifts = PlayerArmsLoader.GunShifts( family );
 			clips = GunMotion.Clips( rig, motion, picks, Read, out matched, reloadHand: PlayerArmsLoader.ReloadHand( family ), fireShift: shifts.Fire, reloadShift: shifts.Reload,
-				emptyHand: PlayerArmsLoader.ReloadHand( family, empty: true ), emptyShift: shifts.ReloadEmpty );
+				emptyHand: PlayerArmsLoader.ReloadHand( family, empty: true ), emptyShift: shifts.ReloadEmpty, spentRound: PlayerArms.SpendsRound( family ) );
 		}
 		catch ( Exception e )
 		{

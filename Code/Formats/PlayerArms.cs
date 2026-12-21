@@ -103,6 +103,9 @@ namespace FoxEngine.Formats
 		/// Whether a family's reload takes the magazine out in the hand: not the launchers (their reload loads a fresh
 		/// round from behind; the one drawn in the tube never comes out).
 		/// </summary>
+		/// <summary>A rocket launcher's round leaves the tube with the shot and comes back with the reload (the ms families).</summary>
+		public static bool SpendsRound( string family ) => family is not null && family.StartsWith( "ms", StringComparison.OrdinalIgnoreCase );
+
 		public static bool HandsMagazineOut( string family ) => family is not null && !family.StartsWith( "ms", StringComparison.OrdinalIgnoreCase );
 
 		/// <summary>
