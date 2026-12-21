@@ -277,20 +277,18 @@ public static class VehicleProbe
 				if ( !tables.Damage.ContainsKey( row ) ) Fail( $"battle gear: no attack row {row}" );
 			foreach ( var row in new[] { "BL_mgm0_mgun0", "BL_mgm0_ammo0" } )
 				if ( tables.Row( "bullet", row ) is null ) Fail( $"battle gear: no bullet row {row}" );
-			if ( Environment.GetEnvironmentVariable( "VEHICLES_BTG_DUMP" ) is { } btgDir )
-			{
-				System.IO.Directory.CreateDirectory( btgDir );
-				using var w = new System.IO.StreamWriter( System.IO.Path.Combine( btgDir, "rig.txt" ) );
-				for ( int b = 0; b < rigged.Bones.Count; b++ ) w.WriteLine( $"b {b} {rigged.Bones[b].Parent} {rigged.Bones[b].Position.X} {rigged.Bones[b].Position.Y} {rigged.Bones[b].Position.Z}" );
-				int batchIndex = 0;
-				foreach ( var batch in rigged.Batches )
-				{
-					var ps = batch.Mesh.Positions;
-					for ( int i = 0; i < ps.Count; i++ ) w.WriteLine( $"v {batchIndex} {ps[i].X} {ps[i].Y} {ps[i].Z} {batch.Bones[i * 4]} {batch.Weights[i * 4]}" );
-					for ( int i = 0; i + 2 < batch.Mesh.Indices.Count; i += 3 ) w.WriteLine( $"f {batchIndex} {batch.Mesh.Indices[i]} {batch.Mesh.Indices[i + 1]} {batch.Mesh.Indices[i + 2]}" );
-					batchIndex++;
-				}
-			}
+			if ( Environment.GetEnvironmentVariable( "VEHICLES_BTG_DUMP" ) is { } btgDir ) DumpRig( rigged, System.IO.Path.Combine( btgDir, "rig.txt" ) );
+		}
+		// VEHICLES_RIG_DUMP=model.fmdl VEHICLES_RIG_OUT=file: any model's rig, the same way (to see which bone carries what)
+		if ( Environment.GetEnvironmentVariable( "VEHICLES_RIG_DUMP" ) is { } rigModel && Environment.GetEnvironmentVariable( "VEHICLES_RIG_OUT" ) is { } rigOut )
+		{
+			var variations = new FormVariationLibrary( index, packages );
+			variations.EnsureLoaded();
+			var recipe = new CharacterRecipe { Id = "rig", Group = "Vehicles", Source = rigModel };
+			recipe.Models.Add( rigModel );
+			var rigged = new CharacterBuilder( packages, variations, FmdlNames.CreateDefault() ).Build( recipe );
+			DumpRig( rigged, rigOut );
+			Console.WriteLine( $"{game}: vehicles: rig dump {rigModel}: {rigged.Bones.Count} bones, {rigged.Batches.Count} batches, ground offset {rigged.GroundOffset}" );
 		}
 		// VEHICLES_HORSE_CLIPS=file: every adsn clip path listed decoded on the D-Horse (hrs0), its pace and the sounds it posts
 		if ( Environment.GetEnvironmentVariable( "VEHICLES_HORSE_CLIPS" ) is { } horseFile && System.IO.File.Exists( horseFile ) && horses.FirstOrDefault() is { } anyHorse )
@@ -374,5 +372,21 @@ public static class VehicleProbe
 			}
 		}
 		return places;
+	}
+
+	/// <summary>A built model as text, s&amp;box space: "b index parent x y z hash", "v batch x y z heaviestBone weight", "f batch i j k".</summary>
+	static void DumpRig( CharacterGeometry rigged, string file )
+	{
+		System.IO.Directory.CreateDirectory( System.IO.Path.GetDirectoryName( System.IO.Path.GetFullPath( file ) ) );
+		using var w = new System.IO.StreamWriter( file );
+		for ( int b = 0; b < rigged.Bones.Count; b++ ) w.WriteLine( $"b {b} {rigged.Bones[b].Parent} {rigged.Bones[b].Position.X} {rigged.Bones[b].Position.Y} {rigged.Bones[b].Position.Z} {rigged.Bones[b].NameHash:x}" );
+		int batchIndex = 0;
+		foreach ( var batch in rigged.Batches )
+		{
+			var ps = batch.Mesh.Positions;
+			for ( int i = 0; i < ps.Count; i++ ) w.WriteLine( $"v {batchIndex} {ps[i].X} {ps[i].Y} {ps[i].Z} {batch.Bones[i * 4]} {batch.Weights[i * 4]}" );
+			for ( int i = 0; i + 2 < batch.Mesh.Indices.Count; i += 3 ) w.WriteLine( $"f {batchIndex} {batch.Mesh.Indices[i]} {batch.Mesh.Indices[i + 1]} {batch.Mesh.Indices[i + 2]}" );
+			batchIndex++;
+		}
 	}
 }

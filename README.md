@@ -822,14 +822,16 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
       `sfx_e_btlg_rgun_ready` (louder each time) and the Sahelanthropus's railgun charge effect at the muzzle. Pips
       under the crosshair show the level. It fires and hits with its bank's events (`sfx_e_btlg_rgun_fire`,
       `sfx_e_btlg_rgun_hit_impact`). A soldier crewing it fires at full charge;
-    - a gatling: the Blackfoot's door minigun (`uth0_mgun0`, with its run-up loop) on the turret's left, firing the
-      D-Walker's gatling rows (`BL_mgm0_mgun0`, `ATK_WalkerGear_MiniGun`).
+    - a gatling: the M276 AA G-GUN's (`nad0_main0_def`, the bases' west-side anti-air gun) on the turret's left. The
+      model is cut down to the barrel cluster, receiver and belt (`VehicleDef.Keep`: triangles whose corners are
+      mostly on `SKL_005_GGUN`, the belt bones, or the cradle ahead of the seat). It pitches about its barrels' axis,
+      fires from its own `CNP_mzf_20mm`, and its barrels spin up while it fires and run down after. It uses the
+      D-Walker's gatling rows (`BL_mgm0_mgun0`, `ATK_WalkerGear_MiniGun`) at 20 rounds a second.
 
     The secondary trigger fires the Blackfoot's 4-missile pod (`uth0_miss0`, `ATK_WalkerGear_Missile`) on the
     turret's roof. The guns' places on it are ours.
   - Life 12000, resistance 4000, 9 t (ours). Not built: the POWER-ARM, the P-WAVE shield, and the bank's other three
-    events, which couldn't be named. The M276 AA G-GUN (the bases' anti-air gatling) would suit it better than the
-    minigun, but its model isn't among the files the mount can name.
+    events, which couldn't be named.
 
 ### Metal Gear Survive
 

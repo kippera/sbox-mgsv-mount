@@ -13,9 +13,10 @@ namespace FoxEngine.Resource;
 /// (16000 lethal, 4500 to vehicles), charged in three levels as REX's in MGS4: its own bank's events
 /// (se_e_btlg: sfx_e_btlg_rgun_ready as each level charges, sfx_e_btlg_rgun_fire, the hit's sfx_e_btlg_rgun_hit_impact)
 /// and the Sahelanthropus's railgun charge and round effects (fx_tpp_wepltbrgn01_m1, fx_tpp_wepbltrgn01_m1).</item>
-/// <item>Its upgrades from the mounted weapons: the Blackfoot's door minigun (uth0_mgun0, with the D-Walker's gatling
-/// rows BL_mgm0_mgun0 and ATK_WalkerGear_MiniGun) on the turret's left as the other main gun, and the Blackfoot's
-/// 4-missile pod (uth0_miss0, ATK_WalkerGear_Missile) on its roof on the secondary trigger.</item>
+/// <item>Its upgrades from the mounted weapons: the bases' M276 AA G-GUN's gatling (nad0_main0_def, cut to its barrels,
+/// receiver and belt; the barrels spin on SKL_005_GGUN; the D-Walker's gatling rows BL_mgm0_mgun0 and
+/// ATK_WalkerGear_MiniGun) on the turret's left as the other main gun, and the Blackfoot's 4-missile pod (uth0_miss0,
+/// ATK_WalkerGear_Missile) on its roof on the secondary trigger.</item>
 /// <item>Its collision is boxes for its body, turret and legs, a set for each posture; its life, weight and handling
 /// are ours (the files give none).</item>
 /// </list>
@@ -24,14 +25,18 @@ internal sealed class BattleGearPrefab : ResourceLoader<FoxMount>
 {
 	public const string Id = "battle_gear";
 	const string Title = "BATTLE GEAR";
-	const string HeliScenes = "/Assets/tpp/mecha/uth/Scenes/";
-
-	/// <summary>The mounted weapons it carries: id, model, where its root hangs from the turret's ring (inches: ahead, left, up).</summary>
-	static readonly (string Id, string Model, Vector3 At)[] Pieces =
+	/// <summary>
+	/// The mounted weapons it carries: id, model (no extension), where it hangs from the turret's ring (inches: ahead,
+	/// left, up) by its <c>Pivot</c> bone (the gatling's barrel axis), else by its root.
+	/// </summary>
+	static readonly (string Id, string Model, Vector3 At, string Pivot)[] Pieces =
 	{
-		("gatling", "uth0_mgun0_def", new Vector3( -4f, 54f, 37f )),
-		("missiles", "uth0_miss0_def", new Vector3( -44f, 18f, 67f )),
+		("gatling", "/Assets/tpp/mecha/nad/Scenes/nad0_main0_def", new Vector3( 0f, 62f, 20f ), Gatling),
+		("missiles", "/Assets/tpp/mecha/uth/Scenes/uth0_miss0_def", new Vector3( -44f, 18f, 67f ), null),
 	};
+
+	/// <summary>The M276's gatling bone (its barrel cluster, spun about its axis) and what of its cradle goes with it.</summary>
+	const string Gatling = "SKL_005_GGUN";
 
 	/// <summary>The railgun's barrel, from the turret's ring: its axis over the trunnion, and its tip that far ahead.</summary>
 	static readonly Vector3 RailAxis = new( -37.8f, -61.5f, 17.6f );
@@ -43,8 +48,16 @@ internal sealed class BattleGearPrefab : ResourceLoader<FoxMount>
 	static string PieceModel( string id ) => VehicleLoader.ResourcePathOf( PieceDef( id ) );
 	static VehicleDef PieceDef( string id )
 	{
-		var (_, model, _) = Pieces.First( p => p.Id == id );
-		return new VehicleDef { Id = $"{Id}_{id}", Code = Body.Code, ModelFile = HeliScenes + model + ".fmdl", ConnectFile = HeliScenes + model + ".fcnp" };
+		var (_, model, _, _) = Pieces.First( p => p.Id == id );
+		var def = new VehicleDef { Id = $"{Id}_{id}", Code = Body.Code, ModelFile = model + ".fmdl", ConnectFile = model + ".fcnp" };
+		if ( id == "gatling" )
+		{
+			// The M276 without its base, turret, seat and shield: the barrels, the belt, and the receiver ahead of the seat
+			def.Bones.AddRange( new[] { "SKL_004_SEAT", Gatling, "SKL_006_GBF", "SKL_007_GBC", "SKL_008_GBR" } );
+			foreach ( var bone in new[] { Gatling, "SKL_006_GBF", "SKL_007_GBC", "SKL_008_GBR" } ) def.Keep.Add( new VehicleKeep { Bone = bone } );
+			def.Keep.Add( new VehicleKeep { Bone = "SKL_004_SEAT", Min = new System.Numerics.Vector3( -8f, -22f, 46f ), Max = new System.Numerics.Vector3( float.MaxValue, 22f, float.MaxValue ) } );
+		}
+		return def;
 	}
 
 	/// <summary>Registers its models and entity; returns 1, or 0 without its model.</summary>
@@ -58,7 +71,7 @@ internal sealed class BattleGearPrefab : ResourceLoader<FoxMount>
 		string prefab = $"entities/vehicles/{Id}";
 		if ( !taken.Add( prefab + ".prefab" ) ) return 0;
 		if ( taken.Add( BodyModel + ".vmdl" ) ) context.Add( ResourceType.Model, BodyModel, new VehicleLoader( Body ) { Flags = ResourceFlags.DeveloperOnly } );
-		foreach ( var (id, _, _) in Pieces )
+		foreach ( var (id, _, _, _) in Pieces )
 			if ( taken.Add( PieceModel( id ) + ".vmdl" ) ) context.Add( ResourceType.Model, PieceModel( id ), new VehicleLoader( PieceDef( id ) ) { Flags = ResourceFlags.DeveloperOnly } );
 		WeaponTables tables;
 		lock ( WeaponModels.TablesByMount ) WeaponModels.TablesByMount.TryGetValue( mount.Ident, out tables );
@@ -136,20 +149,23 @@ internal sealed class BattleGearPrefab : ResourceLoader<FoxMount>
 		gear.Hull = hull;
 		var barrel = new GameObject( turret, true, "railgun" );
 
-		// The helicopter's minigun and missile pod, on the turret where they ride
-		var pieces = new Dictionary<string, (GameObject Go, VehicleLoader.Rig Rig, Vector3 At)>();
-		foreach ( var (id, _, at) in Pieces )
+		// The M276's gatling and the helicopter's missile pod, on the turret where they ride. Each hangs by its pivot: the
+		// model sits under it so the gun pitches about its barrels' axis, not the emplacement's feet
+		var pieces = new Dictionary<string, (GameObject Go, MgsvVehiclePose Pose, Vector3 At)>();
+		foreach ( var (id, _, at, pivot) in Pieces )
 		{
 			var pieceModel = LoadModel( PieceModel( id ) );
 			if ( pieceModel is null ) continue;
 			var pieceRig = VehicleLoader.RigOf( pieceModel );
 			var piece = new GameObject( go, true, id );
-			var skin = piece.AddComponent<SkinnedModelRenderer>();
+			var shape = new GameObject( piece, true, "model" );
+			shape.LocalPosition = pivot is not null && pieceRig is not null && pieceRig.Bones.TryGetValue( pivot, out var pivotAt ) ? -pivotAt : -Vector3.Up * ( pieceRig?.GroundOffset ?? 0f );
+			var skin = shape.AddComponent<SkinnedModelRenderer>();
 			skin.Model = pieceModel;
 			skin.BodyGroups = pieceModel.Parts.DefaultMask;
 			skin.UseAnimGraph = false;
 			skin.CreateBoneObjects = false;
-			pieces[id] = (piece, pieceRig, at - Vector3.Up * ( pieceRig?.GroundOffset ?? 0f ));
+			pieces[id] = (piece, shape.AddComponent<MgsvVehiclePose>(), at);
 		}
 
 		Seat( go, drive, hull, turret );
@@ -221,7 +237,7 @@ internal sealed class BattleGearPrefab : ResourceLoader<FoxMount>
 	/// pitching where they're hung.
 	/// </summary>
 	void Guns( GameObject go, MgsvBattleGear gear, MgsvVehiclePose turret, GameObject barrel,
-		Dictionary<string, (GameObject Go, VehicleLoader.Rig Rig, Vector3 At)> pieces )
+		Dictionary<string, (GameObject Go, MgsvVehiclePose Pose, Vector3 At)> pieces )
 	{
 		if ( Tables.Damage.TryGetValue( "ATK_BattleGear_RailGun", out var railRow ) )
 		{
@@ -269,8 +285,11 @@ internal sealed class BattleGearPrefab : ResourceLoader<FoxMount>
 				gun.Pose = turret;
 				gun.Mounted = gatling.Go;
 				gun.MountOffset = gatling.At;
-				// It hangs from its yoke's top; its muzzle is CNP_MUZZLE_FLASH's reach, as on the helicopter's door
-				gun.MuzzleLength = gatling.Rig is not null && gatling.Rig.Points.TryGetValue( "CNP_MUZZLE_FLASH", out var mzf ) ? mzf.Position.x : 30f;
+				// Its muzzle is the M276's own (CNP_mzf_20mm), its barrels spin
+				gun.MountedPose = gatling.Pose;
+				gun.MuzzlePoint = "CNP_mzf_20mm";
+				gun.MuzzleLength = 50f;
+				gun.SpinBone = Gatling;
 				gun.Shell = false;
 				gun.RoundSpeed = WalkerPrefab.Number( bullet, 1 ) * M;
 				gun.RoundGravity = WalkerPrefab.Number( bullet, 3 ) * M;
@@ -279,11 +298,11 @@ internal sealed class BattleGearPrefab : ResourceLoader<FoxMount>
 				gun.MinElevation = -15f;
 				gun.MaxElevation = 40f;
 				gun.TurnSpeed = 90f;
-				gun.Interval = 0.07f;
 				gun.Spread = 1.2f;
 				gun.MuzzleFlash = "fx_tpp_mzfgg01_s0FG";
 				gun.FireLoopEvent = "sfx_m_heli_minigun_fire";
 				gun.FireStopEvent = "stop_sfx_m_heli_minigun_fire";
+				gun.Interval = 0.05f;
 				gun.Crosshair = "UI_rtcl_mcn";
 				gear.Mains.Add( gun );
 			}

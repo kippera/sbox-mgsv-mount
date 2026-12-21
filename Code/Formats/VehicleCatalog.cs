@@ -9,6 +9,15 @@ namespace FoxEngine.Formats
 	using System.Numerics;
 
 	/// <summary>One wheel of a vehicle (.veh PhxWheelConstraintParam on PhxVehicleAxis), Fox units (metres, kg).</summary>
+	/// <summary>A bone whose vertices a cut model keeps, within a box (s&amp;box space, the model's own; unbounded by default).</summary>
+	public sealed class VehicleKeep
+	{
+		public string Bone;
+		public Vector3 Min = new Vector3( float.MinValue ), Max = new Vector3( float.MaxValue );
+
+		public bool Holds( Vector3 p ) => p.X >= Min.X && p.Y >= Min.Y && p.Z >= Min.Z && p.X <= Max.X && p.Y <= Max.Y && p.Z <= Max.Z;
+	}
+
 	public sealed class VehicleWheel
 	{
 		/// <summary>The wheel's bone (SKL_110_WHEELLF), its axle's index in the .veh and the model bone index it names (-1: none).</summary>
@@ -101,6 +110,12 @@ namespace FoxEngine.Formats
 
 		/// <summary>Bone names known from elsewhere (the helicopters' rotors, gun mounts and searchlights: no .veh names them).</summary>
 		public readonly List<string> Bones = new List<string>();
+
+		/// <summary>
+		/// Only these pieces of the model are built, when any are given (the M276's gun without its seat and base, for the
+		/// Battle Gear): a triangle stays when each of its corners is carried mostly by a listed bone, inside its box.
+		/// </summary>
+		public readonly List<VehicleKeep> Keep = new List<VehicleKeep>();
 
 		/// <summary>
 		/// A helicopter's rotor bones (main first): they spin, and no collision is built from what they carry (the body

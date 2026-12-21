@@ -30,6 +30,14 @@ public sealed class MgsvVehicleGun : Component
 	[Property] public GameObject Mounted { get; set; }
 	/// <summary>Where <see cref="Mounted"/> hangs, from the turret bone (model axes).</summary>
 	[Property] public Vector3 MountOffset { get; set; }
+	/// <summary>
+	/// <see cref="Mounted"/>'s own rig, when it has one: its <see cref="MuzzlePoint"/> is the muzzle, and a rotary gun's
+	/// barrels (<see cref="SpinBone"/>) spin on it, up to <see cref="SpinRate"/> degrees a second while it fires and
+	/// running down after.
+	/// </summary>
+	[Property] public MgsvVehiclePose MountedPose { get; set; }
+	[Property] public string SpinBone { get; set; }
+	[Property] public float SpinRate { get; set; } = 1800f;
 	/// <summary>The muzzle: a connection point of <see cref="Pose"/>'s model (CNP_mzf_cann), else this far along the barrel.</summary>
 	[Property] public string MuzzlePoint { get; set; }
 	[Property] public float MuzzleLength { get; set; } = 40f;
@@ -114,6 +122,7 @@ public sealed class MgsvVehicleGun : Component
 	WwiseLoop turning, firing;
 	float lastYaw;
 	TimeSince sinceTurned;
+	float spin, spinSpeed;
 
 	MgsvVehicleDrive Drive => GetComponent<MgsvVehicleDrive>();
 
@@ -187,6 +196,18 @@ public sealed class MgsvVehicleGun : Component
 			Mounted.WorldPosition = on.PointToWorld( MountOffset );
 			Mounted.WorldRotation = on.Rotation * Rotation.FromPitch( -Elevation );
 		}
+		Spin();
+	}
+
+	/// <summary>Every machine: a rotary gun's barrels spinning up while shots come, running down after.</summary>
+	void Spin()
+	{
+		if ( !MountedPose.IsValid() || string.IsNullOrEmpty( SpinBone ) ) return;
+		bool shooting = sinceShot < Interval + 0.15f;
+		spinSpeed = MathX.Approach( spinSpeed, shooting ? SpinRate : 0f, SpinRate * Time.Delta * ( shooting ? 3f : 0.8f ) );
+		if ( spinSpeed <= 0f ) return;
+		spin = ( spin + spinSpeed * Time.Delta ) % 360f;
+		MountedPose.Turn( SpinBone, Rotation.FromRoll( spin ) );
 	}
 
 	protected override void OnFixedUpdate()
@@ -286,6 +307,7 @@ public sealed class MgsvVehicleGun : Component
 		if ( Mounted.IsValid() )
 		{
 			direction = Mounted.WorldRotation.Forward;
+			if ( MountedPose.IsValid() && MountedPose.Point( MuzzlePoint ) is { } tip ) return tip;
 			return Mounted.WorldPosition + direction * MuzzleLength;
 		}
 		var barrel = Pose.World( !string.IsNullOrEmpty( BarrelBone ) && Pose.HasBone( BarrelBone ) ? BarrelBone : TurretBone );

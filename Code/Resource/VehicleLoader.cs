@@ -173,10 +173,12 @@ internal sealed class VehicleLoader( VehicleDef def ) : ResourceLoader<FoxMount>
 				};
 				(vertices[i].Bones, vertices[i].Weights) = Pack( batch, i, map );
 			}
+			var indices = def.Keep.Count > 0 ? Kept( batch, geometry, def.Keep ) : source.Indices;
+			if ( indices.Count == 0 ) continue;
 			meshMaterials[b] = Host.GetMaterial( source.Surface, batch.Package, problems );
 			var mesh = new Mesh( meshMaterials[b] );
 			mesh.CreateVertexBuffer<Vertex>( vertices.Length, vertices );
-			mesh.CreateIndexBuffer( source.Indices.Count, source.Indices );
+			mesh.CreateIndexBuffer( indices.Count, indices );
 			// The wheels drop and turn: a little room all round
 			mesh.Bounds = bounds.Grow( 24f );
 			builder.AddMesh( mesh );
@@ -314,6 +316,28 @@ internal sealed class VehicleLoader( VehicleDef def ) : ResourceLoader<FoxMount>
 	{
 		if ( Host.Packages is { } packages && packages.TryGet( path, out var packaged ) ) return packages.Read( packaged );
 		return Host.Files is { } files && files.TryGet( path, out var location ) ? location.Read() : null;
+	}
+
+	/// <summary>A cut model's triangles of one batch: those whose corners are each mostly a kept bone's, inside its box.</summary>
+	static List<int> Kept( CharacterBatch batch, CharacterGeometry geometry, List<VehicleKeep> keep )
+	{
+		var rules = keep.Select( k => (Hash: FmdlNames.Hash( k.Bone ) & 0xFFFFFFFFFFFFUL, Rule: k) ).ToList();
+		var positions = batch.Mesh.Positions;
+		var holds = new bool[positions.Count];
+		for ( int i = 0; i < holds.Length; i++ )
+		{
+			int heaviest = 0;
+			for ( int k = 1; k < 4; k++ ) if ( batch.Weights[i * 4 + k] > batch.Weights[i * 4 + heaviest] ) heaviest = k;
+			int bone = batch.Bones[i * 4 + heaviest];
+			if ( bone < 0 || bone >= geometry.Bones.Count ) continue;
+			ulong hash = geometry.Bones[bone].NameHash & 0xFFFFFFFFFFFFUL;
+			foreach ( var (h, rule) in rules ) if ( h == hash && rule.Holds( positions[i] ) ) { holds[i] = true; break; }
+		}
+		var indices = new List<int>();
+		var source = batch.Mesh.Indices;
+		for ( int i = 0; i + 2 < source.Count; i += 3 )
+			if ( holds[source[i]] && holds[source[i + 1]] && holds[source[i + 2]] ) { indices.Add( source[i] ); indices.Add( source[i + 1] ); indices.Add( source[i + 2] ); }
+		return indices;
 	}
 
 	/// <summary>A vertex's four influences, remapped to the rig's bones, as bytes; weights sum to 255.</summary>
