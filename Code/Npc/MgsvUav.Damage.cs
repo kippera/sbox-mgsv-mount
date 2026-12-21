@@ -135,7 +135,7 @@ public sealed partial class MgsvUav
 		wreck.BodyGroups = renderer.BodyGroups;
 		wreck.MaterialGroup = renderer.MaterialGroup;
 		wreck.Tint = new Color( 0.45f, 0.42f, 0.4f );
-		LooseDebris.Throw( go, renderer.Model, Vector3.Up * 120f + Vector3.Random.WithZ( 0 ) * 80f, Vector3.Random * 3f, 40f, network: Networking.IsActive );
+		LooseDebris.Throw( go, renderer.Model, Vector3.Up * 120f + Vector3.Random.WithZ( 0 ) * 80f, Vector3.Random * 3f, 40f, network: Networking.IsActive, from: GameObject );
 		return go;
 	}
 }

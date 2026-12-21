@@ -284,7 +284,7 @@ public sealed partial class MgsvSoldier : Component.IDamageable
 		go.WorldTransform = head.WithScale( 1f );
 		go.AddComponent<ModelRenderer>().Model = model;
 		var push = direction.WithZ( 0 ).Normal * Game.Random.Float( 90f, 150f ) + Vector3.Up * Game.Random.Float( 90f, 130f );
-		LooseDebris.Throw( go, model, push, Vector3.Random * 4f, 1.5f, ccd: true );
+		LooseDebris.Throw( go, model, push, Vector3.Random * 4f, 1.5f, ccd: true, from: GameObject );
 	}
 
 	/// <summary>
