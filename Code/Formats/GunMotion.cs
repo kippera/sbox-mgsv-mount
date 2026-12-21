@@ -187,6 +187,21 @@ namespace FoxEngine.Formats
 		/// <summary>Per batch of the weapon's geometry, each vertex's bone (index into <see cref="Bones"/>).</summary>
 		public readonly List<int[]> VertexBones = new List<int[]>();
 
+		/// <summary>The bones carrying the magazine (a magazine part's root, or a bone of its own for a model's magazine mesh group).</summary>
+		public readonly List<int> Magazines = new List<int>();
+
+		/// <summary>
+		/// The mesh group a ready-assembled gun's magazine is drawn in (its name's StrCode64; the name isn't known): the box
+		/// or stick magazine under the receiver in every such model checked (rifles, SMGs, machine guns, snipers, handguns).
+		/// </summary>
+		public const ulong MagazineGroup = 0x41b84e943dfcUL;
+
+		/// <summary>The middle of the magazine's vertices at rest (the gun's space); zero without one.</summary>
+		public Vector3 MagazineCentre;
+
+		/// <summary>A bone's place in the gun's space at rest.</summary>
+		public BoneTransform Rest( int bone ) => new BoneTransform( Bones[bone].Position, Bones[bone].Rotation );
+
 		/// <summary>The rig of a weapon built with bones (<see cref="WeaponAssembly.Build"/> withBones).</summary>
 		public static GunRig Build( WeaponGeometry weapon )
 		{
@@ -221,19 +236,39 @@ namespace FoxEngine.Formats
 						LocalPosition = at - parentAt,
 					} );
 				}
+				if ( piece.Part.Slot == WeaponSlot.Magazine ) rig.Magazines.Add( part );
+				// A magazine drawn in the part's own model: a bone of its own, at the part's root
+				int magazine = -1;
+				var magazineGroups = new HashSet<int>();
+				for ( int g = 0; g < model.MeshGroups.Count; g++ )
+					if ( ( model.MeshGroups[g].NameHash & 0xFFFFFFFFFFFFUL ) == MagazineGroup ) magazineGroups.Add( g );
+				if ( magazineGroups.Count > 0 && piece.Part.Slot != WeaponSlot.Magazine )
+				{
+					magazine = rig.Bones.Count;
+					rig.Bones.Add( new GunBone { Name = $"part{p}_magazine", Parent = part, Position = piece.Position, Rotation = piece.Rotation } );
+					rig.Magazines.Add( magazine );
+				}
 				for ( int batch = piece.FirstBatch; batch < piece.EndBatch; batch++ )
 				{
+					var groups = weapon.Geometry.Batches[batch].Groups;
 					var leading = weapon.Geometry.Batches[batch].Bones;
 					var bones = new int[weapon.Geometry.Batches[batch].Positions.Count];
 					for ( int v = 0; v < bones.Length; v++ )
 					{
 						int bone = leading != null && v < leading.Count ? leading[v] : 0;
 						bones[v] = bone >= 0 && bone < map.Length ? map[bone] : part;
+						if ( magazine >= 0 && groups != null && v < groups.Count && magazineGroups.Contains( groups[v] ) ) bones[v] = magazine;
 					}
 					batchBones[batch] = bones;
 				}
 			}
 			for ( int b = 0; b < batchBones.Length; b++ ) rig.VertexBones.Add( batchBones[b] ?? new int[weapon.Geometry.Batches[b].Positions.Count] );
+			var sum = Vector3.Zero;
+			int count = 0;
+			for ( int b = 0; b < rig.VertexBones.Count; b++ )
+				for ( int v = 0; v < rig.VertexBones[b].Length; v++ )
+					if ( rig.Magazines.Contains( rig.VertexBones[b][v] ) ) { sum += weapon.Geometry.Batches[b].Positions[v]; count++; }
+			if ( count > 0 ) rig.MagazineCentre = sum / count;
 			return rig;
 		}
 
@@ -276,7 +311,7 @@ namespace FoxEngine.Formats
 		/// <paramref name="matched"/> names what each took from the game's clips.
 		/// </summary>
 		public static Dictionary<string, BoneTransform[][]> Clips( GunRig rig, GunMotionRow row, PlayerArmPicks picks, Func<string, byte[]> read,
-			out string matched, float frameRate = 60 )
+			out string matched, float frameRate = 60, BoneTransform[] reloadHand = null )
 		{
 			var archive = Archive( row.Archives, read );
 			var result = new Dictionary<string, BoneTransform[][]>( StringComparer.Ordinal );
@@ -291,11 +326,79 @@ namespace FoxEngine.Formats
 				var pieces = picks.Reload.Select( n => { int k = picks.Frames( n ); return (Matching( archive, k ), k); } ).Where( p => p.k > 0 ).ToList();
 				if ( pieces.Count > 0 )
 				{
-					result["reload"] = Bake( rig, pieces.Sum( p => p.k ), frameRate, row.Ready, pieces );
+					var reload = Bake( rig, pieces.Sum( p => p.k ), frameRate, row.Ready, pieces );
 					matched += $", reload {pieces.Count( p => p.Item1 != null )}/{pieces.Count} gun clips";
+					// The magazine out in the left hand, from where the hand takes it to where it puts it back
+					int start = 0, carried = 0;
+					foreach ( var name in picks.Reload )
+					{
+						int length = picks.Frames( name );
+						if ( length <= 0 ) continue;
+						if ( picks.MagazineFrames( name ) is { } window ) carried += InHand( rig, reload, reloadHand, start + window.Out, start + window.In, start + length );
+						start += length;
+					}
+					if ( rig.Magazines.Count > 0 ) matched += carried > 0 ? $", magazine in the hand {carried} frames" : ", magazine stays in";
+					result["reload"] = reload;
 				}
 			}
 			return result;
+		}
+
+		/// <summary>Frames over which the magazine eases from the hand into the gun as it goes back in.</summary>
+		const int SeatFrames = 6;
+
+		/// <summary>
+		/// From frame <paramref name="taken"/> every magazine bone rides in the hand (<paramref name="hand"/>: its place in
+		/// the gun's space each frame), held as it was when the hand took it, until the hand brings one back home: the frame,
+		/// after it has been carried away, where it comes closest to its place in the gun before leaving again (a fresh one
+		/// from the pouch goes in there; the event's second frame, <paramref name="fallback"/>, is the pouch). Over the last
+		/// few frames it eases into place. Returns the frames carried.
+		/// </summary>
+		static int InHand( GunRig rig, BoneTransform[][] frames, BoneTransform[] hand, int taken, int fallback, int end )
+		{
+			if ( hand == null || rig.Magazines.Count == 0 || taken < 0 || taken >= hand.Length ) return 0;
+			end = Math.Min( Math.Min( end, hand.Length ), frames.Length );
+			var fromHand = PlayerArms.Inverse( hand[taken] );
+			var centre = rig.MagazineCentre;
+
+			// Home again: the closest after being carried away (inches, and a twentieth of an inch a degree turned)
+			int back = -1;
+			float best = float.MaxValue, bestDistance = 0f;
+			bool away = false;
+			for ( int f = taken + 1; f < end; f++ )
+			{
+				var move = hand[f].Then( fromHand );
+				float distance = ( move.Apply( centre ) - centre ).Length();
+				if ( !away ) { away = distance > 4f; continue; }
+				if ( back >= 0 && best < 3f && distance > bestDistance + 3f ) break;
+				float turned = 2f * MathF.Acos( Math.Min( 1f, Math.Abs( move.Rotation.W ) ) ) * 180f / MathF.PI;
+				float score = distance + 0.05f * turned;
+				if ( score < best ) { best = score; bestDistance = distance; back = f; }
+			}
+			if ( back < 0 || best > 6f ) back = Math.Min( fallback, end );
+
+			int count = 0;
+			for ( int f = taken; f < back; f++ )
+			{
+				var move = hand[f].Then( fromHand );
+				float seat = Math.Clamp( ( f - ( back - SeatFrames ) ) / (float)SeatFrames, 0f, 1f );
+				if ( seat > 0f ) move = new BoneTransform( Vector3.Lerp( move.Position, Vector3.Zero, seat ), Quaternion.Slerp( move.Rotation, Quaternion.Identity, seat ) );
+				// About the magazine's middle, so the ease doesn't swing it round the grip
+				if ( seat > 0f )
+				{
+					var full = hand[f].Then( fromHand );
+					var at = Vector3.Lerp( full.Apply( centre ), centre, seat );
+					move = new BoneTransform( at - Vector3.Transform( centre, move.Rotation ), move.Rotation );
+				}
+				foreach ( int m in rig.Magazines )
+				{
+					int parent = rig.Bones[m].Parent;
+					var parentRest = parent >= 0 ? rig.Rest( parent ) : BoneTransform.Identity;
+					frames[f][m] = PlayerArms.Inverse( parentRest ).Then( move ).Then( rig.Rest( m ) );
+				}
+				count++;
+			}
+			return count;
 		}
 
 		/// <summary>The gun clip as long as Snake's (<paramref name="frames"/>), the first such; null when none is.</summary>

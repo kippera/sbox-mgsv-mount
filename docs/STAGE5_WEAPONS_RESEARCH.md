@@ -240,6 +240,16 @@ point, from the list `WeaponGeometry.Effects` gives.
     hg00 holds its hammer cocked (−62°) when ready and its slide back (−0.033 m) when empty.
   - `EquipMotionData.lua` (`ReloadEquipMotionData`, `MotionDataTable`): the ready-assembled weapons' archives by equip id
     (the `assemble/<family>_asm.mtar`).
+  - The gun clips don't move the magazine: Snake's left hand does. Snake's reload clips (`pl_rcvr_<family>.mtar`) carry
+    motion event `ec0ddeb1` (category `c8f4fcb6`; no known string hashes to either) at two frames, sections not always in
+    order: ar01 20 and 61 of 180, ar00 28/63, hg00 11/45, sm01 30/65, mg01 100/140, sr02 15/45, ms02 55/91 (a shotgun's
+    shell pieces once each). The first is the hand closing on the magazine; the second is the hand at the pouch (the
+    hand is ~20 in from the gun there), and the fresh magazine goes in ~25 frames later where the hand comes back to
+    the gun (ar01 ~92). Others near them, unread: `d354cb09` between the two, `5f00e5d5` and `6a1c432c` with int
+    parameters, `ffe0d53a` and `76f3ad2b` at the charging-handle pull.
+  - A ready-assembled model draws its magazine in mesh group `…41b84e943dfc` (low 48 bits of the name's StrCode64; the
+    name isn't known): ar01_main1_aw0, mg01_main0_aw1, sm01_main0_aw0, sr02_main2_aw0, hg08_main0_aw0. A customised gun's
+    magazine is its own part (WeaponSlot.Magazine, on the receiver's `ammo` point).
 - **Characters:** firing, reloading and aiming poses are in the people's own motion archives (soldier `sne`/`snp`
   sets). The soldiers' aim poses are baked as `aim_idle` today.
 - **No viewmodel animations:** TPP and GZ are third-person games and have no first-person arms or viewmodel clips. A

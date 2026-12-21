@@ -31,6 +31,15 @@ internal sealed class PlayerArmsLoader( string family, bool cocking ) : Resource
 	/// <summary>Where the gun sits in each arms model at rest (its idle), by model path: the view raises it to the eye from there.</summary>
 	static readonly Dictionary<string, (Transform Resting, Transform InHand)> restingGuns = new( StringComparer.OrdinalIgnoreCase );
 
+	/// <summary>Snake's left hand in the gun's space on each frame of a family's reload, once its arms are built: where the magazine goes.</summary>
+	static readonly Dictionary<string, BoneTransform[]> reloadHands = new( StringComparer.OrdinalIgnoreCase );
+
+	/// <summary>The left hand's place in the gun's space through the family's reload (<see cref="PlayerArms.HandInGun"/>), or null before its arms are built.</summary>
+	public static BoneTransform[] ReloadHand( string family )
+	{
+		lock ( reloadHands ) return family is not null && reloadHands.TryGetValue( family, out var hand ) ? hand : null;
+	}
+
 	/// <summary>
 	/// The gun's place in a loaded arms model at rest, from the eyes (forward, left, up; inches), and on the right hand
 	/// bone (<see cref="PlayerArms.GripInHand"/>: the soldiers' grip, centred in Snake's fist).
@@ -136,6 +145,8 @@ internal sealed class PlayerArmsLoader( string family, bool cocking ) : Resource
 		var grip = PlayerArms.GripInHand( geometry, idle, PlayerArms.GripNudge, out _ );
 		PlayerArms.ViewPlace( geometry, idle, grip, out var resting );
 		lock ( restingGuns ) restingGuns[$"mount://{Host.Ident}/{PathFor( family )}"] = (AnimationBaker.ToEngine( shift.Then( resting ) ), AnimationBaker.ToEngine( grip ));
+		if ( clips.Reload is not null && PlayerArms.HandsMagazineOut( family ) && PlayerArms.HandInGun( geometry, clips.Reload, grip ) is { } hand )
+			lock ( reloadHands ) reloadHands[family] = hand;
 		foreach ( var clip in new[] { idle, clips.Fire, clips.Reload } )
 		{
 			if ( clip is null ) continue;

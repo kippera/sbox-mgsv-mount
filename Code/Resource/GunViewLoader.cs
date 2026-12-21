@@ -46,7 +46,8 @@ internal sealed class GunViewLoader( WeaponRecipe recipe, string family, bool co
 			weapon = WeaponAssembly.Build( recipe, Host.Packages, FoxMount.ModelNames, Host.Variations, null, null, withBones: true );
 			rig = GunRig.Build( weapon );
 			var picks = family is null ? null : PlayerArms.Pick( family, cocking, Read );
-			clips = GunMotion.Clips( rig, motion, picks, Read, out matched );
+			// The arms are built first (the gun is put in their hand): their reload's left hand carries the magazine
+			clips = GunMotion.Clips( rig, motion, picks, Read, out matched, reloadHand: PlayerArmsLoader.ReloadHand( family ) );
 		}
 		catch ( Exception e )
 		{

@@ -20,6 +20,23 @@ namespace FoxEngine.Formats
 		/// <summary>A clip's index in <see cref="File"/>, or -1.</summary>
 		public int Find( string name ) => File.IndexOf( MtarFile.HashClipPath( PlayerArms.ClipPath( name ), false ), false );
 
+		/// <summary>
+		/// Where a clip's left hand takes the magazine out and puts it back (<see cref="PlayerArms.MagazineEvent"/>'s first and
+		/// last frames), or null when it doesn't (fewer than two).
+		/// </summary>
+		public (int Out, int In)? MagazineFrames( string name )
+		{
+			int index = Find( name );
+			if ( index < 0 ) return null;
+			foreach ( var unit in MotionEvents.Read( File.Data, File.Entries[index].EventsOffset ) )
+			{
+				if ( unit.Name != PlayerArms.MagazineEvent ) continue;
+				var frames = unit.Sections.Select( x => x.Start ).Where( x => x >= 0 ).OrderBy( x => x ).ToList();
+				if ( frames.Count >= 2 && frames[^1] > frames[0] ) return (frames[0], frames[^1]);
+			}
+			return null;
+		}
+
 		/// <summary>A clip's length in frames (as decoded: frames 0 to the count less one).</summary>
 		public int Frames( string name ) => Find( name ) is int index and >= 0 ? File.ReadClip( index ).FrameCount : 0;
 	}
@@ -57,6 +74,40 @@ namespace FoxEngine.Formats
 		const string Clips_ = "/Assets/tpp/motion/SI_game/fani/bodies/snap/";
 
 		public const string RightHand = "SKL_023_RHAND";
+
+		/// <summary>The left hand: it takes the magazine out on a reload.</summary>
+		public const string LeftHand = "SKL_013_LHAND";
+
+		/// <summary>
+		/// The motion event (StrCode32; its name isn't known) a reload clip carries twice: where the left hand takes the
+		/// magazine out and where it puts it back (rifle 20 and 61 of 180 frames, handgun 11 and 45 of 105, machine gun
+		/// 100 and 140 of 280); a shotgun's shell-by-shell pieces carry it once, at each shell.
+		/// </summary>
+		public const uint MagazineEvent = 0xec0ddeb1;
+
+		/// <summary>
+		/// Whether a family's reload takes the magazine out in the hand: not the launchers (their reload loads a fresh
+		/// round from behind; the one drawn in the tube never comes out).
+		/// </summary>
+		public static bool HandsMagazineOut( string family ) => family is not null && !family.StartsWith( "ms", StringComparison.OrdinalIgnoreCase );
+
+		/// <summary>
+		/// The hand's place in the gun's own space (the gun on the right hand at <paramref name="grip"/>) on each frame of
+		/// <paramref name="clip"/>: where a magazine it holds goes.
+		/// </summary>
+		public static BoneTransform[] HandInGun( CharacterGeometry geometry, AnimationClip clip, BoneTransform grip, string hand = LeftHand )
+		{
+			var pose = new CharacterPose( geometry, clip, CharacterPose.RootMotion.Keep );
+			int right = geometry.FindBone( RightHand ), held = geometry.FindBone( hand );
+			if ( right < 0 || held < 0 ) return null;
+			var result = new BoneTransform[pose.FrameCount];
+			for ( int f = 0; f < result.Length; f++ )
+			{
+				var model = pose.Model( f );
+				result[f] = Inverse( model[right].Then( grip ) ).Then( model[held] );
+			}
+			return result;
+		}
 		static readonly string[] ArmRoots = { "SKL_011_LUARM", "SKL_021_RUARM" };
 		static readonly string[] Forearms = { "SKL_012_LFARM", "SKL_022_RFARM" };
 		static readonly string[] Eyes = { "SKL_430_EYEL", "SKL_431_EYER" };

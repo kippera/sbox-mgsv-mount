@@ -462,8 +462,13 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
     piece, the gun clip as long as Snake's (the archive from `EquipMotionData.lua` for a ready-assembled weapon, else
     the receiver's: `/Assets/tpp/motion/mtar/equip/chimera/{assemble,receiver}/`; the clips are unnamed, so they are
     matched by length, which pairs them exactly where checked: hg00 105, ar01 180, mg01 280 frames). At rest the
-    receiver's ready pose holds (a cocked hammer). Not covered: the magazine stays in the gun (the game moves it with
-    the hand), the slide doesn't lock back on the last shot, the bolt-action rifles' and shell-by-shell shotguns'
+    receiver's ready pose holds (a cocked hammer). On a reload the magazine comes out with Snake's left hand: it rides
+    in the hand from the frame of the reload clip's magazine event (an unnamed motion event, StrCode32 `ec0ddeb1`,
+    carried twice by each magazine reload) until the hand next brings it back to the gun, then eases into place over
+    6 frames; the magazine is the gun's magazine part, or in a ready-assembled model its mesh group `…41b84e943dfc`
+    (an unknown name; the magazine in every model checked) on a bone of its own. The same magazine goes out and comes
+    back (the game's fresh one from the pouch isn't drawn apart); launchers keep their round in the tube. Not covered:
+    the slide doesn't lock back on the last shot, the bolt-action rifles' and shell-by-shell shotguns'
     reloads have no gun clip of their length and leave the parts still, the reload sounds aren't played.
   - **Reload:** a length per kind (the game's come from animations not played here), over its reload speed.
   The gun shows in the right hand (`hold_r`) and, in first person, in front of the camera at the hip; the secondary
@@ -934,7 +939,7 @@ weapon and body part.
   `VFX_SHAPES=1` adds each shape's emitter, life, cells and material, `VFX_SIM=dir` writes per-frame particle CSVs);
   for weapons `WEAPONS=1` (the tables read, the catalogue and every weapon assembled: problems, muzzles, effects;
   `WEAPONS_LIST=text`, `WEAPONS_SHOW=text` for one weapon's parts and points, `WEAPONS_RENDER=a,b WEAPONS_OUT=dir`
-  exports renders with `WEAPONS_PAINT=n`, `WEAPONS_HIDDEN=1` lists the parts' hidden mesh groups, `WEAPONS_PHYSICS=1` each one's collision, `WEAPONS_STATS=<id>` a gun's stat rows, `WEAPONS_ARMS=<family>|1` the first-person arms: clips picked, where the gun rests, an OBJ from the eye with `WEAPONS_ARMS_OUT`; `WEAPONS_GUNBONES=<family>` each part's bones and the gun clips' curves; `WEAPONS_GUNMOTION=<family>|1` the moving parts: rig, receiver moves, clips matched, OBJs posed at `WEAPONS_GUNMOTION_FRAMES` with `WEAPONS_GUNMOTION_OUT`).
+  exports renders with `WEAPONS_PAINT=n`, `WEAPONS_HIDDEN=1` lists the parts' hidden mesh groups, `WEAPONS_PHYSICS=1` each one's collision, `WEAPONS_STATS=<id>` a gun's stat rows, `WEAPONS_ARMS=<family>|1` the first-person arms: clips picked, where the gun rests, an OBJ from the eye with `WEAPONS_ARMS_OUT` (the gun posed by its own clip, `WEAPONS_ARMS_GUNSPACE=1` in the gun's space, `WEAPONS_ARMS_MAGAZINE=1` the magazine's path), `WEAPONS_ARMSEVENTS=<family>` the clips' motion events; `WEAPONS_GUNBONES=<family>` each part's bones and the gun clips' curves; `WEAPONS_GUNMOTION=<family>|1` the moving parts: rig, receiver moves, clips matched, OBJs posed at `WEAPONS_GUNMOTION_FRAMES` with `WEAPONS_GUNMOTION_OUT`).
 
 `GAME=survive` limits a run to Metal Gear Survive (it runs every probe The Phantom Pain does);
 `QARXML=<folder>` compares each QAR archive with GzsTool's XML listing of it (kapuragu/FoxQarXml, MIT, e.g. its

@@ -271,6 +271,9 @@ namespace FoxEngine.Formats
 		/// bones (<see cref="PropBuilder.Build(FmdlFile, ICollection{ulong}, bool)"/>); null otherwise.
 		/// </summary>
 		public List<int> Bones;
+
+		/// <summary>Each vertex's mesh group (index into the model's), alongside <see cref="Bones"/>; null otherwise.</summary>
+		public List<int> Groups;
 	}
 
 	/// <summary>A model ready to become an s&amp;box prop: its drawn batches and the solid surface collision is built from.</summary>
@@ -380,7 +383,7 @@ namespace FoxEngine.Formats
 				PropBatch batch;
 				if ( !batches.TryGetValue( surface.Key, out batch ) )
 				{
-					batch = new PropBatch { Surface = surface, Bones = withBones ? new List<int>() : null };
+					batch = new PropBatch { Surface = surface, Bones = withBones ? new List<int>() : null, Groups = withBones ? new List<int>() : null };
 					batches.Add( surface.Key, batch );
 					geometry.Batches.Add( batch );
 				}
@@ -399,6 +402,7 @@ namespace FoxEngine.Formats
 					batch.Uvs.Add( FiniteUv( uvs, i ) );
 					if ( surface.LayerNeedsSecondUv ) batch.Uvs2.Add( FiniteUv( uvs2, i ) );
 					batch.Bones?.Add( LeadingBone( mesh, i ) );
+					batch.Groups?.Add( mesh.MeshGroup );
 					min = Vector3.Min( min, position );
 					max = Vector3.Max( max, position );
 				}
