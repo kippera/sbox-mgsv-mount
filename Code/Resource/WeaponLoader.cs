@@ -107,7 +107,14 @@ internal sealed class WeaponLoader( WeaponRecipe recipe, IReadOnlyList<(string N
 		{
 			if ( physics.Surface is not null ) builder.WithSurface( physics.Surface );
 			builder.WithMass( physics.Mass );
-			foreach ( var piece in physics.Pieces ) builder.AddCollisionHull( piece.Select( ToEngine ).ToList() );
+			foreach ( var piece in physics.Pieces )
+			{
+				// Tried first: the engine drops some hulls without a word (SafeHulls)
+				var hull = SafeHulls.Accepted( piece.Select( ToEngine ).ToList(), out string how );
+				if ( hull is null ) { problems.Add( $"collision hull of {piece.Count} points dropped by the engine, even as a box" ); continue; }
+				if ( how != "as built" ) Log.Info( $"{Host.LogName}: {recipe.Id}: the engine dropped its {piece.Count}-point hull; collides with the {how} hull ({hull.Count} points)" );
+				builder.AddCollisionHull( hull );
+			}
 			if ( geometry.SolidIndices.Count > 0 ) builder.AddTraceMesh( geometry.SolidPoints.Select( ToEngine ).ToList(), geometry.SolidIndices );
 		}
 
