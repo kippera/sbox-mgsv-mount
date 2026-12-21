@@ -132,7 +132,7 @@ internal sealed class PlayerArmsLoader( string family, bool cocking ) : Resource
 		// The arms are placed by where the hand puts the gun; then the gun alone moves by the nudge
 		var centred = PlayerArms.GripInHand( geometry, idle, out float sideways );
 		PlayerArms.ViewPlace( geometry, idle, centred, out var unmoved );
-		var shift = PlayerArms.ViewShift( unmoved );
+		var shift = PlayerArms.ViewShift( unmoved, PlayerArms.RestingGripFor( family ) );
 		var grip = PlayerArms.GripInHand( geometry, idle, PlayerArms.GripNudge, out _ );
 		PlayerArms.ViewPlace( geometry, idle, grip, out var resting );
 		lock ( restingGuns ) restingGuns[$"mount://{Host.Ident}/{PathFor( family )}"] = (AnimationBaker.ToEngine( shift.Then( resting ) ), AnimationBaker.ToEngine( grip ));

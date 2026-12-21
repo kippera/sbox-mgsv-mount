@@ -122,7 +122,11 @@ public static class WeaponProbe
 				var grip = PlayerArms.GripInHand( geometry, clips.Fire, nudge, out _ );
 				Console.WriteLine( $"{game}: weapons: arms {family.Key}: grip {sideways:0.00} in left of the hand's line, nudged {nudge}" );
 				PlayerArms.ViewPlace( geometry, clips.Fire, centred, out var resting );
-				var place = PlayerArms.ViewShift( resting ).Then( PlayerArms.ViewPlace( geometry, clip, centred, out _ ) );
+				// WEAPONS_ARMS_REST=forward,left,up: try another resting place (inches from the eyes)
+				var restAt = PlayerArms.RestingGripFor( family.Key );
+				if ( Env( "WEAPONS_ARMS_REST" ) is { } rest && rest.Split( ',' ) is { Length: 3 } r3 )
+					restAt = new System.Numerics.Vector3( float.Parse( r3[0], System.Globalization.CultureInfo.InvariantCulture ), float.Parse( r3[1], System.Globalization.CultureInfo.InvariantCulture ), float.Parse( r3[2], System.Globalization.CultureInfo.InvariantCulture ) );
+				var place = PlayerArms.ViewShift( resting, restAt ).Then( PlayerArms.ViewPlace( geometry, clip, centred, out _ ) );
 				var pose = new CharacterPose( geometry, clip, CharacterPose.RootMotion.Keep );
 				var locals = new BoneTransform[geometry.Bones.Count];
 				PlayerArms.Frame( pose, frame, place, PlayerArms.Twins( geometry ), locals );

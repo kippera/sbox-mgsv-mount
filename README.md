@@ -448,7 +448,8 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
     show the gun alone at the hip. One model per family, `player/arms_<family>.vmdl`, built the first time a gun of
     that family is held. The gun sits on the game's right-hand point (CNP_RIGHT_HAND), moved about an inch left so its
     grip runs through the middle of Snake's fist (measured per family), then 1.5 in forward and 1 in up in the hand
-    (`PlayerArms.GripNudge`). The bionic arm's fingers curl as the left hand's do. On top of the clips the view sways:
+    (`PlayerArms.GripNudge`). Handguns rest out in front (`PlayerArms.RestingGrip`); every other gun closer and to the
+    right, held to the shoulder (`PlayerArms.LongGunGrip`). The bionic arm's fingers curl as the left hand's do. On top of the clips the view sways:
     breathing at rest, a bob walking and running, a lag behind the look, a lift in the air and a dip on landing, nearly
     still when raised to the eye (`mgsv_gun_sway`, 0 to turn it off). Not covered: the gun's own parts (slide,
     bolt, magazine) don't move, the reload sounds aren't played.

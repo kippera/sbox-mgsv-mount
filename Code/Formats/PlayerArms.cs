@@ -305,9 +305,18 @@ namespace FoxEngine.Formats
 		/// </summary>
 		public static readonly Vector3 RestingGrip = new Vector3( 14f, -2.5f, -6.5f );
 
-		/// <summary>How far to move the whole view so a gun resting at <paramref name="gun"/> (from <see cref="ViewPlace"/>) rests at <see cref="RestingGrip"/>; never back.</summary>
-		public static BoneTransform ViewShift( BoneTransform gun )
-			=> new BoneTransform( new Vector3( Math.Max( RestingGrip.X - gun.Position.X, 0 ), RestingGrip.Y - gun.Position.Y, RestingGrip.Z - gun.Position.Z ), Quaternion.Identity );
+		/// <summary>
+		/// Where a long gun (rifle, machine gun, shotgun, sniper rifle, SMG, launcher) rests: closer and further right than
+		/// a handgun, held to the shoulder rather than out in front.
+		/// </summary>
+		public static readonly Vector3 LongGunGrip = new Vector3( 8f, -6f, -6.5f );
+
+		/// <summary>Where a family's gun rests in view: <see cref="RestingGrip"/> for handguns, <see cref="LongGunGrip"/> for the rest.</summary>
+		public static Vector3 RestingGripFor( string family ) => family != null && family.StartsWith( "hg", StringComparison.OrdinalIgnoreCase ) ? RestingGrip : LongGunGrip;
+
+		/// <summary>How far to move the whole view so a gun resting at <paramref name="gun"/> (from <see cref="ViewPlace"/>) rests at <paramref name="target"/>; never back.</summary>
+		public static BoneTransform ViewShift( BoneTransform gun, Vector3 target )
+			=> new BoneTransform( new Vector3( Math.Max( target.X - gun.Position.X, 0 ), target.Y - gun.Position.Y, target.Z - gun.Position.Z ), Quaternion.Identity );
 
 		/// <summary>
 		/// Bones a clip doesn't drive that should move like one it does: the bionic arm's fingers (its own bones, which the
