@@ -283,19 +283,22 @@ public sealed class SoldierFightTask : BaseTask
 	protected override TaskResult OnUpdate()
 	{
 		if ( Npc is not MgsvSoldier soldier || !Target.IsValid() ) return TaskResult.Failed;
-		float metres = soldier.WorldPosition.Distance( Target.WorldPosition ) / SoldierSettings.Metre;
+		// Where he saw them, not where they are now (behind cover he only knows the first)
+		var point = soldier.TargetPoint.WithZ( Target.WorldPosition.z );
+		if ( !soldier.SeesTarget ) point = soldier.TargetPoint - Vector3.Up * 40f;
+		float metres = soldier.WorldPosition.Distance( point ) / SoldierSettings.Metre;
 		if ( metres > MgsvSoldier.FireRange * 0.85f )
 		{
 			closing = true;
 			if ( nextRoute <= 0 )
 			{
 				nextRoute = 0.5f;
-				soldier.Movement?.MoveTo( Target.WorldPosition, 40f, soldier.RunSpeed );
+				soldier.Movement?.MoveTo( point, 40f, soldier.RunSpeed );
 			}
 			return TaskResult.Running;
 		}
 		if ( closing ) { closing = false; soldier.Movement?.Stop(); }
-		if ( soldier.TurnToward( Target.WorldPosition, 12f ) ) soldier.FireAt( Target );
+		if ( soldier.TurnToward( point, 12f ) && soldier.SeesTarget ) soldier.FireAt( Target );
 		return TaskResult.Running;
 	}
 

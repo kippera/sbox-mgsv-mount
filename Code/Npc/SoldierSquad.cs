@@ -183,12 +183,18 @@ internal sealed class SoldierSquad
 			float distance = member.WorldPosition.Distance( known );
 			var partner = Members.FirstOrDefault( m => m != member && m.Role is SquadRole.Suppress or SquadRole.Hold );
 
+			// Pushing up: after holding a while, a soldier further off than the stop distance bounds to cover nearer the
+			// enemy while the others keep him covered (the leader too when he is on his own)
+			bool mayPush = moving < maxMoving && ( member != Leader || Members.Count == 1 ) && member.Role != SquadRole.Advance
+				&& member.SinceRole > SoldierSettings.BoundAfter && distance > SoldierSettings.BoundStop * metre * 1.3f;
 			SquadRole role;
 			if ( visible )
 			{
 				bool sees = member.Awareness == SoldierAwareness.Spotted;
-				if ( sees ) role = SquadRole.Suppress;
-				else if ( distance > 25f * metre && moving < maxMoving && member != Leader && member.Role != SquadRole.Advance ) role = SquadRole.Advance;
+				// One who sees keeps them pinned; the others take turns closing in
+				if ( sees && !suppressorChosen && Members.Count > 1 ) { role = SquadRole.Suppress; suppressorChosen = true; }
+				else if ( mayPush ) role = SquadRole.Advance;
+				else if ( sees ) role = SquadRole.Suppress;
 				else role = SquadRole.Hold;
 			}
 			else if ( fresh )

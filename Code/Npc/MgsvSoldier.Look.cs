@@ -26,7 +26,7 @@ public sealed partial class MgsvSoldier
 		if ( SpottedTarget.IsValid() )
 		{
 			Gaze = SoldierGaze.Aim;
-			GazePoint = CalculateAimPoint( SpottedTarget );
+			GazePoint = TargetPoint;
 		}
 		else if ( Phase == SoldierPhase.Alert && LastKnown is { } known )
 		{

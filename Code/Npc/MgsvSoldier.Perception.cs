@@ -34,6 +34,18 @@ public sealed partial class MgsvSoldier
 	TimeSince sinceRadio;
 	Vector3 lastSeenPosition;
 
+	/// <summary>Whether his last look saw who he spotted (not just remembers them).</summary>
+	internal bool SeesTarget { get; private set; }
+
+	/// <summary>
+	/// Where he aims and turns while fighting: the target while he sees them; else where a squadmate just saw them, or
+	/// where he last did. Never where they are now behind cover.
+	/// </summary>
+	internal Vector3 TargetPoint =>
+		SeesTarget && SpottedTarget.IsValid() ? CalculateAimPoint( SpottedTarget )
+		: Squad is { } squad && squad.SinceSeen < 0.5f && squad.LastKnown is { } shared ? shared + Vector3.Up * 40f
+		: lastSeenPosition + Vector3.Up * 40f;
+
 	protected override void Think()
 	{
 		UpdateReaction();
@@ -73,6 +85,10 @@ public sealed partial class MgsvSoldier
 				bestPoint = point;
 				bestVisibility = Visibility( player );
 			}
+
+		SeesTarget = best is not null && ( Awareness != SoldierAwareness.Spotted || best == SpottedTarget || !SpottedTarget.IsValid() );
+		if ( SoldierSettings.Debug && Awareness == SoldierAwareness.Spotted )
+			DebugOverlay.Line( EyePosition, best is not null ? bestPoint : lastSeenPosition + Vector3.Up * 40f, best is not null ? Color.Green : Color.Red, ScanInterval, default, false );
 
 		if ( best is null )
 		{

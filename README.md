@@ -231,8 +231,11 @@ their side within 40 m (`Code/Npc/Squad*.cs`, `SoldierSquad.cs`); the leader is 
 one furthest back. In a fight, whoever sees you fires from cover in the game's rhythm (down about 4 s, up 2 s: GZ's
 threat rise/down times), over low cover or stepping out round high cover; cover is found on the navigation mesh by
 tracing from your eye. At most two soldiers fire at one target at a time, nobody fires with a friend in the line, and
-each reloads after 30 rounds. The others hold cover or bound closer in pairs (one runs while his partner covers); after
-losing sight one keeps suppressing where you were for a few seconds. If you stay in one place for 20 s, one goes round
+each reloads after 30 rounds. One who sees you keeps you pinned; the rest, after `mgsv_ai_bound_after` seconds (6) in
+cover, take turns bounding to cover nearer you (one runs while his partner covers) until `mgsv_ai_bound_stop` metres
+(10) off, a lone soldier too; after losing sight one keeps suppressing where you were for a few seconds. Out of sight
+they turn and aim at where you were last seen, never where you are behind cover (`mgsv_ai_debug 1` draws each spotting
+soldier's sight line: green while he sees you, red to where he last did). If you stay in one place for 20 s, one goes round
 your side (the game's behind-around: 20 m out, 90° off). Now and then one throws a grenade (the game's odds and waits;
 a placeholder ball and blast). While searching quietly (evasion) they move in pairs, the follower covering his sector,
 and the leader uses the game's hand signals: sending a pair with a point, calling one back, a raised fist when someone

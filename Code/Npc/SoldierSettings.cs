@@ -78,6 +78,12 @@ public static class SoldierSettings
 	[ConVar( "mgsv_ai_squads", Help = "MGSV soldiers form squads with a leader, cover, flanking and fire discipline" )]
 	public static bool Squads { get; set; } = true;
 
+	[ConVar( "mgsv_ai_bound_after", Help = "Seconds an MGSV soldier fights from cover before bounding to cover nearer the enemy" )]
+	public static float BoundAfter { get; set; } = 6f;
+
+	[ConVar( "mgsv_ai_bound_stop", Help = "Metres from the enemy at which MGSV soldiers stop pushing up" )]
+	public static float BoundStop { get; set; } = 10f;
+
 	[ConVar( "mgsv_ai_squad_range", Help = "Metres within which an MGSV soldier joins a squadmate's squad" )]
 	public static float SquadRange { get; set; } = 40f;
 

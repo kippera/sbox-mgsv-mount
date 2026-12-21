@@ -28,9 +28,8 @@ internal static class SquadSchedules
 		};
 	}
 
-	/// <summary>Where the squad's enemy is (seen) or was (last known).</summary>
-	internal static Vector3? Threat( MgsvSoldier soldier ) =>
-		soldier.Squad is { } squad && squad.Target.IsValid() && squad.SinceSeen < 1f ? squad.Target.WorldPosition : soldier.Squad?.LastKnown;
+	/// <summary>Where the squad last saw its enemy (updated every look while anyone sees them; never through cover).</summary>
+	internal static Vector3? Threat( MgsvSoldier soldier ) => soldier.Squad?.LastKnown;
 
 	/// <summary>Stands up out of cover (moving, gesturing, throwing).</summary>
 	internal static void Rise( MgsvSoldier soldier )
@@ -409,7 +408,7 @@ public sealed class SquadBoundTask : BaseTask
 			soldier.Movement?.MoveTo( destination.Value, 16f, soldier.RunSpeed );
 		}
 
-		bool close = soldier.Squad is { } squad && squad.SinceSeen < 1f && soldier.WorldPosition.Distance( threat ) < 25f * metre;
+		bool close = soldier.Squad is { } squad && squad.SinceSeen < 1f && soldier.WorldPosition.Distance( threat ) < SoldierSettings.BoundStop * metre;
 		bool arrived = soldier.WorldPosition.WithZ( 0 ).Distance( destination.Value.WithZ( 0 ) ) < 28f;
 		if ( !arrived && !close && started < 10f ) return TaskResult.Running;
 
