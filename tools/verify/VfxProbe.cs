@@ -14,8 +14,9 @@ using FoxEngine.Formats;
 /// (textures and models it names found or not, sound events known to the banks or not) and played headless; the
 /// effects the mount hooks up (or VFX_EFFECTS=a,b) are listed one by one with their length, most particles alive at once,
 /// extent, shapes and what is left out. VFX_PARTS=1 lists the EffectDescriptions of Survive's creature .parts files.
-/// VFX_SIM=dir writes each listed effect's simulated particles per frame as CSV (for offline QA plots).
-/// VFX_DUMP=dir writes every .vfx out.
+/// VFX_SIM=dir writes each listed effect's simulated particles per frame as CSV (for offline QA plots). VFX_SEED=n picks the run.
+/// VFX_DUMP=dir writes every .vfx out. VFX_NODES=1 prints each listed effect's nodes (properties as floats/ints) and links.
+/// VFX_CLASS=FxLodVectorNode lists every distinct property set of that node class (raw bytes) and what it feeds.
 /// </summary>
 public static class VfxProbe
 {
@@ -84,6 +85,24 @@ public static class VfxProbe
 			+ $"{census.Count} node classes in use, {census.Values.Sum( c => c.Nodes )} nodes" );
 		foreach ( var p in problems.Take( 10 ) ) Console.WriteLine( $"{game}: vfx: ! {p}" );
 		failures += problems.Count;
+		if ( Env( "VFX_CLASS" ) is { } className )
+		{
+			// Every distinct property set of one node class, with how many effects use it and what its outputs feed
+			var seen = new Dictionary<string, (int Count, string Example, HashSet<string> Feeds)>();
+			foreach ( var (name, effect) in effects )
+				foreach ( var node in effect.File.Nodes.Where( n => n.TypeName == className ) )
+				{
+					var key = string.Join( " ", node.Properties.Select( p => p.ElementSize == 0 ? "\"" + string.Join( "|", p.Strings ) + "\"" : Convert.ToHexString( p.Data ) ) );
+					var feeds = effect.File.Edges.Where( e => e.From == node.Index ).Select( e => $"{effect.File.Nodes[e.To].TypeName}.{e.ToPort}" );
+					if ( !seen.TryGetValue( key, out var entry ) ) entry = (0, name, new HashSet<string>());
+					entry.Count++;
+					entry.Feeds.UnionWith( feeds );
+					seen[key] = entry;
+				}
+			foreach ( var (key, entry) in seen.OrderByDescending( x => x.Value.Count ) )
+				Console.WriteLine( $"{game}: vfx: {className} x{entry.Count} [{key}] e.g. {entry.Example}, feeds {string.Join( ",", entry.Feeds )}" );
+		}
+
 		if ( Env( "VFX_CENSUS" ) == "1" )
 			foreach ( var (type, c) in census.OrderByDescending( kv => kv.Value.Nodes ) )
 				Console.WriteLine( $"{game}: vfx:   {type,-42} {c.Nodes,6} nodes in {c.Files,5} files" );
@@ -153,6 +172,7 @@ public static class VfxProbe
 			Console.WriteLine( $"{game}: vfx: {name}: {effect.Frames} frames ({effect.Seconds:0.00} s), plays {s.Seconds:0.00} s, {s.Spawned} particles, at most {s.Peak} at once, "
 				+ $"extent {s.Extent:0.0} m, largest {s.Largest:0.0} m; {effect.File.Nodes.Count} nodes; {kinds}{sounds}" );
 			foreach ( var note in effect.Notes.Distinct().Take( 8 ) ) Console.WriteLine( $"{game}: vfx:     - {note}" );
+			if ( Env( "VFX_NODES" ) == "1" ) DumpNodes( game, effect.File );
 			if ( Env( "VFX_SHAPES" ) == "1" )
 			{
 				var shapePeaks = VfxPlayback.MeasurePeaks( effect );
@@ -236,7 +256,7 @@ public static class VfxProbe
 				return !( type is "FxConstVectorNode" or "FxColorVectorNode" or "FxRandomVectorNode" or "FxCompositionVectorNode" or "FxMultiplyVectorNode"
 					or "FxTimeScaleVectorNode" or "FxKeyframeVectorNode" or "FxDragTimeVectorNode" or "FxUniformVelocityVectorNode" or "FxUniformVelocityTimeVectorNode"
 					or "FxUniformAccelVectorNode" or "FxVelocityVerletVectorNode" or "FxUniformAccelTimeVectorNode" or "FxSpreadVectorNode" or "FxInterpolateLineVectorNode"
-					or "FxReceiveVectorNode" or "FxGameTimeVectorNode" or "Unnamed_a19c5ab35d73" or "Unnamed_c562fcbd414e"
+					or "FxReceiveVectorNode" or "FxGameTimeVectorNode" or "FxLodVectorNode" or "Unnamed_a19c5ab35d73" or "Unnamed_c562fcbd414e"
 					or "FxUVMapVectorNode" or "FxUVMapRandomVectorNode" or "FxUVAnimeIntervalVectorNode" );
 		}
 	}
@@ -251,7 +271,7 @@ public static class VfxProbe
 	static Summary Simulate( VfxEffect effect, StreamWriter csv )
 	{
 		var result = new Summary();
-		var playback = new VfxPlayback( effect, 12345u, false, 512 );
+		var playback = new VfxPlayback( effect, uint.TryParse( Env( "VFX_SEED" ), out var seed ) ? seed : 12345u, false, 512 );
 		playback.Spawned = _ => result.Spawned++;
 		const float step = 1f / VfxEffect.FramesPerSecond;
 		int frame = 0;
@@ -288,6 +308,31 @@ public static class VfxProbe
 
 	static bool TextureExists( FileIndex index, PackageIndex packages, string path ) =>
 		index.TryGet( path, out _ ) || packages.TryGet( path, out _ ) || index.TryGet( Hashing.HashFileNameWithExtension( path ), out _ );
+
+	/// <summary>Prints every node of <paramref name="file"/> with its properties and the links into it.</summary>
+	static void DumpNodes( string game, VfxFile file )
+	{
+		foreach ( var node in file.Nodes )
+		{
+			var parts = new List<string>();
+			for ( int i = 0; i < node.Properties.Length; i++ )
+			{
+				var p = node.Properties[i];
+				if ( p.ElementSize == 0 ) { parts.Add( $"{i}:\"{string.Join( "|", p.Strings )}\"" ); continue; }
+				var values = new List<string>();
+				for ( int k = 0; k < Math.Min( p.Count, 8 ); k++ )
+				{
+					if ( p.ElementSize == 16 ) { var v = node.Vector( i, k ); values.Add( $"({v.X:0.###} {v.Y:0.###} {v.Z:0.###} {v.W:0.###})" ); }
+					else if ( p.ElementSize == 4 ) { float f = node.Float( i, k ); int n = node.Int( i, k ); values.Add( float.IsFinite( f ) && MathF.Abs( f ) > 1e-6f && MathF.Abs( f ) < 1e7f ? f.ToString( "0.###", CultureInfo.InvariantCulture ) : n.ToString() ); }
+					else if ( p.ElementSize == 1 ) values.Add( node.Bool( i, k ) ? "1" : "0" );
+					else values.Add( node.UInt64( i, k ).ToString( "x" ) );
+				}
+				parts.Add( $"{i}:{string.Join( ",", values )}{( p.Count > 8 ? $"..({p.Count})" : "" )}" );
+			}
+			var ins = file.Edges.Where( e => e.To == node.Index ).Select( e => $"{e.ToPort}<-{e.From}.{e.FromPort}" );
+			Console.WriteLine( $"{game}: vfx:   node {node.Index} {node.TypeName} [{string.Join( " ", parts )}] in {string.Join( " ", ins )}" );
+		}
+	}
 
 	static void ListParts( string game, PackageIndex packages )
 	{

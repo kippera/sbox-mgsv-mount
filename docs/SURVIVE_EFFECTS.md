@@ -104,9 +104,16 @@ three angles, about Z first, then X, then Y (right-handed: +90 about X takes +Y 
 muzzle flash about 1 m, a Bomber's blast up to 6 m across, a hit splash within 1-3 m) and, for planes, from the sight
 line's shapes agreeing.
 
+FxLodVectorNode (five floats, no inputs, multiplied into sizes, speeds and colours of muzzle flashes, explosions, blood
+and the like) is a scale by the camera's distance: property 1 at property 3's distance, property 0 at property 2's,
+straight in between and held beyond (the gatling flash: x1 at 0 m, x2 at 100 m; TPP's rifle flashes x2.5 to x4).
+Property 4 is left out; it reads as the value for another setting (TPP's far lamp flares pair 1 and 0 in properties 1
+and 4 the other way round). **Inferred.** Passed through as zero it hid every shape it scales: the muzzle flashes'
+smoke and fire showed nothing but their one-frame glow.
+
 ## Left out
 
-Passed through (their first input, or zero): FxCameraCorrectionVectorNode (it pulls toward the camera), FxLodVectorNode,
+Passed through (their first input, or zero): FxCameraCorrectionVectorNode (it pulls toward the camera),
 FxEffectTimeScaleVectorNode, FxOrientationVectorNode, FxOrientationAnimeVectorNode, FxCameraAngleVectorNode,
 FxPoolVectorNode, WindFxVectorNode, FxOscillateVectorNode and the other unnamed vector classes. Not drawn: trails,
 ribbons, decals, lens flares, spot lights, 2D sprites, primitive models, heat haze (FxDistortionMaterialNode), camera

@@ -145,7 +145,7 @@ namespace FoxEngine.Formats
 		enum Op
 		{
 			Zero, Pass, Const, Color, Random, Composition, Multiply, TimeScale, Keyframe, DragTime, Velocity, VelocityTime,
-			Accel, AccelTime, Verlet, Spread, Line, Receive, GameTime, Flicker, Product,
+			Accel, AccelTime, Verlet, Spread, Line, Receive, GameTime, Flicker, Product, Lod,
 		}
 
 		/// <summary>Makes an effect ready to play. Never throws on content it doesn't know: that is left out with a note.</summary>
@@ -221,6 +221,7 @@ namespace FoxEngine.Formats
 				case "FxInterpolateLineVectorNode": return Op.Line;
 				case "FxReceiveVectorNode": return Op.Receive;
 				case "FxGameTimeVectorNode": return Op.GameTime;
+				case "FxLodVectorNode": return Op.Lod;
 				case "Unnamed_a19c5ab35d73": return Op.Flicker;
 				case "Unnamed_c562fcbd414e": return Op.Product;
 				default: return node.Role is VfxNodeRole.Vector or VfxNodeRole.Unknown ? Op.Pass : Op.Zero;
@@ -422,6 +423,8 @@ namespace FoxEngine.Formats
 			public float EffectTime;
 			/// <summary>Values the owner passes in by name (FxReceiveVectorNode, e.g. "Color"); may be null.</summary>
 			public IReadOnlyDictionary<string, Vector4> Inputs;
+			/// <summary>Metres from the camera to the effect (FxLodVectorNode); 0 when unknown.</summary>
+			public float CameraDistance;
 		}
 
 		/// <summary>The value of node <paramref name="node"/> for a particle (zero for -1).</summary>
@@ -553,6 +556,16 @@ namespace FoxEngine.Formats
 				{
 					var x = Evaluate( a, s, depth + 1 );
 					return b >= 0 ? x * Evaluate( b, s, depth + 1 ) : x;
+				}
+				case Op.Lod:
+				{
+					// A scale by distance from the camera, with no inputs: property 1 at property 3's distance, property 0
+					// at property 2's, in between straight, held beyond either end (a muzzle flash x1 near grows to x2 at
+					// 100 m, so it stays visible far off). Property 4 is left out: it reads as the value for another
+					// setting (it is 0 where property 1 is 1 and the other way round in TPP's far lamp flares). **Inferred.**
+					float far = node.Float( 0 ), near = node.Float( 1 ), farAt = node.Float( 2 ), nearAt = node.Float( 3 );
+					float t = farAt != nearAt ? Math.Clamp( ( s.CameraDistance - nearAt ) / ( farAt - nearAt ), 0f, 1f ) : 0f;
+					return new Vector4( Lerp( near, far, t ) );
 				}
 				case Op.Pass:
 					return a >= 0 ? Evaluate( a, s, depth + 1 ) : Vector4.Zero;

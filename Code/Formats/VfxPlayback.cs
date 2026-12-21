@@ -53,6 +53,8 @@ namespace FoxEngine.Formats
 		public Action<VfxParticle> Spawned, Died;
 		/// <summary>Values passed in by name for FxReceiveVectorNode (e.g. "Color").</summary>
 		public Dictionary<string, Vector4> Inputs;
+		/// <summary>Metres from the camera to the effect, for its distance scales (FxLodVectorNode); the owner keeps it current.</summary>
+		public float CameraDistance;
 
 		public float Time { get; private set; }
 		public bool Stopped { get; private set; }
@@ -216,8 +218,10 @@ namespace FoxEngine.Formats
 				var e = shape.Emitter;
 				if ( ( e.FirstLoopOnly && !firstRun ) || !e.EmitsAt( local ) ) continue;
 				uint key = seed ^ ( (uint)absolute * 2654435761u ) ^ ( (uint)s * 40503u );
-				if ( e.Probability < 1f && VfxEffect.Random( key, s, 1 ) >= e.Probability ) continue;
-				int count = e.MinCount + (int)( VfxEffect.Random( key, s, 2 ) * ( e.MaxCount - e.MinCount + 1 ) );
+				// A measuring run takes every chance and the most particles, so a peak is an upper bound (a muzzle flame
+				// emitted 70% of the time measured as never would otherwise get no share under a cap)
+				if ( !measuring && e.Probability < 1f && VfxEffect.Random( key, s, 1 ) >= e.Probability ) continue;
+				int count = measuring ? e.MaxCount : e.MinCount + (int)( VfxEffect.Random( key, s, 2 ) * ( e.MaxCount - e.MinCount + 1 ) );
 				count = Math.Min( count, e.MaxCount );
 				for ( int k = 0; k < count; k++ ) Spawn( shape, s );
 			}
@@ -248,7 +252,7 @@ namespace FoxEngine.Formats
 		void Update( VfxParticle p, float life )
 		{
 			var shape = p.Shape;
-			var sample = new VfxEffect.Sample { Seed = p.Seed, Age = p.Age, Life = life, EffectTime = Time, Inputs = Inputs };
+			var sample = new VfxEffect.Sample { Seed = p.Seed, Age = p.Age, Life = life, EffectTime = Time, Inputs = Inputs, CameraDistance = CameraDistance };
 			p.Position = shape.Position >= 0 ? Effect.Evaluate( shape.Position, sample ) : Vector4.Zero;
 			p.Colour = shape.Colour >= 0 ? Effect.Evaluate( shape.Colour, sample ) : Vector4.One;
 			if ( shape.Kind == VfxShapeKind.Light )

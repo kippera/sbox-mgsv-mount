@@ -118,6 +118,7 @@ public sealed class FoxEffect : Component
 			stopAfter -= dt;
 			if ( stopAfter <= 0 ) { stopAfter = -1; Stop(); }
 		}
+		if ( Scene.Camera is { } camera ) playback.CameraDistance = camera.WorldPosition.Distance( WorldPosition ) / SoldierMetre;
 		playback.Advance( dt );
 		foreach ( var p in playback.Particles ) Draw( p );
 		if ( playback.Finished ) GameObject.Destroy();
