@@ -139,11 +139,18 @@ public sealed class UavCloud : Component
 		var go = new GameObject( GameObject, true, "particles" ) { NetworkMode = NetworkMode.Never };
 		go.LocalPosition = Vector3.Up * 20f;
 		effect = go.AddComponent<ParticleEffect>();
-		effect.MaxParticles = 400;
+		effect.MaxParticles = 500;
 		effect.Lifetime = 7f;
 		effect.Damping = 2f;
-		effect.Scale = Radius * 0.55f;
-		effect.Alpha = Kind == UavCloudKind.Smoke ? 0.55f : 0.4f;
+		// Puffs as wide as the cloud, swelling as they age, so it reads as one thick bank rather than separate wisps
+		effect.Scale = new ParticleFloat
+		{
+			Type = ParticleFloat.ValueType.Range,
+			Evaluation = ParticleFloat.EvaluationType.Life,
+			ConstantA = Radius * 0.6f,
+			ConstantB = Radius * 1.3f,
+		};
+		effect.Alpha = Kind == UavCloudKind.Smoke ? 0.8f : 0.5f;
 		effect.ApplyColor = true;
 		effect.ApplyAlpha = true;
 		effect.Tint = Kind == UavCloudKind.Smoke ? new Color( 0.82f, 0.82f, 0.8f ) : new Color( 0.75f, 0.85f, 0.45f );
@@ -154,13 +161,14 @@ public sealed class UavCloud : Component
 		emitter = go.AddComponent<ParticleSphereEmitter>();
 		emitter.Loop = true;
 		emitter.Duration = 5f;
-		emitter.Burst = 30f;
+		emitter.Burst = 40f;
 		emitter.Rate = 26f;
 		emitter.Radius = 30f;
 
 		var sprites = go.AddComponent<ParticleSpriteRenderer>();
 		var texture = Texture.Load( "textures/particles/smoke/smoke_loop_a.vtex" );
 		if ( texture is not null && !texture.IsError ) sprites.Sprite = Sprite.FromTexture( texture );
+		sprites.Scale = 1f;
 		sprites.Lighting = true;
 		sprites.Shadows = false;
 		sprites.DepthFeather = 30f;
