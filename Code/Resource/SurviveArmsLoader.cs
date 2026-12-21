@@ -40,6 +40,12 @@ internal sealed class SurviveArmsLoader( SurviveArmsKind kind, string family, bo
 		/// <summary>A gun: where it sits in the model at rest (from the eyes) and on the right hand bone.</summary>
 		public Transform RestingGun, GunInHand;
 
+		/// <summary>
+		/// A cocking gun's moves off the right hand (in the gun's own space) each frame of its shot and its reload from
+		/// empty, by clip name: the right hand works the bolt and the left keeps the gun (<see cref="PlayerArms.GunShift"/>).
+		/// </summary>
+		public readonly Dictionary<string, Transform[]> GunShifts = new( StringComparer.Ordinal );
+
 		/// <summary>The clips' lengths at their own speed (seconds), by name.</summary>
 		public readonly Dictionary<string, float> Lengths = new( StringComparer.Ordinal );
 	}
@@ -200,7 +206,7 @@ internal sealed class SurviveArmsLoader( SurviveArmsKind kind, string family, bo
 			SurviveArmsKind.Hammer => SurviveWeaponClass.Hammer,
 			_ => SurviveWeaponClass.Bow,
 		};
-		var plan = bow ? SurviveArms.BowClips( SurviveWeaponClips.Bow ) : SurviveArms.MeleeClips( SurviveWeaponClips.For( type ) );
+		var plan = bow ? SurviveArms.BowClips( SurviveWeaponClips.Bow ) : SurviveArms.MeleeClips( SurviveWeaponClips.For( type ), kind );
 		var clips = new List<AnimationClip>();
 		foreach ( var item in plan )
 		{
@@ -211,7 +217,7 @@ internal sealed class SurviveArmsLoader( SurviveArmsKind kind, string family, bo
 		var idle = clips.FirstOrDefault( c => c.Name == SurviveArms.Names.Idle );
 		var hold = clips.FirstOrDefault( c => c.Name == SurviveArms.Names.BowHold );
 		if ( idle is null || bow && hold is null ) { problems.Add( "no idle" ); return; }
-		var view = bow ? SurviveArms.BowView( geometry, idle, hold ) : SurviveArms.MeleeView( geometry, idle, kind );
+		var view = bow ? SurviveArms.BowView( geometry, idle, hold ) : SurviveArms.MeleeView( geometry, idle, kind, clips.FirstOrDefault( c => c.Name == SurviveArms.Names.Draw ) );
 		if ( bow ) info.BowGrip = AnimationBaker.ToEngine( SurviveArms.BowGripOnHand( geometry, hold, leftPoint ) );
 		foreach ( var clip in clips )
 		{
@@ -232,17 +238,29 @@ internal sealed class SurviveArmsLoader( SurviveArmsKind kind, string family, bo
 		idle.Name = PlayerArmsLoader.Idle;
 		var centred = PlayerArms.GripInHand( geometry, idle, out _ );
 		PlayerArms.ViewPlace( geometry, idle, centred, out var unmoved );
-		var shift = PlayerArms.ViewShift( unmoved, PlayerArms.RestingGripFor( clipFamily ) );
+		var shift = PlayerArms.ViewShift( unmoved, SurviveArms.RestingGripFor( clipFamily ) );
 		var grip = PlayerArms.GripInHand( geometry, idle, PlayerArms.GripNudge, out _ );
 		PlayerArms.ViewPlace( geometry, idle, grip, out var resting );
 		info.RestingGun = AnimationBaker.ToEngine( shift.Then( resting ) );
 		info.GunInHand = AnimationBaker.ToEngine( grip );
 		var twins = PlayerArms.Twins( geometry );
+		var rest = shift.Then( resting ).Position;
 		foreach ( var clip in new[] { idle, clips.Fire, clips.Reload, clips.ReloadEmpty } )
 		{
 			if ( clip is null ) continue;
 			var place = shift.Then( PlayerArms.ClipPlace( geometry, clipFamily, clip, idle, grip ) );
-			baked.Add( (clip, _ => place, twins) );
+			if ( clip == idle )
+			{
+				baked.Add( (clip, _ => place, twins) );
+				continue;
+			}
+			// The shot and the reloads keep the gun in view (SurviveArms.GunPlaces)
+			var (keep, free) = SurviveArms.GunHold( family, clip != clips.Fire );
+			var places = SurviveArms.GunPlaces( geometry, clip, place, grip, rest, keep, free );
+			baked.Add( (clip, f => places[Math.Clamp( f, 0, places.Length - 1 )], twins) );
+			// A bolt worked (the shot, the reload from empty): the left hand keeps the gun, as Snake's arms do
+			if ( cocking && ( clip == clips.Fire || clip == clips.ReloadEmpty ) && PlayerArms.GunShift( geometry, clip, grip, out _ ) is { } gunShift )
+				info.GunShifts[clip.Name] = gunShift.Select( AnimationBaker.ToEngine ).ToArray();
 		}
 	}
 

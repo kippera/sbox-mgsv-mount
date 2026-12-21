@@ -346,9 +346,36 @@ Survive has no first-person clips: its player is a third-person avatar. The moun
   and turned about it, fully at rest and fading out as the hand moves 8 to 32 in away, so blows keep their own reach.
   Resting places (forward, left, up in inches; roll, pitch, yaw in degrees; chosen from offline renders, inferred):
   one-handed (18, -10, -10; -25, 0, -25), two-handed and hammer (18, -8, -12 and 17, -8, -9; -20, 20, -30), spear
-  (18, -9, -8.5; -20, -20, -15), bow's left hand (18, 7, -7), each with the hand showing at the bottom of a 90° view
-  on part of the idle at least (the hammer's and spear's first places, 13 and 12 in down, left the weapon floating
-  with no hand in view). The bow's idle is the ready clip's last frame held.
+  (18, -9, -8.5; -20, -20, -15), bow's left hand (20, 12, -10; -60, 0, 0: tuned by eye 2026-12-21 from 18, 7, -7
+  unturned, whose diagonal string crossed the crosshair: the bow now stands upright left of the middle), each with
+  the hand showing at the bottom of a 90° view on part of the idle at least (the hammer's and spear's first places,
+  13 and 12 in down, left the weapon floating with no hand in view). The bow's idle is the ready clip's last frame held.
+- **Tuning pass (2026-12-21, all values tuned by eye from offline renders, inferred)**:
+  - *Stance*: each melee class's draw ends in a stance (the weapon at the hip, the body turned) that the combo's
+    blows and the charge start from and end in, 15-30 in from the idle's hold, so the pull never reached it and the
+    first 0.3-0.8 s of every blow showed nothing. A second anchor puts the hand there where the idle's pull puts it,
+    turned as it is there (the weapon shows as at rest). The pull is now about the hand where it is: each anchor's
+    move and turn shared by inverse square distance, the whole fading out from 8 to 32 in from the nearest.
+  - *Framing* (`SurviveArms.Framings`): keys of a move, a turn about the eyes and the eye follow, eased between
+    frames, per clip. Hammer combo1 (hit 113-124): turned up 20° at 108, 40-45° with the arms 8 in out at 113-117,
+    30° at 123, none at 100 and 134: the head, which swings round under the eyes from the right hip to the left, sweeps
+    across the lower middle as it lands. Hammer combo2 (from 100 to 175), the charged strike (42-130) and combo3's
+    start (0-60): 25° up, so the head driven into the ground shows below the crosshair. Two-handed charge (start from
+    frame 30 to 80, then the hold): the camera follows all of the eyes' move (the head goes 20 in left as the body
+    winds up) and the arms 4 in right, 2 up: the hands at the upper right, the weapon down the right edge. One-handed
+    charge (20 to 59, the hold): all of the eyes' move, 6 in right and 30° right about the eyes. Spear charge (0 to
+    19, the hold): 6 in forward, 8 up, 15° up. Spear combo2 (the overhand thrust, the right hand by the ear, the left
+    16 in off the spear's grip in the clip): forward 12, right 6, down 17, 20° right from 16 to 34; forward 12, right
+    4, down 14, 15° right from 44 to 65; none at 6 and 82. Spear draw: 6 in forward and 25° left at 19 (none at 12, 27).
+  - *Draws* start partway in (`SurviveArms.DrawStart`, frames cut): one-handed 16, two-handed 34, hammer 36, spear 0
+    (framed instead), the bow's ready 14: before that the weapon is behind the back or at the hip.
+  - *Guns*: each reload moved back toward where the gun rests by 85% of the gun's travel from it (keep 0.15; the
+    revolver hg06 as it is: held up, its left arm crossed the eyes); a handgun's shot held back past 2 in by 70% (hg02's
+    kick threw the hands through the eyes); a cocking gun's shot and empty reload keep the gun in the left hand while
+    the right works the action (`PlayerArms.GunShift`, as Snake's first-person gun; before, the rifle flew off with the
+    right hand); launchers rest at (8, -9, -11) (ms00, ms02) and (8, -12, -13) (the box launchers ms01, ms03) instead of
+    the long-gun place, where the tube or box filled the middle of the view. Launcher and revolver reloads still swing
+    the gun out of view for part of the reload (reported by the probe, not failed).
 - **Bow**: its model stands upright with the arrow along +X (`ammo` -8.8 in behind the grip, `muzzle` ahead), so the
   game's hand rule with the point's stored turn would lay it on its side: the bow is turned to the arrow's line
   instead (inferred). Its string's nock is the bone `SKL_002_STRING_B` (at `ammo`); the nock and the arrow follow the
@@ -363,5 +390,9 @@ Survive has no first-person clips: its player is a third-person avatar. The moun
 `SURVIVE_ARMS=1 GAME=survive` builds both bodies' arms for every melee class, the bow and every gun family offline:
 every clip decodes and drives the arms, each weapon sits on the hand, the off hand is on a two-handed weapon's grip,
 the weapon and the hand holding it are in view at rest, the weapon in the half second up to each first blow's hit,
-the bow's arrow points ahead and its nock is drawn, and every gun clip keeps the barrel along the view (0 failures).
-`SURVIVE_ARMS_OUT` writes the frames as OBJs for checking by eye.
+the weapon or its hand in view at the middle of every blow's hit window (combo1-3 and the charged strike) and on every
+frame of a held charge, the bow's arrow points ahead and its nock is drawn, every gun clip keeps the barrel along the
+view and every reload keeps some of the gun in view (launchers and the revolver reported) (0 failures).
+`SURVIVE_ARMS_OUT` writes the frames as OBJs for checking by eye (gun families too: the aim, a shot frame and the
+middle of the reload); `SURVIVE_ARMS_TRACK`, `SURVIVE_ARMS_FRAMING`, `SURVIVE_ARMS_STANCE`, `SURVIVE_ARMS_LAUNCHER`
+and `SURVIVE_ARMS_RELOAD_KEEP` print the hands' paths and try other values.

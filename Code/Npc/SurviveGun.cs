@@ -100,6 +100,14 @@ public sealed class SurviveGun : SurviveHeldWeapon
 		return info.Lengths.ContainsKey( SurviveArms.Names.Idle ) && info.RestingGun.Rotation.Forward.x > 0.5f;
 	}
 
+	/// <summary>A bolt worked by the right hand: the gun stays with the left (the clip's own move off the hand, by frame).</summary>
+	protected override void OnWeaponPlaced()
+	{
+		if ( armsInfo is null || !viewWeapon.IsValid() || ArmsClip is not { } clip || !armsInfo.GunShifts.TryGetValue( clip, out var shifts ) || shifts.Length == 0 ) return;
+		int frame = Math.Clamp( (int)( viewArms.Sequence.Time * 60f ), 0, shifts.Length - 1 );
+		viewWeapon.LocalTransform = viewWeapon.LocalTransform.ToWorld( shifts[frame] );
+	}
+
 	protected override global::Transform ArmsShift()
 	{
 		float t = raise * raise * ( 3f - 2f * raise );

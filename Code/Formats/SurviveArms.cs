@@ -20,15 +20,59 @@ namespace FoxEngine.Formats
 		/// <summary>A frame of the clip held still instead of the clip (-1: the clip as it is; past the end: its last).</summary>
 		public int Hold = -1;
 
-		public SurviveArmsClip( string name, SurviveClip clip, bool looping = false, int hold = -1 )
+		/// <summary>Frames cut from the clip's start (a draw that begins out of view).</summary>
+		public int Start;
+
+		public SurviveArmsClip( string name, SurviveClip clip, bool looping = false, int hold = -1, int start = 0 )
 		{
 			Name = name;
 			Clip = clip;
 			Looping = looping;
 			Hold = hold;
+			Start = start;
 		}
 
 		public override string ToString() => $"{Name} = {Clip}";
+	}
+
+	/// <summary>
+	/// A place the weapon hand is pulled into view from (<see cref="SurviveArmsView.Pulled"/>): where the hand is there
+	/// before the pull (view space), the pull, and the turn the pull gives the arms about it.
+	/// </summary>
+	public sealed class SurviveArmsAnchor
+	{
+		public Vector3 Rest, Pull;
+		public Quaternion Turn = Quaternion.Identity;
+	}
+
+	/// <summary>What a framing key turns the arms about: the eyes (the view's origin), or the weapon hand where it is.</summary>
+	public enum SurviveArmsPivot { Eye, Hand }
+
+	/// <summary>
+	/// A clip's own framing (<see cref="SurviveArmsView.Framing"/>): keys of a move and a turn (roll, pitch, yaw; degrees)
+	/// given to the arms at a frame, about <see cref="Pivot"/>, and how much of the eyes' move the camera follows there
+	/// (NaN: the view's own); eased from one key to the next, held before the first and after the last.
+	/// </summary>
+	public sealed class SurviveArmsFraming
+	{
+		public SurviveArmsPivot Pivot;
+		public (int Frame, Vector3 Move, Vector3 Turn, float Follow)[] Keys = Array.Empty<(int, Vector3, Vector3, float)>();
+
+		/// <summary>The move, turn and follow at a frame (eased between the keys; <paramref name="follow"/> for a key's NaN).</summary>
+		public (Vector3 Move, Quaternion Turn, float Follow) At( float frame, float follow )
+		{
+			if ( Keys.Length == 0 ) return (Vector3.Zero, Quaternion.Identity, follow);
+			int next = 0;
+			while ( next < Keys.Length && Keys[next].Frame <= frame ) next++;
+			float Of( float f ) => float.IsNaN( f ) ? follow : f;
+			if ( next == 0 ) return (Keys[0].Move, SurviveArms.Turn( Keys[0].Turn ), Of( Keys[0].Follow ));
+			if ( next == Keys.Length ) return (Keys[^1].Move, SurviveArms.Turn( Keys[^1].Turn ), Of( Keys[^1].Follow ));
+			var a = Keys[next - 1];
+			var b = Keys[next];
+			float t = Math.Clamp( ( frame - a.Frame ) / Math.Max( 1f, b.Frame - a.Frame ), 0f, 1f );
+			t = t * t * ( 3f - 2f * t );
+			return (Vector3.Lerp( a.Move, b.Move, t ), Quaternion.Slerp( SurviveArms.Turn( a.Turn ), SurviveArms.Turn( b.Turn ), t ), Of( a.Follow ) + ( Of( b.Follow ) - Of( a.Follow ) ) * t);
+		}
 	}
 
 	/// <summary>How an arms model's clips are put in view (<see cref="SurviveArms.FollowPlaces"/>).</summary>
@@ -43,46 +87,108 @@ namespace FoxEngine.Formats
 		/// <summary>How much of the eyes' move from <see cref="RestEye"/> the camera follows.</summary>
 		public float Follow;
 
-		/// <summary>The bone the pull is measured on (the weapon hand), where it rests in view before the pull, the pull (view space) and how far it reaches.</summary>
+		/// <summary>The bone the pull is measured on (the weapon hand), and how far from where it rests the pull reaches.</summary>
 		public int Bone = -1;
-		public Vector3 RestBone, Pull;
 		public float Reach = 24f;
 
-		/// <summary>The turn the pull gives the arms about the bone at rest (view space), so the weapon leans out of the middle of the view.</summary>
-		public Quaternion PullTurn = Quaternion.Identity;
+		/// <summary>The places the bone is pulled from (the idle's first; the stance the clips start and end in, when there is one).</summary>
+		public readonly List<SurviveArmsAnchor> Anchors = new List<SurviveArmsAnchor>();
+
+		/// <summary>Clips' own framing, by clip name (<see cref="SurviveArmsFraming"/>).</summary>
+		public readonly Dictionary<string, SurviveArmsFraming> Framing = new Dictionary<string, SurviveArmsFraming>( StringComparer.Ordinal );
+
+		/// <summary>The first anchor's (the idle's): where the bone rests before the pull, the pull and its turn.</summary>
+		public Vector3 RestBone => Anchors.Count > 0 ? Anchors[0].Rest : Vector3.Zero;
+		public Vector3 Pull => Anchors.Count > 0 ? Anchors[0].Pull : Vector3.Zero;
+		public Quaternion PullTurn => Anchors.Count > 0 ? Anchors[0].Turn : Quaternion.Identity;
 
 		/// <summary>The camera's place for a pose (the root's travel on the floor taken out): model space to view space, before the pull.</summary>
-		public BoneTransform Place( CharacterGeometry geometry, BoneTransform[] model, int root )
+		public BoneTransform Place( CharacterGeometry geometry, BoneTransform[] model, int root, float follow = float.NaN )
 		{
 			var floor = root >= 0 ? new Vector3( model[root].Position.X, model[root].Position.Y, 0 ) : Vector3.Zero;
 			var eye = PlayerArms.Eye( geometry, model ) - floor;
-			var camera = floor + RestEye + ( eye - RestEye ) * Follow;
+			var camera = floor + RestEye + ( eye - RestEye ) * ( float.IsNaN( follow ) ? Follow : follow );
 			return PlayerArms.Inverse( new BoneTransform( camera, Turn ) );
 		}
 
-		/// <summary>The place with the pull: whole where the bone is at rest, nothing once it's <see cref="Reach"/> away.</summary>
+		/// <summary>An anchor's weight for the bone this far from where it rests there: whole within a quarter of <see cref="Reach"/>, none past it.</summary>
+		public float Weight( float away )
+		{
+			float t = Math.Clamp( ( away - Reach * 0.25f ) / ( Reach * 0.75f ), 0f, 1f );
+			return 1f - t * t * ( 3f - 2f * t );
+		}
+
+		/// <summary>
+		/// The place with the pull, about the bone where it is: moved by the anchors' pulls and turned by their turns, each
+		/// by its share (by inverse square distance, so all of an anchor's where the bone rests there), the whole fading
+		/// out as the bone gets from a quarter of <see cref="Reach"/> to all of it from the nearest anchor.
+		/// </summary>
 		public BoneTransform Pulled( CharacterGeometry geometry, BoneTransform[] model, BoneTransform place )
 		{
-			if ( Bone < 0 || Pull == Vector3.Zero ) return place;
-			float away = Vector3.Distance( place.Apply( model[Bone].Position ), RestBone );
-			float t = Math.Clamp( ( away - Reach * 0.25f ) / ( Reach * 0.75f ), 0f, 1f );
-			float weight = 1f - t * t * ( 3f - 2f * t );
-			var turn = Quaternion.Slerp( Quaternion.Identity, PullTurn, weight );
-			// Turned about where the bone rests, then moved
-			var about = new BoneTransform( RestBone + Pull * weight, turn ).Then( new BoneTransform( -RestBone, Quaternion.Identity ) );
+			if ( Bone < 0 || Anchors.Count == 0 ) return place;
+			var at = place.Apply( model[Bone].Position );
+			var away = Anchors.Select( a => Vector3.Distance( at, a.Rest ) ).ToArray();
+			float strength = Weight( away.Min() );
+			if ( strength <= 1e-5f ) return place;
+			var shares = away.Select( d => 1f / Math.Max( d * d, 1e-4f ) ).ToArray();
+			float sum = shares.Sum();
+			var to = at;
+			var turn = Quaternion.Identity;
+			float total = 1f - strength;
+			for ( int i = 0; i < Anchors.Count; i++ )
+			{
+				float w = strength * shares[i] / sum;
+				if ( w <= 0f ) continue;
+				to += Anchors[i].Pull * w;
+				total += w;
+				turn = Quaternion.Slerp( turn, Anchors[i].Turn, w / total );
+			}
+			var about = new BoneTransform( to, Quaternion.Normalize( turn ) ).Then( new BoneTransform( -at, Quaternion.Identity ) );
 			return about.Then( place );
 		}
 
-		/// <summary>Sets the pull so the bone at <paramref name="clip"/>'s first frame lands at <paramref name="target"/> in view.</summary>
-		public void PullTo( CharacterGeometry geometry, AnimationClip clip, Vector3 target, Vector3 turn = default )
+		/// <summary>The pulled place moved and turned by a clip's own framing (<see cref="SurviveArmsFraming"/>) about its pivot; none: as it is.</summary>
+		public BoneTransform Framed( CharacterGeometry geometry, BoneTransform[] model, BoneTransform pulled, SurviveArmsPivot? pivotOn, Vector3 move, Quaternion turn )
 		{
-			// Roll about forward, pitch about left, yaw about up (degrees)
-			const float Degree = MathF.PI / 180f;
-			PullTurn = Quaternion.Normalize( Quaternion.CreateFromAxisAngle( Vector3.UnitZ, turn.Z * Degree ) * Quaternion.CreateFromAxisAngle( Vector3.UnitY, turn.Y * Degree ) * Quaternion.CreateFromAxisAngle( Vector3.UnitX, turn.X * Degree ) );
+			if ( pivotOn == null || move == Vector3.Zero && turn == Quaternion.Identity ) return pulled;
+			var pivot = pivotOn == SurviveArmsPivot.Hand && Bone >= 0 ? pulled.Apply( model[Bone].Position ) : Vector3.Zero;
+			var about = new BoneTransform( pivot + move, turn ).Then( new BoneTransform( -pivot, Quaternion.Identity ) );
+			return about.Then( pulled );
+		}
+
+		/// <summary>
+		/// Adds an anchor: the bone at <paramref name="clip"/>'s frame <paramref name="frame"/> (past the end: its last) is
+		/// pulled to <paramref name="target"/> in view and the arms turned about it by <paramref name="turn"/> (roll, pitch, yaw; degrees).
+		/// </summary>
+		public void PullTo( CharacterGeometry geometry, AnimationClip clip, Vector3 target, Vector3 turn = default, int frame = 0 )
+		{
 			if ( Bone < 0 ) return;
-			var model = new CharacterPose( geometry, clip, CharacterPose.RootMotion.Keep ).Model( 0 );
-			RestBone = Place( geometry, model, geometry.Bones.FindIndex( b => b.Parent < 0 ) ).Apply( model[Bone].Position );
-			Pull = target - RestBone;
+			var pose = new CharacterPose( geometry, clip, CharacterPose.RootMotion.Keep );
+			var model = pose.Model( Math.Clamp( frame, 0, pose.FrameCount - 1 ) );
+			var rest = Place( geometry, model, geometry.Bones.FindIndex( b => b.Parent < 0 ) ).Apply( model[Bone].Position );
+			Anchors.Add( new SurviveArmsAnchor { Rest = rest, Pull = target - rest, Turn = SurviveArms.Turn( turn ) } );
+		}
+
+		/// <summary>
+		/// Adds an anchor that puts the bone at <paramref name="clip"/>'s frame <paramref name="frame"/> where the first
+		/// anchor puts it at <paramref name="first"/>'s first frame, turned as it is there (so the weapon in the hand shows
+		/// as it does at rest), then by <paramref name="turn"/> about it and moved by <paramref name="move"/>.
+		/// </summary>
+		public void PullToFirst( CharacterGeometry geometry, AnimationClip first, AnimationClip clip, int frame, Vector3 move = default, Vector3 turn = default )
+		{
+			if ( Bone < 0 || Anchors.Count == 0 ) return;
+			int root = geometry.Bones.FindIndex( b => b.Parent < 0 );
+			var restModel = new CharacterPose( geometry, first, CharacterPose.RootMotion.Keep ).Model( 0 );
+			var target = Pulled( geometry, restModel, Place( geometry, restModel, root ) ).Then( restModel[Bone] );
+			var pose = new CharacterPose( geometry, clip, CharacterPose.RootMotion.Keep );
+			var model = pose.Model( Math.Clamp( frame, 0, pose.FrameCount - 1 ) );
+			var hand = Place( geometry, model, root ).Then( model[Bone] );
+			Anchors.Add( new SurviveArmsAnchor
+			{
+				Rest = hand.Position,
+				Pull = target.Position + move - hand.Position,
+				Turn = Quaternion.Normalize( SurviveArms.Turn( turn ) * target.Rotation * Quaternion.Inverse( hand.Rotation ) ),
+			} );
 		}
 	}
 
@@ -190,13 +296,26 @@ namespace FoxEngine.Formats
 			public const string BowDraw = "bow_draw", BowHold = "bow_hold", BowRelease = "bow_release", BowRecover = "bow_recover";
 		}
 
-		/// <summary>The clips a melee class's arms bake (idle first: it plays by default).</summary>
-		public static List<SurviveArmsClip> MeleeClips( SurviveMeleeClips clips )
+		/// <summary>
+		/// Frames cut from the start of each melee kind's draw: the game's draws take the weapon from the back or the hip,
+		/// out of a first-person view, for their first half; from here it comes into view (over the shoulder, up from the
+		/// hip). Chosen by eye from offline renders (inferred).
+		/// </summary>
+		public static readonly Dictionary<SurviveArmsKind, int> DrawStart = new Dictionary<SurviveArmsKind, int>
+		{
+			[SurviveArmsKind.OneHanded] = 16,
+			[SurviveArmsKind.TwoHanded] = 34,
+			[SurviveArmsKind.Hammer] = 36,
+			[SurviveArmsKind.Spear] = 0,
+		};
+
+		/// <summary>The clips a melee class's arms bake (idle first: it plays by default); the draw from <see cref="DrawStart"/>.</summary>
+		public static List<SurviveArmsClip> MeleeClips( SurviveMeleeClips clips, SurviveArmsKind? kind = null )
 		{
 			var list = new List<SurviveArmsClip>
 			{
 				new SurviveArmsClip( Names.Idle, clips.Idle, true ),
-				new SurviveArmsClip( Names.Draw, clips.Draw ),
+				new SurviveArmsClip( Names.Draw, clips.Draw, start: kind is { } k && DrawStart.TryGetValue( k, out int start ) ? start : 0 ),
 				new SurviveArmsClip( Names.Holster, clips.Holster ),
 				new SurviveArmsClip( Names.ChargeStart, clips.ChargeStart ),
 				new SurviveArmsClip( Names.ChargeLoop, clips.ChargeLoop, true ),
@@ -215,12 +334,15 @@ namespace FoxEngine.Formats
 		public static List<SurviveArmsClip> BowClips( SurviveBowClips clips ) => new List<SurviveArmsClip>
 		{
 			new SurviveArmsClip( Names.Idle, clips.Ready, true, int.MaxValue ),
-			new SurviveArmsClip( Names.Draw, clips.Ready ),
+			new SurviveArmsClip( Names.Draw, clips.Ready, start: BowDrawStart ),
 			new SurviveArmsClip( Names.BowDraw, clips.Draw ),
 			new SurviveArmsClip( Names.BowHold, clips.Hold, true ),
 			new SurviveArmsClip( Names.BowRelease, clips.Release ),
 			new SurviveArmsClip( Names.BowRecover, clips.Recover ),
 		}.Where( c => c.Clip != null ).ToList();
+
+		/// <summary>Frames cut from the start of the bow's ready clip as its draw (the bow swings out of view and back first; inferred).</summary>
+		public const int BowDrawStart = 14;
 
 		/// <summary>The clip with this path hash from the player archive, decoded for <paramref name="geometry"/>; null when it's not there.</summary>
 		public static AnimationClip Decode( MtarFile archive, FoxRig rig, CharacterGeometry geometry, SurviveClip clip, string name )
@@ -241,8 +363,16 @@ namespace FoxEngine.Formats
 			var decoded = Decode( archive, rig, geometry, item.Clip, item.Name );
 			if ( decoded == null ) return null;
 			if ( item.Hold >= 0 ) MotionLibrary.Hold( decoded, Math.Min( item.Hold, decoded.FrameCount - 1 ) );
+			else if ( item.Start > 0 ) MotionLibrary.Cut( decoded, item.Start, decoded.FrameCount );
 			decoded.Looping = item.Looping;
 			return decoded;
+		}
+
+		/// <summary>A turn from roll about forward, pitch about left and yaw about up (degrees), applied in that order.</summary>
+		public static Quaternion Turn( Vector3 degrees )
+		{
+			const float Degree = MathF.PI / 180f;
+			return Quaternion.Normalize( Quaternion.CreateFromAxisAngle( Vector3.UnitZ, degrees.Z * Degree ) * Quaternion.CreateFromAxisAngle( Vector3.UnitY, degrees.Y * Degree ) * Quaternion.CreateFromAxisAngle( Vector3.UnitX, degrees.X * Degree ) );
 		}
 
 		/// <summary>The root bone (the waist), whose travel across the floor the view takes out.</summary>
@@ -270,18 +400,21 @@ namespace FoxEngine.Formats
 		/// at rest (from the root on the floor) plus <see cref="SurviveArmsView.Follow"/> of the eyes' move from there,
 		/// turned by <see cref="SurviveArmsView.Turn"/> (steady); then the arms pulled by <see cref="SurviveArmsView.Pull"/>,
 		/// fully while the pulled bone is where it rests and less the further it goes (none past <see cref="SurviveArmsView.Reach"/>), turned about it by <see cref="SurviveArmsView.PullTurn"/> as much,
-		/// so a weapon held behind the eyes at rest comes into view and a swing keeps its own reach.
+		/// so a weapon held behind the eyes at rest comes into view and a swing keeps its own reach; then the clip's own
+		/// framing, when it has one (<see cref="SurviveArmsView.Framing"/>).
 		/// </summary>
 		public static BoneTransform[] FollowPlaces( CharacterGeometry geometry, AnimationClip clip, SurviveArmsView view )
 		{
 			var pose = new CharacterPose( geometry, clip, CharacterPose.RootMotion.Keep );
 			int root = Root( geometry );
 			var result = new BoneTransform[pose.FrameCount];
+			view.Framing.TryGetValue( clip.Name ?? "", out var framing );
 			for ( int f = 0; f < result.Length; f++ )
 			{
 				var model = pose.Model( f );
-				var place = view.Place( geometry, model, root );
-				result[f] = view.Pulled( geometry, model, place );
+				var (move, turn, follow) = framing != null ? framing.At( f, view.Follow ) : (Vector3.Zero, Quaternion.Identity, view.Follow);
+				var place = view.Place( geometry, model, root, follow );
+				result[f] = view.Framed( geometry, model, view.Pulled( geometry, model, place ), framing == null ? null : framing.Pivot, move, turn );
 			}
 			return result;
 		}
@@ -312,7 +445,8 @@ namespace FoxEngine.Formats
 		/// Where each kind's weapon hand rests in view (forward, left, up from the eyes; inches) and the turn the arms take
 		/// about it (roll, pitch, yaw; degrees): low and to the right, the weapon leaning away from the middle, as a
 		/// first-person view holds one ready, the hand high enough to show at the bottom of a 90° view (a weapon with
-		/// no hand under it looks to float). The game's idles hold it at the shoulder or the hip, behind and below where
+		/// no hand under it looks to float); the bow low in the left hand at the left, rolled upright (-60°) so its
+		/// string stays clear of the crosshair. The game's idles hold it at the shoulder or the hip, behind and below where
 		/// the eyes look; the view pulls the arms there at rest (<see cref="FollowPlaces"/>). Chosen by eye from offline
 		/// renders (inferred); public so the probe can try others.
 		/// </summary>
@@ -322,8 +456,74 @@ namespace FoxEngine.Formats
 			[SurviveArmsKind.TwoHanded] = (new Vector3( 18f, -8f, -12f ), new Vector3( -20f, 20f, -30f )),
 			[SurviveArmsKind.Hammer] = (new Vector3( 17f, -8f, -9f ), new Vector3( -20f, 20f, -30f )),
 			[SurviveArmsKind.Spear] = (new Vector3( 18f, -9f, -8.5f ), new Vector3( -20f, -20f, -15f )),
-			[SurviveArmsKind.Bow] = (new Vector3( 18f, 7f, -7f ), Vector3.Zero),
+			[SurviveArmsKind.Bow] = (new Vector3( 20f, 12f, -10f ), new Vector3( -60f, 0f, 0f )),
 		};
+
+		/// <summary>
+		/// Where each melee kind's weapon hand goes in view from the stance its draw ends in, which its blows and charge start
+		/// from and the blows end in (the weapon low at the hip or hanging, the body turned; 15-30 in from the idle's hold,
+		/// out of view): as <see cref="Resting"/>. Chosen by eye from offline renders (inferred).
+		/// </summary>
+		public static readonly Dictionary<SurviveArmsKind, (Vector3 Move, Vector3 Turn)> Stance = new Dictionary<SurviveArmsKind, (Vector3, Vector3)>
+		{
+			[SurviveArmsKind.OneHanded] = (Vector3.Zero, Vector3.Zero),
+			[SurviveArmsKind.TwoHanded] = (Vector3.Zero, Vector3.Zero),
+			[SurviveArmsKind.Hammer] = (Vector3.Zero, Vector3.Zero),
+			[SurviveArmsKind.Spear] = (Vector3.Zero, Vector3.Zero),
+		};
+
+		/// <summary>
+		/// Clips' own framing by kind and clip name (<see cref="SurviveArmsFraming"/>): where a clip takes the weapon out of
+		/// view (a low blow, a charge held behind the head, a draw from the back), a move and turn of the arms over its
+		/// frames that keeps it in view; the clip's timing is its own. Chosen by eye from offline renders (inferred).
+		/// </summary>
+		public static readonly Dictionary<SurviveArmsKind, Dictionary<string, SurviveArmsFraming>> Framings = new Dictionary<SurviveArmsKind, Dictionary<string, SurviveArmsFraming>>
+		{
+			[SurviveArmsKind.Hammer] = new Dictionary<string, SurviveArmsFraming>
+			{
+				// The first blow swings the head round under the eyes from the right hip up to the left: turned up about the
+				// eyes (up to 45°, the arms 8 in further out as the head passes the eyes) from just before it lands until
+				// it's past, so it sweeps across the lower middle
+				[Names.Combo1] = Keys( SurviveArmsPivot.Eye, Key( 100 ), Key( 108, turn: new Vector3( 0f, -20f, 0f ) ), Key( 113, new Vector3( 8f, 0f, -4f ), new Vector3( 0f, -40f, 0f ) ),
+					Key( 117, new Vector3( 8f, 0f, -4f ), new Vector3( 0f, -45f, 0f ) ), Key( 123, turn: new Vector3( 0f, -30f, 0f ) ), Key( 134 ) ),
+				// The second blow and the charged strike drive the head into the ground at the feet, and the third starts
+				// from there: turned up 25° about the eyes while it's down, so it shows planted below the crosshair
+				[Names.Combo2] = Keys( SurviveArmsPivot.Eye, Key( 88 ), Key( 100, turn: new Vector3( 0f, -25f, 0f ) ), Key( 175, turn: new Vector3( 0f, -25f, 0f ) ), Key( 200 ) ),
+				[Names.Combo3] = Keys( SurviveArmsPivot.Eye, Key( 0, turn: new Vector3( 0f, -25f, 0f ) ), Key( 60, turn: new Vector3( 0f, -25f, 0f ) ), Key( 80 ) ),
+				[Names.Charged] = Keys( SurviveArmsPivot.Eye, Key( 30 ), Key( 42, turn: new Vector3( 0f, -25f, 0f ) ), Key( 130, turn: new Vector3( 0f, -25f, 0f ) ), Key( 150 ) ),
+			},
+			[SurviveArmsKind.TwoHanded] = new Dictionary<string, SurviveArmsFraming>
+			{
+				// The charge cocks the weapon over the shoulder as the body turns away and the head moves 20 in: the camera goes
+				// with the eyes (all of their move) as it winds up, which leaves the hands at the upper right, the weapon down the right
+				[Names.ChargeStart] = Keys( SurviveArmsPivot.Eye, Key( 30 ), Key( 80, new Vector3( 0f, -4f, 2f ), follow: 1f ) ),
+				[Names.ChargeHold] = Keys( SurviveArmsPivot.Eye, Key( 0, new Vector3( 0f, -4f, 2f ), follow: 1f ) ),
+			},
+			[SurviveArmsKind.OneHanded] = new Dictionary<string, SurviveArmsFraming>
+			{
+				// The blade held back over the left shoulder: the camera with the eyes, the arms turned 30° to the right about them
+				[Names.ChargeStart] = Keys( SurviveArmsPivot.Eye, Key( 20 ), Key( 59, new Vector3( 0f, -6f, 0f ), new Vector3( 0f, 0f, -30f ), 1f ) ),
+				[Names.ChargeHold] = Keys( SurviveArmsPivot.Eye, Key( 0, new Vector3( 0f, -6f, 0f ), new Vector3( 0f, 0f, -30f ), 1f ) ),
+			},
+			[SurviveArmsKind.Spear] = new Dictionary<string, SurviveArmsFraming>
+			{
+				// The second thrust is overhand, the right hand by the ear: the arms moved forward and down and turned right
+				// about the eyes while it's up, so the forearm clears the crosshair and the hands show on the spear
+				[Names.Combo2] = Keys( SurviveArmsPivot.Eye, Key( 6 ), Key( 16, new Vector3( 12f, -6f, -17f ), new Vector3( 0f, 0f, -20f ) ), Key( 34, new Vector3( 12f, -6f, -17f ), new Vector3( 0f, 0f, -20f ) ),
+					Key( 44, new Vector3( 12f, -4f, -14f ), new Vector3( 0f, 0f, -15f ) ), Key( 65, new Vector3( 12f, -4f, -14f ), new Vector3( 0f, 0f, -15f ) ), Key( 82 ) ),
+				// The charge holds the spear low and back along the right side, the hands at the bottom corners: the arms raised
+				// 8 in and forward 6 and turned up 15° about the eyes, so the shaft crosses the lower half between the hands
+				[Names.ChargeStart] = Keys( SurviveArmsPivot.Eye, Key( 0 ), Key( 19, new Vector3( 6f, -2f, 8f ), new Vector3( 0f, -15f, 0f ) ) ),
+				[Names.ChargeHold] = Keys( SurviveArmsPivot.Eye, Key( 0, new Vector3( 6f, -2f, 8f ), new Vector3( 0f, -15f, 0f ) ) ),
+				// The draw swings the spear out to the right: turned back left about the eyes there
+				[Names.Draw] = Keys( SurviveArmsPivot.Eye, Key( 12 ), Key( 19, new Vector3( 6f, 0f, 0f ), new Vector3( 0f, 0f, 25f ) ), Key( 27 ) ),
+			},
+		};
+
+		static SurviveArmsFraming Keys( SurviveArmsPivot pivot, params (int Frame, Vector3 Move, Vector3 Turn, float Follow)[] keys ) => new SurviveArmsFraming { Pivot = pivot, Keys = keys };
+
+		/// <summary>A framing key that follows the view's share of the eyes' move.</summary>
+		static (int, Vector3, Vector3, float) Key( int frame, Vector3 move = default, Vector3 turn = default, float follow = float.NaN ) => (frame, move, turn, follow);
 
 		/// <summary>How far (inches) the weapon hand goes from its rest before the view's pull on the arms is gone (inferred).</summary>
 		public const float PullReach = 32f;
@@ -332,11 +532,14 @@ namespace FoxEngine.Formats
 		/// The view for a melee class: the eyes at rest are the idle's first frame's, the view looks straight ahead of the
 		/// body (+X, level), and the right hand is pulled from where the idle holds it to its <see cref="Resting"/> place.
 		/// </summary>
-		public static SurviveArmsView MeleeView( CharacterGeometry geometry, AnimationClip idle, SurviveArmsKind kind )
+		public static SurviveArmsView MeleeView( CharacterGeometry geometry, AnimationClip idle, SurviveArmsKind kind, AnimationClip draw = null )
 		{
 			var view = new SurviveArmsView { RestEye = RestEye( geometry, idle ), Turn = Quaternion.Identity, Follow = EyeFollow, Bone = geometry.FindBone( PlayerArms.RightHand ), Reach = PullReach };
 			var (hand, turn) = Resting.TryGetValue( kind, out var rest ) ? rest : (new Vector3( 14f, -6f, -8f ), Vector3.Zero);
 			view.PullTo( geometry, idle, hand, turn );
+			// The stance the draw ends in and the blows start from: pulled to its own place
+			if ( draw != null && Stance.TryGetValue( kind, out var stance ) ) view.PullToFirst( geometry, idle, draw, int.MaxValue, stance.Move, stance.Turn );
+			if ( Framings.TryGetValue( kind, out var framings ) ) foreach ( var pair in framings ) view.Framing[pair.Key] = pair.Value;
 			return view;
 		}
 
@@ -380,6 +583,73 @@ namespace FoxEngine.Formats
 			var model = new CharacterPose( geometry, hold, CharacterPose.RootMotion.Keep ).Model( 0 );
 			var grip = model[left].Then( leftPoint );
 			return PlayerArms.Inverse( model[left] ).Then( new BoneTransform( grip.Position, LookAlong( Arrow( geometry, model ) ) ) );
+		}
+
+		/// <summary>
+		/// Where a launcher (ms*) rests in view (forward, left, up; inches): further right and lower than The Phantom Pain's
+		/// long-gun place (<see cref="PlayerArms.LongGunGrip"/>), where its tube or box, on the shoulder by the eyes, filled
+		/// the middle of the view; the box launchers (ms01, ms03) further still. Chosen by eye from offline renders
+		/// (inferred); public so the probe can try others.
+		/// </summary>
+		public static readonly Dictionary<string, Vector3> LauncherGrips = new Dictionary<string, Vector3>( StringComparer.OrdinalIgnoreCase )
+		{
+			["ms00"] = new Vector3( 8f, -9f, -11f ),
+			["ms01"] = new Vector3( 8f, -12f, -13f ),
+			["ms02"] = new Vector3( 8f, -9f, -11f ),
+			["ms03"] = new Vector3( 8f, -12f, -13f ),
+		};
+
+		/// <summary>Where a gun family's grip rests in view: <see cref="LauncherGrips"/> for launchers, else as Snake's (<see cref="PlayerArms.RestingGripFor"/>).</summary>
+		public static Vector3 RestingGripFor( string family ) => family != null && LauncherGrips.TryGetValue( family, out var grip ) ? grip : PlayerArms.RestingGripFor( family );
+
+		/// <summary>
+		/// How much of the gun's travel away from where it rests in view a reload keeps (the rest the arms are moved back by):
+		/// The Phantom Pain's reloads are third-person clips that take the gun down to the chest, out of a first-person
+		/// view, so the arms follow the gun only this far and the hands work it in view. Chosen by eye (inferred).
+		/// </summary>
+		public static float ReloadKeep = 0.15f;
+
+		/// <summary>
+		/// Gun families whose reload keeps all of the gun's travel (<see cref="ReloadKeep"/> not applied): the revolver
+		/// (hg06), whose reload brings the gun to the chest and the left arm up across it, so the arms held up put the
+		/// left arm through the eyes.
+		/// </summary>
+		public static readonly HashSet<string> ReloadAsIs = new HashSet<string>( StringComparer.OrdinalIgnoreCase ) { "hg06" };
+
+		/// <summary>
+		/// How far (inches) a handgun's shot may take the gun from where it rests before the arms are held back, and how much
+		/// of the travel past that they keep: a heavy handgun's recoil (hg02) throws the hands up through the eyes. Long
+		/// guns' shots are left as they are (their bolt and pump work is the clip's). Inferred.
+		/// </summary>
+		public const float ShotFree = 2f, ShotKeep = 0.3f;
+
+		/// <summary>The gun's travel a family's clip keeps (<see cref="GunPlaces"/>): (keep, free distance) for its reload or its shot.</summary>
+		public static (float Keep, float Free) GunHold( string family, bool reload )
+		{
+			if ( reload ) return ReloadAsIs.Contains( family ?? "" ) ? (1f, 0f) : (ReloadKeep, 0f);
+			return family != null && family.StartsWith( "hg", StringComparison.OrdinalIgnoreCase ) ? (ShotKeep, ShotFree) : (1f, 0f);
+		}
+
+		/// <summary>
+		/// Each frame's place for a gun clip: <paramref name="place"/> (the clip's own, as <see cref="PlayerArms.ClipPlace"/>
+		/// gives it), then the arms moved back toward where the gun rests in view (<paramref name="rest"/>, the gun's
+		/// origin on the right hand at <paramref name="grip"/>) by all but <paramref name="keep"/> of the gun's travel
+		/// past <paramref name="free"/> inches from it, so the gun stays in view; its turns are the clip's own.
+		/// </summary>
+		public static BoneTransform[] GunPlaces( CharacterGeometry geometry, AnimationClip clip, BoneTransform place, BoneTransform grip, Vector3 rest, float keep, float free = 0f )
+		{
+			var pose = new CharacterPose( geometry, clip, CharacterPose.RootMotion.Keep );
+			int hand = geometry.FindBone( PlayerArms.RightHand );
+			var result = new BoneTransform[pose.FrameCount];
+			for ( int f = 0; f < result.Length; f++ )
+			{
+				if ( hand < 0 || keep >= 1f ) { result[f] = place; continue; }
+				var away = place.Then( pose.Model( f )[hand] ).Then( grip ).Position - rest;
+				float length = away.Length();
+				var past = length > free ? away * ( ( length - free ) / length ) : Vector3.Zero;
+				result[f] = new BoneTransform( -past * ( 1f - keep ), Quaternion.Identity ).Then( place );
+			}
+			return result;
 		}
 
 		/// <summary>The arms kind a weapon class shows with (null for those with none: throwables and traps).</summary>

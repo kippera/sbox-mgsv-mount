@@ -1095,13 +1095,21 @@ when the mount loads (86 named; the rest, mostly the launchers and submachine gu
   three blows (each from its start at the move's speed, so the blade crosses the view as the blow lands), the
   charge's start and hold, its cancel and the charged strike; the bow's draw over the draw time, its hold at full
   draw, its release and recovery. The camera sits at the eyes with its turn steady and keeps 30% of the head's travel,
-  so a swing reads as the arms moving; at rest the arms are drawn into view low on the right (the game's idles carry
-  the weapon at the shoulder, out of a first-person view) and swing out to their own reach. The weapon rides the
+  so a swing reads as the arms moving; at rest, and in the stance the draw ends in and the blows start from, the arms
+  are drawn into view low on the right (the game's idles carry the weapon at the shoulder, its stance at the hip, out
+  of a first-person view) and swing out to their own reach. Where a clip still takes the weapon out of view, it has a
+  framing of its own (`SurviveArms.Framings`): the hammer's first blow and its ground strikes turned up about the eyes
+  so the head sweeps or lands below the crosshair, the charge holds with the camera following the eyes so the weapon
+  shows cocked back at the right, the spear's overhand thrust moved out and down so the forearm clears the crosshair.
+  The draws start partway in, where the weapon comes into view (`SurviveArms.DrawStart`). The weapon rides the
   right hand by the game's rule (the body's `CNP_RIGHT_HAND` less the weapon's own `right_hand` point), which puts a
   two-handed weapon's grip within 2-7 in of the left hand; the bow rides the left hand turned along the arrow, and the
   nocked arrow and the string's nock (its bone, the bow's model built with its bones) follow the right hand back.
   Guns play the player gun clips Survive ships again from The Phantom Pain (the slingshot its own) through Snake's
   arms pipeline: the aim, the shot and the reload fitted to the reload time, raised to the eye by moving the arms.
+  A reload keeps the gun in view (the arms follow 15% of the gun's drop to the chest; the revolver's as it is), a
+  heavy handgun's kick is held back, a bolt or pump worked by the right hand leaves the gun in the left (as Snake's
+  first-person gun does), and launchers rest lower and further right, clear of the crosshair.
   Each arms model is built the first time a weapon of its kind or gun family is taken out; if it can't be, the weapon
   shows alone, swung, drawn and kicked by its own procedural motion timed from the game's clips. A light sway either way.
 

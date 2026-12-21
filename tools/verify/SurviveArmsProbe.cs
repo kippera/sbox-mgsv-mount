@@ -18,12 +18,16 @@ using FoxEngine.Formats;
 ///                           the barrel along the view and the gun at rest in view
 ///   SURVIVE_ARMS_SEX=m|f    one survivor only
 ///   SURVIVE_ARMS_ONLY=kind  one kind only (OneHanded, TwoHanded, Spear, Hammer, Bow, Gun, or a gun family "hg00")
+///   SURVIVE_ARMS_FRAMING, SURVIVE_ARMS_STANCE  other framings and stance moves to try (see below)
+///   SURVIVE_ARMS_TRACK=clip[/step],...  the hands and weapon tip in view through clips
 ///   SURVIVE_ARMS_OUT=dir    untextured OBJs of the arms with the weapon in hand, in view space (camera at the origin
 ///                           looking down +X, up +Z), for QA renders outside the project:
-///   SURVIVE_ARMS_FRAMES=a,b clip:frame pairs per kind (default idle:0 and the blow's middle); "all" for every 10th frame
+///   SURVIVE_ARMS_FRAMES=a,b clip:frame or clip:first-last/step per kind (default idle:0 and the blow's middle); "all"
+///                           for every 10th frame of every clip, "all/5" every 5th
 /// Fails on a missing model, bone or clip, a clip that drives no bone, an off hand far from its grip on a two-handed
-/// weapon, a weapon not in view at rest or in the blow, a weapon hand out of view through the whole idle, a gun family
-/// with no clips, or a barrel not along the view.
+/// weapon, a weapon not in view at rest or in the blow, neither weapon nor hand in view at any blow's hit (the middle
+/// of its window), the hand out of view in a held charge, a weapon hand out of view through the whole idle, a gun
+/// family with no clips, a barrel not along the view, or a gun out of view in its reload.
 /// </summary>
 public static class SurviveArmsProbe
 {
@@ -36,8 +40,14 @@ public static class SurviveArmsProbe
 
 	const float OffHandTolerance = 8f;
 
+	/// <summary>Gun families whose reload takes the gun out of view even held in place (the revolver's cylinder swung out): reported, not failed.</summary>
+	static readonly HashSet<string> ReloadOutliers = new HashSet<string> { "hg06" };
+
 	/// <summary>The view's half-width (degrees) a point must be inside to count as in view (a 90° horizontal field, 16:9).</summary>
 	const float HalfWide = 45f, HalfHigh = 29f;
+
+	/// <summary>Whether a view-space point is inside the 90° view.</summary>
+	static bool InView( Vector3 p ) => p.X > 1f && MathF.Abs( MathF.Atan2( p.Y, p.X ) ) < HalfWide * MathF.PI / 180f && MathF.Abs( MathF.Atan2( p.Z, p.X ) ) < HalfHigh * MathF.PI / 180f;
 
 	public static int Run( string game, FileIndex index, NameDictionary names )
 	{
@@ -65,6 +75,26 @@ public static class SurviveArmsProbe
 				var n = kv[1].Split( ',' ).Select( x => float.Parse( x, System.Globalization.CultureInfo.InvariantCulture ) ).ToArray();
 				SurviveArms.Resting[restKind] = (new Vector3( n[0], n[1], n[2] ), n.Length >= 6 ? new Vector3( n[3], n[4], n[5] ) : Vector3.Zero);
 			}
+		// SURVIVE_ARMS_FRAMING=kind:clip:eye|hand[:follow]:frame,forward,left,up,roll,pitch,yaw[,follow];frame,...|...  try other framings
+		// (a clip with no keys: none); SURVIVE_ARMS_STANCE=kind:forward,left,up,roll,pitch,yaw;...  other stance moves
+		foreach ( var item in ( Env( "SURVIVE_ARMS_FRAMING" ) ?? "" ).Split( '|', StringSplitOptions.RemoveEmptyEntries ) )
+			if ( item.Split( ':' ) is { Length: 4 or 5 } kv && Enum.TryParse<SurviveArmsKind>( kv[0], true, out var framingKind ) )
+			{
+				var keys = kv[^1].Split( ';', StringSplitOptions.RemoveEmptyEntries ).Select( k => k.Split( ',' ).Select( x => float.Parse( x, System.Globalization.CultureInfo.InvariantCulture ) ).ToArray() )
+					.Select( n => ((int)n[0], new Vector3( n[1], n[2], n[3] ), new Vector3( n[4], n[5], n[6] ), n.Length > 7 ? n[7] : float.NaN) ).ToArray();
+				if ( !SurviveArms.Framings.TryGetValue( framingKind, out var table ) ) SurviveArms.Framings[framingKind] = table = new Dictionary<string, SurviveArmsFraming>();
+				table[kv[1]] = new SurviveArmsFraming { Pivot = kv[2] == "hand" ? SurviveArmsPivot.Hand : SurviveArmsPivot.Eye, Keys = kv.Length == 5 ? keys.Select( k => (k.Item1, k.Item2, k.Item3, float.IsNaN( k.Item4 ) ? float.Parse( kv[3], System.Globalization.CultureInfo.InvariantCulture ) : k.Item4) ).ToArray() : keys };
+			}
+		foreach ( var item in ( Env( "SURVIVE_ARMS_STANCE" ) ?? "" ).Split( ';', StringSplitOptions.RemoveEmptyEntries ) )
+			if ( item.Split( ':' ) is { Length: 2 } kv && Enum.TryParse<SurviveArmsKind>( kv[0], true, out var stanceKind ) )
+			{
+				var n = kv[1].Split( ',' ).Select( x => float.Parse( x, System.Globalization.CultureInfo.InvariantCulture ) ).ToArray();
+				SurviveArms.Stance[stanceKind] = (new Vector3( n[0], n[1], n[2] ), new Vector3( n[3], n[4], n[5] ));
+			}
+		// SURVIVE_ARMS_LAUNCHER=forward,left,up  another resting place for launchers; SURVIVE_ARMS_RELOAD_KEEP=x  another reload keep
+		if ( Env( "SURVIVE_ARMS_LAUNCHER" ) is { } launcher && launcher.Split( ',' ).Select( x => float.Parse( x, System.Globalization.CultureInfo.InvariantCulture ) ).ToArray() is { Length: 3 } l )
+			foreach ( var key in SurviveArms.LauncherGrips.Keys.ToList() ) SurviveArms.LauncherGrips[key] = new Vector3( l[0], l[1], l[2] );
+		if ( Env( "SURVIVE_ARMS_RELOAD_KEEP" ) is { } keep ) SurviveArms.ReloadKeep = float.Parse( keep, System.Globalization.CultureInfo.InvariantCulture );
 		string outDir = Env( "SURVIVE_ARMS_OUT" );
 		string frameList = Env( "SURVIVE_ARMS_FRAMES" );
 		var sexes = Env( "SURVIVE_ARMS_SEX" ) switch { "m" => new[] { false }, "f" => new[] { true }, _ => new[] { false, true } };
@@ -110,7 +140,7 @@ public static class SurviveArmsProbe
 				if ( only != null && !string.Equals( only, kind.ToString(), StringComparison.OrdinalIgnoreCase ) ) continue;
 				bool bow = kind == SurviveArmsKind.Bow;
 				var weaponClass = kind switch { SurviveArmsKind.OneHanded => SurviveWeaponClass.OneHanded, SurviveArmsKind.TwoHanded => SurviveWeaponClass.TwoHanded, SurviveArmsKind.Spear => SurviveWeaponClass.Spear, SurviveArmsKind.Hammer => SurviveWeaponClass.Hammer, _ => SurviveWeaponClass.Bow };
-				var plan = bow ? SurviveArms.BowClips( SurviveWeaponClips.Bow ) : SurviveArms.MeleeClips( SurviveWeaponClips.For( weaponClass ) );
+				var plan = bow ? SurviveArms.BowClips( SurviveWeaponClips.Bow ) : SurviveArms.MeleeClips( SurviveWeaponClips.For( weaponClass ), kind );
 				var clips = new Dictionary<string, AnimationClip>();
 				foreach ( var item in plan )
 				{
@@ -118,13 +148,13 @@ public static class SurviveArmsProbe
 					if ( clip == null ) { Fail( $"{who} {kind}: clip {item} missing or drives no bone" ); continue; }
 					var pose = new CharacterPose( geometry, clip, CharacterPose.RootMotion.Keep );
 					if ( pose.MatchedBones < 20 ) Fail( $"{who} {kind}: {item.Name} drives only {pose.MatchedBones} bones" );
-					if ( item.Hold < 0 && clip.FrameCount != item.Clip.Frames ) Fail( $"{who} {kind}: {item.Name} has {clip.FrameCount} frames, the table {item.Clip.Frames}" );
+					if ( item.Hold < 0 && clip.FrameCount != item.Clip.Frames - item.Start ) Fail( $"{who} {kind}: {item.Name} has {clip.FrameCount} frames, the table {item.Clip.Frames} less {item.Start}" );
 					clips[item.Name] = clip;
 				}
 				if ( !clips.TryGetValue( SurviveArms.Names.Idle, out var idle ) ) { Fail( $"{who} {kind}: no idle" ); continue; }
 				clips.TryGetValue( SurviveArms.Names.BowHold, out var hold );
 				if ( bow && hold == null ) { Fail( $"{who} bow: no full-draw hold" ); continue; }
-				var view = bow ? SurviveArms.BowView( geometry, idle, hold ) : SurviveArms.MeleeView( geometry, idle, kind );
+				var view = bow ? SurviveArms.BowView( geometry, idle, hold ) : SurviveArms.MeleeView( geometry, idle, kind, clips.GetValueOrDefault( SurviveArms.Names.Draw ) );
 				float follow = view.Follow;
 				var places = clips.ToDictionary( c => c.Key, c => SurviveArms.FollowPlaces( geometry, c.Value, view ) );
 				// Eye drift: how far the camera would have gone with the eyes, and how far it goes
@@ -135,7 +165,7 @@ public static class SurviveArmsProbe
 					for ( int f = 0; f < pose.FrameCount; f += 2 ) most = Math.Max( most, ( PlayerArms.Eye( geometry, pose.Model( f ) ) - view.RestEye - new Vector3( pose.Model( f )[0].Position.X, pose.Model( f )[0].Position.Y, 0 ) ).Length() );
 					return (c.Key, most);
 				} ).OrderByDescending( x => x.most ).First();
-				Say( $"{who} {kind}: {clips.Count} clips ({string.Join( ", ", clips.Values.Select( c => $"{c.Name} {c.FrameCount} f" ) )}); eyes at rest {V( view.RestEye )}, most eye move {drift.most:0.0} in ({drift.Key}), the camera follows {follow:P0}; hand at rest {V( view.RestBone )} pulled {V( view.Pull )}" );
+				Say( $"{who} {kind}: {clips.Count} clips ({string.Join( ", ", clips.Values.Select( c => $"{c.Name} {c.FrameCount} f" ) )}); eyes at rest {V( view.RestEye )}, most eye move {drift.most:0.0} in ({drift.Key}), the camera follows {follow:P0}; hand at rest {V( view.RestBone )} pulled {V( view.Pull )}{string.Concat( view.Anchors.Skip( 1 ).Select( a => $", in the stance {V( a.Rest )} pulled {V( a.Pull )}" ) )}" );
 
 				// Each weapon of the class in the hand
 				var members = SurviveWeapons.All.Where( w => w.Class == weaponClass ).ToList();
@@ -168,7 +198,6 @@ public static class SurviveArmsProbe
 						else if ( mean > OffHandTolerance && kind != SurviveArmsKind.OneHanded ) Fail( $"{who} {kind}: {w.Id}: the left hand is {mean:0.0} in from the weapon's left_hand point at rest" );
 					}
 					// In view: the weapon's grip or tip at rest, and its tip at the blow
-					bool InView( Vector3 p ) => p.X > 1f && MathF.Abs( MathF.Atan2( p.Y, p.X ) ) < HalfWide * MathF.PI / 180f && MathF.Abs( MathF.Atan2( p.Z, p.X ) ) < HalfHigh * MathF.PI / 180f;
 					var restRight = SurviveArms.Track( geometry, idle, places[SurviveArms.Names.Idle], bow ? lh : rh );
 					var restWeapon = restRight[0].Then( onHand );
 					bool restSeen = Enumerable.Range( 0, 9 ).Any( i => InView( restWeapon.Apply( Vector3.Lerp( Vector3.Zero, tip, i / 8f ) ) ) );
@@ -215,7 +244,27 @@ public static class SurviveArmsProbe
 							if ( stringRest.X - nock.X < 6f ) Fail( $"{who} bow: {w.Id}: the nock isn't drawn at full draw" );
 						}
 					}
+					// Every blow (the combo's and the charged strike) shows the weapon or its hand in view through its hit window
+					if ( !bow )
+						foreach ( var blowItem in plan.Where( p => p.Clip.HitStart >= 0 && clips.ContainsKey( p.Name ) ) )
+						{
+							var track = SurviveArms.Track( geometry, clips[blowItem.Name], places[blowItem.Name], rh );
+							int hs = Math.Clamp( blowItem.Clip.HitStart, 0, track.Length - 1 ), he = Math.Clamp( blowItem.Clip.HitEnd, hs, track.Length - 1 );
+							bool Shown( int f ) => InView( track[f].Then( rightPoint ).Position ) || Enumerable.Range( 0, 9 ).Any( i => InView( track[f].Then( onHand ).Apply( Vector3.Lerp( Vector3.Zero, tip, i / 8f ) ) ) );
+							int shown = Enumerable.Range( hs, he - hs + 1 ).Count( Shown );
+							notes.Add( $"{blowItem.Name} hit {hs}-{he} in view on {shown}/{he - hs + 1}" );
+							if ( !Shown( ( hs + he ) / 2 ) ) Fail( $"{who} {kind}: {w.Id}: {blowItem.Name}: neither the weapon nor its hand in view at the hit (frame {( hs + he ) / 2})" );
+						}
+					// A held charge shows the weapon cocked back, or the hand holding it, on every frame
+					if ( !bow && clips.TryGetValue( SurviveArms.Names.ChargeHold, out var chargeHold ) )
+					{
+						var track = SurviveArms.Track( geometry, chargeHold, places[SurviveArms.Names.ChargeHold], rh );
+						int shown = track.Count( h => InView( h.Then( rightPoint ).Position ) || Enumerable.Range( 0, 9 ).Any( i => InView( h.Then( onHand ).Apply( Vector3.Lerp( Vector3.Zero, tip, i / 8f ) ) ) ) );
+						notes.Add( $"in view through the charge hold on {shown}/{track.Length}" );
+						if ( shown < track.Length ) Fail( $"{who} {kind}: {w.Id}: neither the weapon nor its hand in view on {track.Length - shown} frames of the charge hold" );
+					}
 					Say( $"{who} {kind}: {w.Id} {w.Code}: " + string.Join( "; ", notes ) );
+					if ( Env( "SURVIVE_ARMS_TRACK" ) is { } trackList && w == members.First() ) Trace( who, kind, geometry, clips, places, view, onHand, tip, bow ? lh : rh, bow ? rh : lh, trackList, Has( g, off ) ? PointOf( g, off ).Position : (Vector3?)null, bow ? rightPoint : leftPoint );
 					if ( outDir != null && w == members.First() ) Export( outDir, $"{who}_{kind}", geometry, clips, places, plan, g, onHand, bow ? lh : rh, frameList );
 				}
 			}
@@ -236,7 +285,7 @@ public static class SurviveArmsProbe
 				MotionLibrary.Hold( idle, 0 );
 				var centred = PlayerArms.GripInHand( geometry, idle, out float sideways );
 				PlayerArms.ViewPlace( geometry, idle, centred, out var unmoved );
-				var shift = PlayerArms.ViewShift( unmoved, PlayerArms.RestingGripFor( clipFamily ) );
+				var shift = PlayerArms.ViewShift( unmoved, SurviveArms.RestingGripFor( clipFamily ) );
 				var grip = PlayerArms.GripInHand( geometry, idle, PlayerArms.GripNudge, out _ );
 				PlayerArms.ViewPlace( geometry, idle, grip, out var resting );
 				var rest = shift.Then( resting );
@@ -248,12 +297,138 @@ public static class SurviveArmsProbe
 					line += $"{clip.Name} {clip.Source.Substring( clip.Source.IndexOf( '#' ) + 1 )} {clip.FrameCount} f; ";
 				}
 				line += $"grip {sideways:0.0} in left of the hand's line, at rest {V( rest.Position )}";
-				if ( rest.Position.X < 4f || MathF.Abs( rest.Position.Y ) > 12f || MathF.Abs( rest.Position.Z ) > 12f ) Fail( line + " (not in front of the eyes)" );
+				bool isLauncher = SurviveArms.LauncherGrips.ContainsKey( family.Key );
+				// A reload keeps the gun in view (SurviveArms.GunPlaces): some of it, from its origin to its muzzle, on every frame
+				var family0 = Weapon( family.First() );
+				var muzzle = family0 != null && family0.Points.TryGetValue( "muzzle", out var muzzlePoint ) ? muzzlePoint.Position : new Vector3( family0?.Geometry.Max.X ?? 10f, 0, 0 );
+				foreach ( var reload in new[] { clips.Reload, clips.ReloadEmpty }.Where( c => c != null ) )
+				{
+					var (reloadKeep, reloadFree) = SurviveArms.GunHold( family.Key, true );
+					var reloadPlaces = SurviveArms.GunPlaces( geometry, reload, shift.Then( PlayerArms.ClipPlace( geometry, clipFamily, reload, idle, grip ) ), grip, rest.Position, reloadKeep, reloadFree );
+					var reloadPose = new CharacterPose( geometry, reload, CharacterPose.RootMotion.Keep );
+					bool GunSeen( int f ) { var gun = reloadPlaces[f].Then( reloadPose.Model( f )[rh] ).Then( grip ); return Enumerable.Range( 0, 9 ).Any( i => InView( gun.Apply( muzzle * ( i / 8f ) ) ) ); }
+					int outside = Enumerable.Range( 0, reloadPose.FrameCount ).Count( f => !GunSeen( f ) );
+					line += $"; {reload.Name} gun out of view on {outside}/{reloadPose.FrameCount}";
+					// Launchers and the revolver are reported, not failed: their reloads swing the gun about the hand (inferred: the tube or cylinder turned to load)
+					if ( outside > 0 && !isLauncher && !ReloadOutliers.Contains( family.Key ) ) Fail( $"{who} gun {family.Key}: {reload.Name}: the gun out of view on {outside} frames" );
+				}
+				float most = isLauncher ? 15f : 12f;
+				if ( rest.Position.X < 4f || MathF.Abs( rest.Position.Y ) > most || MathF.Abs( rest.Position.Z ) > most ) Fail( line + " (not in front of the eyes)" );
 				Say( line + ( problems.Count > 0 ? "; " + string.Join( "; ", problems.Distinct().Take( 3 ) ) : "" ) );
+				// The arms as the mount bakes them (SurviveArmsLoader.PlanGun), the family's first gun on the right hand
+				if ( outDir != null && Weapon( family.First() ) is { } gunGeometry )
+				{
+					idle.Name = SurviveArms.Names.Idle;
+					var twins = PlayerArms.Twins( geometry );
+					var gunClips = new Dictionary<string, AnimationClip>( StringComparer.Ordinal ) { [idle.Name] = idle };
+					foreach ( var clip in clips.All ) gunClips[clip == clips.Fire ? "fire" : clip == clips.Reload ? "reload" : "reload_empty"] = clip;
+					var gunPlaces = gunClips.ToDictionary( c => c.Key, c =>
+					{
+						var place = shift.Then( PlayerArms.ClipPlace( geometry, clipFamily, c.Value, idle, grip ) );
+						if ( c.Value == idle ) return new[] { place };
+						var (keep, free) = SurviveArms.GunHold( family.Key, c.Key != "fire" );
+						return SurviveArms.GunPlaces( geometry, c.Value, place, grip, rest.Position, keep, free );
+					} );
+					// The bolt worked: the gun's moves off the right hand (SurviveArmsLoader.Info.GunShifts)
+					var gunShifts = new Dictionary<string, BoneTransform[]>( StringComparer.Ordinal );
+					if ( cocking )
+						foreach ( var name in new[] { "fire", "reload_empty" } )
+							if ( gunClips.TryGetValue( name, out var shiftClip ) && PlayerArms.GunShift( geometry, shiftClip, grip, out _ ) is { } gunShift ) gunShifts[name] = gunShift;
+					ExportGun( outDir, $"{who}_Gun_{family.Key}", geometry, gunClips, gunPlaces, twins, gunGeometry, grip, rh, frameList, gunShifts );
+				}
 			}
 		}
 		Say( $"{( failures == 0 ? "OK" : failures + " FAILURES" )} in {watch.ElapsedMilliseconds} ms" );
 		return failures;
+	}
+
+	/// <summary>
+	/// SURVIVE_ARMS_TRACK=clip[/step],...: each clip's weapon hand, off hand and weapon tip in view space (forward, left,
+	/// up) every few frames, with the eyes' move from rest and how much of the pull is on.
+	/// </summary>
+	static void Trace( string who, SurviveArmsKind kind, CharacterGeometry geometry, Dictionary<string, AnimationClip> clips, Dictionary<string, BoneTransform[]> places,
+		SurviveArmsView view, BoneTransform onHand, Vector3 tip, int hand, int other, string list, Vector3? offGrip, BoneTransform offPoint )
+	{
+		int root = geometry.Bones.FindIndex( b => b.Parent < 0 );
+		foreach ( var item in list.Split( ',', StringSplitOptions.RemoveEmptyEntries ) )
+		{
+			var parts = item.Split( '/' );
+			int step = parts.Length > 1 && int.TryParse( parts[1], out int s ) && s > 0 ? s : 5;
+			if ( !clips.TryGetValue( parts[0], out var clip ) ) continue;
+			var pose = new CharacterPose( geometry, clip, CharacterPose.RootMotion.Keep );
+			var a = SurviveArms.Track( geometry, clip, places[parts[0]], hand );
+			var b = SurviveArms.Track( geometry, clip, places[parts[0]], other );
+			for ( int f = 0; f < pose.FrameCount; f += step )
+			{
+				var model = pose.Model( f );
+				var floor = new Vector3( model[root].Position.X, model[root].Position.Y, 0 );
+				var eye = PlayerArms.Eye( geometry, model ) - floor - view.RestEye;
+				var unpulled = view.Place( geometry, model, root );
+				float away = Vector3.Distance( unpulled.Apply( model[view.Bone].Position ), view.RestBone );
+				var w = a[f].Then( onHand );
+				string grip = offGrip is { } og ? $" grip {Vector3.Distance( w.Apply( og ), b[f].Then( offPoint ).Position ):0.0}" : "";
+				Console.WriteLine( $"{who} {kind} {parts[0]} {f,3}: hand {V( a[f].Position )} off {V( b[f].Position )} tip {V( w.Apply( tip ) )} eye {V( eye )} away {away:0.0}{grip}" );
+			}
+		}
+	}
+
+	/// <summary>
+	/// OBJs of a gun family's arms (view space, as baked: each clip at its one place) with the gun on the right hand: by
+	/// default the aim (idle), the shot's third frame and the middle of the reload; or SURVIVE_ARMS_FRAMES' pairs for the
+	/// clips idle, fire, reload, reload_empty ("all": every 10th frame).
+	/// </summary>
+	static void ExportGun( string outDir, string stem, CharacterGeometry geometry, Dictionary<string, AnimationClip> clips, Dictionary<string, BoneTransform[]> places,
+		Dictionary<int, int> twins, WeaponGeometry weapon, BoneTransform grip, int handBone, string frameList, Dictionary<string, BoneTransform[]> gunShifts )
+	{
+		var picks = new List<(string Clip, int Frame)>();
+		if ( frameList != null && frameList.StartsWith( "all" ) )
+		{
+			foreach ( var pair in clips ) for ( int f = 0; f < pair.Value.FrameCount; f += 10 ) picks.Add( (pair.Key, f) );
+		}
+		else if ( frameList != null )
+		{
+			foreach ( var item in frameList.Split( ',' ) )
+				if ( item.Split( ':' ) is { Length: 2 } parts && clips.ContainsKey( parts[0] ) )
+				{
+					if ( int.TryParse( parts[1], out int f ) ) picks.Add( (parts[0], f) );
+					else if ( parts[1] == "mid" ) picks.Add( (parts[0], clips[parts[0]].FrameCount / 2) );
+				}
+		}
+		if ( picks.Count == 0 )
+		{
+			picks.Add( (SurviveArms.Names.Idle, 0) );
+			picks.Add( ("fire", 3) );
+			if ( clips.TryGetValue( "reload", out var reload ) ) picks.Add( ("reload", reload.FrameCount / 2) );
+		}
+		Directory.CreateDirectory( outDir );
+		var locals = new BoneTransform[geometry.Bones.Count];
+		foreach ( var (name, frame) in picks )
+		{
+			var pose = new CharacterPose( geometry, clips[name], CharacterPose.RootMotion.Keep );
+			int f = Math.Clamp( frame, 0, pose.FrameCount - 1 );
+			PlayerArms.Frame( pose, f, places[name][Math.Min( f, places[name].Length - 1 )], twins, locals );
+			var onHand = gunShifts.TryGetValue( name, out var shifts ) && shifts.Length > 0 ? grip.Then( shifts[Math.Min( f, shifts.Length - 1 )] ) : grip;
+			WriteObj( Path.Combine( outDir, $"{stem}_{name}_{f:000}.obj" ), geometry, CharacterPose.ToModel( geometry, locals ), weapon, onHand, handBone );
+		}
+	}
+
+	/// <summary>One posed frame as an OBJ: the arms' skin (group arms) and the weapon on the hand bone at <paramref name="onHand"/> (group weapon).</summary>
+	static void WriteObj( string file, CharacterGeometry geometry, BoneTransform[] model, WeaponGeometry weapon, BoneTransform onHand, int handBone )
+	{
+		var (skin, _) = CharacterPose.Skin( geometry, model );
+		var sb = new System.Text.StringBuilder();
+		int based = 1;
+		void Add( IList<Vector3> points, IList<int> indices, Func<Vector3, Vector3> move, string group )
+		{
+			sb.Append( $"g {group}\n" );
+			foreach ( var v in points ) { var w = move( v ); sb.Append( $"v {w.X:0.###} {w.Y:0.###} {w.Z:0.###}\n" ); }
+			for ( int t = 0; t + 2 < indices.Count; t += 3 ) sb.Append( $"f {indices[t] + based} {indices[t + 1] + based} {indices[t + 2] + based}\n" );
+			based += points.Count;
+		}
+		for ( int b = 0; b < geometry.Batches.Count; b++ ) Add( skin[b], geometry.Batches[b].Mesh.Indices, v => v, "arms" );
+		var held = model[handBone].Then( onHand );
+		for ( int b = 0; b < weapon.Geometry.Batches.Count; b++ ) Add( weapon.Geometry.Batches[b].Positions, weapon.Geometry.Batches[b].Indices, held.Apply, "weapon" );
+		File.WriteAllText( file, sb.ToString() );
 	}
 
 	/// <summary>OBJs of the arms and the weapon at a few frames, in view space.</summary>
@@ -261,14 +436,24 @@ public static class SurviveArmsProbe
 		List<SurviveArmsClip> plan, WeaponGeometry weapon, BoneTransform onHand, int handBone, string frameList )
 	{
 		var picks = new List<(string Clip, int Frame)>();
-		if ( frameList == "all" )
+		if ( frameList != null && frameList.StartsWith( "all" ) )
 		{
-			foreach ( var clip in clips.Values ) for ( int f = 0; f < clip.FrameCount; f += 10 ) picks.Add( (clip.Name, f) );
+			int step = frameList.Length > 4 && int.TryParse( frameList.Substring( 4 ), out int s ) && s > 0 ? s : 10;
+			foreach ( var clip in clips.Values ) for ( int f = 0; f < clip.FrameCount; f += step ) picks.Add( (clip.Name, f) );
 		}
 		else if ( frameList != null )
 		{
+			// clip:frame, or clip:first-last/step
 			foreach ( var item in frameList.Split( ',' ) )
-				if ( item.Split( ':' ) is { Length: 2 } parts && int.TryParse( parts[1], out int f ) ) picks.Add( (parts[0], f) );
+			{
+				if ( item.Split( ':' ) is not { Length: 2 } parts ) continue;
+				if ( int.TryParse( parts[1], out int f ) ) { picks.Add( (parts[0], f) ); continue; }
+				var range = parts[1].Split( '/' );
+				var ends = range[0].Split( '-' );
+				int step = range.Length > 1 && int.TryParse( range[1], out int s ) && s > 0 ? s : 5;
+				if ( ends.Length == 2 && int.TryParse( ends[0], out int a ) && int.TryParse( ends[1], out int b ) )
+					for ( int g = a; g <= b; g += step ) picks.Add( (parts[0], g) );
+			}
 		}
 		else
 		{
@@ -285,22 +470,7 @@ public static class SurviveArmsProbe
 			var pose = new CharacterPose( geometry, clip, CharacterPose.RootMotion.Keep );
 			int f = Math.Clamp( frame, 0, pose.FrameCount - 1 );
 			SurviveArms.Frame( pose, f, places[name][f], locals );
-			var model = CharacterPose.ToModel( geometry, locals );
-			var (skin, _) = CharacterPose.Skin( geometry, model );
-			var sb = new System.Text.StringBuilder();
-			int based = 1;
-			void Add( IList<Vector3> points, IList<int> indices, Func<Vector3, Vector3> move, string group )
-			{
-				sb.Append( $"g {group}\n" );
-				foreach ( var v in points ) { var w = move( v ); sb.Append( $"v {w.X:0.###} {w.Y:0.###} {w.Z:0.###}\n" ); }
-				for ( int t = 0; t + 2 < indices.Count; t += 3 ) sb.Append( $"f {indices[t] + based} {indices[t + 1] + based} {indices[t + 2] + based}\n" );
-				based += points.Count;
-			}
-			for ( int b = 0; b < geometry.Batches.Count; b++ ) Add( skin[b], geometry.Batches[b].Mesh.Indices, v => v, "arms" );
-			var held = model[handBone].Then( onHand );
-			for ( int b = 0; b < weapon.Geometry.Batches.Count; b++ ) Add( weapon.Geometry.Batches[b].Positions, weapon.Geometry.Batches[b].Indices, held.Apply, "weapon" );
-			string file = Path.Combine( outDir, $"{stem}_{name}_{f:000}.obj" );
-			File.WriteAllText( file, sb.ToString() );
+			WriteObj( Path.Combine( outDir, $"{stem}_{name}_{f:000}.obj" ), geometry, CharacterPose.ToModel( geometry, locals ), weapon, onHand, handBone );
 		}
 	}
 }
