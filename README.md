@@ -40,7 +40,7 @@ wanderers' dissolve, explosions, muzzle flashes, the Lord of Dust's and Gluttony
 camera's sight line, read from the game's .vfx files ("Particle effects" below).
 
 Weapons (stage 5a, built 2026-12-21, offline only, so ❔): every gun as one model on the Props page under
-`weapons/<group>/`, assembled from its parts at their connection points, with attachments (muzzle, ejection port, left
+`weapons/<group>/`, assembled from its parts at their connection points, with named points (muzzle, ejection port, left
 hand, ...) and, for the R&D weapons, paint colours as material groups. They can't be fired yet: soldiers carrying
 them (5b) and player guns with the game's stats, sounds and effects (5c) come next. See "Weapons" below and
 `docs/STAGE5_WEAPONS_RESEARCH.md`.
@@ -380,7 +380,9 @@ Stage 5a (built 2026-12-21, offline only; research and the plan for 5b and 5c in
   shown under the sights, lights and grips mounted on them. Parts with nowhere to hang (a revolver's shells, a
   launcher's drum) are left out. Each part wears its default finish. Checked in offline renders: the customised
   SVG-76 matches its ready-assembled model; a few launchers' and a revolver's scopes sit slightly high.
-- **Attachments:** one per connection point, in model space, named without "CNP_" and in lower case:
+- **Points:** one per connection point, in model space, named without "CNP_" and in lower case, kept by the mount
+  (`WeaponLoader.InfoOf`) rather than as model attachments (s&box makes each attachment a bone, and a prop with bones
+  spawns as a ragdoll, which left the guns without collision):
   - `muzzle`: where shots leave (the last muzzle flash point, a suppressor's over the barrel's);
   - `muzzle_flash`, `eject`, `left_hand`, `flash_point`, `beam_point`, `rear_sight`, `front_sight`, `gun_stock`;
   - `grip`: the origin.
@@ -819,7 +821,7 @@ weapon and body part.
   `VFX_SHAPES=1` adds each shape's emitter, life, cells and material, `VFX_SIM=dir` writes per-frame particle CSVs);
   for weapons `WEAPONS=1` (the tables read, the catalogue and every weapon assembled: problems, muzzles, effects;
   `WEAPONS_LIST=text`, `WEAPONS_SHOW=text` for one weapon's parts and points, `WEAPONS_RENDER=a,b WEAPONS_OUT=dir`
-  exports renders with `WEAPONS_PAINT=n`, `WEAPONS_HIDDEN=1` lists the parts' hidden mesh groups).
+  exports renders with `WEAPONS_PAINT=n`, `WEAPONS_HIDDEN=1` lists the parts' hidden mesh groups, `WEAPONS_PHYSICS=1` each one's collision).
 
 `GAME=survive` limits a run to Metal Gear Survive (it runs every probe The Phantom Pain does);
 `QARXML=<folder>` compares each QAR archive with GzsTool's XML listing of it (kapuragu/FoxQarXml, MIT, e.g. its
@@ -860,7 +862,7 @@ backup exists, so mods don't leak into the mount. See `docs/STAGE0_RESEARCH.md`.
 3. Animation (`.mtar`/`.gani`), then NPCs.
 4. Maps: Ground Zeroes' Camp Omega first, then Mother Base, then the open world with block streaming.
 5. Weapons (see `docs/STAGE5_WEAPONS_RESEARCH.md`):
-   - 5a: assembled weapon models with attachments and paints (built);
+   - 5a: assembled weapon models with points and paints (built);
    - 5b: soldiers hold their real gun, with its muzzle flash and the game's gunshots;
    - 5c: player guns with the game's stats, ammo, sounds and effects.
 6. Vehicles: drivable jeeps, trucks and APCs from their vehicle setup files.

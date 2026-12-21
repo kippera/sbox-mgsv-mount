@@ -21,6 +21,7 @@ using FoxEngine.Formats;
 ///   WEAPONS_PAINT=n       with the n-th paint (material group) applied
 ///   WEAPONS_PAINTS=n      offer n paints (default 12, as the mount)
 ///   WEAPONS_HIDDEN=1      census of the mesh groups parts hide by default, with guessed names
+///   WEAPONS_PHYSICS=1     every weapon's collision (pieces, hull points, mass); without it only those with no hull
 /// Returns the number of weapons that failed to build.
 /// </summary>
 public static class WeaponProbe
@@ -114,6 +115,7 @@ public static class WeaponProbe
 		var counts = new ConcurrentDictionary<string, int>();
 		var results = new WeaponGeometry[catalog.Recipes.Count];
 		var errors = new string[catalog.Recipes.Count];
+		var hulls = new PropPhysics[catalog.Recipes.Count];
 		Parallel.For( 0, catalog.Recipes.Count, i =>
 		{
 			var recipe = catalog.Recipes[i];
@@ -121,7 +123,7 @@ public static class WeaponProbe
 			try
 			{
 				results[i] = WeaponAssembly.Build( recipe, packages, modelNames, variations, paints, partsNames );
-				PropPhysics.Build( results[i].Geometry, recipe.Id );
+				hulls[i] = PropPhysics.Build( results[i].Geometry, recipe.Id );
 			}
 			catch ( Exception e )
 			{
@@ -166,10 +168,29 @@ public static class WeaponProbe
 			}
 		}
 		if ( Env( "WEAPONS_HIDDEN" ) == "1" ) HiddenCensus( game, results );
+		PhysicsCensus( game, results, hulls );
 		Console.WriteLine( $"{game}: weapons: built {results.Count( r => r != null )} in {watch.ElapsedMilliseconds} ms: {failures} failed, {problems} with problems, "
 			+ $"{noMuzzle} without a muzzle point, {painted} with paints" );
 		foreach ( var pair in counts.OrderByDescending( p => p.Value ).Take( 30 ) ) Console.WriteLine( $"{game}: weapons: effect {pair.Value,4}  {pair.Key}" );
 		return failures;
+	}
+
+	/// <summary>Collision per weapon: pieces, hull points and mass; the ones without a solid hull listed.</summary>
+	static void PhysicsCensus( string game, WeaponGeometry[] results, PropPhysics[] hulls )
+	{
+		int none = 0, slabs = 0, sliced = 0, solid = 0;
+		for ( int i = 0; i < results.Length; i++ )
+		{
+			if ( results[i] == null || hulls[i] == null ) continue;
+			var physics = hulls[i];
+			var size = results[i].Geometry.Max - results[i].Geometry.Min;
+			string kind = physics.Pieces.Count == 0 ? "none" : physics.Sliced ? "sliced" : physics.HullVolume > 0 ? "hull" : "slab";
+			if ( kind == "none" ) none++; else if ( kind == "sliced" ) sliced++; else if ( kind == "slab" ) slabs++; else solid++;
+			if ( kind != "hull" || Env( "WEAPONS_PHYSICS" ) == "1" )
+				Console.WriteLine( $"{game}: weapons: physics {results[i].Recipe.Id}: {kind}, {physics.Pieces.Count} pieces ({string.Join( ",", physics.Pieces.Select( p => p.Count ) )} points), "
+					+ $"{physics.HullVolume * 1e6:0} cm3, {physics.Mass:0.##} kg, surface {physics.Surface}, size {size}, solid points {results[i].Geometry.SolidPoints.Count}" );
+		}
+		Console.WriteLine( $"{game}: weapons: physics: {solid} hulls, {slabs} slabs, {sliced} sliced, {none} without" );
 	}
 
 	static List<(string Name, string Variation)> paints;

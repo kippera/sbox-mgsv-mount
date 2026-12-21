@@ -8,13 +8,15 @@ namespace FoxEngine.Resource;
 /// points: every part's meshes in its own default paint, the rails the mounted sights and lights need, collision from
 /// the solid surface (<see cref="PropPhysics"/>), and
 /// <list type="bullet">
-/// <item>an attachment for every connection point ("muzzle", the shot's origin; "muzzle_flash", "eject", "left_hand",
-/// "flash_point", "grip" (the origin, where the right hand holds it), ...), model space;</item>
+/// <item>a point for every connection point ("muzzle", the shot's origin; "muzzle_flash", "eject", "left_hand",
+/// "flash_point", "grip" (the origin, where the right hand holds it), ...), model space, kept per model path
+/// (<see cref="InfoOf"/>), not as model attachments: s&amp;box's <c>ModelBuilder.AddAttachment</c> adds a bone, and a
+/// model with bones spawns as a ragdoll (<c>Prop</c> gives it <c>ModelPhysics</c>), which left the hull on no bone and the
+/// gun without collision;</item>
 /// <item>material groups for a spread of the game's paint colours (<see cref="WeaponCatalog.PaintChoices"/>) on the weapons
 /// built from customisation parts, whose parts carry a camo-ready finish.</item>
 /// </list>
-/// What the NPCs and guns of the later steps need of a built weapon (its points and effects) is kept per model path
-/// (<see cref="InfoOf"/>), as attachments need the model loaded anyway.
+/// What the NPCs and guns of the later steps need of a built weapon (its points and effects) is kept there too.
 /// </summary>
 internal sealed class WeaponLoader( WeaponRecipe recipe, IReadOnlyList<(string Name, string Variation)> paints, Lazy<FoxDataNames> partsNames ) : ResourceLoader<FoxMount>
 {
@@ -115,11 +117,14 @@ internal sealed class WeaponLoader( WeaponRecipe recipe, IReadOnlyList<(string N
 		{
 			var transform = new Transform( ToEngine( point.Position ), new Rotation( point.Rotation.X, point.Rotation.Y, point.Rotation.Z, point.Rotation.W ) );
 			info.Points[point.Name] = transform;
-			builder.AddAttachment( point.Name, transform.Position, transform.Rotation, null );
 		}
 		lock ( infos ) infos[Path] = info;
 
 		var result = builder.Create();
+		if ( weapon.Paints.Count > 0 && result.MaterialGroupCount != weapon.Paints.Count + 1 )
+			Log.Warning( $"{Host.LogName}: {recipe.Id}: {result.MaterialGroupCount} material groups, not {weapon.Paints.Count + 1} (default and the paints)" );
+		if ( result.BoneCount > 0 || ( physics.Pieces.Count > 0 && ( result.Physics?.Parts?.Count ?? 0 ) == 0 ) )
+			Log.Warning( $"{Host.LogName}: {recipe.Id}: {result.BoneCount} bones, {result.Physics?.Parts?.Count ?? 0} physics parts: it may spawn without collision" );
 		foreach ( var problem in weapon.Problems.Concat( problems ).Distinct().Take( 8 ) ) Log.Warning( $"{Host.LogName}: {recipe.Id}: {problem}" );
 		if ( timer.ElapsedMilliseconds > 500 )
 			Log.Info( $"{Host.LogName}: weapon {recipe.Id} took {timer.ElapsedMilliseconds} ms (assembly {parseMs} ms): {weapon.Pieces.Count} parts, "

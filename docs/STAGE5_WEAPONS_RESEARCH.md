@@ -221,7 +221,7 @@ The rest are single cases:
 
 `variation` names (e.g. "mzfasr02_M") pick an emitter set. `Code/Effects/MgsvEffects.cs` already plays
 `fx_tpp_mzf00_s0` (RifleFlash) through the effect runtime. Stage 5b can play each weapon's own flash at its muzzle
-attachment, from the list `WeaponGeometry.Effects` gives.
+point, from the list `WeaponGeometry.Effects` gives.
 
 ## Animations
 
@@ -250,8 +250,11 @@ attachment, from the list `WeaponGeometry.Effects` gives.
   it (`BaseNpc.AimTarget`, `CalculateAimPoint`). `BaseCombatNpc.ArmWith(prefab)` arms an NPC.
 - **Ammo.** `BaseAmmoResource` {Title, Icon, MaxReserve} as `ammo/<name>.ammo` GameResources.
 - **Spawn menu.** It lists mounted prefabs tagged `weapon`, with Title and PreviewModel metadata.
-- **Models.** `ModelBuilder.AddAttachment(name, position, rotation, parentBone)`: a null parent makes a model-space
-  attachment. `ModelRenderer.GetAttachmentObject(name)`.
+- **Models.** `ModelBuilder.AddAttachment(name, position, rotation, parentBone)` adds a bone (it calls `AddBone`), even
+  with a null parent. A prop model with any bone spawns as a ragdoll (`Prop` gives it a skinned renderer and
+  `ModelPhysics`), and a collision hull on no bone is then lost: the 5a models had no collision until the attachments
+  went. So weapon points stay out of the model (`WeaponLoader.InfoOf`); `ModelRenderer.GetAttachmentObject(name)` is
+  not used.
 
 How Facepunch's mounts expose weapons (approach only): a prefab loader per weapon, tagged `weapon`, with their own
 `BaseCombatWeapon` subclass. They have separate view and world model prefabs, take the muzzle from a model attachment,
@@ -273,19 +276,21 @@ Built 2026-12-21, offline-checked.
   - the parts at their points, in their default finish;
   - rails shown for its sights and lights;
   - collision;
-  - an attachment per connection point (`muzzle`, `muzzle_flash`, `eject`, `left_hand`, `flash_point`, `grip`, …);
+  - a point per connection point (`muzzle`, `muzzle_flash`, `eject`, `left_hand`, `flash_point`, `grip`, …), kept
+    by the mount, not as model attachments (see "Models" above);
   - customised weapons only: 12 paint material groups spread over the 120 paints (`camo cNN` patterns,
     `scol cNN` solid colours).
 - `WeaponLoader.InfoOf(model)` keeps each built weapon's points and effects for 5b and 5c.
 - Probe: `WEAPONS=1` (`WEAPONS_LIST`, `WEAPONS_SHOW`, `WEAPONS_RENDER` + `WEAPONS_OUT`, `WEAPONS_PAINT`,
-  `WEAPONS_HIDDEN`).
+  `WEAPONS_HIDDEN`, `WEAPONS_PHYSICS`).
 
 ### 5b: soldiers hold their real gun
 
 - Each soldier's weapon is picked from its equip id. Today the soldier table and kind set it; the generic soldiers'
   `EQP_WP_East_ar_010` and similar map to `weapons/assault_rifles/svg_76_ar01_main1_aw0`.
 - The gun is drawn on SKL_023_RHAND at CNP_RIGHT_HAND, as a child ModelRenderer.
-- `Muzzle()` in `MgsvSoldier.Combat.cs` reads the gun's `muzzle` attachment.
+- `Muzzle()` in `MgsvSoldier.Combat.cs` reads the gun's `muzzle` point (`WeaponLoader.InfoOf`) through the gun's
+  renderer transform.
 - The weapon's own MuzzleFlash and EjectionSmoke effects are played by RPC.
 - Fire sounds are `sfx_w_e_<root>[_m|_sup]_active`, with the root from the receiver's sound row.
 - Keep the placeholder hitscan; damage from the ATK row comes later.
