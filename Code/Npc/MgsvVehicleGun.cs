@@ -106,8 +106,28 @@ public sealed class MgsvVehicleGun : Component
 	[Property, Group( "Charge" )] public string ChargeEvent { get; set; }
 	[Property, Group( "Charge" )] public string ChargeEffect { get; set; }
 
+	/// <summary>
+	/// A charge's sounds, as the game's railgun (se_e_mgs, se_e_btlg) makes them: <see cref="ChargeEvent"/> once as the
+	/// charge starts; a whine looped from one of its sounds (<see cref="ChargeWhineWem"/>) fading in after half a second
+	/// and rising +800 cents from 1 s to the full charge, as the game ramps it; a ping at each level
+	/// (<see cref="ChargeLevelEvent"/>, louder each time); at full charge a ready tone (<see cref="ChargeFullEvent"/>) and
+	/// a hum (<see cref="ChargeHumWem"/>) under the whine. Fired, they stop; let die, the whine falls 1200 cents as it fades
+	/// over 3 s (the game's rgun_none). The shot and its blast by level (<see cref="ChargeShotEvents"/>,
+	/// <see cref="ChargeBlastEvents"/>: events with an optional @volume, spaces between), else <see cref="ShotEvent"/>.
+	/// An event no name is known for is given by its number. Without <see cref="ChargeLevelEvent"/>, each level posts
+	/// <see cref="ChargeEvent"/> again instead.
+	/// </summary>
+	[Property, Group( "Charge sounds" )] public uint ChargeWhineWem { get; set; }
+	[Property, Group( "Charge sounds" )] public uint ChargeHumWem { get; set; }
+	[Property, Group( "Charge sounds" )] public string ChargeLevelEvent { get; set; }
+	[Property, Group( "Charge sounds" )] public string ChargeFullEvent { get; set; }
+	[Property, Group( "Charge sounds" )] public List<string> ChargeShotEvents { get; set; } = new();
+	[Property, Group( "Charge sounds" )] public List<string> ChargeBlastEvents { get; set; } = new();
+
 	/// <summary>Host: the charge level reached so far (0 none), for every machine's crosshair.</summary>
 	[Sync( SyncFlags.FromHost )] public int Charge { get; private set; }
+	/// <summary>Host: the trigger's held and it's charging, for every machine's charge sounds.</summary>
+	[Sync( SyncFlags.FromHost )] public bool Charging { get; private set; }
 
 	/// <summary>Where it's turned (degrees from straight ahead, left positive) and elevated (up positive).</summary>
 	/// <summary>Switched away from (the Battle Gear carries more guns than triggers): it neither fires nor shows its crosshair.</summary>
@@ -124,6 +144,12 @@ public sealed class MgsvVehicleGun : Component
 	float lastYaw;
 	TimeSince sinceTurned;
 	float spin, spinSpeed;
+	// Every machine: the charge's sounds
+	WemLoop whine, hum;
+	bool wasCharging, humming;
+	float chargeClock, whinePitch;
+	TimeSince sinceChargeShot = 10f;
+	readonly List<(SoundHandle Handle, float Pitch, TimeSince Since)> dying = new();
 
 	MgsvVehicleDrive Drive => GetComponent<MgsvVehicleDrive>();
 
@@ -136,6 +162,11 @@ public sealed class MgsvVehicleGun : Component
 		MgsvEffects.Preload( effects );
 		if ( !string.IsNullOrEmpty( TurnEvent ) ) turning = new WwiseLoop( TurnEvent ) { Distance = 40f * Metre, MinDistance = 3f * Metre };
 		if ( !string.IsNullOrEmpty( FireLoopEvent ) ) firing = new WwiseLoop( FireLoopEvent ) { Distance = 300f * Metre, MinDistance = 6f * Metre };
+		if ( ChargeLevels > 0 && !Application.IsDedicatedServer )
+		{
+			if ( ChargeWhineWem != 0 ) whine = new WemLoop( ChargeWhineWem ) { Distance = 120f * Metre, MinDistance = 6f * Metre };
+			if ( ChargeHumWem != 0 ) hum = new WemLoop( ChargeHumWem ) { Distance = 80f * Metre, MinDistance = 6f * Metre };
+		}
 		lastYaw = Yaw;
 	}
 
@@ -145,6 +176,63 @@ public sealed class MgsvVehicleGun : Component
 	{
 		turning?.Stop();
 		firing?.Stop();
+		whine?.Stop( 0.1f );
+		hum?.Stop( 0.1f );
+		foreach ( var (handle, _, _) in dying ) if ( handle.IsValid() ) handle.Stop( 0.1f );
+		dying.Clear();
+	}
+
+	/// <summary>Events and volumes from "event@volume event ..." (volume 1 when left out).</summary>
+	static IEnumerable<(string Event, float Volume)> Events( string list ) =>
+		( list ?? "" ).Split( ' ', StringSplitOptions.RemoveEmptyEntries ).Select( e =>
+		{
+			int at = e.IndexOf( '@' );
+			return at < 0 ? (e, 1f) : (e.Substring( 0, at ), float.TryParse( e.Substring( at + 1 ), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v ) ? v : 1f);
+		} );
+
+	/// <summary>Every machine: the charge's whine and hum while it charges; on the shot they stop, let die they spin down.</summary>
+	void ChargeSound()
+	{
+		if ( ChargeLevels == 0 ) return;
+		if ( Networking.IsHost ) Charging = charging > 0f;
+		if ( Application.IsDedicatedServer ) return;
+		float dt = Time.Delta;
+		var at = Muzzle( out _ );
+		if ( Charging && !wasCharging )
+		{
+			chargeClock = 0f;
+			humming = false;
+			MgsvVehicleSounds.Prepare( new[] { ChargeEvent, ChargeLevelEvent, ChargeFullEvent }
+				.Concat( ChargeShotEvents.Concat( ChargeBlastEvents ).SelectMany( l => Events( l ).Select( e => e.Event ) ) ) );
+			hum?.Prepare();
+			// The spin-up once (without a ping a level, it's posted at each level instead: Charged)
+			if ( !string.IsNullOrEmpty( ChargeLevelEvent ) ) MgsvVehicleSounds.Play( ChargeEvent, at, 0.8f, 120f );
+		}
+		if ( Charging )
+		{
+			chargeClock += dt;
+			// Faded in from half a second, rising +800 cents from 1 s to the full charge
+			float fade = Math.Clamp( ( chargeClock - 0.5f ) / 0.5f, 0f, 1f );
+			float full = MathF.Max( ChargeSeconds * ChargeLevels, 1.5f );
+			float rise = Math.Clamp( ( chargeClock - 1f ) / ( full - 1f ), 0f, 1f );
+			whinePitch = MathF.Pow( 2f, 800f * rise / 1200f );
+			whine?.Set( at, 0.7f * fade * ( 0.6f + 0.4f * rise ), whinePitch );
+			if ( humming ) hum?.Set( at, 0.7f, 1f );
+		}
+		else if ( wasCharging && sinceChargeShot > 0.3f )
+		{
+			// Let die: the whine falls as it fades, the hum fades
+			if ( whine?.Release() is { } released ) { released.Stop( 3f ); dying.Add( (released, whinePitch, 0) ); }
+			hum?.Stop( 1f );
+			humming = false;
+		}
+		wasCharging = Charging;
+		for ( int i = dying.Count - 1; i >= 0; i-- )
+		{
+			var (handle, pitch, since) = dying[i];
+			if ( !handle.IsValid() || since > 3.2f ) { dying.RemoveAt( i ); continue; }
+			handle.Pitch = pitch * MathF.Pow( 2f, -MathF.Min( since / 3f, 1f ) );
+		}
 	}
 
 	/// <summary>Every machine: the fire loop while shots keep coming, its tail when they stop.</summary>
@@ -189,6 +277,7 @@ public sealed class MgsvVehicleGun : Component
 		// Every machine: the bones (and the hung gun) where the angles say
 		if ( !Pose.IsValid() ) return;
 		TurnSound();
+		ChargeSound();
 		FireSound();
 		if ( !string.IsNullOrEmpty( TurretBone ) ) Pose.Turn( TurretBone, Rotation.FromYaw( Yaw ) );
 		if ( !string.IsNullOrEmpty( BarrelBone ) && Pose.HasBone( BarrelBone ) ) Pose.Turn( BarrelBone, Rotation.FromPitch( -Elevation ) );
@@ -335,7 +424,30 @@ public sealed class MgsvVehicleGun : Component
 	[Rpc.Broadcast( NetFlags.HostOnly | NetFlags.Unreliable )]
 	void Charged( int level )
 	{
-		if ( !string.IsNullOrEmpty( ChargeEvent ) ) MgsvVehicleSounds.Play( ChargeEvent, Muzzle( out _ ), 0.4f + 0.6f * level / MathF.Max( ChargeLevels, 1 ), 60f );
+		var at = Muzzle( out _ );
+		// A ping a level, louder each time (else the charge event again); full, the ready tone and the hum
+		if ( !string.IsNullOrEmpty( ChargeLevelEvent ) ) MgsvVehicleSounds.Play( ChargeLevelEvent, at, 0.3f + 0.6f * level / MathF.Max( ChargeLevels, 1 ), 80f );
+		else if ( !string.IsNullOrEmpty( ChargeEvent ) ) MgsvVehicleSounds.Play( ChargeEvent, at, 0.4f + 0.6f * level / MathF.Max( ChargeLevels, 1 ), 60f );
+		if ( level >= ChargeLevels )
+		{
+			MgsvVehicleSounds.Play( ChargeFullEvent, at, 1f, 80f );
+			humming = true;
+		}
+	}
+
+	/// <summary>Every machine: a charged shot's sound by its level; the charge's whine and hum stop with it.</summary>
+	[Rpc.Broadcast( NetFlags.HostOnly | NetFlags.Unreliable )]
+	void ChargeShot( Vector3 muzzle, int level )
+	{
+		sinceChargeShot = 0;
+		whine?.Stop( 0.05f );
+		hum?.Stop( 0.05f );
+		humming = false;
+		foreach ( var (handle, _, _) in dying ) if ( handle.IsValid() ) handle.Stop( 0.05f );
+		dying.Clear();
+		if ( ChargeShotEvents.Count == 0 ) return;
+		foreach ( var (name, volume) in Events( ChargeShotEvents[Math.Clamp( level, 1, ChargeShotEvents.Count ) - 1] ) )
+			MgsvVehicleSounds.Play( name, muzzle, volume, 400f );
 	}
 
 	/// <summary>Host: one shot where the barrel points; a charging gun's at the level it reached (1 up).</summary>
@@ -348,9 +460,18 @@ public sealed class MgsvVehicleGun : Component
 		var muzzle = Muzzle( out var direction );
 		if ( Spread > 0f ) direction = ( Rotation.LookAt( direction ) * Rotation.From( Game.Random.Float( -Spread, Spread ), Game.Random.Float( -Spread, Spread ), 0f ) ).Forward;
 		if ( !string.IsNullOrEmpty( MuzzleFlash ) ) MgsvEffects.Broadcast( MuzzleFlash, muzzle, Rotation.LookAt( direction ) );
-		Shot( muzzle );
+		bool levelled = level > 0 && ChargeShotEvents.Count > 0;
+		if ( level > 0 ) ChargeShot( muzzle, level );
+		Shot( muzzle, !levelled );
 		if ( Recoil > 0f && GetComponent<Rigidbody>() is { PhysicsBody: { } body } ) body.ApplyImpulseAt( muzzle, -direction * body.Mass * Recoil * power * Metre );
-		if ( Shell && MgsvProjectile.Launch( this, muzzle, direction, GameObject.Root ) is { } round && power != 1f )
+		var launched = Shell ? MgsvProjectile.Launch( this, muzzle, direction, GameObject.Root ) : null;
+		// The blast heard by the level (the full shot's is the game's heavier impact)
+		if ( launched is not null && level > 0 && ChargeBlastEvents.Count > 0 )
+		{
+			var (blast, _) = Events( ChargeBlastEvents[Math.Clamp( level, 1, ChargeBlastEvents.Count ) - 1] ).FirstOrDefault();
+			if ( !string.IsNullOrEmpty( blast ) ) launched.BlastEvent = blast;
+		}
+		if ( launched is { } round && power != 1f )
 		{
 			round.BlastDamage *= power;
 			round.VehicleDamage *= power;
@@ -363,10 +484,11 @@ public sealed class MgsvVehicleGun : Component
 
 	/// <summary>Every machine: a shot's sound (and the reload's after a cannon's), and the crosshair dims till the next.</summary>
 	[Rpc.Broadcast( NetFlags.HostOnly | NetFlags.Unreliable )]
-	void Shot( Vector3 muzzle )
+	void Shot( Vector3 muzzle, bool sound = true )
 	{
 		if ( salvoLeft == 0 || Tubes.Count == 0 ) sinceShot = 0;
-		if ( !string.IsNullOrEmpty( ShotEvent ) ) MgsvVehicleSounds.Play( ShotEvent, muzzle, 1f, 400f );
+		if ( !sound ) { }
+		else if ( !string.IsNullOrEmpty( ShotEvent ) ) MgsvVehicleSounds.Play( ShotEvent, muzzle, 1f, 400f );
 		else if ( !string.IsNullOrEmpty( ShotSound ) ) SoldierArms.PlayShot( ShotSound, muzzle, volume: MgsvVehicleSounds.Volume );
 		if ( !string.IsNullOrEmpty( ReloadEvent ) ) _ = Reloading();
 	}

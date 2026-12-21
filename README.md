@@ -830,10 +830,19 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
   - Weapons: the primary trigger fires the main gun, switched with the weapon keys (next / previous, 1 / 2):
     - the railgun, row `ATK_BattleGear_RailGun` (16000 lethal, 4500 to vehicles), with a 3 m blast. It charges like
       REX's in MGS4: hold the trigger and it charges a level a second, up to three, then release to fire. The
-      shot's damage, impact and blast are 35 %, 65 % or all of the row's, by level. Each level posts
-      `sfx_e_btlg_rgun_ready` (louder each time) and the Sahelanthropus's railgun charge effect at the muzzle. Pips
-      under the crosshair show the level. It fires and hits with its bank's events (`sfx_e_btlg_rgun_fire`,
-      `sfx_e_btlg_rgun_hit_impact`). A soldier crewing it fires at full charge;
+      shot's damage, impact and blast are 35 %, 65 % or all of the row's, by level. Each level shows the
+      Sahelanthropus's railgun charge effect at the muzzle, and pips under the crosshair show the level. A soldier
+      crewing it fires at full charge.
+      - Its sounds are the Sahelanthropus railgun's (`se_e_mgs`; the Battle Gear's own bank is a cut-down copy of it).
+        Pressing posts `sfx_e_btlg_rgun_ready`'s rising sweep once. A whine (wem 801164213, looped from
+        `sfx_e_mgs_rgun_rdy`) fades in after half a second and rises 800 cents from 1 s to the full charge, as the
+        game ramps it. Each level pings (the D-Walker's lock-on ping, `se_b_mgm` event 3776890950, louder each
+        level). At full charge a ready tone (3009807724) plays and a hum (wem 4388010, from 2651428459) comes in
+        under the whine. The shot grows with the level: the Battle Gear's own crack (`sfx_e_btlg_rgun_fire`), then
+        with the Sahelanthropus's tail (`sfx_e_mgs_rgun_come`), then its full shot (`sfx_e_mgs_rgun_fre`) and heavier
+        impact (`sfx_e_mgs_rgun_hit_impact`). Let die, the whine falls 1200 cents as it fades over 3 s, as the game's
+        `sfx_e_mgs_rgun_none` does. The game's sound-object volumes and its ramps on single sounds aren't applied by
+        the mount, so the whine and hum are driven by hand from those numbers;
     - a gatling: the M276 AA G-GUN's (`nad0_main0_def`, the bases' west-side anti-air gun) on the turret's left. The
       model is cut down to the barrel cluster, receiver and belt (`VehicleDef.Keep`: triangles whose corners are
       mostly on `SKL_005_GGUN`, the belt bones, or the cradle ahead of the seat). It's rolled onto its side, the

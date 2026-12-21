@@ -263,6 +263,16 @@ internal sealed class BattleGearPrefab : ResourceLoader<FoxMount>
 			gun.ChargeSeconds = 1f;
 			gun.ChargeEvent = "sfx_e_btlg_rgun_ready";
 			gun.ChargeEffect = "fx_tpp_wepltbrgn01_m1";
+			// The charge as Sahelanthropus' railgun sounds it (se_e_mgs): sfx_e_mgs_rgun_rdy's whine, rising; a ping a level
+			// (the D-Walker's lock-on ping, se_b_mgm 3776890950); full, the railgun bank's ready tone (3009807724) and its
+			// powered-up hum (event 2651428459's). The shot grows with the level: the Battle Gear's own crack, then with
+			// Sahelanthropus' tail (rgun_come), then its full shot (rgun_fre) and heavier impact
+			gun.ChargeWhineWem = 801164213;
+			gun.ChargeHumWem = 4388010;
+			gun.ChargeLevelEvent = "3776890950";
+			gun.ChargeFullEvent = "3009807724";
+			gun.ChargeShotEvents = new List<string> { "sfx_e_btlg_rgun_fire@0.65", "sfx_e_btlg_rgun_fire@0.8 sfx_e_mgs_rgun_come@0.5", "sfx_e_mgs_rgun_fre" };
+			gun.ChargeBlastEvents = new List<string> { "sfx_e_btlg_rgun_hit_impact", "sfx_e_btlg_rgun_hit_impact", "sfx_e_mgs_rgun_hit_impact" };
 			gun.Recoil = 0.3f;
 			gun.RoundScale = 0.05f;
 			gun.MuzzleFlash = "fx_tpp_wepltbrgn01_m1";

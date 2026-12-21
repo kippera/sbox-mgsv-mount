@@ -121,7 +121,7 @@ public sealed class MgsvVehicleSounds : Component, Component.ICollisionListener
 	internal static bool Prepare( IEnumerable<string> events )
 	{
 		if ( !Bank( out var mount, out var bank ) ) return false;
-		var ids = events.Where( e => !string.IsNullOrEmpty( e ) ).Select( WwiseBank.Fnv1Lower ).Where( bank.Library.HasEvent ).ToArray();
+		var ids = events.Where( e => !string.IsNullOrEmpty( e ) ).Select( EventId ).Where( bank.Library.HasEvent ).ToArray();
 		if ( ids.Length > 0 ) CreatureSoundLoader.Prepare( mount, bank, ids );
 		return true;
 	}
@@ -139,8 +139,12 @@ public sealed class MgsvVehicleSounds : Component, Component.ICollisionListener
 	/// </summary>
 	public static void Play( string eventName, Vector3 position, float volume, float metres )
 	{
-		if ( !string.IsNullOrEmpty( eventName ) ) Play( WwiseBank.Fnv1Lower( eventName ), null, position, volume, metres );
+		if ( !string.IsNullOrEmpty( eventName ) ) Play( EventId( eventName ), null, position, volume, metres );
 	}
+
+	/// <summary>An event's id: its name hashed, or the number itself for an event no name is known for ("3776890950").</summary>
+	internal static uint EventId( string eventName ) =>
+		eventName.Length > 0 && char.IsDigit( eventName[0] ) && uint.TryParse( eventName, out var id ) ? id : WwiseBank.Fnv1Lower( eventName );
 
 	/// <summary><see cref="Play(string, Vector3, float, float)"/> by the event's id, through these switches (a hoof's ground and gait).</summary>
 	public static void Play( uint id, WwiseSwitches switches, Vector3 position, float volume, float metres )
@@ -304,7 +308,7 @@ internal sealed class WwiseLoop( string eventName )
 	}
 
 	/// <summary>The looping playable sound of a decoded sound (made once on the main thread).</summary>
-	static SoundFile Looped( string ident, VoiceClip clip )
+	internal static SoundFile Looped( string ident, VoiceClip clip )
 	{
 		lock ( loops )
 		{
@@ -324,5 +328,60 @@ internal sealed class WwiseLoop( string eventName )
 			loops[clip] = file;
 			return file;
 		}
+	}
+}
+
+/// <summary>
+/// One sound file of an event looped by itself (a railgun's charging whine, its full-charge hum), its volume and pitch
+/// set as it plays: the mount plays an event's sounds as they are, not the game's ramps on one of them.
+/// </summary>
+internal sealed class WemLoop( uint wem )
+{
+	public float Distance { get; init; } = 2000f;
+	public float MinDistance { get; init; } = 100f;
+
+	SoundHandle handle;
+	int tries;
+
+	public bool Playing => handle is not null && handle.IsValid();
+
+	/// <summary>Starts decoding it (call ahead, so it's ready when wanted).</summary>
+	public void Prepare()
+	{
+		if ( MgsvVehicleSounds.Bank( out var mount, out var bank ) ) CreatureSoundLoader.Clip( mount, bank, wem );
+	}
+
+	/// <summary>Plays it, or sets it as it plays; nothing while it decodes (it starts once decoded).</summary>
+	public void Set( Vector3 at, float volume, float pitch )
+	{
+		if ( handle is null )
+		{
+			if ( tries > 600 || !MgsvVehicleSounds.Bank( out var mount, out var bank ) ) return;
+			var clip = CreatureSoundLoader.Clip( mount, bank, wem );
+			if ( clip is null ) { tries++; return; }
+			if ( WwiseLoop.Looped( mount.Ident, clip ) is not { } file ) { tries = int.MaxValue; return; }
+			handle = Sound.PlayFile( file, 0f, pitch );
+			if ( handle is null || !handle.IsValid() ) { handle = null; return; }
+			handle.Distance = Distance;
+			handle.MinDistance = MinDistance;
+		}
+		if ( !handle.IsValid() ) return;
+		handle.Position = at;
+		handle.Volume = Math.Clamp( volume * MgsvVehicleSounds.Volume, 0f, 1f );
+		handle.Pitch = pitch;
+	}
+
+	/// <summary>Lets it go, still playing (to fade it out by hand); null when it wasn't playing.</summary>
+	public SoundHandle Release()
+	{
+		var released = handle is not null && handle.IsValid() ? handle : null;
+		handle = null;
+		tries = 0;
+		return released;
+	}
+
+	public void Stop( float fade )
+	{
+		Release()?.Stop( fade );
 	}
 }
