@@ -589,6 +589,9 @@ public static class WeaponProbe
 						.Select( p => p + "=" + ( tables.PartFiles.TryGetValue( p, out var f ) ? Path.GetFileNameWithoutExtension( f.Parts ) : "-" ) ) ) );
 
 			Console.WriteLine( $"{game}: weapons: damage rows {tables.Damage.Count}" );
+			if ( Env( "WEAPONS_STATS" ) is { } supportOf )
+				foreach ( var equip in tables.Equips.Where( e => e.WeaponId != null && e.WeaponId.StartsWith( "SWP_", StringComparison.Ordinal ) && e.WeaponId.Contains( supportOf ) ) )
+					Console.WriteLine( $"{game}: weapons: support {equip.EquipId} ({equip.Type}): {SupportWeaponStats.For( tables, equip.WeaponId, equip.Type )?.ToString() ?? "not used"}" );
 			if ( Env( "WEAPONS_STATS" ) is { } statsOf )
 				foreach ( var gun in tables.GunBasic.Values.Where( g => g.WeaponId.Contains( statsOf ) ) )
 				{

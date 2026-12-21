@@ -1,3 +1,4 @@
+using FoxEngine.Formats;
 using FoxEngine.Effects;
 
 namespace FoxEngine.Npc;
@@ -32,6 +33,10 @@ public sealed class MgsvProjectile : Component
 	[Property] public float BlastRadius { get; set; }
 	[Property] public float BlastDamage { get; set; }
 	[Property] public bool NonLethal { get; set; }
+
+	/// <summary>A smoke or sleep-gas round: where it lands it leaves the cloud (<see cref="UavCloud"/>: smoke hides, gas knocks out).</summary>
+	[Property] public bool Cloud { get; set; }
+	[Property] public UavCloudKind CloudKind { get; set; }
 
 	/// <summary>The round's effects (.vfx names): its blast, and its trail while it flies.</summary>
 	[Property, Sync] public string BlastEffect { get; set; }
@@ -127,6 +132,7 @@ public sealed class MgsvProjectile : Component
 			damage.Apply();
 			blast.Destroy();
 		}
+		if ( Cloud ) UavCloud.Spawn( at, CloudKind, Attacker );
 		MgsvEffects.Broadcast( string.IsNullOrEmpty( BlastEffect ) ? MgsvEffects.GrenadeBlast : BlastEffect, at, Rotation.FromYaw( Game.Random.Float( 0f, 360f ) ) );
 		// Heard like a gunshot by the soldiers around
 		foreach ( var soldier in Scene.GetAllComponents<MgsvSoldier>() )
@@ -163,6 +169,8 @@ public sealed class MgsvProjectile : Component
 		round.BlastRadius = gun.BlastRadius;
 		round.BlastDamage = gun.BlastDamage;
 		round.NonLethal = gun.NonLethal;
+		round.Cloud = gun.RoundKind is RoundKind.Smoke or RoundKind.Sleep;
+		round.CloudKind = gun.RoundKind == RoundKind.Sleep ? UavCloudKind.Sleep : UavCloudKind.Smoke;
 		round.BlastEffect = gun.RoundBlast;
 		round.TrailEffect = gun.RoundTrail;
 		round.Attacker = gun.Shooter;

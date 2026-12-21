@@ -67,15 +67,18 @@ public sealed class UavCloud : Component
 	}
 
 	/// <summary>Leaves a cloud at <paramref name="at"/> (host).</summary>
-	internal static UavCloud Spawn( Vector3 at, UavCloudKind kind, GameObject source )
+	internal static UavCloud Spawn( Vector3 at, UavCloudKind kind, GameObject source ) => Spawn( at, kind, source, 0f, 0f );
+
+	/// <summary>A cloud of <paramref name="radius"/> (engine units) lasting <paramref name="seconds"/>; 0 for the UAV shell's own.</summary>
+	internal static UavCloud Spawn( Vector3 at, UavCloudKind kind, GameObject source, float radius, float seconds )
 	{
 		var go = new GameObject( true, kind == UavCloudKind.Smoke ? "mgsv_uav_smoke" : "mgsv_uav_gas" ) { NetworkMode = NetworkMode.Object };
 		go.WorldPosition = at;
 		var cloud = go.AddComponent<UavCloud>();
 		cloud.Kind = kind;
 		cloud.Source = source;
-		cloud.Radius = UavSettings.CloudRadius * SoldierSettings.Metre;
-		cloud.Duration = MathF.Max( 3f, kind == UavCloudKind.Smoke ? UavSettings.SmokeTime : UavSettings.GasTime );
+		cloud.Radius = radius > 0f ? radius : UavSettings.CloudRadius * SoldierSettings.Metre;
+		cloud.Duration = MathF.Max( 3f, seconds > 0f ? seconds : kind == UavCloudKind.Smoke ? UavSettings.SmokeTime : UavSettings.GasTime );
 		if ( Networking.IsActive ) go.NetworkSpawn();
 		return cloud;
 	}

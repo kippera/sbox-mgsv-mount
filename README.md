@@ -454,6 +454,20 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
   - **Iron sights:** raised, the gun is held so the line from its `rear_sight` to its `front_sight` point (the sight
     part's when it has one: a dot sight's or a scope's) runs straight out of the eye, the rear sight 13 units ahead of
     it for handguns and 5.5 for long guns.
+- **Support weapons** (`SupportPrefab`, `MgsvSupportWeapon`, `MgsvSupportItem`, `SupportWeaponStats`; built 2026-12-21,
+  not yet seen in s&box): the equip table's throwables and placed weapons are usable from the Weapons page too, each
+  with the game's numbers from `EquipParameterTables.lua` (SupportWeaponParameter: how many are carried and the fuse or
+  arming time, a cloud's seconds; BlastParameter: the blast's radius) and its `ATK_` damage row, and its own effects
+  (the .parts' Active effect where it goes off, its ActiveLamp blinking while armed). The item is held up in view
+  (Snake has no clips for them). Primary throws (held longer, further) or puts it down where the eye is on within 3 m.
+  - Hand grenade: bursts after 3 s, 7 m. Smoke grenade: after 3 s an 8 m cloud for 30 s that hides (the UAV's smoke
+    cloud). Flare grenades: their red smoke. Stun grenade: knocks out within 10 m. Sleep-gas grenade: an 8 m cloud of
+    gas. Petrol bomb: flames where it lands. The empty magazine and the bait bottle: a noise soldiers come to check.
+  - C-4 and the dark matter generators stick where they're put (C-4 flat on walls); secondary sets off all of yours.
+  - The D-mine (2.5 m) and the LLG sleep mine (4 m) arm after their time and go off when anyone but their placer
+    comes within 1.5 m; the anti-tank and net mines only under something heavy (a vehicle's body) or the UAV.
+  - The decoys draw soldiers who can see them within 40 m for their time (300 s); the FOM decoy for 60 s.
+  - The capture cage and the wormhole generator are only put down.
   - **Spread:** the game's least and most, degrees, blooming with each shot and settling in the time its recovery
     rate takes.
   - **First person** (`PlayerArms`, `PlayerArmsLoader`; built 2026-12-21, not yet seen in s&box): Snake's arms and

@@ -143,6 +143,12 @@ namespace FoxEngine.Formats
 		public readonly Dictionary<string, object[]> Blasts = new Dictionary<string, object[]>( StringComparer.Ordinal );
 
 		/// <summary>
+		/// EquipParameterTables' SupportWeaponParameter rows by support weapon id ("SWP_Grenade"): {id, carried, fuse or
+		/// arming seconds, a lasting time (a smoke cloud's seconds), grade}.
+		/// </summary>
+		public readonly Dictionary<string, object[]> SupportWeapons = new Dictionary<string, object[]>( StringComparer.Ordinal );
+
+		/// <summary>
 		/// Reads the tables through <paramref name="read"/> (a game file's bytes by path, null when absent). A table that is
 		/// missing or unreadable is noted in <see cref="Problems"/> and left empty.
 		/// </summary>
@@ -277,6 +283,14 @@ namespace FoxEngine.Formats
 				for ( int i = 0; i < row.Length; i++ ) values[i] = row.Array[i] is LuaExternal e ? Id( e ) ?? "" : row.Array[i];
 				if ( values[0] is string id && id.Length > 0 && !Blasts.ContainsKey( id ) ) Blasts.Add( id, values );
 			}
+			if ( table.Get( "SupportWeaponParameter" ) is LuaTable support )
+				foreach ( var item in support.Array )
+				{
+					if ( !( item is LuaTable row ) || row.Length < 3 ) continue;
+					var values = new object[row.Length];
+					for ( int i = 0; i < row.Length; i++ ) values[i] = row.Array[i] is LuaExternal e ? Id( e ) ?? "" : row.Array[i];
+					if ( values[0] is string id && id.Length > 0 && !SupportWeapons.ContainsKey( id ) ) SupportWeapons.Add( id, values );
+				}
 		}
 
 		void ReadChimera( LuaTable table )

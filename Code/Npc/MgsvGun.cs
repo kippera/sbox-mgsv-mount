@@ -1,3 +1,4 @@
+using FoxEngine.Formats;
 using FoxEngine.Effects;
 
 namespace FoxEngine.Npc;
@@ -58,6 +59,9 @@ public sealed class MgsvGun : BaseCombatWeapon
 	[Property, Group( "MGSV Round" )] public float RoundMaxDistance { get; set; }
 	[Property, Group( "MGSV Round" )] public string RoundBlast { get; set; }
 	[Property, Group( "MGSV Round" )] public string RoundTrail { get; set; }
+
+	/// <summary>What the round does where it lands (a blast, or smoke, stun, sleep gas, a Fulton).</summary>
+	[Property, Group( "MGSV Round" )] public RoundKind RoundKind { get; set; }
 
 	/// <summary>A guided missile launcher: aimed at something for <see cref="LockSeconds"/> it locks on, and its missile steers for it.</summary>
 	[Property, Group( "MGSV Round" )] public bool Guided { get; set; }

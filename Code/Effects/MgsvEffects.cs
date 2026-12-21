@@ -45,12 +45,13 @@ public static class MgsvEffects
 	public const string RocketBlast = "fx_tpp_wepexprpg01_s2LG";
 	public const string StunBlast = "fx_tpp_wepstn01_s3";
 	public const string SleepGas = "fx_tpp_wepsmkbmb02_m2MLG";
+	public const string MolotovFire = "fx_tpp_firmtv01_s2";
 
 	/// <summary>Every effect above: the only names the broadcast plays.</summary>
 	static readonly HashSet<string> Known = new( StringComparer.Ordinal )
 	{
 		RifleFlash, GrenadeBlast, SmokePop, Ricochet, UavGunFlash, UavLauncherFlash, UavLamp, UavLight, UavBrokenSmoke,
-		UavExplosion, UavExplosionSmall, RocketBlast, StunBlast, SleepGas,
+		UavExplosion, UavExplosionSmall, RocketBlast, StunBlast, SleepGas, MolotovFire,
 	};
 
 	/// <summary>

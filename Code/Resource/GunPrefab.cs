@@ -187,9 +187,11 @@ internal sealed class GunPrefab( WeaponRecipe recipe, GunStats stats, string mod
 				// A launcher: its round flies as the game's bullet row says and bursts as its blast row does
 				gun.Shell = true;
 				gun.BlastRadius = ( stats.BlastRadius > 0f ? stats.BlastRadius : BlastMetres ) * SoldierSettings.Metre;
+				// Smoke and sleep gas work through their cloud; the burst itself only knocks (a sleep round's stamina)
 				gun.BlastDamage = stats.Kind == RoundKind.Smoke ? 0f : damage;
 				gun.NonLethal = stats.Kind is RoundKind.Stun or RoundKind.Sleep or RoundKind.Fulton || !stats.IsLethal;
 				gun.RoundModel = roundPath;
+				gun.RoundKind = stats.Kind;
 				gun.RoundSpeed = MathF.Max( stats.BulletSpeed, 5f ) * SoldierSettings.Metre;
 				gun.RoundGravity = stats.BulletGravity * SoldierSettings.Metre;
 				gun.Guided = stats.Guided;
