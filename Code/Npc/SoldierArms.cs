@@ -127,8 +127,25 @@ public static class SoldierArms
 
 	// Gunshots: the enemy's fire event of the gun's sound root, from TPP's banks
 
-	const int MaxShots = 12;
+	/// <summary>
+	/// Gunshot sounds playing at once, every gun's together. A shot is several layers at once (the crack, the action, a
+	/// tail of several seconds: the player's rifle shot is 7): past this the oldest fade out to make room, so a burst's
+	/// every shot is heard whole, not only the first one's tail.
+	/// </summary>
+	const int MaxShots = 32;
 	static readonly List<SoundHandle> shots = new();
+
+	/// <summary>Fades out the oldest shot sounds until <paramref name="needed"/> more fit.</summary>
+	static void MakeRoom( int needed )
+	{
+		shots.RemoveAll( h => h is null || !h.IsValid() || !h.IsPlaying );
+		needed = Math.Min( needed, MaxShots );
+		while ( shots.Count > 0 && shots.Count + needed > MaxShots )
+		{
+			shots[0].Stop( 0.1f );
+			shots.RemoveAt( 0 );
+		}
+	}
 	static readonly Dictionary<string, uint> events = new( StringComparer.Ordinal );
 
 	/// <summary>
@@ -188,7 +205,7 @@ public static class SoldierArms
 		List<WwisePlay> plays;
 		try { plays = bank.Player.Resolve( id, null, new Random( Game.Random.Int( 0, int.MaxValue - 1 ) ) ); }
 		catch ( Exception ) { return; }
-		shots.RemoveAll( h => h is null || !h.IsValid() || !h.IsPlaying );
+		MakeRoom( plays.Count );
 		foreach ( var play in plays )
 		{
 			if ( shots.Count >= MaxShots ) return;
@@ -217,7 +234,7 @@ public static class SoldierArms
 		List<WwisePlay> plays;
 		try { plays = bank.Player.Resolve( id, null, new Random( Game.Random.Int( 0, int.MaxValue - 1 ) ) ); }
 		catch ( Exception ) { return; }
-		shots.RemoveAll( h => h is null || !h.IsValid() || !h.IsPlaying );
+		MakeRoom( plays.Count );
 		foreach ( var play in plays )
 		{
 			if ( shots.Count >= MaxShots ) return;

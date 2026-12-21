@@ -150,7 +150,13 @@ public sealed class MgsvVehicleSounds : Component, Component.ICollisionListener
 		List<WwisePlay> plays;
 		try { plays = bank.Player.Resolve( id, switches, new Random( Game.Random.Int( 0, int.MaxValue - 1 ) ) ); }
 		catch ( Exception ) { return; }
+		// Past the cap the oldest fade out, so a gun's every shot is heard whole and not only the first one's tail
 		shots.RemoveAll( h => h is null || !h.IsValid() || !h.IsPlaying );
+		while ( shots.Count > 0 && shots.Count + Math.Min( plays.Count, MaxShots ) > MaxShots )
+		{
+			shots[0].Stop( 0.1f );
+			shots.RemoveAt( 0 );
+		}
 		foreach ( var play in plays )
 		{
 			if ( shots.Count >= MaxShots ) return;
