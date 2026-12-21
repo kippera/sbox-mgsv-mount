@@ -279,16 +279,12 @@ public sealed partial class MgsvSoldier : Component.IDamageable
 		var model = Model.Load( $"{Renderer.Model.ResourcePath}/{SoldierHelmetLoader.ChildName}" );
 		if ( model is null || model.IsError || model.Physics is null ) return;
 
-		// Built disabled, the collider given its model before anything is enabled (see LooseDebris)
+		// A physics prop that doesn't collide with him (or any NPC), off the back of his head and up, tumbling
 		var go = new GameObject( false, "mgsv_helmet" );
 		go.WorldTransform = head.WithScale( 1f );
-		go.Tags.Add( "debris" );
 		go.AddComponent<ModelRenderer>().Model = model;
-		var shell = go.AddComponent<ModelCollider>();
-		shell.Model = model;
-		// Off the back of his head and up, tumbling; solid once it has cleared his movement box (it starts inside it)
 		var push = direction.WithZ( 0 ).Normal * Game.Random.Float( 90f, 150f ) + Vector3.Up * Game.Random.Float( 90f, 130f );
-		LooseDebris.Throw( go, shell, GameObject, push, Vector3.Random * 4f, 1.5f, ccd: true );
+		LooseDebris.Throw( go, model, push, Vector3.Random * 4f, 1.5f, ccd: true );
 	}
 
 	/// <summary>

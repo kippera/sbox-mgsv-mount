@@ -126,9 +126,8 @@ public sealed partial class MgsvUav
 	{
 		var renderer = Renderer;
 		if ( !renderer.IsValid() || renderer.Model is null || renderer.Model.IsError ) return null;
-		// Built disabled, the collider given its model before anything is enabled (see LooseDebris)
+		// A physics prop that doesn't collide with NPCs (it starts inside the UAV's own movement box), thrown up by the blast
 		var go = new GameObject( false, $"{GameObject.Name} (wreck)" ) { NetworkMode = NetworkMode.Object };
-		go.Tags.Add( "debris" );
 		go.WorldTransform = renderer.WorldTransform;
 		var wreck = go.AddComponent<SkinnedModelRenderer>();
 		wreck.Model = renderer.Model;
@@ -136,10 +135,7 @@ public sealed partial class MgsvUav
 		wreck.BodyGroups = renderer.BodyGroups;
 		wreck.MaterialGroup = renderer.MaterialGroup;
 		wreck.Tint = new Color( 0.45f, 0.42f, 0.4f );
-		var shell = go.AddComponent<ModelCollider>();
-		shell.Model = renderer.Model;
-		// Thrown up by the blast; solid once it has cleared the UAV's own movement box (it starts inside it)
-		LooseDebris.Throw( go, shell, GameObject, Vector3.Up * 120f + Vector3.Random.WithZ( 0 ) * 80f, Vector3.Random * 3f, 40f, network: Networking.IsActive );
+		LooseDebris.Throw( go, renderer.Model, Vector3.Up * 120f + Vector3.Random.WithZ( 0 ) * 80f, Vector3.Random * 3f, 40f, network: Networking.IsActive );
 		return go;
 	}
 }
