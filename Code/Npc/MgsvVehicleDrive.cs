@@ -107,6 +107,8 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 	MgsvWalker walker;
 	/// <summary>D-Horse's legs: the controls ride it.</summary>
 	MgsvHorse horse;
+	/// <summary>The Battle Gear's float: the controls drive it.</summary>
+	MgsvBattleGear gear;
 	Vector3 lastPosition;
 
 	protected override void OnStart()
@@ -115,6 +117,7 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 		flight = GetComponent<MgsvHeliFlight>();
 		walker = GetComponent<MgsvWalker>();
 		horse = GetComponent<MgsvHorse>();
+		gear = GetComponent<MgsvBattleGear>();
 		compression = new float[Wheels.Count];
 		roll = new float[Wheels.Count];
 		shown = new float[Wheels.Count];
@@ -207,7 +210,7 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 
 	protected override void OnFixedUpdate()
 	{
-		if ( !Networking.IsHost || !body.IsValid() || body.PhysicsBody is not { } physics || Wheels.Count == 0 && flight is null && walker is null && horse is null ) return;
+		if ( !Networking.IsHost || !body.IsValid() || body.PhysicsBody is not { } physics || Wheels.Count == 0 && flight is null && walker is null && horse is null && gear is null ) return;
 		float dt = Time.Delta;
 		if ( dt <= 0f ) return;
 		if ( flight.IsValid() )
@@ -223,6 +226,11 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 		if ( horse.IsValid() )
 		{
 			Ride( physics, dt );
+			return;
+		}
+		if ( gear.IsValid() )
+		{
+			Hover( physics, dt );
 			return;
 		}
 
@@ -403,6 +411,21 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 		Slip = 0f;
 	}
 
+	/// <summary>Host: the Battle Gear's step: the stick runs it from the view's heading (Run dashes), Duck squats it to fire and back.</summary>
+	void Hover( PhysicsBody physics, float dt )
+	{
+		bool piloted = Driver.IsValid() && sinceInput < 0.5f && !Disabled;
+		gear.Drive( physics, dt, piloted, Disabled, piloted ? inThrottle : 0f, piloted ? inSteer : 0f, piloted ? AimPoint : null,
+			piloted && inBoost, piloted && ( triggers & DescendBit ) != 0 );
+		Running = Seat.IsValid() && Seat.IsOccupied && !Disabled;
+		Rev = Math.Clamp( physics.Velocity.WithZ( 0f ).Length / ( gear.DashSpeed * Metre ), 0f, 1f );
+		Throttle = piloted ? inThrottle : 0f;
+		Steer = piloted ? inSteer : 0f;
+		Horn = false;
+		BrakeLights = false;
+		Slip = 0f;
+	}
+
 	/// <summary>A flat tyre's height, of a whole one's.</summary>
 	const float FlatRadius = 0.72f;
 
@@ -565,7 +588,7 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 		{
 			camActive = false;
 			// In first person, armed: the view is through the primary gun's sight, zoomed, under its reticle
-			if ( driver.IsValid() && !driver.IsProxy && Armed && ( flight.IsValid() || walker.IsValid() ) ) DrawGunHud( camera );
+			if ( driver.IsValid() && !driver.IsProxy && Armed && ( flight.IsValid() || walker.IsValid() || gear.IsValid() ) ) DrawGunHud( camera );
 			else if ( driver.IsValid() && !driver.IsProxy && Armed && Primary is { } gun )
 			{
 				view.Position = gun.SightPosition();

@@ -126,6 +126,10 @@ public sealed class MgsvVehicleSounds : Component, Component.ICollisionListener
 		return true;
 	}
 
+	/// <summary>Host: <see cref="Play(string, Vector3, float, float)"/> on every machine (a round's blast, heard where it lands).</summary>
+	[Rpc.Broadcast( NetFlags.HostOnly | NetFlags.Unreliable )]
+	public static void PlayEverywhere( string eventName, Vector3 position, float volume, float metres ) => Play( eventName, position, volume, metres );
+
 	const int MaxShots = 24;
 	static readonly List<SoundHandle> shots = new();
 

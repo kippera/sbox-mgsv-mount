@@ -50,7 +50,7 @@ internal sealed class WalkerPrefab( VehicleDef def, string modelPath ) : Resourc
 		},
 	};
 
-	static VehicleDef PieceDef( VehicleDef body, string id, string model, bool points ) =>
+	internal static VehicleDef PieceDef( VehicleDef body, string id, string model, bool points ) =>
 		new() { Id = $"{body.Id}_{id}", Code = body.Code, ModelFile = Scenes + model + ".fmdl", ConnectFile = points ? Scenes + model + ".fcnp" : null };
 
 	public static string ResourcePathOf( VehicleDef def ) => $"entities/vehicles/{def.Id}";
@@ -315,7 +315,7 @@ internal sealed class WalkerPrefab( VehicleDef def, string modelPath ) : Resourc
 		}
 	}
 
-	static void Attack( MgsvVehicleGun gun, object[] attack )
+	internal static void Attack( MgsvVehicleGun gun, object[] attack )
 	{
 		gun.Lethal = Number( attack, 1 );
 		int source = Array.FindIndex( attack, v => v is string text && text.StartsWith( "DAM_SOURCE_", StringComparison.Ordinal ) );
@@ -323,6 +323,6 @@ internal sealed class WalkerPrefab( VehicleDef def, string modelPath ) : Resourc
 		gun.VehicleImpact = source >= 0 ? Number( attack, source + 3 ) : Number( attack, 3 );
 	}
 
-	static float Number( object[] row, int i ) => row is not null && i < row.Length && row[i] is double d ? (float)d : 0f;
-	static string Text( object[] row, int i ) => row is not null && i < row.Length && row[i] is string t && t.Length > 0 ? t : null;
+	internal static float Number( object[] row, int i ) => row is not null && i < row.Length && row[i] is double d ? (float)d : 0f;
+	internal static string Text( object[] row, int i ) => row is not null && i < row.Length && row[i] is string t && t.Length > 0 ? t : null;
 }

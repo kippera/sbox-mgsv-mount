@@ -73,6 +73,8 @@ public sealed class MgsvVehicleGun : Component
 	/// <summary>Its own vehicle sounds (Wwise events of the vehicle bank): the shot, the reload after it, the turret turning and stopping.</summary>
 	[Property, Group( "Effects" )] public string ShotEvent { get; set; }
 	[Property, Group( "Effects" )] public string ReloadEvent { get; set; }
+	/// <summary>A Wwise event the round's blast posts where it lands.</summary>
+	[Property, Group( "Effects" )] public string BlastEvent { get; set; }
 	[Property, Group( "Effects" )] public float ReloadDelay { get; set; } = 1.2f;
 	[Property, Group( "Effects" )] public string TurnEvent { get; set; }
 	[Property, Group( "Effects" )] public string TurnStopEvent { get; set; }
@@ -81,6 +83,8 @@ public sealed class MgsvVehicleGun : Component
 	[Property, Group( "Effects" )] public string FireStopEvent { get; set; }
 
 	/// <summary>Where it's turned (degrees from straight ahead, left positive) and elevated (up positive).</summary>
+	/// <summary>Switched away from (the Battle Gear carries more guns than triggers): it neither fires nor shows its crosshair.</summary>
+	[Sync( SyncFlags.FromHost )] public bool Stowed { get; set; }
 	[Sync( SyncFlags.FromHost )] public float Yaw { get; private set; }
 	[Sync( SyncFlags.FromHost )] public float Elevation { get; private set; }
 
@@ -203,7 +207,7 @@ public sealed class MgsvVehicleGun : Component
 		aligned &= MathF.Abs( wantElevation - Elevation ) < 2f;
 		// A soldier at the guns fires only once it's on them, and within reach
 		if ( drive.CrewAiming && ( !aligned || aim.Distance( muzzle ) > MaxRange ) ) return;
-		if ( outOfArc ) return;
+		if ( outOfArc || Stowed ) return;
 
 		if ( salvoLeft > 0 && sinceTube >= SalvoGap ) Tube( drive );
 		else if ( salvoLeft == 0 && drive.TriggerDown( Slot ) && sinceShot >= Interval )
@@ -315,7 +319,7 @@ public sealed class MgsvVehicleGun : Component
 	/// <summary>The driver's crosshair for this gun: where its barrel points, dimmed while it reloads.</summary>
 	public void DrawHud( Painter painter, CameraComponent camera )
 	{
-		if ( !Pose.IsValid() ) return;
+		if ( !Pose.IsValid() || Stowed ) return;
 		var muzzle = Muzzle( out var direction );
 		var trace = Scene.Trace.Ray( muzzle, muzzle + direction * 800f * Metre ).IgnoreGameObjectHierarchy( GameObject.Root ).WithoutTags( "trigger", "playerclip" ).Run();
 		var point = trace.Hit ? trace.HitPosition : trace.EndPosition;

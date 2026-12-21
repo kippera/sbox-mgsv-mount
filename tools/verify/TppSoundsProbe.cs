@@ -202,6 +202,15 @@ public static class TppSoundsProbe
 				Console.WriteLine( $"{game}: tpp sounds: walker feet {e}: {string.Join( ", ", counts )}" );
 			}
 
+		// ... and the Battle Gear's railgun (MgsvBattleGear, BattleGearPrefab): its bank's events by name
+		if ( Env( "TPP_SOUNDS_HOOVES" ) == "1" )
+			foreach ( var e in new[] { "sfx_e_btlg_rgun_fire", "sfx_e_btlg_rgun_ready", "sfx_e_btlg_rgun_hit_impact" } )
+			{
+				var plays = player.Resolve( WwiseBank.Fnv1Lower( e ), null, new Random( 1 ) );
+				if ( plays.Count == 0 ) { Console.WriteLine( $"{game}: tpp sounds: ! battle gear {e} plays nothing" ); failures++; }
+				else Console.WriteLine( $"{game}: tpp sounds: battle gear {e}: {plays.Count} plays" );
+			}
+
 		if ( Env( "TPP_SOUNDS_CLIPS" ) is { } setName ) failures += Clips( game, index, packages, library, player, wwnames, setName, books );
 
 		Console.WriteLine( $"{game}: tpp sounds: {( failures == 0 ? "OK" : failures + " FAILURES" )}" );

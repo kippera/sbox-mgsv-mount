@@ -41,6 +41,8 @@ public sealed class MgsvProjectile : Component
 	/// <summary>The round's effects (.vfx names): its blast, and its trail while it flies.</summary>
 	[Property, Sync] public string BlastEffect { get; set; }
 	[Property, Sync] public string TrailEffect { get; set; }
+	/// <summary>A Wwise event its blast posts where it lands (the Battle Gear's railgun hit), with the effect.</summary>
+	[Property] public string BlastEvent { get; set; }
 
 	/// <summary>
 	/// A vehicle gun's round: what it does to vehicles in its blast, by the game's own vehicle columns of its attack row
@@ -153,6 +155,7 @@ public sealed class MgsvProjectile : Component
 		}
 		if ( Cloud ) UavCloud.Spawn( at, CloudKind, Attacker );
 		MgsvEffects.Broadcast( string.IsNullOrEmpty( BlastEffect ) ? MgsvEffects.GrenadeBlast : BlastEffect, at, Rotation.FromYaw( Game.Random.Float( 0f, 360f ) ) );
+		if ( !string.IsNullOrEmpty( BlastEvent ) ) MgsvVehicleSounds.PlayEverywhere( BlastEvent, at, 1f, 300f );
 		// Heard like a gunshot by the soldiers around
 		foreach ( var soldier in Scene.GetAllComponents<MgsvSoldier>() )
 			if ( soldier.Health > 0 && soldier.Phase < SoldierPhase.Evasion && soldier.WorldPosition.Distance( at ) < 60f * SoldierSettings.Metre )
@@ -180,6 +183,7 @@ public sealed class MgsvProjectile : Component
 		round.VehicleDamage = gun.VehicleDamage;
 		round.VehicleImpact = gun.VehicleImpact;
 		round.BlastEffect = gun.BlastEffect;
+		round.BlastEvent = gun.BlastEvent;
 		round.TrailEffect = gun.TrailEffect;
 		round.Attacker = attacker;
 		go.NetworkSpawn();

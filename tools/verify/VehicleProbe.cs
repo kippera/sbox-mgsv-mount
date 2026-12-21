@@ -229,6 +229,31 @@ public static class VehicleProbe
 					+ $"sounds [{string.Join( " ", clip.Sounds.Select( x => x.AnimEvent ?? x.WwiseEvent.ToString() ).Distinct() )}]" );
 			}
 		}
+		// Battle Gear: the hangar's finished model cut into hull, turret and railgun (BattleGearParts), the hull's boxes, its rows
+		if ( Read( BattleGearParts.Model ) is not { } btgBytes ) Fail( "battle gear: no model" );
+		else
+		{
+			var whole = PropBuilder.Build( FmdlFile.Read( btgBytes, FmdlNames.CreateDefault() ) );
+			var parts = BattleGearParts.Split( whole );
+			int pieces = PropSplit.CountPieces( whole );
+			string[] partNames = { "hull", "turret", "railgun" };
+			for ( int i = 0; i < parts.Length; i++ )
+			{
+				if ( parts[i].TriangleCount == 0 ) Fail( $"battle gear: its {partNames[i]} is empty" );
+				Console.WriteLine( $"{game}: vehicles: battle gear {partNames[i]}: {parts[i].TriangleCount} triangles in {parts[i].Batches.Count} batches, box {parts[i].Min} .. {parts[i].Max} (about its pivot)" );
+			}
+			if ( parts.Sum( p => p.TriangleCount ) != whole.TriangleCount ) Fail( $"battle gear: parts have {parts.Sum( p => p.TriangleCount )} triangles of {whole.TriangleCount}" );
+			// The railgun reaches ahead well past the hull: about 4.7 m from its trunnion, and nothing of it behind 2 m
+			if ( parts[BattleGearParts.Barrel].TriangleCount > 0 && ( parts[BattleGearParts.Barrel].Max.X < 4f * 39.37f || parts[BattleGearParts.Barrel].Min.X < -2.2f * 39.37f ) )
+				Fail( $"battle gear: the railgun's box {parts[BattleGearParts.Barrel].Min} .. {parts[BattleGearParts.Barrel].Max} isn't the gun's" );
+			var boxes = BattleGearParts.HullBoxes( parts[BattleGearParts.Hull] );
+			if ( boxes.Count != 5 ) Fail( $"battle gear: {boxes.Count} hull boxes, not 5" );
+			Console.WriteLine( $"{game}: vehicles: battle gear: {whole.TriangleCount} triangles, {pieces} loose pieces; hull boxes {string.Join( "; ", boxes.Select( b => $"{b.Min} .. {b.Max}" ) )}" );
+			foreach ( var row in new[] { "ATK_BattleGear_RailGun", "ATK_WalkerGear_MiniGun", "ATK_WalkerGear_Missile" } )
+				if ( !tables.Damage.ContainsKey( row ) ) Fail( $"battle gear: no attack row {row}" );
+			foreach ( var row in new[] { "BL_mgm0_mgun0", "BL_mgm0_ammo0" } )
+				if ( tables.Row( "bullet", row ) is null ) Fail( $"battle gear: no bullet row {row}" );
+		}
 		// VEHICLES_HORSE_CLIPS=file: every adsn clip path listed decoded on the D-Horse (hrs0), its pace and the sounds it posts
 		if ( Environment.GetEnvironmentVariable( "VEHICLES_HORSE_CLIPS" ) is { } horseFile && System.IO.File.Exists( horseFile ) && horses.FirstOrDefault() is { } anyHorse )
 		{
