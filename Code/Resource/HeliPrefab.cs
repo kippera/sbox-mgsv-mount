@@ -72,6 +72,7 @@ internal sealed class HeliPrefab( VehicleDef def, string modelPath ) : ResourceL
 			string model = VehicleLoader.ResourcePathOf( def ), prefab = ResourcePathOf( def );
 			if ( !taken.Add( model + ".vmdl" ) || !taken.Add( prefab + ".prefab" ) ) continue;
 			context.Add( ResourceType.Model, model, new VehicleLoader( def ) { Flags = ResourceFlags.DeveloperOnly } );
+			VehicleCollisionLoader.Register( mount, context, taken, model );
 			if ( def.Code == "uth" )
 				foreach ( var (id, file) in Pieces )
 				{
@@ -144,7 +145,7 @@ internal sealed class HeliPrefab( VehicleDef def, string modelPath ) : ResourceL
 		renderer.CreateBoneObjects = false;
 		renderer.UseAnimGraph = false;
 		var pose = go.AddComponent<MgsvVehiclePose>();
-		VehiclePrefab.Colliders( go, VehicleLoader.RigOf( model ), model );
+		VehiclePrefab.Colliders( go, VehicleLoader.RigOf( model ), model, bodyPath: modelPath );
 		var body = go.AddComponent<Rigidbody>();
 		body.MassOverride = stats.Item4;
 		body.EnhancedCcd = true;
@@ -304,8 +305,8 @@ internal sealed class HeliPrefab( VehicleDef def, string modelPath ) : ResourceL
 			var sit = new GameObject( go, true, label + " sit" );
 			sit.LocalTransform = new global::Transform( place.Position - Vector3.Up * 4f, Rotation.FromYaw( place.Rotation.Yaw() ) );
 			var chair = sit.AddComponent<BaseChair>();
-			// Hands on the controls: the player's own weapon is put away (the game has no shooting from a seat)
-			chair.AllowWeapons = false;
+			// The pilot's hands are on the controls (his weapon is put away); passengers keep theirs out
+			chair.AllowWeapons = !pilot;
 			allSeats.Add( chair );
 			var eye = new GameObject( sit, true, "eye" );
 			eye.LocalPosition = new Vector3( 0f, 0f, 30f );

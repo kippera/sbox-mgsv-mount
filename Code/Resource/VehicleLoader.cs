@@ -50,6 +50,13 @@ internal sealed class VehicleLoader( VehicleDef def ) : ResourceLoader<FoxMount>
 		/// BoxColliders (as the UAV's hull is): a skinned model's own collision doesn't hold on its rigidbody.
 		/// </summary>
 		public readonly List<(Vector3 Centre, Vector3 Extents, Rotation Turn)> Boxes = new();
+		/// <summary>
+		/// Its shape as convex hulls, one per loose piece of the body (hollow ones halved: <see cref="PieceHulls"/>), and its
+		/// exact surface for bullets: what <see cref="VehicleCollisionLoader"/> makes its bone-less collision model of.
+		/// </summary>
+		public readonly List<List<Vector3>> Hulls = new();
+		public List<Vector3> TracePoints = new();
+		public List<int> TraceIndices = new();
 	}
 
 	static readonly Dictionary<string, Rig> rigs = new( StringComparer.OrdinalIgnoreCase );
@@ -226,12 +233,23 @@ internal sealed class VehicleLoader( VehicleDef def ) : ResourceLoader<FoxMount>
 			rig.Boxes.Add( Around( geometry.SolidPoints.Select( ToEngine ), 1f ) );
 		}
 		if ( geometry.SolidIndices.Count > 0 ) builder.AddTraceMesh( geometry.SolidPoints.Select( ToEngine ).ToList(), geometry.SolidIndices );
+		// Wheeled and tracked bodies, helicopters and fitted turrets: their pieces' hulls, for the collision model
+		if ( def.GameRig is null )
+		{
+			try
+			{
+				foreach ( var piece in PieceHulls.ForVehicle( def, geometry ) ) rig.Hulls.Add( piece.Select( ToEngine ).ToList() );
+			}
+			catch ( Exception e ) { Log.Warning( e, $"{Host.LogName}: vehicle {def.Id}: couldn't cut its collision into pieces; it collides as boxes" ); }
+			rig.TracePoints = geometry.SolidPoints.Select( ToEngine ).ToList();
+			rig.TraceIndices = geometry.SolidIndices.ToList();
+		}
 
 		lock ( rigs ) rigs[Path] = rig;
 		var result = builder.Create();
 		foreach ( var problem in problems.Distinct().Take( 8 ) ) Log.Warning( $"{Host.LogName}: vehicle {def.Id}: {problem}" );
 		Log.Info( $"{Host.LogName}: vehicle {def.Id} built in {timer.ElapsedMilliseconds} ms: {count} bones, {def.Wheels.Count} wheels, "
-			+ $"{geometry.Batches.Count} meshes, {rig.Points.Count} points, {def.Boxes.Count} boxes, {def.Mass:0} kg"
+			+ $"{geometry.Batches.Count} meshes, {rig.Points.Count} points, {def.Boxes.Count} boxes, {rig.Hulls.Count} piece hulls, {def.Mass:0} kg"
 			+ ( baked > 0 ? $", {baked} animations ({string.Join( ", ", clips.Select( c => $"{c.Name} = {c.Source.Substring( c.Source.LastIndexOf( '#' ) + 1 )}" ) )})" : "" ) );
 		return result;
 	}

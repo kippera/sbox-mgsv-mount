@@ -632,8 +632,11 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
   and APE T-41LV (4WDs), Zi-GRA 6T and BOAR-53CT (trucks), ZHUK BR-3 and ZHUK RS-ZO, STOUT IFV-SC and STOUT IFV-FS
   (APCs), and TT77 NOSOROG and M84A MAGLOADER (tanks).
   - Each is the body's model with its bones under the files' names and every connection point of its `.fcnp` as an
-    attachment. It collides as the `.ph` boxes (box colliders on the body: a skinned model's own collision doesn't hold on
-    a rigid body), with the `.ph` mass and centre of mass. The STOUTs' turrets and the
+    attachment. It collides as its own shape: a convex hull per loose piece of the body (panels, cab, seats, the bed;
+    a hollow piece is halved across whichever axis leaves least hull, again while it's hollow, so an open tub or a bed
+    isn't filled in), leaving out the wheels, the gun barrels and anything below the axles (`PieceHulls`), with the
+    body's exact surface for bullets. That's a bone-less collision model of its own (`VehicleCollisionLoader`): a
+    skinned model's own collision doesn't hold on a rigid body. The `.ph` gives the mass and centre of mass. The STOUTs' turrets and the
     ZHUK RS-ZO's rocket pod are rigged models of their own, fitted at their points. Wheels, turrets and barrels are
     posed bone by bone (`MgsvVehiclePose`), each bone under its parent, so a turret takes its barrel, hatches and the
     seats on them round with it.
@@ -647,7 +650,7 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
   - Tanks drive their two tracks apart to steer, and turn on the spot.
   - Seats are the `CNP_ppos_*` points. The one nearest the steering wheel drives; the rest ride. Looking at the body
     and pressing Use takes the free seat nearest the look (`MgsvVehicleSeats`); each seat's chair counts only whoever
-    sits in it. Seated, your own weapon is put away (no shooting from a seat, as in the game). Forward/back and
+    sits in it. At the wheel your own weapon is put away; passengers keep theirs out and can shoot. Forward/back and
     left/right drive, Jump is the handbrake, Run boosts, Reload sounds the horn, the flashlight key switches the lights.
     In third person a chase camera follows.
   - Damage: life and resistance are the game's (body life 2300 for the 4WDs and trucks, 2800 for the APCs, 4500 for
@@ -712,8 +715,8 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
     with a minigun (`uth0_mgun0`) at each, and the stub wings (`uth0_wepn0`) with a rocket pod (`uth0_rckt0`) at
     each of their four stations.
   - The rotors spin on their bones about their blur effects' points (`CNP_roter_f`/`_b`); the Krokodil's tail has two
-    bones at its hub, both turned. The body collides as seven boxes along its length, round what the rotors don't
-    carry.
+    bones at its hub, both turned. The body collides as a hull per loose piece of what the rotors don't carry, as
+    the ground vehicles do.
   - Flight is ours, after Rust's helicopters (as the Rust Vehicles addon flies them); the game keeps its own in the
     executable. The rotor takes 5 s to run up once someone's at the controls and runs down without them. Its thrust
     is along the body's up: enough to hold the height, more to climb, less to sink. Tilted, part of it pushes the

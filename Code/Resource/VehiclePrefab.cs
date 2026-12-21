@@ -60,6 +60,7 @@ internal sealed class VehiclePrefab( VehicleDef def, string modelPath ) : Resour
 			string model = VehicleLoader.ResourcePathOf( def ), prefab = ResourcePathOf( def );
 			if ( !taken.Add( model + ".vmdl" ) || !taken.Add( prefab + ".prefab" ) ) continue;
 			context.Add( ResourceType.Model, model, new VehicleLoader( def ) { Flags = ResourceFlags.DeveloperOnly } );
+			VehicleCollisionLoader.Register( mount, context, taken, model );
 			// Turrets and launchers fitted on it: rigged models of their own, so their guns turn
 			for ( int i = 0; i < def.Attachments.Count; i++ )
 			{
@@ -69,6 +70,7 @@ internal sealed class VehiclePrefab( VehicleDef def, string modelPath ) : Resour
 				fitted.Weapons.AddRange( part.Weapons );
 				string fittedPath = VehicleLoader.ResourcePathOf( fitted );
 				if ( taken.Add( fittedPath + ".vmdl" ) ) context.Add( ResourceType.Model, fittedPath, new VehicleLoader( fitted ) { Flags = ResourceFlags.DeveloperOnly } );
+				VehicleCollisionLoader.Register( mount, context, taken, fittedPath );
 			}
 			WeaponTables tables;
 			lock ( WeaponModels.TablesByMount ) WeaponModels.TablesByMount.TryGetValue( mount.Ident, out tables );
@@ -113,7 +115,7 @@ internal sealed class VehiclePrefab( VehicleDef def, string modelPath ) : Resour
 		renderer.CreateBoneObjects = false;
 		renderer.UseAnimGraph = false;
 		var pose = go.AddComponent<MgsvVehiclePose>();
-		Colliders( go, rig, model );
+		Colliders( go, rig, model, bodyPath: modelPath );
 		var body = go.AddComponent<Rigidbody>();
 		body.MassOverride = def.Mass > 0 ? def.Mass : 1000f;
 		body.EnhancedCcd = true;
@@ -196,8 +198,8 @@ internal sealed class VehiclePrefab( VehicleDef def, string modelPath ) : Resour
 			var sit = new GameObject( go, true, ( driver ? "driver" : key ) + " sit" );
 			sit.LocalTransform = new global::Transform( place.Position - Vector3.Up * 4f, Rotation.FromYaw( place.Rotation.Yaw() ) );
 			var chair = sit.AddComponent<BaseChair>();
-			// Hands on the controls: the player's own weapon is put away (the game has no shooting from a seat)
-			chair.AllowWeapons = false;
+			// The driver's hands are on the controls (his weapon is put away); passengers keep theirs out
+			chair.AllowWeapons = !driver;
 			// A seat on a turret's hatch turns with it
 			if ( rig is not null && rig.PointBones.TryGetValue( key, out var seatOn ) && rig.Order.Count > 0 && !string.Equals( seatOn.Bone, rig.Order[0].Name, StringComparison.OrdinalIgnoreCase ) )
 			{
@@ -235,7 +237,8 @@ internal sealed class VehiclePrefab( VehicleDef def, string modelPath ) : Resour
 			var part = def.Attachments[i];
 			if ( part.ModelFile is null ) continue;
 			var fittedDef = new VehicleDef { Id = $"{def.Id}_fit{i}", Code = def.Code };
-			var partModel = Model.Load( $"mount://{Host.Ident}/{VehicleLoader.ResourcePathOf( fittedDef )}.vmdl" );
+			string partPath = $"mount://{Host.Ident}/{VehicleLoader.ResourcePathOf( fittedDef )}.vmdl";
+			var partModel = Model.Load( partPath );
 			if ( partModel is null || partModel.IsError ) continue;
 			var place = rig is not null && part.BodyPoint is not null && rig.Points.TryGetValue( part.BodyPoint, out var p ) ? p : new global::Transform( Vector3.Up * ( rig?.GroundOffset ?? 0f ) );
 			// Both models were raised to stand on their lowest point: the fitted one's own lift comes off again
@@ -247,7 +250,7 @@ internal sealed class VehiclePrefab( VehicleDef def, string modelPath ) : Resour
 			look.BodyGroups = partModel.Parts.DefaultMask;
 			look.UseAnimGraph = false;
 			var fittedPose = fitted.AddComponent<MgsvVehiclePose>();
-			Colliders( fitted, VehicleLoader.RigOf( partModel ), partModel );
+			Colliders( fitted, VehicleLoader.RigOf( partModel ), partModel, bodyPath: partPath );
 			poses.Add( fittedPose );
 		}
 		Guns( go, poses );
@@ -442,12 +445,23 @@ internal sealed class VehiclePrefab( VehicleDef def, string modelPath ) : Resour
 	}
 
 	/// <summary>
-	/// What a vehicle's body collides as: its rig's boxes (<see cref="VehicleLoader.Rig.Boxes"/>) as BoxColliders, the
-	/// level ones on the object itself (so looking at it finds its seat), turned ones on children. A skinned model's own
-	/// collision (ModelCollider) doesn't hold on a rigidbody: the player walked through all but the seats' boxes.
+	/// What a vehicle's body collides as: its pieces' hulls and exact surface, from its bone-less collision model
+	/// (<see cref="VehicleCollisionLoader"/>), when it has one; else its rig's boxes (<see cref="VehicleLoader.Rig.Boxes"/>:
+	/// a walker's or the horse's body above the knees) as BoxColliders, the level ones on the object itself (so looking at
+	/// it finds its seats), turned ones on children. A skinned model's own collision doesn't hold on a rigid body: the
+	/// player walked through all but the seats' boxes.
 	/// </summary>
-	internal static void Colliders( GameObject go, VehicleLoader.Rig rig, Model model, string surface = "metal" )
+	internal static void Colliders( GameObject go, VehicleLoader.Rig rig, Model model, string surface = "metal", string bodyPath = null )
 	{
+		if ( rig is { Hulls.Count: > 0 } && bodyPath is not null && bodyPath.EndsWith( ".vmdl", StringComparison.OrdinalIgnoreCase ) )
+		{
+			var shape = Model.Load( VehicleCollisionLoader.ResourcePathOf( bodyPath[..^5] ) + ".vmdl" );
+			if ( shape is { IsError: false } && shape.Physics?.Parts?.Count > 0 )
+			{
+				go.AddComponent<ModelCollider>().Model = shape;
+				return;
+			}
+		}
 		var boxes = rig?.Boxes is { Count: > 0 } known ? known : new List<(Vector3 Centre, Vector3 Extents, Rotation Turn)> { (model.Bounds.Center, model.Bounds.Extents, Rotation.Identity) };
 		var material = Surface.FindByName( surface );
 		int n = 0;

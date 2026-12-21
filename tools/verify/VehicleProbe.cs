@@ -307,6 +307,9 @@ public static class VehicleProbe
 				Console.WriteLine( $"      box {c - s} .. {c + s}" );
 			}
 			foreach ( var b in geometry.Bones.Where( b => b.Name != null ) ) Console.WriteLine( $"      bone {b.Name} at {b.Position}" );
+			var hulls = PieceHulls.ForVehicle( fit, geometry );
+			Console.WriteLine( $"{game}: vehicles: fit {fit.Id}: {hulls.Count} piece hulls" );
+			foreach ( var h in hulls ) Console.WriteLine( $"      hull {h.Length} corners {h.Aggregate( System.Numerics.Vector3.Min )} .. {h.Aggregate( System.Numerics.Vector3.Max )}" );
 		}
 		foreach ( var piece in new[] { "mgm0_mgun0_def", "mgm0_towm0_def", "mgm1_shed0_def", "mgm0_sids0_def", "mgm0_sids1_def", "mgm1_head0_def", "mgm1_rarm0_def" } )
 		{
