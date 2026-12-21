@@ -114,10 +114,15 @@ public static class WeaponProbe
 				var at = ( Env( "WEAPONS_ARMS_FRAME" ) ?? "fire:0" ).Split( ':' );
 				var clip = at[0] == "reload" && clips.Reload != null ? clips.Reload : clips.Fire;
 				int frame = at.Length > 1 && int.TryParse( at[1], out int f ) ? f : 0;
-				var grip = PlayerArms.GripInHand( geometry, clips.Fire, out float sideways );
-				Console.WriteLine( $"{game}: weapons: arms {family.Key}: grip {sideways:0.00} in left of the hand's line" );
-				PlayerArms.ViewPlace( geometry, clips.Fire, grip, out var resting );
-				var place = PlayerArms.ViewShift( resting ).Then( PlayerArms.ViewPlace( geometry, clip, grip, out _ ) );
+				// WEAPONS_ARMS_NUDGE=forward,left,up: try another GripNudge (inches)
+				var nudge = PlayerArms.GripNudge;
+				if ( Env( "WEAPONS_ARMS_NUDGE" ) is { } nudged && nudged.Split( ',' ) is { Length: 3 } n3 )
+					nudge = new System.Numerics.Vector3( float.Parse( n3[0], System.Globalization.CultureInfo.InvariantCulture ), float.Parse( n3[1], System.Globalization.CultureInfo.InvariantCulture ), float.Parse( n3[2], System.Globalization.CultureInfo.InvariantCulture ) );
+				var centred = PlayerArms.GripInHand( geometry, clips.Fire, out float sideways );
+				var grip = PlayerArms.GripInHand( geometry, clips.Fire, nudge, out _ );
+				Console.WriteLine( $"{game}: weapons: arms {family.Key}: grip {sideways:0.00} in left of the hand's line, nudged {nudge}" );
+				PlayerArms.ViewPlace( geometry, clips.Fire, centred, out var resting );
+				var place = PlayerArms.ViewShift( resting ).Then( PlayerArms.ViewPlace( geometry, clip, centred, out _ ) );
 				var pose = new CharacterPose( geometry, clip, CharacterPose.RootMotion.Keep );
 				var locals = new BoneTransform[geometry.Bones.Count];
 				PlayerArms.Frame( pose, frame, place, PlayerArms.Twins( geometry ), locals );

@@ -347,11 +347,20 @@ namespace FoxEngine.Formats
 		/// centre of the right hand's skin, across the gun). Without it the grip sits at the hand bone's line, about an inch
 		/// right of the fingers' middle, which shows in first person. Returns <see cref="GunInHand"/> when it can't measure.
 		/// </summary>
-		public static BoneTransform GripInHand( CharacterGeometry geometry, AnimationClip clip, out float sideways )
+		public static BoneTransform GripInHand( CharacterGeometry geometry, AnimationClip clip, out float sideways ) => GripInHand( geometry, clip, Vector3.Zero, out sideways );
+
+		/// <summary>
+		/// The gun moved further in the hand than the game puts it (forward, left, up; inches, the gun's own axes), the
+		/// arms staying where they are: first person shows the gun a little ahead and above where the hand alone puts it.
+		/// </summary>
+		public static readonly Vector3 GripNudge = new Vector3( 1.5f, 0f, 1f );
+
+		/// <summary><see cref="GripInHand(CharacterGeometry, AnimationClip, out float)"/> plus <paramref name="nudge"/> along the gun's axes.</summary>
+		public static BoneTransform GripInHand( CharacterGeometry geometry, AnimationClip clip, Vector3 nudge, out float sideways )
 		{
 			sideways = 0;
 			int hand = geometry.FindBone( RightHand );
-			if ( hand < 0 ) return GunInHand;
+			if ( hand < 0 ) return GunInHand.Then( new BoneTransform( nudge, Quaternion.Identity ) );
 			var model = new CharacterPose( geometry, clip, CharacterPose.RootMotion.Keep ).Model( 0 );
 			var toGun = Inverse( model[hand].Then( GunInHand ) );
 			var handBones = new bool[geometry.Bones.Count];
@@ -372,10 +381,9 @@ namespace FoxEngine.Formats
 					count++;
 				}
 			}
-			if ( count < 50 ) return GunInHand;
-			sideways = Math.Clamp( (float)( sum / count ), -2f, 2f );
-			// Along the gun's own left (+Y), in the hand's space
-			return GunInHand.Then( new BoneTransform( new Vector3( 0, sideways, 0 ), Quaternion.Identity ) );
+			if ( count >= 50 ) sideways = Math.Clamp( (float)( sum / count ), -2f, 2f );
+			// Along the gun's own axes (left is +Y), in the hand's space
+			return GunInHand.Then( new BoneTransform( new Vector3( nudge.X, sideways + nudge.Y, nudge.Z ), Quaternion.Identity ) );
 		}
 
 		/// <summary>Between the eyes, in a model pose (s&amp;box space).</summary>

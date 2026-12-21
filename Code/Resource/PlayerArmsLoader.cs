@@ -129,9 +129,12 @@ internal sealed class PlayerArmsLoader( string family, bool cocking ) : Resource
 		idle.Name = Idle;
 		var placed = new List<string>();
 		var twins = PlayerArms.Twins( geometry );
-		var grip = PlayerArms.GripInHand( geometry, idle, out float sideways );
+		// The arms are placed by where the hand puts the gun; then the gun alone moves by the nudge
+		var centred = PlayerArms.GripInHand( geometry, idle, out float sideways );
+		PlayerArms.ViewPlace( geometry, idle, centred, out var unmoved );
+		var shift = PlayerArms.ViewShift( unmoved );
+		var grip = PlayerArms.GripInHand( geometry, idle, PlayerArms.GripNudge, out _ );
 		PlayerArms.ViewPlace( geometry, idle, grip, out var resting );
-		var shift = PlayerArms.ViewShift( resting );
 		lock ( restingGuns ) restingGuns[$"mount://{Host.Ident}/{PathFor( family )}"] = (AnimationBaker.ToEngine( shift.Then( resting ) ), AnimationBaker.ToEngine( grip ));
 		foreach ( var clip in new[] { idle, clips.Fire, clips.Reload } )
 		{

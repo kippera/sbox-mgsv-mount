@@ -86,16 +86,80 @@ public sealed class MgsvGun : BaseCombatWeapon
 			var aim = new global::Transform( new Vector3( MathF.Max( restingGun.Position.x, 4f ), 0f, EyeOffset.z ) );
 			var turn = aim.Rotation * restingGun.Rotation.Inverse;
 			var shift = aim.Position - turn * restingGun.Position;
-			viewRig.LocalPosition = Vector3.Lerp( Vector3.Zero, shift, t );
-			viewRig.LocalRotation = Rotation.Slerp( Rotation.Identity, turn, t );
+			var sway = Sway( t );
+			viewRig.LocalPosition = Vector3.Lerp( Vector3.Zero, shift, t ) + sway.Position;
+			viewRig.LocalRotation = sway.Rotation * Rotation.Slerp( Rotation.Identity, turn, t );
 			viewRig.Enabled = !scoped;
 			UpdateArms();
 		}
 		else if ( viewGun.IsValid() )
 		{
-			viewGun.LocalPosition = Vector3.Lerp( HipOffset, EyeOffset, t );
+			var sway = Sway( t );
+			viewGun.LocalPosition = Vector3.Lerp( HipOffset, EyeOffset, t ) + sway.Position;
+			viewGun.LocalRotation = sway.Rotation;
 			viewGun.Enabled = !scoped;
 		}
+	}
+
+	// View sway: how far into the walk cycle, the look lag, the landing dip and the last eye angles
+	float bobCycle, bobAmount;
+	Angles lookLag, lastEyes;
+	Vector3 landDip, landDipSpeed;
+	bool hadEyes, wasAirborne;
+	float fallSpeed;
+
+	[ConVar( "mgsv_gun_sway", Help = "How much the MGSV guns sway in first person (0 off, 1 normal)" )]
+	public static float SwayScale { get; set; } = 1f;
+
+	/// <summary>
+	/// The gun's motion in view on top of the game's clips (engine units and degrees, view space): breathing at rest, a
+	/// figure-eight bob walking and running, a lag behind the look, a lift in the air and a dip on landing. Raised to
+	/// the eye (<paramref name="raised"/> 1) it all but stops, so the sights hold still.
+	/// </summary>
+	global::Transform Sway( float raised )
+	{
+		if ( Holder is not PlayerController pc || SwayScale <= 0f ) return global::Transform.Zero;
+		float dt = MathF.Min( Time.Delta, 0.1f );
+		float scale = SwayScale * MathX.Lerp( 1f, 0.12f, raised );
+
+		// Walking and running: the bob grows with speed on the ground
+		var flat = pc.Velocity.WithZ( 0f );
+		float speed = MathF.Min( flat.Length / 250f, 1.6f );
+		bobAmount = MathX.Approach( bobAmount, pc.IsAirborne ? 0f : speed, dt * 4f );
+		bobCycle += dt * ( 4.5f + 5f * bobAmount ) * ( bobAmount > 0.02f ? 1f : 0f );
+		float bobSide = MathF.Sin( bobCycle ) * 0.55f * bobAmount;
+		float bobUp = -MathF.Abs( MathF.Cos( bobCycle ) ) * 0.45f * bobAmount;
+
+		// Breathing at rest
+		float now = Time.Now;
+		float breath = 1f - MathF.Min( bobAmount, 1f ) * 0.7f;
+		float breathUp = MathF.Sin( now * 1.3f ) * 0.12f * breath;
+		float breathSide = MathF.Sin( now * 0.7f ) * 0.08f * breath;
+
+		// Looking around: the gun trails the turn a little, then catches up
+		var eyes = pc.EyeAngles;
+		if ( hadEyes )
+		{
+			float yaw = MathX.DeltaDegrees( lastEyes.yaw, eyes.yaw ), pitch = MathX.DeltaDegrees( lastEyes.pitch, eyes.pitch );
+			lookLag.yaw = Math.Clamp( lookLag.yaw - yaw * 0.35f, -4f, 4f );
+			lookLag.pitch = Math.Clamp( lookLag.pitch - pitch * 0.35f, -4f, 4f );
+		}
+		lastEyes = eyes;
+		hadEyes = true;
+		lookLag = Angles.Lerp( lookLag, Angles.Zero, MathF.Min( dt * 8f, 1f ) );
+
+		// In the air: rises with a jump and sinks falling; landing, a dip that springs back
+		bool airborne = pc.IsAirborne;
+		float lift = airborne ? Math.Clamp( pc.Velocity.z / 300f, -1f, 1f ) * -0.8f : 0f;
+		if ( airborne ) fallSpeed = MathF.Max( -pc.Velocity.z, 0f );
+		if ( wasAirborne && !airborne ) landDipSpeed += new Vector3( 0f, 0f, -Math.Clamp( fallSpeed, 150f, 700f ) / 15f );
+		wasAirborne = airborne;
+		landDipSpeed += -landDip * 120f * dt - landDipSpeed * 12f * dt;
+		landDip += landDipSpeed * dt;
+
+		var position = new Vector3( -bobAmount * 0.3f, bobSide + breathSide, bobUp + breathUp + lift ) + landDip;
+		var rotation = Rotation.From( lookLag.pitch + bobUp * 2f + lift * 2f, lookLag.yaw + bobSide * 2.5f, bobSide * 3f );
+		return new global::Transform( position * scale, Rotation.Slerp( Rotation.Identity, rotation, scale ) );
 	}
 
 	/// <summary>The arms' clip: the reload as it starts (fitted to its time), back to the aim when a shot or reload ends.</summary>
