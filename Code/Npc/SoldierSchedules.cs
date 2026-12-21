@@ -24,6 +24,58 @@ public sealed class SoldierPostSchedule : BaseSchedule
 	}
 }
 
+/// <summary>What a calm soldier does: stand guard at his post, or patrol.</summary>
+public enum SoldierDuty { Auto, Sentry, Patrol }
+
+/// <summary>
+/// On patrol: walks to the next point of his route (or, with none, a random reachable point round his post, as the
+/// game's soldiers walk their routes between stops), then stops there a few seconds facing the way he came in, now and
+/// then playing an idle routine. On caution he walks at the ready.
+/// </summary>
+public sealed class SoldierPatrolSchedule : BaseSchedule
+{
+	public override int Priority => SchedulePriorities.Idle;
+	public override bool Interruptible => false;
+
+	protected override void OnStart()
+	{
+		if ( Npc is not MgsvSoldier soldier ) return;
+		var point = Next( soldier );
+		float speed = soldier.Phase >= SoldierPhase.Caution ? soldier.CautionSpeed : soldier.WalkSpeed;
+		if ( point is { } to && to.Distance( soldier.WorldPosition ) > 40f )
+		{
+			var heading = ( to - soldier.WorldPosition ).WithZ( 0 ).Normal;
+			AddTask( new MoveToTask( to, 16f ) { Speed = speed } );
+			AddTask( new SoldierFaceTask { Direction = heading } );
+		}
+		AddTask( new WaitTask( Game.Random.Float( SoldierSettings.PatrolPause * 0.5f, SoldierSettings.PatrolPause * 1.5f ) ) );
+		if ( soldier.RoutineDue() ) AddTask( new SoldierRoutineTask() );
+	}
+
+	/// <summary>The next route point, or a wander point 5 m or more away within the patrol radius of his post.</summary>
+	static Vector3? Next( MgsvSoldier soldier )
+	{
+		var route = soldier.PatrolRoute;
+		if ( route is { Count: > 0 } )
+		{
+			for ( int tries = 0; tries < route.Count; tries++ )
+			{
+				var point = route[soldier.RouteIndex % route.Count];
+				soldier.RouteIndex = ( soldier.RouteIndex + 1 ) % route.Count;
+				if ( point.IsValid() ) return soldier.Scene.NavMesh.GetClosestPoint( point.WorldPosition ) ?? point.WorldPosition;
+			}
+			return null;
+		}
+		float metre = SoldierSettings.Metre;
+		for ( int tries = 0; tries < 6; tries++ )
+		{
+			if ( soldier.Scene.NavMesh.GetRandomPoint( soldier.Post, SoldierSettings.PatrolRadius * metre ) is not Vector3 point ) continue;
+			if ( point.Distance( soldier.WorldPosition ) >= 5f * metre ) return point;
+		}
+		return soldier.Post;
+	}
+}
+
 /// <summary>
 /// One of the game's idle routines at his post: a one-shot (a stretch, wiping his brow...), or a start, a loop he keeps
 /// up for a while and an end (smoking, shading his eyes to look out). Anything that ends the schedule (a noise, a

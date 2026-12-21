@@ -78,6 +78,15 @@ public static class SoldierSettings
 	[ConVar( "mgsv_ai_squads", Help = "MGSV soldiers form squads with a leader, cover, flanking and fire discipline" )]
 	public static bool Squads { get; set; } = true;
 
+	[ConVar( "mgsv_ai_patrol_chance", Help = "Chance (0-1) a spawning MGSV soldier set to Auto duty patrols rather than stands guard" )]
+	public static float PatrolChance { get; set; } = 0.6f;
+
+	[ConVar( "mgsv_ai_patrol_radius", Help = "Metres round his post an MGSV soldier with no route wanders on patrol" )]
+	public static float PatrolRadius { get; set; } = 20f;
+
+	[ConVar( "mgsv_ai_patrol_pause", Help = "Average seconds an MGSV soldier stops at each patrol point" )]
+	public static float PatrolPause { get; set; } = 6f;
+
 	[ConVar( "mgsv_ai_bound_after", Help = "Seconds an MGSV soldier fights from cover before bounding to cover nearer the enemy" )]
 	public static float BoundAfter { get; set; } = 6f;
 

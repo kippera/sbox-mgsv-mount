@@ -256,6 +256,12 @@ clamped and smoothed. Console: `mgsv_ai_aim 0|1`, `mgsv_ai_strafe 0|1`, `mgsv_ai
 
 Crouching and idling (built 2026-12-20, not yet seen in s&box): TPP soldiers crouch-walk (`enetasr_q_rdy_wlk_lp`)
 into cover within 5 m and back down from a peek; further, or in GZ (which has no crouched walk), they stand to move.
+Patrols (built 2026-12-21, not yet seen in s&box): a soldier's Duty (inspector, Patrol group) is Sentry (stands his
+post, as before), Patrol, or Auto, which patrols at `mgsv_ai_patrol_chance` (0.6). A patroller walks his
+PatrolRoute's points in order, round and round, or with none wanders between random reachable points within
+`mgsv_ai_patrol_radius` metres (20) of where he was put, stopping about `mgsv_ai_patrol_pause` seconds (6) at each;
+on caution he walks at the ready. The game's own routes live in its maps, which s&box maps don't have.
+
 At his post a relaxed soldier now and then plays one of the game's idle routines (`pat_idl_act_*`: smoking, shading
 his eyes, stretching, rubbing his neck, wiping his brow, a yawn, checking his rifle or his watch, getting his breath
 back); any alarm breaks it off. TPP only (GZ's soldiers have none). The names are read off the poses. The game has

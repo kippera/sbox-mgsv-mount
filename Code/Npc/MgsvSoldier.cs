@@ -34,6 +34,18 @@ public sealed partial class MgsvSoldier : BaseNpc
 	/// <summary>How fast he turns on the spot, degrees per second.</summary>
 	[Property, Group( "Movement" )] public float TurnRate { get; set; } = 220f;
 
+	/// <summary>Stands guard at his post, patrols, or (Auto) one or the other at random when he spawns (<see cref="SoldierSettings.PatrolChance"/>).</summary>
+	[Property, Group( "Patrol" )] public SoldierDuty Duty { get; set; } = SoldierDuty.Auto;
+
+	/// <summary>Points he walks in order, round and round, pausing at each. Empty: he wanders round his post.</summary>
+	[Property, Group( "Patrol" )] public List<GameObject> PatrolRoute { get; set; } = new();
+
+	/// <summary>True when he patrols rather than stands guard (host, decided once).</summary>
+	internal bool Patrols { get; private set; }
+
+	/// <summary>The route point he walks to next.</summary>
+	internal int RouteIndex { get; set; }
+
 	/// <summary>The jointed version of his model, dropped in his place when he is hit.</summary>
 	[Property] public CharacterRagdollSwitch Ragdoll { get; set; }
 
@@ -81,6 +93,9 @@ public sealed partial class MgsvSoldier : BaseNpc
 
 		Post = WorldPosition;
 		PostRotation = WorldRotation;
+		if ( !IsProxy )
+			Patrols = Duty == SoldierDuty.Patrol || PatrolRoute is { Count: > 0 } && Duty != SoldierDuty.Sentry
+				|| Duty == SoldierDuty.Auto && Game.Random.Float() < SoldierSettings.PatrolChance;
 		base.OnStart();
 	}
 
@@ -109,7 +124,7 @@ public sealed partial class MgsvSoldier : BaseNpc
 			return check;
 		}
 
-		return GetSchedule<SoldierPostSchedule>();
+		return Patrols ? GetSchedule<SoldierPatrolSchedule>() : GetSchedule<SoldierPostSchedule>();
 	}
 
 	/// <summary>Something to check at <paramref name="point"/>: walk (or run) over, look around, go back to his post.</summary>
