@@ -27,6 +27,9 @@ internal static class WeaponModels
 		lock ( byEquip ) return byEquip.TryGetValue( ident, out var weapons ) && weapons.TryGetValue( equipId, out var weapon ) ? weapon : null;
 	}
 
+	/// <summary>The Phantom Pain's weapon tables as the last registration read them (the vehicles' guns take their rows), by mount.</summary>
+	internal static readonly Dictionary<string, WeaponTables> TablesByMount = new( StringComparer.Ordinal );
+
 	/// <summary>Registers every weapon; returns how many.</summary>
 	internal static int Register( FoxMount host, MountContext context, HashSet<string> taken )
 	{
@@ -53,6 +56,7 @@ internal static class WeaponModels
 			else if ( host.Game == FoxGame.Tpp )
 			{
 				tables = WeaponTables.Read( path => Read( host, path ) );
+				lock ( TablesByMount ) TablesByMount[host.Ident] = tables;
 				foreach ( var problem in tables.Problems ) Log.Info( $"{host.LogName}: weapon tables: {problem}" );
 				LangFile names = null;
 				if ( Read( host, WeaponCatalog.NamesPath ) is { } lang ) names = LangFile.Read( lang );

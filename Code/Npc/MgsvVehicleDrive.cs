@@ -99,34 +99,59 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 
 	public bool Disabled => GetComponent<MgsvVehicle>() is { Wrecked: true };
 
+	/// <summary>Host: where the driver is aiming (the world point under their view), and which guns' triggers are down (bit per slot).</summary>
+	public Vector3 AimPoint { get; private set; }
+	public bool Aiming => Driver.IsValid() && sinceInput < 0.5f && !Disabled;
+	public bool TriggerDown( int slot ) => Aiming && ( triggers & ( 1 << slot ) ) != 0;
+	int triggers;
+
+	/// <summary>The vehicle's guns (turrets, cannons, machine guns): the camera aims them freely.</summary>
+	public bool Armed => Components.GetAll<MgsvVehicleGun>().Any();
+
 	protected override void OnUpdate()
 	{
-		// The driver's machine reads the controls and sends them on
+		// The driver's machine reads the controls and sends them on, with what the view is on
 		var driver = Driver;
 		if ( driver.IsValid() && !driver.IsProxy )
 		{
 			var move = Input.AnalogMove;
 			float throttle = Math.Clamp( move.x, -1f, 1f ), steer = Math.Clamp( -move.y, -1f, 1f );
 			bool handbrake = Input.Down( "jump" ), boost = Input.Down( "run" );
-			if ( Networking.IsHost ) Controls( throttle, steer, handbrake, boost );
-			else SendControls( throttle, steer, handbrake, boost );
+			int fire = ( Input.Down( "attack1" ) ? 1 : 0 ) | ( Input.Down( "attack2" ) ? 2 : 0 );
+			var aim = ViewAim();
+			if ( Networking.IsHost ) Controls( throttle, steer, handbrake, boost, aim, fire );
+			else SendControls( throttle, steer, handbrake, boost, aim, fire );
 		}
+		ShowWheels();
+	}
+
+	/// <summary>The point the local view looks at (past this vehicle), out to 800 m.</summary>
+	Vector3 ViewAim()
+	{
+		var camera = Scene.Camera;
+		if ( !camera.IsValid() ) return WorldPosition + WorldRotation.Forward * 100f * Metre;
+		var from = camera.WorldPosition;
+		var to = from + camera.WorldRotation.Forward * 800f * Metre;
+		var trace = Scene.Trace.Ray( from, to ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "playerclip", "player" ).Run();
+		return trace.Hit ? trace.HitPosition : to;
 	}
 
 	[Rpc.Host( NetFlags.Unreliable )]
-	void SendControls( float throttle, float steer, bool handbrake, bool boost )
+	void SendControls( float throttle, float steer, bool handbrake, bool boost, Vector3 aim, int fire )
 	{
 		var driver = Driver;
 		if ( !driver.IsValid() || driver.Network.Owner != Rpc.Caller ) return;
-		Controls( throttle, steer, handbrake, boost );
+		Controls( throttle, steer, handbrake, boost, aim, fire );
 	}
 
-	void Controls( float throttle, float steer, bool handbrake, bool boost )
+	void Controls( float throttle, float steer, bool handbrake, bool boost, Vector3 aim, int fire )
 	{
 		inThrottle = Math.Clamp( throttle, -1f, 1f );
 		inSteer = Math.Clamp( steer, -1f, 1f );
 		inHandbrake = handbrake;
 		inBoost = boost;
+		AimPoint = aim;
+		triggers = fire;
 		sinceInput = 0;
 	}
 
@@ -246,22 +271,20 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 		return CurveTorque[n - 1] / peak;
 	}
 
-	protected override void OnPreRender()
+	/// <summary>Every machine: forward speed from how it moved; the wheels on the ground, rolling and steering (through the pose).</summary>
+	void ShowWheels()
 	{
-		// Every machine: forward speed from how it moved, the wheels on the ground and rolling
 		float dt = MathF.Max( Time.Delta, 1e-4f );
 		var moved = ( WorldPosition - lastPosition ) / dt;
 		lastPosition = WorldPosition;
 		Speed = MathX.Lerp( Speed, moved.Dot( WorldRotation.Forward ), MathF.Min( 1f, dt * 10f ) );
-		if ( GetComponent<SkinnedModelRenderer>() is not { } renderer || !renderer.CreateBoneObjects ) return;
+		if ( GetComponent<MgsvVehiclePose>() is not { } pose || Application.IsDedicatedServer ) return;
 		if ( shown.Length != Wheels.Count ) { shown = new float[Wheels.Count]; roll = new float[Wheels.Count]; }
 		var up = WorldRotation.Up;
 		float lockDegrees = MathX.Lerp( SteerLock, SteerAtSpeed, Math.Clamp( MathF.Abs( Speed ) / MathF.Max( TopSpeed * Mph, 1f ), 0f, 1f ) );
 		for ( int i = 0; i < Wheels.Count; i++ )
 		{
 			var wheel = Wheels[i];
-			var bone = renderer.GetBoneObject( wheel.Bone );
-			if ( !bone.IsValid() ) continue;
 			float travel = MathF.Max( wheel.Travel, 1f );
 			var hard = WorldTransform.PointToWorld( wheel.Rest + Vector3.Up * travel * 0.5f );
 			var trace = Scene.Trace.Ray( hard, hard - up * ( travel * 1.5f + wheel.Radius ) ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "player", "ragdoll", "debris" ).Run();
@@ -272,9 +295,7 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 			float side = Tracked ? Steer * wheel.Side * 2f * Metre : 0f;
 			roll[i] = ( roll[i] + ( Speed - side ) * dt / MathF.Max( wheel.Radius, 1f ) * 57.2958f ) % 360f;
 			float steer = wheel.Steers && !Tracked ? Steer * lockDegrees : 0f;
-			bone.Flags |= GameObjectFlags.ProceduralBone;
-			bone.WorldPosition = WorldTransform.PointToWorld( wheel.Rest - Vector3.Up * shown[i] );
-			bone.WorldRotation = WorldRotation * Rotation.FromYaw( steer ) * Rotation.FromPitch( roll[i] );
+			pose.Turn( wheel.Bone, Rotation.FromYaw( steer ) * Rotation.FromPitch( roll[i] ), Vector3.Down * shown[i] );
 		}
 	}
 
@@ -292,22 +313,34 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 		if ( !driver.IsValid() || driver.IsProxy || !driver.ThirdPerson )
 		{
 			camActive = false;
+			// In first person the view stays the seat's; the guns still show where they point
+			if ( driver.IsValid() && !driver.IsProxy && Armed ) DrawGunHud( camera );
 			return;
 		}
 		float dt = MathF.Max( Time.Delta, 1e-4f );
 		var angles = WorldRotation.Angles();
 		if ( !camActive ) { camYaw = angles.yaw; camPitch = 0f; look = default; camActive = true; }
-		camYaw += MathX.DeltaDegrees( camYaw, angles.yaw ) * MathF.Min( 1f, dt * 4f );
-		camPitch = MathX.Lerp( camPitch, angles.pitch.Clamp( -30f, 30f ) * 0.5f, MathF.Min( 1f, dt * 6f ) );
+		// Armed, the view is the guns' aim: it keeps its own heading as the hull turns under it
+		bool free = Armed;
+		if ( !free ) camYaw += MathX.DeltaDegrees( camYaw, angles.yaw ) * MathF.Min( 1f, dt * 4f );
+		camPitch = free ? 0f : MathX.Lerp( camPitch, angles.pitch.Clamp( -30f, 30f ) * 0.5f, MathF.Min( 1f, dt * 6f ) );
 		var input = Input.AnalogLook;
 		look.yaw = MathX.DeltaDegrees( 0f, look.yaw + input.yaw );
-		look.pitch = ( look.pitch + input.pitch ).Clamp( -40f, 70f );
+		look.pitch = ( look.pitch + input.pitch ).Clamp( free ? -60f : -40f, 70f );
 		var orbit = Rotation.From( camPitch + look.pitch, camYaw + look.yaw, 0f );
 		var pivot = WorldPosition + Vector3.Up * CameraHeight * 0.6f;
 		var wanted = pivot + orbit.Backward * CameraDistance + Vector3.Up * CameraHeight * 0.4f;
 		var trace = Scene.Trace.Sphere( 8f, pivot, wanted ).WithTag( "world" ).IgnoreGameObjectHierarchy( GameObject ).Run();
 		var at = trace.Hit ? trace.EndPosition : wanted;
 		view.Position = at;
-		view.Rotation = Rotation.LookAt( pivot + Rotation.FromYaw( camYaw ) * Vector3.Forward * 60f - at, Vector3.Up );
+		view.Rotation = free ? orbit : Rotation.LookAt( pivot + Rotation.FromYaw( camYaw ) * Vector3.Forward * 60f - at, Vector3.Up );
+		if ( free ) DrawGunHud( camera );
+	}
+
+	/// <summary>The driver's crosshairs: each gun's, where its barrel actually points (it swings round to the view's aim at the game's speed).</summary>
+	void DrawGunHud( CameraComponent camera )
+	{
+		using var painter = camera.BeginHud();
+		foreach ( var gun in Components.GetAll<MgsvVehicleGun>() ) gun.DrawHud( painter, camera );
 	}
 }

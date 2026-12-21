@@ -7,7 +7,8 @@ using FoxEngine.Formats;
 /// <summary>
 /// Offline checks of The Phantom Pain's vehicles (stage 6). Enabled with VEHICLES=1 (GAME=tpp).
 ///   VEHICLES=1          every body (VehicleCatalog): parts, mass, wheels and their bones in the model, engine curve,
-///                       weapons, attachments, effects, and the model's bones and connection points
+///                       weapons (their bullet, attack and blast rows, a separate gun's model), attachments (their
+///                       bones and points), effects, and the model's bones and connection points
 ///   VEHICLES_ONLY=text  only vehicles whose id contains the text
 /// </summary>
 public static class VehicleProbe
@@ -26,6 +27,8 @@ public static class VehicleProbe
 		void Fail( string message ) { failures++; Console.WriteLine( $"{game}: vehicles: ! {message}" ); }
 
 		var vehicles = VehicleCatalog.Build( packages, Read );
+		var tables = WeaponTables.Read( Read );
+		string Row( object[] row ) => row == null ? "none" : string.Join( ", ", row.Select( v => v?.ToString() ?? "nil" ) );
 		Console.WriteLine( $"{game}: vehicles: {vehicles.Count} bodies" );
 		var fmdlNames = FmdlNames.CreateDefault();
 		foreach ( var def in vehicles )
@@ -36,7 +39,16 @@ public static class VehicleProbe
 			Console.WriteLine( $"    parts {def.PartsFile}\n    model {def.ModelFile}, cnp {def.ConnectFile}\n    ph {def.PhysicsFile}, veh {def.VehicleFile}, sound {def.SoundBank}" );
 			Console.WriteLine( $"    centre of mass {def.CentreOfMass}, top {def.MaxSpeed} m/s, {def.MaxTurn} deg/s; engine rpm {string.Join( "/", def.EngineRpm )} torque {string.Join( "/", def.EngineTorque )}" );
 			foreach ( var box in def.Boxes ) Console.WriteLine( $"    box {box.Centre} size {box.Size} rot {box.Rotation}" );
-			foreach ( var w in def.Weapons ) Console.WriteLine( $"    weapon {w}" );
+			foreach ( var w in def.Weapons.Concat( def.Attachments.SelectMany( a => a.Weapons ) ) )
+			{
+				Console.WriteLine( $"    weapon {w}" );
+				var bullet = tables.Row( "bullet", w.BulletId );
+				Console.WriteLine( $"      bullet {Row( bullet )}" );
+				Console.WriteLine( $"      attack {Row( w.AttackId != null && tables.Damage.TryGetValue( w.AttackId, out var hit ) ? hit : null )}" );
+				if ( bullet != null && bullet.Length > 10 && bullet[10] is string blast ) Console.WriteLine( $"      blast {Row( tables.Blasts.TryGetValue( blast, out var b ) ? b : null )}" );
+				if ( w.EquipId != null ) Console.WriteLine( $"      equip {w.EquipId}" );
+				if ( w.ModelFile != null ) Console.WriteLine( $"      gun model {w.ModelFile}, cnp {w.ConnectFile}" );
+			}
 			foreach ( var a in def.Attachments )
 			{
 				Console.WriteLine( $"    attachment {a.Name}: {a.ModelFile} at {a.BodyPoint}{( a.Bone != null ? " bone " + a.Bone : "" )}" );
@@ -44,6 +56,20 @@ public static class VehicleProbe
 			}
 			foreach ( var e in def.Effects ) Console.WriteLine( $"    effect {e.Part}: {e.Effect} at {string.Join( ", ", e.Points.Select( p => p.Point ) )}" );
 			if ( def.Sights.Count > 0 ) Console.WriteLine( $"    sights {string.Join( ", ", def.Sights.Select( System.IO.Path.GetFileName ) )}" );
+
+			// Fitted turrets and pods: their bones named the same way, and their points
+			foreach ( var a in def.Attachments )
+			{
+				if ( a.ModelFile == null || Read( a.ModelFile ) is not { } fitData ) continue;
+				var fitModel = FmdlFile.Read( fitData, fmdlNames );
+				var fitDef = new VehicleDef { Id = a.Name, ModelFile = a.ModelFile, ConnectFile = a.ConnectFile };
+				fitDef.Weapons.AddRange( a.Weapons );
+				var fitPoints = a.ConnectFile != null && Read( a.ConnectFile ) is { } fc ? ConnectPointFile.Read( fc ) : null;
+				var fitNames = VehicleCatalog.NameBones( fitModel, VehicleCatalog.BoneNames( fitDef ).Concat( fitPoints?.Points.Select( p => p.Parent ).Where( n => n != null ) ?? Enumerable.Empty<string>() ) );
+				for ( int b = 0; b < fitModel.Bones.Count; b++ )
+					Console.WriteLine( $"      fitted bone {b} {( fitNames.TryGetValue( b, out var fn ) ? fn : fitModel.Bones[b].NameHash.ToString( "x12" ) )} parent {fitModel.Bones[b].Parent} at {fitModel.Bones[b].WorldPosition}" );
+				foreach ( var p in fitPoints?.Points ?? new List<ConnectPoint>() ) Console.WriteLine( $"      fitted cnp {p.Name} on {p.Parent} at {p.Translation}" );
+			}
 
 			// The model: bones named from the vehicle's files, the wheels found
 			var data = def.ModelFile != null ? Read( def.ModelFile ) : null;

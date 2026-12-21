@@ -42,6 +42,13 @@ public sealed class MgsvProjectile : Component
 	[Property, Sync] public string BlastEffect { get; set; }
 	[Property, Sync] public string TrailEffect { get; set; }
 
+	/// <summary>
+	/// A vehicle gun's round: what it does to vehicles in its blast, by the game's own vehicle columns of its attack row
+	/// (damage and impact; <see cref="MgsvVehicle.GameHit"/>). Zero: vehicles take the blast as anyone does.
+	/// </summary>
+	[Property] public float VehicleDamage { get; set; }
+	[Property] public float VehicleImpact { get; set; }
+
 	/// <summary>Who fired it: never hit by it in its first instant, and the blast's attacker.</summary>
 	[Property] public GameObject Attacker { get; set; }
 
@@ -118,6 +125,16 @@ public sealed class MgsvProjectile : Component
 	{
 		if ( burst ) return;
 		burst = true;
+		bool vehicleRound = VehicleDamage > 0f && BlastRadius > 0f;
+		if ( vehicleRound )
+			foreach ( var vehicle in Scene.GetAllComponents<MgsvVehicle>() )
+			{
+				var bounds = vehicle.GameObject.GetBounds();
+				float distance = bounds.ClosestPoint( at ).Distance( at );
+				if ( distance > BlastRadius ) continue;
+				// Full in the middle, half at the edge
+				vehicle.GameHit( VehicleDamage * ( 1f - 0.5f * distance / BlastRadius ), VehicleImpact, bullet: false, Attacker );
+			}
 		if ( BlastDamage > 0f && BlastRadius > 0f )
 		{
 			var blast = new GameObject( true, "mgsv_round_blast" );
@@ -127,6 +144,8 @@ public sealed class MgsvProjectile : Component
 			damage.DamageAmount = BlastDamage;
 			damage.Occlusion = true;
 			damage.DamageTags?.Add( NonLethal ? "melee" : "explosion" );
+			// Vehicles took theirs above
+			if ( vehicleRound ) damage.DamageTags?.Add( MgsvVehicle.VehicleRoundTag );
 			damage.Attacker = Attacker;
 			damage.Ignore = GameObject;
 			damage.Apply();
@@ -139,6 +158,32 @@ public sealed class MgsvProjectile : Component
 			if ( soldier.Health > 0 && soldier.Phase < SoldierPhase.Evasion && soldier.WorldPosition.Distance( at ) < 60f * SoldierSettings.Metre )
 				soldier.Suspect( at, urgent: true, startle: soldier.Awareness == SoldierAwareness.Relaxed );
 		GameObject.Destroy();
+	}
+
+	/// <summary>Host: launches a vehicle gun's round (a tank shell, an autocannon's, a rocket) from <paramref name="origin"/> along <paramref name="direction"/>.</summary>
+	internal static MgsvProjectile Launch( MgsvVehicleGun gun, Vector3 origin, Vector3 direction, GameObject attacker )
+	{
+		var go = new GameObject( true, "mgsv_vehicle_round" );
+		go.WorldPosition = origin;
+		go.WorldRotation = Rotation.LookAt( direction );
+		go.Tags.Add( "projectile" );
+		var renderer = go.AddComponent<ModelRenderer>();
+		renderer.Model = Model.Sphere;
+		renderer.Tint = new Color( 0.3f, 0.28f, 0.22f );
+		go.WorldScale = gun.RoundScale;
+		var round = go.AddComponent<MgsvProjectile>();
+		round.Velocity = direction.Normal * gun.RoundSpeed;
+		round.Gravity = gun.RoundGravity;
+		round.MaxDistance = gun.MaxRange;
+		round.BlastRadius = gun.BlastRadius;
+		round.BlastDamage = GameDamage.Sandbox( gun.Lethal, GameDamageScale.Soldier );
+		round.VehicleDamage = gun.VehicleDamage;
+		round.VehicleImpact = gun.VehicleImpact;
+		round.BlastEffect = gun.BlastEffect;
+		round.TrailEffect = gun.TrailEffect;
+		round.Attacker = attacker;
+		go.NetworkSpawn();
+		return round;
 	}
 
 	/// <summary>

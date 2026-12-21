@@ -60,13 +60,28 @@ internal sealed class VehiclePrefab( VehicleDef def, string modelPath ) : Resour
 			string model = VehicleLoader.ResourcePathOf( def ), prefab = ResourcePathOf( def );
 			if ( !taken.Add( model + ".vmdl" ) || !taken.Add( prefab + ".prefab" ) ) continue;
 			context.Add( ResourceType.Model, model, new VehicleLoader( def ) { Flags = ResourceFlags.DeveloperOnly } );
-			var loader = new VehiclePrefab( def, $"mount://{mount.Ident}/{model}.vmdl" );
+			// Turrets and launchers fitted on it: rigged models of their own, so their guns turn
+			for ( int i = 0; i < def.Attachments.Count; i++ )
+			{
+				var part = def.Attachments[i];
+				if ( part.ModelFile is null ) continue;
+				var fitted = new VehicleDef { Id = $"{def.Id}_fit{i}", Code = def.Code, ModelFile = part.ModelFile, ConnectFile = part.ConnectFile };
+				fitted.Weapons.AddRange( part.Weapons );
+				string fittedPath = VehicleLoader.ResourcePathOf( fitted );
+				if ( taken.Add( fittedPath + ".vmdl" ) ) context.Add( ResourceType.Model, fittedPath, new VehicleLoader( fitted ) { Flags = ResourceFlags.DeveloperOnly } );
+			}
+			WeaponTables tables;
+			lock ( WeaponModels.TablesByMount ) WeaponModels.TablesByMount.TryGetValue( mount.Ident, out tables );
+			var loader = new VehiclePrefab( def, $"mount://{mount.Ident}/{model}.vmdl" ) { Tables = tables };
 			loader.Tags.Add( "item" );
 			context.Add( ResourceType.PrefabFile, prefab, loader );
 			count++;
 		}
 		return count;
 	}
+
+	/// <summary>The game's weapon tables (bullet, blast and attack rows for the guns); null: guns without numbers aren't fitted.</summary>
+	internal WeaponTables Tables { get; init; }
 
 	string Title => Stats.TryGetValue( def.Id, out var s ) ? s.Title : def.Id;
 
@@ -94,8 +109,9 @@ internal sealed class VehiclePrefab( VehicleDef def, string modelPath ) : Resour
 		var renderer = go.AddComponent<SkinnedModelRenderer>();
 		renderer.Model = model;
 		renderer.BodyGroups = model.Parts.DefaultMask;
-		renderer.CreateBoneObjects = true;
+		renderer.CreateBoneObjects = false;
 		renderer.UseAnimGraph = false;
+		var pose = go.AddComponent<MgsvVehiclePose>();
 		var collider = go.AddComponent<ModelCollider>();
 		collider.Model = model;
 		var body = go.AddComponent<Rigidbody>();
@@ -160,6 +176,13 @@ internal sealed class VehiclePrefab( VehicleDef def, string modelPath ) : Resour
 			var chair = seatObject.AddComponent<BaseChair>();
 			var sit = new GameObject( go, true, ( driver ? "driver" : key ) + " sit" );
 			sit.LocalTransform = new global::Transform( place.Position - Vector3.Up * 4f, Rotation.FromYaw( place.Rotation.Yaw() ) );
+			// A seat on a turret's hatch turns with it
+			if ( rig is not null && rig.PointBones.TryGetValue( key, out var seatOn ) && rig.Order.Count > 0 && !string.Equals( seatOn.Bone, rig.Order[0].Name, StringComparison.OrdinalIgnoreCase ) )
+			{
+				pose.Riders.Add( sit );
+				pose.RiderBones.Add( seatOn.Bone );
+				pose.RiderPlaces.Add( new global::Transform( sit.LocalPosition - rig.Bones[seatOn.Bone], sit.LocalRotation ) );
+			}
 			var eye = new GameObject( sit, true, "eye" );
 			eye.LocalPosition = new Vector3( 0f, 0f, 30f );
 			chair.SeatPosition = sit;
@@ -180,20 +203,30 @@ internal sealed class VehiclePrefab( VehicleDef def, string modelPath ) : Resour
 		drive.CameraDistance = MathF.Max( 260f, bounds.Size.x * 1.5f );
 		drive.CameraHeight = MathF.Max( 100f, bounds.Size.z * 1.4f );
 
-		// Turrets and launchers that the game fits on (the APCs'): their own models at the body's point, fixed for now
-		foreach ( var part in def.Attachments )
+		// Turrets and launchers that the game fits on (the APCs'), rigged, at the body's point (the ZHUK RS-ZO's rocket
+		// pod has no turret: it only elevates)
+		var poses = new List<MgsvVehiclePose> { pose };
+		for ( int i = 0; i < def.Attachments.Count; i++ )
 		{
+			var part = def.Attachments[i];
 			if ( part.ModelFile is null ) continue;
-			var place = rig is not null && part.BodyPoint is not null && rig.Points.TryGetValue( part.BodyPoint, out var p ) ? p : new global::Transform( Vector3.Up * bounds.Maxs.z );
-			var fitted = new GameObject( go, true, part.Name ?? "attachment" );
-			fitted.LocalTransform = place;
-			var partModel = Model.Load( $"mount://{Host.Ident}/{PropCatalog.ResourcePath( part.ModelFile )}.vmdl" );
+			var fittedDef = new VehicleDef { Id = $"{def.Id}_fit{i}", Code = def.Code };
+			var partModel = Model.Load( $"mount://{Host.Ident}/{VehicleLoader.ResourcePathOf( fittedDef )}.vmdl" );
 			if ( partModel is null || partModel.IsError ) continue;
-			var look = fitted.AddComponent<ModelRenderer>();
+			var place = rig is not null && part.BodyPoint is not null && rig.Points.TryGetValue( part.BodyPoint, out var p ) ? p : new global::Transform( Vector3.Up * ( rig?.GroundOffset ?? 0f ) );
+			// Both models were raised to stand on their lowest point: the fitted one's own lift comes off again
+			place = place.WithPosition( place.Position - Vector3.Up * ( VehicleLoader.RigOf( partModel )?.GroundOffset ?? 0f ) );
+			var fitted = new GameObject( go, true, part.Name?.Split( '|' )[0] ?? "attachment" );
+			fitted.LocalTransform = place;
+			var look = fitted.AddComponent<SkinnedModelRenderer>();
 			look.Model = partModel;
 			look.BodyGroups = partModel.Parts.DefaultMask;
+			look.UseAnimGraph = false;
+			var fittedPose = fitted.AddComponent<MgsvVehiclePose>();
 			fitted.AddComponent<ModelCollider>().Model = partModel;
+			poses.Add( fittedPose );
 		}
+		Guns( go, poses );
 
 		var life = go.AddComponent<MgsvVehicle>();
 		life.DisplayName = Title;
@@ -207,6 +240,113 @@ internal sealed class VehiclePrefab( VehicleDef def, string modelPath ) : Resour
 		life.BrokenSmoke = broken?.Effect;
 		life.BrokenSmokePoint = Point( rig, broken, bounds );
 	}
+
+	/// <summary>
+	/// A gun per weapon the game fits (the body's and its attachments' lists name the same ones once), on whichever
+	/// model has its bones, with its bullet, blast and attack rows. Primary fires the first, secondary the second.
+	/// </summary>
+	void Guns( GameObject go, List<MgsvVehiclePose> poses )
+	{
+		if ( Tables is null ) return;
+		const float m = SoldierSettings.Metre;
+		var weapons = def.Weapons.Concat( def.Attachments.SelectMany( a => a.Weapons ) )
+			.GroupBy( w => (w.AttackId, w.OwnerPoint, w.TurretBone, w.BarrelBone) ).Select( g => g.First() ).ToList();
+		int slot = 0;
+		foreach ( var weapon in weapons )
+		{
+			if ( slot > 1 ) break;
+			var bullet = Tables.Row( "bullet", weapon.BulletId );
+			Tables.Damage.TryGetValue( weapon.AttackId ?? "", out var attack );
+			if ( bullet is null || attack is null ) continue;
+			// The model that turns it: the one with its turret bone, else its barrel bone
+			var on = poses.FirstOrDefault( p => !string.IsNullOrEmpty( weapon.TurretBone ) && p.Rig is { } r && r.Bones.ContainsKey( weapon.TurretBone ) )
+				?? poses.FirstOrDefault( p => !string.IsNullOrEmpty( weapon.BarrelBone ) && p.Rig is { } r && r.Bones.ContainsKey( weapon.BarrelBone ) );
+			if ( on is null ) continue;
+			var gun = go.AddComponent<MgsvVehicleGun>();
+			gun.Title = weapon.AttackId;
+			gun.Slot = slot++;
+			gun.Pose = on;
+			gun.TurretBone = on.Rig.Bones.ContainsKey( weapon.TurretBone ?? "" ) ? weapon.TurretBone : null;
+			gun.BarrelBone = weapon.BarrelBone;
+			gun.MinElevation = weapon.MinPitch.RadianToDegree();
+			gun.MaxElevation = weapon.MaxPitch.RadianToDegree();
+			gun.TurnSpeed = MathF.Max( weapon.TurnSpeed.RadianToDegree(), 5f );
+			gun.Interval = MathF.Max( weapon.FireInterval, 0.05f );
+
+			string type = Text( bullet, 9 );
+			gun.Shell = type is "BULLET_TYPE_SHELL" or "BULLET_TYPE_BLAST";
+			gun.RoundSpeed = Number( bullet, 1 ) * m;
+			gun.RoundGravity = Number( bullet, 3 ) * m;
+			gun.BlastRadius = Text( bullet, 10 ) is { } blastId && Tables.Blasts.TryGetValue( blastId, out var blast ) ? Number( blast, 2 ) * m : 0f;
+			gun.Lethal = Number( attack, 1 );
+			int source = Array.FindIndex( attack, v => v is string text && text.StartsWith( "DAM_SOURCE_", StringComparison.Ordinal ) );
+			gun.VehicleDamage = source >= 0 ? Number( attack, source + 1 ) : gun.Lethal * 0.2f;
+			gun.VehicleImpact = source >= 0 ? Number( attack, source + 3 ) : Number( attack, 3 );
+			bool rocket = weapon.AttackId?.Contains( "Rocket", StringComparison.OrdinalIgnoreCase ) ?? false;
+			bool cannon = gun.Shell && !rocket && type == "BULLET_TYPE_SHELL";
+			gun.MaxRange = ( gun.Shell ? 600f : 400f ) * m;
+
+			// The muzzle: a mounted gun's end, else the model's cannon point
+			if ( !string.IsNullOrEmpty( weapon.ModelFile ) )
+			{
+				var mountedModel = Model.Load( $"mount://{Host.Ident}/{PropCatalog.ResourcePath( weapon.ModelFile )}.vmdl" );
+				if ( mountedModel is { IsError: false } )
+				{
+					var mounted = new GameObject( go, true, "gun " + System.IO.Path.GetFileNameWithoutExtension( weapon.ModelFile ) );
+					var look = mounted.AddComponent<ModelRenderer>();
+					look.Model = mountedModel;
+					look.BodyGroups = mountedModel.Parts.DefaultMask;
+					gun.Mounted = mounted;
+					gun.MuzzleLength = MathF.Max( mountedModel.Bounds.Maxs.x, 20f );
+					if ( weapon.OwnerPoint is not null && on.Rig.Points.TryGetValue( weapon.OwnerPoint, out var owner ) && gun.TurretBone is not null )
+						gun.MountOffset = owner.Position - on.Rig.Bones[gun.TurretBone];
+				}
+			}
+			else
+			{
+				var points = on.Rig.PointBones.Keys.Where( k => k.StartsWith( "CNP_mzf", StringComparison.OrdinalIgnoreCase ) ).ToList();
+				gun.MuzzlePoint = points.FirstOrDefault( k => k.Equals( "CNP_mzf_cann", StringComparison.OrdinalIgnoreCase ) )
+					?? points.FirstOrDefault( k => !k.Contains( "coaxial", StringComparison.OrdinalIgnoreCase ) );
+				gun.MuzzleLength = 60f;
+				// A pod's tubes (CNP_AMMO_A ...): a salvo, one rocket a tube
+				gun.Tubes = on.Rig.PointBones.Keys.Where( k => k.StartsWith( "CNP_AMMO_", StringComparison.OrdinalIgnoreCase ) ).OrderBy( k => k, StringComparer.Ordinal ).ToList();
+			}
+
+			// What the game's executable picks for these (the files name none): its nearest effects
+			if ( rocket )
+			{
+				gun.MuzzleFlash = "fx_tpp_mzfrpg01_s0MG";
+				gun.TrailEffect = Effects.MgsvEffects.RocketTrail;
+				gun.BlastEffect = Effects.MgsvEffects.RocketBlast;
+				gun.Crosshair = "UI_rtcl_msil";
+				gun.RoundScale = 0.1f;
+			}
+			else if ( cannon )
+			{
+				gun.MuzzleFlash = "fx_tpp_mzfmot00_s1MG";
+				gun.BlastEffect = Effects.MgsvEffects.RocketBlast;
+				gun.Crosshair = "UI_rtcl_gndr";
+				gun.Recoil = 0.15f;
+			}
+			else if ( gun.Shell )
+			{
+				gun.MuzzleFlash = Effects.MgsvEffects.UavLauncherFlash;
+				gun.BlastEffect = Effects.MgsvEffects.UavExplosionSmall;
+				gun.Crosshair = "UI_rtcl_mcn";
+				gun.RoundScale = 0.04f;
+			}
+			else
+			{
+				gun.MuzzleFlash = "fx_tpp_mzfM2_s0FG";
+				gun.Crosshair = "UI_rtcl_mcn";
+				gun.ShotSound = "ar00";
+				gun.Spread = 0.6f;
+			}
+		}
+	}
+
+	static float Number( object[] row, int i ) => row is not null && i < row.Length && row[i] is double d ? (float)d : 0f;
+	static string Text( object[] row, int i ) => row is not null && i < row.Length && row[i] is string t && t.Length > 0 ? t : null;
 
 	/// <summary>
 	/// Push at the engine's peak, m/s² (the gearing that turns the game's torque curve into it is in the executable, not

@@ -35,6 +35,10 @@ internal sealed class VehicleLoader( VehicleDef def ) : ResourceLoader<FoxMount>
 	{
 		public readonly Dictionary<string, Vector3> Bones = new( StringComparer.OrdinalIgnoreCase );
 		public readonly Dictionary<string, global::Transform> Points = new( StringComparer.OrdinalIgnoreCase );
+		/// <summary>Each connection point's bone and its place from that bone's bind place (bones' bind turns are none).</summary>
+		public readonly Dictionary<string, (string Bone, Vector3 Offset)> PointBones = new( StringComparer.OrdinalIgnoreCase );
+		/// <summary>The bones parents first: name, parent (null at the root), bind place.</summary>
+		public readonly List<(string Name, string Parent, Vector3 Bind)> Order = new();
 		public float GroundOffset;
 	}
 
@@ -103,6 +107,7 @@ internal sealed class VehicleLoader( VehicleDef def ) : ResourceLoader<FoxMount>
 			var at = ToEngine( bone.Position );
 			rig.Bones[name] = at;
 			builder.AddBone( name, at, Rotation.Identity, bone.Parent >= 0 ? names[bone.Parent] : null );
+			rig.Order.Add( (name, bone.Parent >= 0 ? names[bone.Parent] : null, at) );
 			map[b] = b;
 		}
 		int count = geometry.Bones.Count;
@@ -150,6 +155,8 @@ internal sealed class VehicleLoader( VehicleDef def ) : ResourceLoader<FoxMount>
 				var turn = new Rotation( axis.X, axis.Y, axis.Z, q.W );
 				var place = new global::Transform( at, turn );
 				rig.Points[point.Name] = place;
+				string onBone = point.Parent is not null && rig.Bones.ContainsKey( point.Parent ) ? point.Parent : rig.Order.Count > 0 ? rig.Order[0].Name : null;
+				if ( onBone is not null ) rig.PointBones[point.Name] = (onBone, place.Position - rig.Bones[onBone]);
 				builder.AddAttachment( point.Name, place.Position, place.Rotation, null );
 			}
 		}

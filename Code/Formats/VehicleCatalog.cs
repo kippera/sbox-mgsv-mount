@@ -36,6 +36,9 @@ namespace FoxEngine.Formats
 		public float FireInterval;
 		/// <summary>A mounted gun's own .parts (the APC's 12.7 mm, "hw03_main0_def_sav0.parts"), where its muzzle is (a connection point of the owner) and its bones.</summary>
 		public string WeaponFile, OwnerPoint, WeaponBone, TurretBone, BarrelBone;
+
+		/// <summary>The model and connection points of <see cref="WeaponFile"/> (a separate gun: a cupola's machine gun).</summary>
+		public string ModelFile, ConnectFile;
 		/// <summary>Barrel pitch limits and the turret's turn rate, radians and radians a second.</summary>
 		public float MinPitch, MaxPitch, TurnSpeed;
 
@@ -193,6 +196,13 @@ namespace FoxEngine.Formats
 				if ( at >= 0 ) def.Code = def.PartsFile.Substring( at + 7 ).Split( '/' )[0];
 			}
 			ReadParts( def, read );
+			foreach ( var weapon in def.Weapons.Concat( def.Attachments.SelectMany( a => a.Weapons ) ) )
+			{
+				if ( string.IsNullOrEmpty( weapon.WeaponFile ) ) continue;
+				var model = Data( weapon.WeaponFile, read, def.Problems )?.FirstOfClass( "ModelDescription" );
+				weapon.ModelFile = NullIfEmpty( model?.GetString( "modelFile" ) );
+				weapon.ConnectFile = NullIfEmpty( model?.GetString( "connectPointFile" ) );
+			}
 			ReadPhysics( def, read );
 			ReadVehicle( def, read );
 			return def;

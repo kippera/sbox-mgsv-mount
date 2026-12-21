@@ -46,9 +46,25 @@ public sealed class MgsvVehicle : Component, Component.IDamageable
 		MgsvEffects.AllowBroadcast( new[] { Explosion } );
 	}
 
+	/// <summary>Blast damage a vehicle gun's round also dealt; the vehicles in it took <see cref="GameHit"/> instead.</summary>
+	public const string VehicleRoundTag = "mgsv_vehicle_round";
+
+	/// <summary>
+	/// Host: a hit in the game's own numbers: its damage times its impact over the resistance (at most all of it),
+	/// a bullet's again over the armour. Vehicle guns hit vehicles with their attack row's vehicle columns.
+	/// </summary>
+	public void GameHit( float damage, float impact, bool bullet, GameObject attacker )
+	{
+		if ( !Networking.IsHost || Wrecked || damage <= 0f ) return;
+		float applied = damage * MathF.Min( impact / MathF.Max( Resistance, 1f ), 1f );
+		if ( bullet ) applied /= MathF.Max( ArmourFactor, 1f );
+		Health = MathF.Max( 0f, Health - applied );
+		if ( Health <= 0f ) Wreck( attacker );
+	}
+
 	void IDamageable.OnDamage( in DamageInfo damage )
 	{
-		if ( !Networking.IsHost || Wrecked || damage.Damage <= 0f ) return;
+		if ( !Networking.IsHost || Wrecked || damage.Damage <= 0f || damage.Tags.Has( VehicleRoundTag ) ) return;
 		bool explosion = damage.Tags.Has( "explosion" );
 		float impact = explosion ? 5500f : damage.Tags.Has( "melee" ) ? 100f : 300f;
 		float game = damage.Damage * MathF.Max( SoldierSettings.DamageTaken, 1f );

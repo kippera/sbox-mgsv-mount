@@ -575,8 +575,10 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
   and APE T-41LV (4WDs), Zi-GRA 6T and BOAR-53CT (trucks), ZHUK BR-3 and ZHUK RS-ZO, STOUT IFV-SC and STOUT IFV-FS
   (APCs), and TT77 NOSOROG and M84A MAGLOADER (tanks).
   - Each is the body's model with its bones under the files' names and every connection point of its `.fcnp` as an
-    attachment. It collides as the `.ph` boxes, with the `.ph` mass and centre of mass. The APCs' turrets and
-    launchers are fitted at their points, fixed for now.
+    attachment. It collides as the `.ph` boxes, with the `.ph` mass and centre of mass. The STOUTs' turrets and the
+    ZHUK RS-ZO's rocket pod are rigged models of their own, fitted at their points. Wheels, turrets and barrels are
+    posed bone by bone (`MgsvVehiclePose`), each bone under its parent, so a turret takes its barrel, hatches and the
+    seats on them round with it.
   - It drives on its own component, as the Halo mount drives its vehicles, not the sandbox's buggy (a four-wheel car
     only). Each wheel of the `.veh` is a ray holding the body up on a spring and damper. Its tyre drives, brakes and
     holds sideways up to the axle's `friction`. The engine follows the `.veh` torque curve's shape, split by its
@@ -593,7 +595,26 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
     the APCs' and tanks' armour 1.75 times less. The `.parts`' DamageSmoke rises below half life and BrokenSmoke below
     a quarter. At none it blows up: occupants are thrown out, there's a 6 m blast, and the vehicle stays a dark,
     undrivable wreck.
-  - Not yet: sounds, lights, turret and gun control (tanks, APCs), soldiers riding or driving, tyres shot out, the
+  - **Guns** (`MgsvVehicleGun`): the game's weapons for each body (TppVehicle2WeaponParameter), on whichever model
+    has their bones. The driver aims with the view: in third person the camera keeps its own heading as the hull
+    turns. Each gun swings round at the game's turning speed within its elevation limits and fires where its barrel
+    points, with its crosshair there (the game's `UI_rtcl_*`, dim while it reloads). Primary fires the first gun,
+    secondary the second.
+    - Tanks: the main gun (one shot every 5 s, 22° a second) and the cupola's 12.7 mm HMG (the `hw03`/`hw01` gun
+      model hung on the hatch, 8 rounds a second).
+    - ZHUK BR-3: the 30 mm autocannon. ZHUK RS-ZO: the autocannon and the rocket pod, which only elevates; each shot
+      is a salvo, a rocket from each of its 12 tubes, then 15 s.
+    - STOUT IFV-SC: the 20 mm autocannon. STOUT IFV-FS: the 105 mm gun and the cupola's HMG.
+    - Numbers from the game's tables: the bullet row's speed and fall, the blast row's radius (7.5 m for the cannons
+      and rockets, 2 m for the autocannons), and the attack row's damage. People take its lethal damage (20000 for a
+      tank shell) as the soldiers' guns turn theirs. Vehicles take its vehicle columns: a tank shell 3900 at impact
+      5500, an autocannon round 1200 at 2000, a 12.7 mm round 1100 at 200.
+    - Shells, autocannon rounds and rockets fly (`MgsvProjectile`) and are lobbed for their fall; the HMG's rounds are
+      traces. The muzzle and blast effects aren't named in the files (the executable picks them), so they're the
+      game's nearest: the mortar's flash and the RPG blast for the cannons, the grenade launcher's flash and the small
+      blast for the autocannons, the M2's flash for the HMG, and the RPG's flash, trail and blast for the rockets.
+  - Not yet: engine and gun sounds, lights, the vehicle sights (`UI_wpscope_vehicle_*`), soldiers riding or driving,
+    tyres shot out, the steering wheel turning.
     steering wheel turning.
 
 ### Metal Gear Survive
