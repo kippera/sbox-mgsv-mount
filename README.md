@@ -831,8 +831,11 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
 
     The secondary trigger fires the Blackfoot's 4-missile pod (`uth0_miss0`, `ATK_WalkerGear_Missile`) on the
     turret's roof. The guns' places on it are ours.
-  - Life 12000, resistance 4000, 9 t (ours). Not built: the POWER-ARM, the P-WAVE shield, and the bank's other three
-    events, which couldn't be named.
+  - Its hover engine, from its bank: `sfx_e_btlg_hov_idle_lp` hums while someone's at the controls,
+    `sfx_e_btlg_hov_move_be_lp` spins up as it sets off (past 1.5 m/s) and `sfx_e_btlg_hov_move_ed_lp` spins down as it
+    stops (under 0.75 m/s). The bank's moving loop is the idle hum some 9 dB louder and a fifth higher, so the hum
+    rises to that with its speed. The mount plays each sound file whole, so looping the spin-up would replay its rise.
+  - Life 12000, resistance 4000, 9 t (ours). Not built: the POWER-ARM and the P-WAVE shield.
 
 ### Metal Gear Survive
 

@@ -63,6 +63,16 @@ public sealed class MgsvBattleGear : Component
 	/// <summary>Its sounds: switching posture (the railgun's charge as it readies), and the railgun's ready.</summary>
 	[Property, Group( "Sounds" )] public string StanceEvent { get; set; } = "sfx_e_btlg_rgun_ready";
 
+	/// <summary>
+	/// Its hover engine, from its own bank (se_e_btlg): the idle hum while someone's at the controls, the spin-up as it
+	/// sets off and the spin-down as it stops. The bank's moving loop is the idle hum some 9 dB louder and a fifth higher,
+	/// so the hum rises to that with its speed (each event's sounds are whole files here: the spin-up's loop would
+	/// replay its rise).
+	/// </summary>
+	[Property, Group( "Sounds" )] public string HoverEvent { get; set; } = "sfx_e_btlg_hov_idle_lp";
+	[Property, Group( "Sounds" )] public string HoverStartEvent { get; set; } = "sfx_e_btlg_hov_move_be_lp";
+	[Property, Group( "Sounds" )] public string HoverStopEvent { get; set; } = "sfx_e_btlg_hov_move_ed_lp";
+
 	/// <summary>Host: firing posture (else running), the turret's turn from the hull, the main gun in hand.</summary>
 	[Sync( SyncFlags.FromHost )] public bool Firing { get; private set; }
 	[Sync( SyncFlags.FromHost )] public float TurretYaw { get; private set; }
@@ -73,9 +83,40 @@ public sealed class MgsvBattleGear : Component
 
 	float compression;
 	bool wasDuck;
+	WwiseLoop hover;
+	bool hoverPrepared, moving;
+	float pace;
+	Vector3 lastAt;
 	/// <summary>Every machine: how far it's stood up (0 running, 1 standing), following <see cref="Firing"/>.</summary>
 	float stance;
 	string[] bones;
+
+	protected override void OnDestroy() => hover?.Stop();
+
+	/// <summary>Every machine: the hover engine's hum while it's crewed and whole, rising with its speed; its spin-up and down.</summary>
+	void Hum()
+	{
+		if ( Application.IsDedicatedServer || string.IsNullOrEmpty( HoverEvent ) ) return;
+		if ( !hoverPrepared ) hoverPrepared = MgsvVehicleSounds.Prepare( new[] { HoverEvent, HoverStartEvent, HoverStopEvent } );
+		hover ??= new WwiseLoop( HoverEvent ) { Distance = 120f * Metre, MinDistance = 6f * Metre };
+		var at = WorldPosition + Vector3.Up * 1.5f * Metre;
+		float speed = Time.Delta > 0f ? ( WorldPosition - lastAt ).WithZ( 0f ).Length / Time.Delta / Metre : 0f;
+		lastAt = WorldPosition;
+		bool powered = GetComponent<MgsvVehicleDrive>() is { Seat: { } seat } && seat.IsValid() && seat.GetOccupant() is not null
+			&& GetComponent<MgsvVehicle>() is not { Wrecked: true };
+		if ( !powered )
+		{
+			if ( hover.Playing ) hover.Stop();
+			moving = false;
+			pace = 0f;
+			return;
+		}
+		// Setting off and stopping, with a margin so it doesn't chatter at a crawl
+		if ( !moving && speed > 1.5f ) { moving = true; MgsvVehicleSounds.Play( HoverStartEvent, at, 0.8f, 120f ); }
+		else if ( moving && speed < 0.75f ) { moving = false; MgsvVehicleSounds.Play( HoverStopEvent, at, 0.8f, 120f ); }
+		pace = MathX.Approach( pace, Math.Clamp( speed / RunSpeed, 0f, 1f ), Time.Delta * 1.2f );
+		if ( hover.Start( at, oneShots: false ) ) hover.Set( at, 0.35f + 0.65f * pace, 1f + 0.2f * pace );
+	}
 
 	protected override void OnStart()
 	{
@@ -213,6 +254,7 @@ public sealed class MgsvBattleGear : Component
 		}
 
 		Pose();
+		Hum();
 	}
 
 	/// <summary>Every machine: the rig in its posture (or on its way between them), the turret and railgun turned on it, what rides it.</summary>
