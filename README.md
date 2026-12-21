@@ -74,8 +74,13 @@ Animation (stage 3a, checked in s&box on 2026-12-19 for both games: characters s
 ragdolls on damage, so Anims is ✅; NPCs is ⚠️ because there is no behaviour yet): each character's model carries a few of the
 game's own looping clips, decoded from its motion archives and baked in: "idle", "walk", "run", "crouch_idle",
 "aim_idle" (soldiers), "fly" (none baked yet). 382 of 396 TPP and 19 of 21 GZ characters get them; rats, birds and the
-whale don't (their archives aren't mapped to bones yet). NPC entries now spawn the character standing and playing its
+whale didn't (their archives weren't mapped to bones; rats and birds are since 2026-12-21, see "Animals"). NPC entries now spawn the character standing and playing its
 idle; the first hit turns it into its ragdoll. There is no behaviour yet: it doesn't walk, turn or react.
+
+Animals (built 2026-12-21, not yet seen in s&box): the Phantom Pain's animals on the NPCs page act by kind: goats,
+sheep, zebras, donkeys and horses graze, wander and bolt; rats scurry; wolves, jackals, wild dogs and the bear roam,
+threaten and attack; ravens, eagles, vultures and storks perch, take off, circle and land; D-Dog and the puppy follow
+you. Rats and birds, whose archives have no rig, now get their clips too. See "Animals" below.
 
 Outfit body groups and material groups (offline only so far): a character's outfit
 choices are switchable in s&box. Body groups (66 TPP characters): soldier equipment (headgear: cap or helmet,
@@ -360,6 +365,58 @@ most. The UAV's clip carries no sound events. Console: `mgsv_soldier_sounds 0|1`
 
 Known: the rates at which each cone fills the meter, and which movement makes which noise, are our tuning (the game
 keeps them in C++).
+
+### Animals
+
+Built 2026-12-21, not yet seen in s&box. The Phantom Pain's animals on the NPCs page are `MgsvAnimal` NPCs
+(`CharacterPrefab`), acting by their motion set's `AnimalProfile` (`AnimalProfiles`):
+
+| Kind | Who (set) | What it does |
+| --- | --- | --- |
+| Grazer | goats and sheep (`tpp_goat`), zebras, donkeys, okapi, wild horses (`tpp_zebra`), horses (`tpp_horse`) | Rests, fidgets, grazes (start, loop, end), wanders about where it was put. Watches whoever it half-notices; bolts from gunfire, from players and soldiers who come close or are watched too long, and from a hit (startled first: a goat's dash start, a horse rearing). |
+| Critter | rats (`tpp_rat`; Ground Zeroes' `gz_rat`) | Scurries a few metres and bolts from anything close. |
+| Predator | wolves, jackals, African wild dogs (`tpp_dog`), the bear (`tpp_bear`) | Roams and sniffs about; notices a player (sight grows a notice meter; close by it knows at once), threatens (a wolf's crouch and snarl, the bear rearing up), chases and attacks. A wolf lunges 4.3 m (its clip's root motion) and, if it lands, holds on and mauls; the bear swipes (two clips) or charges in from a run. After an attack it backs off and goes in again; a gunshot draws it to look; a hit turns it on whoever did it; a dog badly hurt runs. |
+| Bird | ravens and small birds (`tpp_raven`, `gz_raven`), eagles and vultures (`tpp_eagle`), storks (`tpp_stork`) | Perches and fidgets (Ground Zeroes' raven also hops). Someone close, a shot or a hit puts it up: it climbs away along its take-off clip as far and as high as the clip's root goes (a raven 10 m, a stork 13 m on and 2 m up), circles its zone banking into the turn, and once nothing has scared it for a while glides back and lands where it was put, its landing clip carrying it the last stretch. No navigation mesh: it flies by hand. |
+| Companion | D-Dog (`tpp_ddog`), the puppy (`tpp_puppy`) | Follows the nearest player (walking, running when far behind), sniffs and fidgets when it stops, barks at enemy soldiers in sight within 25 m; D-Dog goes for a soldier that hurts it. Friendly to the player, an enemy of the soldiers. |
+
+Clips: each set's own from its archive (`MotionCatalog`, `AnimalRoles`): idle, walk, run, fidgets, grazing (sniffing,
+for dogs), startle, threat, bark, attacks, maul, hit, and the birds' flight, fast flight, hover, take-off and landing.
+Walk and run play at the rate that keeps the feet on the ground (the clip's own ground speed from its stored root
+travel, `AnimalPaces`); one-shots are timed by their length. Rats' and birds' archives ship no `.frig`: a rig is made from
+each clip (`SkeletonRig`): its units are named by the bone they drive, rotations parent-relative; the birds' right wing
+units, stored under other names, pair with the bones that mirror the left wing's, and the vulture's and stork's clips
+that store only the left half of the body get the right half mirrored from it. Death goes straight to the ragdoll.
+
+Sounds, as `SoundTppAnimal.lua` sets them up: a clip's foot events post `sfx_m_Anml_Foot_Grd_L/R` (hind),
+`sfx_m_Anml_Arm_Grd_L/R` (fore) and `sfx_m_Anml_Rtl_Suit` (rattle) through `anml_type_switch` (the class: dog for
+the dogs and D-Dog, ber the bear, bor goats, loc zebras and donkeys, ppy the puppy, hrs_vol horses),
+`anml_foot_switch` (the ground's symbol and the gait: `SOILA_Tr`, `GRASA_Gp` ...) and `anml_suit_switch` (the gait);
+the clips' own sound events (cries, growls, bites, snorts) post as they are. Rats and birds have no foot events. Hits
+show the game's blood (`fx_tpp_splbld01_s1LG`) or, on birds, feathers (`fx_tpp_splbrdwng01_s1`, TppCritterBird's
+`vfxFiles`).
+
+Numbers, by where they come from:
+
+| Number | Value | Source |
+| --- | --- | --- |
+| How far it roams from where it was put | goats 25 m, zebras 30 m, horses 30 m, jackals and wolves 45 m, bear 40 m, rats 5 m | Game: the median `radius` of its type's `TppAnimalLocatorParameter` over every animal `.fox2` (TppGoat 25, TppNubian 35, TppZebra 30, TppJackal 45, TppWolf 50, TppBear 40); rats' locators have none (ours) |
+| Bird zone | 50 m across, 10 m up; we circle a quarter to a half of that out, at 80-130 % of the height | Game: the bird locators' `radius` (median 50) and `height` (median 10) |
+| Gait speeds | e.g. goat walk 0.8, run 6.0 m/s; wolf 2.1 / 8.7; bear 1.1 / 7.6; horse gallop 14.5; zebra 10.5; rat 0.44 / 2.4 | Game: each clip's stored root travel; ours where a clip doesn't travel (the horse's walk 1.2 m/s, the birds' flight: raven 9, eagle and stork 11 m/s) |
+| Take-off, landing, lunge and charge distances | raven take-off 9.6 m on, 0.8 m up; vulture 14.6 m; stork 12.7 m on, 2.1 m up; landings 0.3-17 m; jackal lunge 4.3 m, bear charge 3 m | Game: the clips' root travel |
+| Sound class, grounds and gaits | as above | Game: `SoundTppAnimal.lua` |
+| Life | rat and raven 100, eagle and stork 300, puppy 600, goat 900, wolf 1200, zebra 1500, horse 1800, D-Dog 2600, bear 6000 (sandbox damage times `mgsv_ai_damage_taken`, as the soldiers' 2600) | Ours |
+| Sight, alarm distance, gunshot reach | e.g. goat 18 / 8 / 80 m, wolf 30 / 10 / 60 m, bear 25 / 12 / 50 m, raven 25 / 7 / 90 m | Ours (the game's are in its C++) |
+| Attacks | wolf lunge 12 and 4 a bite while mauling (2 s); bear swipes 30, charge 40 (throws you back); D-Dog 10 and 6 | Ours (damage scaled by `mgsv_ai_attack_damage`) |
+
+Debug: `mgsv_ai_debug 1` shows each animal's state, routine step, attack, notice meter and health. Probe:
+`ANIMALS=1` (GAME=tpp) decodes every animal set's clips for one character of it (paces, root travel, sound events),
+resolves its foot and rattle events through its class on every ground and gait and its clips' own events in the
+game's banks, and checks the hit effects; `ANIMALS_FOX2=1` counts the game's own animal placements.
+
+Known: Ground Zeroes' rat and raven act too, but their sounds aren't checked (the probe is The Phantom Pain's). Birds
+always land back on the ground where they were put (the game's perch points sit on its own map's ledges). Animals
+don't fight each other, and soldiers don't shoot them (except D-Dog, which they treat as the player's). The bear and
+wolves go only for players.
 
 ### Weapons
 

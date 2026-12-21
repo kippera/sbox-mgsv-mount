@@ -111,6 +111,8 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 		// The sound events in its clips, kept by model, per clip: Survive's creatures post them (CreatureSounds), and so do
 		// MGSV soldiers playing clips by name rather than through their graph (MgsvSoldier.Sounds)
 		if ( clips is { Count: > 0 } ) CreatureSoundLoader.Remember( Path, clips );
+		// An animal's gaits' pace and its one-shots' length, for MgsvAnimal
+		if ( clips is { Count: > 0 } && AnimalProfiles.Find( MotionCatalog.SetFor( recipe, Host.Game )?.Name ) is not null ) AnimalPaces.Remember( Path, geometry, clips );
 		// Moving limbs reach outside the bind pose's box: draw bounds cover every baked frame, so nothing is culled early
 		if ( clips is { Count: > 0 } ) bounds = AnimationBaker.Bounds( geometry, clips, bounds );
 		// Where the body stands (its idle's skin), for colliders and the NPCs' eyes: the draw bounds are far wider than that

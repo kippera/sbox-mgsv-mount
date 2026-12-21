@@ -64,6 +64,9 @@ using FoxEngine.Formats;
 ///                     Survive creature clip resolved and decoded (SOUNDS_OUT=dir, SOUNDS_TREE=a,b, SOUNDS_ALL=1, SOUNDS_CLIPS=1)
 ///   TPP_SOUNDS=1      TppSoundsProbe (GAME=tpp): the sounds TPP effects post: the effect banks indexed (v88), every .vfx's events
 ///                     resolved, the wired effects' decoded (TPP_SOUNDS_OUT=dir, TPP_SOUNDS_EVENTS=a,b)
+///   ANIMALS=1         AnimalProbe (GAME=tpp): every animal profile's clips decoded for one of its characters (rig-less rats and
+///                     birds on rigs made from their clips), their paces and root travel, its foot, rattle and clips' own sound
+///                     events resolved in the game's banks, the hit effects (ANIMALS_FOX2=1, ANIMALS_UNITS=set research)
 ///   VEHICLES=1        VehicleProbe (GAME=tpp): every drivable vehicle's body, wheels, engine, weapons and model bones [VEHICLES_ONLY=text]
 ///   UAV=1             UavProbe (GAME=tpp): the enemy UAV built as the mount builds it: bones, weapon choices, colours,
 ///                     hit volumes, its idle decoded on its own rig with the side legs folded (UAV_DUMP=1, UAV_EVENTS=1,
@@ -275,6 +278,7 @@ static class Program
 		failures += VfxProbe.Run( game, index, names );
 		failures += WeaponProbe.Run( game, index, names );
 		failures += VehicleProbe.Run( game, index, names );
+		failures += AnimalProbe.Run( game, index, names );
 		failures += VitalsProbe.Run( game, index, names );
 		failures += SurviveWeaponsProbe.Run( game, index, names );
 		failures += SurviveArmsProbe.Run( game, index, names );

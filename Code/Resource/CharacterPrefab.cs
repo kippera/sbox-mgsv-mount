@@ -17,7 +17,9 @@ namespace FoxEngine.Resource;
 /// <item>Exceptions with a behaviour: an armed MGSV soldier (a "_soldier" set) becomes an <see cref="MgsvSoldier"/>, and
 /// Survive's wanderers, the creatures that walk and the Siren camera (a set with a <see cref="WandererProfile"/>) a
 /// <see cref="SurviveWanderer"/>.</item>
-/// <item>A character without one (no motion set: rats, birds, the whale; or its clips didn't decode) spawns its
+/// <item>The Phantom Pain's animals (a set with an <see cref="AnimalProfile"/>: grazers, predators, rats, birds, D-Dog)
+/// become an <see cref="MgsvAnimal"/>.</item>
+/// <item>A character without one (no motion set: the whale; or its clips didn't decode) spawns its
 /// "ragdoll.vmdl" with <see cref="ModelPhysics"/>, standing in its bind pose, and falls, as before.</item>
 /// <item>Except a huge one (taller than <see cref="HugeHeight"/>: the whale, Survive's kaiju, bosses and Metal Gears),
 /// which would fold up under its own weight as a ragdoll and outgrow the standing box: it stands still, playing its idle
@@ -67,6 +69,7 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 			else if ( standing is { IsError: false } && ragdoll is { IsError: false } && ( standing.Bounds.Size.z > HugeHeight || idle && MachineProfiles.Find( set?.Name ) is not null ) )
 				Statue( go, standing, ragdoll, idle, recipe.Id, set?.Name, Host.Game == FoxGame.Survive ? SurviveVitals.Find( recipe ) : null );
 			else if ( wanderer is not null && idle && ( wanderer.Kind == WandererKind.Sentinel || HasAnimation( standing, MotionRoles.Walk ) ) ) Wanderer( go, title, standing, ragdoll, wanderer );
+			else if ( Host.Game != FoxGame.Survive && AnimalProfiles.Find( set?.Name ) is { } animal && idle ) Animal( go, title, standing, ragdoll, animal );
 			else if ( idle ) Standing( go, standing, ragdoll );
 			else if ( ragdoll is { IsError: false } ) Ragdoll( go, ragdoll );
 			else Log.Warning( $"{Host.LogName}: character {recipe.Id}: its ragdoll model didn't load; the NPC entry spawns nothing" );
@@ -451,6 +454,77 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 			swap.RagdollModel = ragdoll;
 			swap.ManualOnly = true;
 			wanderer.Ragdoll = swap;
+		}
+	}
+
+	/// <summary>
+	/// One of The Phantom Pain's (or Ground Zeroes') animals (<see cref="AnimalProfiles"/>): an <see cref="MgsvAnimal"/> on
+	/// the engine's NPC parts, a box most of its idle's size (a bird's flies with it), on the navigation mesh unless it is a
+	/// bird (which flies by hand).
+	/// </summary>
+	static void Animal( GameObject go, string title, Model model, Model ragdoll, AnimalProfile profile )
+	{
+		var bounds = CharacterStances.Of( model );
+		float metre = SoldierSettings.Metre;
+		float height = Math.Clamp( bounds.Maxs.z, 4f, 160f );
+		float across = MathF.Max( MathF.Min( bounds.Size.x, bounds.Size.y ) * 0.8f, 4f );
+		float radius = Math.Clamp( across * 0.5f, 4f, 40f );
+		var hull = go.AddComponent<BoxCollider>();
+		hull.Center = new Vector3( bounds.Center.x, bounds.Center.y, height * 0.5f );
+		hull.Scale = new Vector3( Math.Max( bounds.Size.x * 0.8f, 4f ), Math.Max( bounds.Size.y * 0.8f, 4f ), height );
+		hull.Surface = Surface.FindByName( "flesh" );
+
+		var body = go.AddComponent<Rigidbody>();
+		body.Locking = new() { Pitch = true, Roll = true };
+		body.EnableImpactDamage = false;
+		body.MotionEnabled = false;
+
+		bool bird = profile.Kind == AnimalKind.Bird;
+		if ( !bird )
+		{
+			var agent = go.AddComponent<NavMeshAgent>();
+			agent.Height = Math.Clamp( height, 16f, 96f );
+			agent.Radius = Math.Clamp( radius, 8f, 40f );
+			// Its run is its gallop's own pace, up to 14.5 m/s (a horse); a companion catching up runs faster than its clip
+			agent.MaxSpeed = MathF.Max( profile.Run, 15f ) * metre + 10f;
+			agent.UpdateRotation = false;
+			var navigation = go.AddComponent<NavigationLayer>();
+			navigation.WalkSpeed = profile.Walk * metre;
+			navigation.RunSpeed = profile.Run * metre;
+		}
+		go.AddComponent<AnimationLayer>();
+
+		// The engine's senses only bring in disturbances (gunshots): the animal looks itself
+		var hearing = go.AddComponent<SensesLayer>();
+		hearing.SightRange = 1f;
+		hearing.FieldOfView = 1f;
+		hearing.HearingRange = 160f * metre;
+		hearing.QuietSpeed = 100000f;
+		hearing.Targets = SensesLayer.SenseTargets.Players;
+
+		var renderer = go.AddComponent<SkinnedModelRenderer>();
+		renderer.Model = model;
+		renderer.BodyGroups = model.Parts.DefaultMask;
+		renderer.UseAnimGraph = false;
+		renderer.Sequence.Name = Idle;
+		renderer.Sequence.Looping = true;
+		renderer.Sequence.Blending = true;
+
+		var animal = go.AddComponent<MgsvAnimal>();
+		animal.DisplayName = title;
+		animal.Faction = profile.Kind == AnimalKind.Companion ? Factions.Ally : Factions.Monster;
+		animal.Renderer = renderer;
+		animal.ProfileSet = profile.Set;
+		animal.EyeHeight = MathF.Max( height * 0.85f, 3f );
+		animal.Health = animal.MaxHealth = profile.Life;
+
+		if ( ragdoll is { IsError: false } )
+		{
+			var swap = go.AddComponent<CharacterRagdollSwitch>();
+			swap.Renderer = renderer;
+			swap.RagdollModel = ragdoll;
+			swap.ManualOnly = true;
+			animal.Ragdoll = swap;
 		}
 	}
 

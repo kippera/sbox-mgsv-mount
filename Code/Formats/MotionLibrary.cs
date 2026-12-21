@@ -65,8 +65,8 @@ namespace FoxEngine.Formats
 		/// <summary>
 		/// The character's core clips, idle first, each named by its role ("idle", "walk", "run", "crouch_idle", "aim_idle",
 		/// "fly"), its <see cref="AnimationClip.Source"/> the game's "&lt;mtar&gt;#&lt;clip name&gt;". Empty when the character
-		/// has no set or the set has no rig (rats, birds: their archives aren't mapped to bones yet). Clips that fail are
-		/// left out and explained in <paramref name="problems"/>.
+		/// has no set. A set with no rig (rats, birds) decodes each clip on a rig made from it (<see cref="SkeletonRig"/>).
+		/// Clips that fail are left out and explained in <paramref name="problems"/>.
 		/// </summary>
 		public List<AnimationClip> ClipsFor( CharacterRecipe recipe, CharacterGeometry geometry, List<string> problems = null )
 			=> ClipsFor( MotionCatalog.SetFor( recipe, game ), geometry, problems );
@@ -77,10 +77,10 @@ namespace FoxEngine.Formats
 			var result = new List<AnimationClip>();
 			if ( set == null || geometry == null || geometry.Bones.Count == 0 ) return result;
 			// A person's own set (Ocelot) names no rig of its own only through its base; every human set is human_finger
+			// No rig at all (rats, birds): each clip brings its own (SkeletonRig)
 			var rigPath = set.Rig ?? MotionCatalog.Find( set.Base )?.Rig;
-			if ( rigPath == null ) { problems?.Add( $"motion set {set.Name} has no rig; no animations" ); return result; }
 
-			bool animal = !rigPath.EndsWith( "human_finger.frig", StringComparison.OrdinalIgnoreCase );
+			bool animal = rigPath == null || !rigPath.EndsWith( "human_finger.frig", StringComparison.OrdinalIgnoreCase );
 			foreach ( var reference in MotionCatalog.Resolve( set ) )
 			{
 				try
@@ -97,7 +97,10 @@ namespace FoxEngine.Formats
 			return result;
 		}
 
-		/// <summary>One clip decoded for a character, named by its role; null when it drives none of its bones. Throws when missing.</summary>
+		/// <summary>
+		/// One clip decoded for a character, named by its role; null when it drives none of its bones. Throws when missing.
+		/// With no <paramref name="rigPath"/> the clip's archive has no rig (rats, birds): one is made from the clip (<see cref="SkeletonRig"/>).
+		/// </summary>
 		public AnimationClip Load( MotionClipRef reference, string rigPath, CharacterGeometry geometry, bool animal )
 		{
 			GaniClip gani;
@@ -107,17 +110,21 @@ namespace FoxEngine.Formats
 			lock ( gate )
 			{
 				var watch = Stopwatch.StartNew();
-				rig = Rig( rigPath );
+				rig = rigPath != null ? Rig( rigPath ) : null;
 				gani = Gani( reference, map );
 				clipSounds.TryGetValue( reference.Mtar + "#" + reference.Clip, out sounds );
 				SharedMs += watch.ElapsedMilliseconds;
 			}
+
+			bool ownRig = rig == null;
+			rig ??= SkeletonRig.For( gani, geometry.Bones, out _, out _ );
 
 			// Animals' clips place the waist behind the model origin; recentring keeps them over their bounds and ragdoll
 			var options = new MotionDecodeOptions { RecentreRoot = animal, Scale = animal || reference.OwnSize ? 1 : SizeScale( geometry ) };
 			var report = new MotionDecodeReport();
 			var clip = MotionDecoder.Decode( gani, rig, geometry, reference.Source, options, report );
 			if ( clip == null ) return null;
+			if ( ownRig ) SkeletonRig.MirrorMissing( clip, geometry.Bones );
 			clip.RootTravel = report.RootTravel;
 			clip.Name = reference.Role;
 			if ( reference.IsRange ) Cut( clip, reference.RangeStart, reference.RangeEnd );

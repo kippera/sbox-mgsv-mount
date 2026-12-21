@@ -385,6 +385,39 @@ namespace FoxEngine.Formats
 		public static bool IsOnce( string role ) => Array.IndexOf( Once, role ) >= 0;
 	}
 
+	/// <summary>
+	/// The Phantom Pain's animals as NPCs (<see cref="AnimalProfiles"/>): besides the idle and gaits, their fidgets, grazing
+	/// (or sniffing the ground), on-the-spot turns, a start when spooked, the predators' threat and attacks, a flinch when
+	/// hurt, and the birds' flight. Each is the game's own clip, from the archive the game pairs with the animal.
+	/// </summary>
+	public static class AnimalRoles
+	{
+		public const string Idle = MotionRoles.Idle, Walk = MotionRoles.Walk, Run = MotionRoles.Run, Fly = MotionRoles.Fly,
+			Fidget = "fidget", Fidget2 = "fidget_2", Graze = "graze", GrazeStart = "graze_start", GrazeEnd = "graze_end",
+			TurnLeft = "turn_l", TurnBack = "turn_back", Startle = "startle",
+			Threat = "threat", ThreatStart = "threat_start", ThreatEnd = "threat_end", Bark = "bark",
+			Attack = "attack", Attack2 = "attack_2", Attack3 = "attack_3", Maul = "maul", MaulEnd = "maul_end", Hit = "hit",
+			FlyFast = "fly_fast", Hover = "hover", TakeOff = "take_off", Land = "land";
+
+		/// <summary>The ones played once (then back to the loop the animal is in); the rest loop.</summary>
+		public static readonly string[] Once =
+		{
+			Fidget, Fidget2, GrazeStart, GrazeEnd, TurnLeft, TurnBack, Startle, ThreatStart, ThreatEnd, Attack, Attack2, Attack3,
+			MaulEnd, Hit, TakeOff, Land,
+		};
+
+		public static bool IsOnce( string role ) => Array.IndexOf( Once, role ) >= 0;
+
+		/// <summary>The sets these roles are for (<see cref="AnimalProfiles"/>).</summary>
+		public static readonly string[] Sets =
+		{
+			"tpp_dog", "tpp_ddog", "tpp_puppy", "tpp_horse", "tpp_bear", "tpp_goat", "tpp_zebra", "tpp_rat", "tpp_raven", "tpp_eagle",
+			"tpp_stork", "gz_rat", "gz_raven",
+		};
+
+		public static bool IsAnimalSet( string set ) => Array.IndexOf( Sets, set ) >= 0;
+	}
+
 	public static class WalkerRoles
 	{
 		public const string Idle = MotionRoles.Idle, Walk = "walk", WalkBack = "walk_b", WalkLeft = "walk_l", WalkRight = "walk_r",
@@ -722,27 +755,63 @@ namespace FoxEngine.Formats
 				( MotionRoles.Idle, "wmu1/wmu1/wmu1_s_idl_l", null ),
 				( MotionRoles.Walk, "wmu1/wmu1/wmu1_s_wk_lp", null ) );
 
-			// Animals, each from the archive the game pairs with its .parts
+			// Animals, each from the archive the game pairs with its .parts; besides the idle and gaits, what they do as NPCs
+			// (AnimalRoles, AnimalProfiles)
 			Add( "tpp_dog", false, RigFolder + "tpp_dog.frig", null, "wolf/Wolf_layers.mtar",
 				"Wolves, jackals, wild dogs (TppWolfParameter: wlf0, cns0); clips named jckl",
 				( MotionRoles.Idle, "jckl/jckl/jckl_s_idl_c", null ),
 				( MotionRoles.Walk, "jckl/jckl/jckl_s_wlk_fst_lp", null ),
-				( MotionRoles.Run, "jckl/jckl/jckl_s_dsh_mid_lp", null ) );
+				( MotionRoles.Run, "jckl/jckl/jckl_s_dsh_mid_lp", null ),
+				( AnimalRoles.Fidget, "jckl/jckl/jckl_s_idl_act_d", null ),
+				( AnimalRoles.GrazeStart, "jckl/jckl/jckl_s_idl_act_d_snf_st", null ),
+				( AnimalRoles.Graze, "jckl/jckl/jckl_s_idl_act_d_snf_lp", null ),
+				( AnimalRoles.GrazeEnd, "jckl/jckl/jckl_s_idl_act_d_snf_ed", null ),
+				( AnimalRoles.TurnLeft, "jckl/jckl/jckl_s_trn_090_l", null ),
+				( AnimalRoles.TurnBack, "jckl/jckl/jckl_s_trn_180_r", null ),
+				( AnimalRoles.ThreatStart, "jckl/jckl/jckl_s_ttg_st", null ),
+				( AnimalRoles.Threat, "jckl/jckl/jckl_s_ttg_lp", null ),
+				( AnimalRoles.ThreatEnd, "jckl/jckl/jckl_s_ttg_ed", null ),
+				( AnimalRoles.Attack, "jckl/jckl/jckl_s_atk_st_f", null ),
+				( AnimalRoles.Maul, "jckl/jckl/jckl_s_atk_lp", null ),
+				( AnimalRoles.MaulEnd, "jckl/jckl/jckl_s_atk_fnh", null ),
+				( AnimalRoles.Hit, "jckl/jckl/jckl_s_dam_sml_f", null ) );
 			Add( "tpp_ddog", false, RigFolder + "tpp_ddog.frig", null, "buddydog2/BuddyDog2_layers.mtar",
 				"D-Dog as a buddy (buddy_dog2_common.fpk); clips named wolf",
 				( MotionRoles.Idle, "wolf/wolf/wolf_s_idl_c", null ),
 				( MotionRoles.Walk, "wolf/wolf/wolf_s_wlk_fst_lp", "buddydog2/BuddyDog2_sub0_layers.mtar" ),
-				( MotionRoles.Run, "wolf/wolf/wolf_s_dsh_mid_lp", null ) );
+				( MotionRoles.Run, "wolf/wolf/wolf_s_dsh_mid_lp", null ),
+				( AnimalRoles.Fidget, "wolf/wolf/wolf_s_idl_act_a", null ),
+				( AnimalRoles.Fidget2, "wolf/wolf/wolf_s_hwl", null ),
+				( AnimalRoles.GrazeStart, "wolf/wolf/wolf_s_idl_act_d_snf_st", null ),
+				( AnimalRoles.Graze, "wolf/wolf/wolf_s_idl_act_d_snf_lp", null ),
+				( AnimalRoles.GrazeEnd, "wolf/wolf/wolf_s_idl_act_d_snf_ed", null ),
+				( AnimalRoles.TurnLeft, "wolf/wolf/wolf_s_trn_090_l", null ),
+				( AnimalRoles.Threat, "wolf/wolf/wolf_s_ttg_lp", null ),
+				( AnimalRoles.Bark, "wolf/wolf/wolf_s_bark_a_fix", null ),
+				( AnimalRoles.Attack, "wolf/wolf/wolf_s_atk_st_f", null ),
+				( AnimalRoles.Maul, "wolf/wolf/wolf_s_atk_std_lp", null ),
+				( AnimalRoles.MaulEnd, "wolf/wolf/wolf_s_atk_std_ed", null ),
+				( AnimalRoles.Hit, "wolf/wolf/wolf_s_dam_sml_f", null ) );
 			Add( "tpp_puppy", false, RigFolder + "tpp_ddog.frig", null, "buddypuppy/BuddyPuppy_layers.mtar",
 				"D-Dog as a puppy (TppBuddyPuppyParameter; its pack holds ddg1_main0_low)",
 				( MotionRoles.Idle, "wolf/wolfppy/wolfppy_s_idl", null ),
 				( MotionRoles.Walk, "wolf/wolfppy/wolfppy_s_wlk_slw", null ),
-				( MotionRoles.Run, "wolf/wolfppy/wolfppy_s_run_slw", null ) );
+				( MotionRoles.Run, "wolf/wolfppy/wolfppy_s_run_slw", null ),
+				( AnimalRoles.GrazeStart, "wolf/wolfppy/wolfppy_s_idl_act_snf_st", null ),
+				( AnimalRoles.Graze, "wolf/wolfppy/wolfppy_s_idl_act_snf_lp", null ),
+				( AnimalRoles.GrazeEnd, "wolf/wolfppy/wolfppy_s_idl_act_snf_ed", null ),
+				( AnimalRoles.TurnLeft, "wolf/wolfppy/wolfppy_s_trn_090_l", null ),
+				( AnimalRoles.TurnBack, "wolf/wolfppy/wolfppy_s_trn_180_r", null ),
+				( AnimalRoles.Bark, "wolf/wolfppy/wolfppy_s_bark_a", null ),
+				( AnimalRoles.Hit, "wolf/wolfppy/wolfppy_s_dam_sml_f", null ) );
 			Add( "tpp_horse", false, RigFolder + "tpp_horse.frig", null, "horse2/TppHorse2_layers.mtar",
 				"D-Horse and horses (buddy_horse2_common.fpk); clips named adsn",
 				( MotionRoles.Idle, "adsn/adsn/adsn_idl", null ),
 				( MotionRoles.Walk, "adsn/adsn/adsn_wlk_0trnlp_l_lp", null ),
-				( MotionRoles.Run, "adsn/adsn/adsn_gllp_lp", null ) );
+				( MotionRoles.Run, "adsn/adsn/adsn_gllp_lp", null ),
+				( AnimalRoles.Fidget, "adsn/adsn/adsn_idl_2", null ),
+				( AnimalRoles.Fidget2, "adsn/adsn/adsn_idl_3", null ),
+				( AnimalRoles.Startle, "adsn/adsn/adsn_whiii", null ) );
 			// D-Horse ridden (VehicleCatalog.Horses names it outright): its gaits and turns, rearing, dung, the jump, its fall
 			Add( "tpp_dhorse", false, RigFolder + "tpp_horse.frig", null, "horse2/TppHorse2_layers.mtar",
 				"D-Horse ridden (stage 6 vehicles)",
@@ -771,34 +840,80 @@ namespace FoxEngine.Formats
 				"Bear (TppBearParameter: ber0), on all fours",
 				( MotionRoles.Idle, "ber0/ber0/ber0_q_idl", null ),
 				( MotionRoles.Walk, "ber0/ber0/ber0_q_wlk_lp", null ),
-				( MotionRoles.Run, "ber0/ber0/ber0_q_run_lp", null ) );
+				( MotionRoles.Run, "ber0/ber0/ber0_q_run_lp", null ),
+				( AnimalRoles.Fidget, "ber0/ber0/ber0_q_idl_a", null ),
+				( AnimalRoles.TurnLeft, "ber0/ber0/ber0_q_trn_l90", null ),
+				( AnimalRoles.TurnBack, "ber0/ber0/ber0_q_trn_b180", null ),
+				( AnimalRoles.ThreatStart, "ber0/ber0/ber0_q2s", null ),
+				( AnimalRoles.Threat, "ber0/ber0/ber0_s_idl", null ),
+				( AnimalRoles.ThreatEnd, "ber0/ber0/ber0_s2q", null ),
+				( AnimalRoles.Attack, "ber0/ber0/ber0_q_atk_a", null ),
+				( AnimalRoles.Attack2, "ber0/ber0/ber0_q_atk_b", null ),
+				( AnimalRoles.Attack3, "ber0/ber0/ber0_q_run_ed_atk", null ),
+				( AnimalRoles.Hit, "ber0/ber0/ber0_q_dam", null ) );
 			Add( "tpp_goat", false, RigFolder + "tpp_goat.frig", null, "goat/Goat_layers.mtar",
 				"Goats and sheep (TppAnimalParameter: got0, got1); clips named bor0",
 				( MotionRoles.Idle, "bor0/bor0/bor0_s_idl", null ),
 				( MotionRoles.Walk, "bor0/bor0/bor0_s_wlk", null ),
-				( MotionRoles.Run, "bor0/bor0/bor0_s_run", null ) );
+				( MotionRoles.Run, "bor0/bor0/bor0_s_run", null ),
+				( AnimalRoles.Fidget, "bor0/bor0/bor0_s_idl_b", null ),
+				( AnimalRoles.Fidget2, "bor0/bor0/bor0_s_idl_c", null ),
+				( AnimalRoles.GrazeStart, "bor0/bor0/bor0_s_idl_eat_st", null ),
+				( AnimalRoles.Graze, "bor0/bor0/bor0_s_idl_eat_lp", null ),
+				( AnimalRoles.GrazeEnd, "bor0/bor0/bor0_s_idl_eat_ed", null ),
+				( AnimalRoles.TurnLeft, "bor0/bor0/bor0_s_trn_l90", null ),
+				( AnimalRoles.TurnBack, "bor0/bor0/bor0_s_trn_b180", null ),
+				( AnimalRoles.Startle, "bor0/bor0/bor0_s_dah_st", null ),
+				( AnimalRoles.Hit, "bor0/bor0/bor0_s_dam", null ) );
 			Add( "tpp_zebra", false, RigFolder + "tpp_zebra.frig", null, "zebra/Zebra_layers.mtar",
 				"Zebras, donkeys, okapi, wild horses (TppAnimalParameter: equ0...); clips named dnk0",
 				( MotionRoles.Idle, "dnk0/dnk0/dnk0_idl", null ),
 				( MotionRoles.Walk, "dnk0/dnk0/dnk0_wlk_lp", null ),
-				( MotionRoles.Run, "dnk0/dnk0/dnk0_gllp_lp", null ) );
+				( MotionRoles.Run, "dnk0/dnk0/dnk0_gllp_lp", null ),
+				( AnimalRoles.Fidget, "dnk0/dnk0/dnk0_idl_a", null ),
+				( AnimalRoles.Fidget2, "dnk0/dnk0/dnk0_idl_c", null ),
+				( AnimalRoles.GrazeStart, "dnk0/dnk0/dnk0_s_idl_eat_st", null ),
+				( AnimalRoles.Graze, "dnk0/dnk0/dnk0_s_idl_eat_lp", null ),
+				( AnimalRoles.GrazeEnd, "dnk0/dnk0/dnk0_s_idl_eat_ed", null ),
+				( AnimalRoles.TurnLeft, "dnk0/dnk0/dnk0_s_trn_l90", null ),
+				( AnimalRoles.TurnBack, "dnk0/dnk0/dnk0_s_trn_b180", null ),
+				( AnimalRoles.Hit, "dnk0/dnk0/dnk0_dam_f", null ) );
+			// No rig: each clip names the bones it drives (SkeletonRig)
 			Add( "tpp_rat", false, null, null, "rat/TppRat_layers.mtar",
 				"Rats and other small critters (TppRat2Parameter: rat2, san0 on Mother Base's animal platform, apk0, hgh0, hgh1)",
 				( MotionRoles.Idle, "rat0/rat0/rat0_idl", null ),
 				( MotionRoles.Walk, "rat0/rat0/rat0_wlk_lp", null ),
-				( MotionRoles.Run, "rat0/rat0/rat0_run_lp", null ) );
+				( MotionRoles.Run, "rat0/rat0/rat0_run_lp", null ),
+				( AnimalRoles.Fidget, "rat0/rat0/rat0_idl_b", null ),
+				( AnimalRoles.Hit, "rat0/rat0/rat0_dam", null ) );
 			Add( "tpp_raven", false, null, null, "raven/TppRaven_layers.mtar",
 				"Ravens and small birds (TppBirdParameter2: rvn0, mbd0, hnb0)",
 				( MotionRoles.Idle, "rvn0/rvn0/rvn0_idl", null ),
-				( MotionRoles.Fly, "rvn0/rvn0/rvn0_fly_lp", null ) );
+				( MotionRoles.Fly, "rvn0/rvn0/rvn0_fly_lp", null ),
+				( AnimalRoles.Fidget, "rvn0/rvn0/rvn0_idl_a", null ),
+				( AnimalRoles.Fidget2, "rvn0/rvn0/rvn0_idl_b", null ),
+				( AnimalRoles.FlyFast, "rvn0/rvn0/rvn0_fly_lp_a", null ),
+				( AnimalRoles.Hover, "rvn0/rvn0/rvn0_hovering", null ),
+				( AnimalRoles.TakeOff, "rvn0/rvn0/rvn0_fly_st", null ),
+				( AnimalRoles.Land, "rvn0/rvn0/rvn0_fly_ed", null ) );
 			Add( "tpp_eagle", false, null, null, "eagle/Eagle_layers.mtar",
 				"Eagles and vultures (TppBirdParameter2: mbd1, mte0, vlt0, vlt1); clips named vlt0",
 				( MotionRoles.Idle, "vlt0/vlt0/vlt0_idl", null ),
-				( MotionRoles.Fly, "vlt0/vlt0/vlt0_fly_lp", null ) );
+				( MotionRoles.Fly, "vlt0/vlt0/vlt0_fly_lp", null ),
+				( AnimalRoles.Fidget, "vlt0/vlt0/vlt0_idl_a", null ),
+				( AnimalRoles.Fidget2, "vlt0/vlt0/vlt0_idl_c", null ),
+				( AnimalRoles.FlyFast, "vlt0/vlt0/vlt0_fly_lp_a", null ),
+				( AnimalRoles.TakeOff, "vlt0/vlt0/vlt0_fly_st", null ),
+				( AnimalRoles.Land, "vlt0/vlt0/vlt0_fly_ed", null ) );
 			Add( "tpp_stork", false, null, null, "stork/Stork_layers.mtar",
 				"Storks (TppBirdParameter2: stk0)",
 				( MotionRoles.Idle, "stk0/stk0/stk0_idl", null ),
-				( MotionRoles.Fly, "stk0/stk0/stk0_fly_lp", null ) );
+				( MotionRoles.Fly, "stk0/stk0/stk0_fly_lp", null ),
+				( AnimalRoles.Fidget, "stk0/stk0/stk0_idl_a", null ),
+				( AnimalRoles.Fidget2, "stk0/stk0/stk0_idl_b", null ),
+				( AnimalRoles.FlyFast, "stk0/stk0/stk0_fly_lp_a", null ),
+				( AnimalRoles.TakeOff, "stk0/stk0/stk0_fly_st", null ),
+				( AnimalRoles.Land, "stk0/stk0/stk0_fly_ed", null ) );
 			Add( "gz_rat", true, null, null, "rat/TppRat_layers.mtar", "Rats (GZ)",
 				( MotionRoles.Idle, "rat0/rat0/rat0_idl", null ),
 				( MotionRoles.Walk, "rat0/rat0/rat0_wlk_lp", null ),
@@ -1210,7 +1325,8 @@ namespace FoxEngine.Formats
 			set.OwnSize = OwnSizeSets.Contains( name );
 			foreach ( var (role, clip, otherMtar) in clips )
 				set.Clips.Add( new MotionClipRef { Role = role, Mtar = Under( Mtar, otherMtar ?? mtar ), Clip = Under( Bodies, clip ),
-					Looping = !MotionRoles.IsOneShot( role ) && role != MotionRoles.AimSheet && !( name == "tpp_dhorse" && HorseRoles.IsOnce( role ) ),
+					Looping = !MotionRoles.IsOneShot( role ) && role != MotionRoles.AimSheet && !( name == "tpp_dhorse" && HorseRoles.IsOnce( role ) )
+						&& !( AnimalRoles.IsAnimalSet( name ) && AnimalRoles.IsOnce( role ) ),
 					AsAuthored = MotionRoles.IsUnderground( role ) || FlyerProfiles.Find( name ) != null, OwnSize = set.OwnSize } );
 			sets.Add( set );
 			byName[name] = set;
