@@ -317,6 +317,7 @@ namespace FoxEngine.Formats
 			foreach ( var batch in geometry.Batches )
 			{
 				var indices = batch.Mesh.Indices;
+				var before = EdgeCounts( batch.Mesh, indices );
 				var keep = new List<int>( indices.Count );
 				for ( int t = 0; t + 2 < indices.Count; t += 3 )
 				{
@@ -328,9 +329,105 @@ namespace FoxEngine.Formats
 				indices.Clear();
 				indices.AddRange( keep );
 				kept += keep.Count / 3;
+				CapCuts( batch, before, uppers );
 			}
 			geometry.Batches.RemoveAll( b => b.Mesh.Indices.Count == 0 );
 			return kept;
+		}
+
+		/// <summary>A vertex position as a key, so edges split along texture seams count as one.</summary>
+		static (int, int, int) Weld( Vector3 v ) => ((int)MathF.Round( v.X * 20 ), (int)MathF.Round( v.Y * 20 ), (int)MathF.Round( v.Z * 20 ));
+
+		static ((int, int, int), (int, int, int)) EdgeKey( PropBatch mesh, int a, int b )
+		{
+			var ka = Weld( mesh.Positions[a] );
+			var kb = Weld( mesh.Positions[b] );
+			return ka.CompareTo( kb ) <= 0 ? (ka, kb) : (kb, ka);
+		}
+
+		static Dictionary<((int, int, int), (int, int, int)), int> EdgeCounts( PropBatch mesh, List<int> indices )
+		{
+			var counts = new Dictionary<((int, int, int), (int, int, int)), int>();
+			for ( int t = 0; t + 2 < indices.Count; t += 3 )
+				for ( int e = 0; e < 3; e++ )
+				{
+					var key = EdgeKey( mesh, indices[t + e], indices[t + ( e + 1 ) % 3] );
+					counts[key] = counts.GetValueOrDefault( key ) + 1;
+				}
+			return counts;
+		}
+
+		/// <summary>
+		/// Closes where <see cref="KeepArms"/> cut an upper arm: the open sleeve faced the camera when the elbow comes close
+		/// (a machine gun's left arm). Each cut edge (one the dropped triangles shared) is fanned to a point a little past
+		/// the cut's middle toward the shoulder, a rounded end weighted like the ring around it.
+		/// </summary>
+		static void CapCuts( CharacterBatch batch, Dictionary<((int, int, int), (int, int, int)), int> before, List<(int Bone, Vector3 Shoulder, Vector3 Elbow)> uppers )
+		{
+			var mesh = batch.Mesh;
+			var indices = mesh.Indices;
+			var after = EdgeCounts( mesh, indices );
+			var cuts = new List<(int A, int B)>[uppers.Count];
+			for ( int t = 0; t + 2 < indices.Count; t += 3 )
+				for ( int e = 0; e < 3; e++ )
+				{
+					int a = indices[t + e], b = indices[t + ( e + 1 ) % 3];
+					var key = EdgeKey( mesh, a, b );
+					if ( after[key] != 1 || before.GetValueOrDefault( key ) < 2 ) continue;
+					// Which upper arm's cut: both ends near where it is cut
+					for ( int u = 0; u < uppers.Count; u++ )
+					{
+						if ( !NearCut( mesh.Positions[a], uppers[u] ) || !NearCut( mesh.Positions[b], uppers[u] ) ) continue;
+						( cuts[u] ??= new List<(int, int)>() ).Add( (a, b) );
+						break;
+					}
+				}
+			for ( int u = 0; u < uppers.Count; u++ )
+			{
+				if ( cuts[u] is not { Count: >= 3 } edges ) continue;
+				var ring = edges.SelectMany( e => new[] { e.A, e.B } ).Distinct().ToList();
+				var middle = ring.Aggregate( Vector3.Zero, ( s, v ) => s + mesh.Positions[v] ) / ring.Count;
+				float radius = ring.Average( v => Vector3.Distance( mesh.Positions[v], middle ) );
+				var up = Vector3.Normalize( uppers[u].Shoulder - uppers[u].Elbow );
+				var tip = middle + up * radius * 0.6f;
+
+				// The tip: weighted as the ring is on average, its strongest four bones
+				var weights = new Dictionary<int, float>();
+				foreach ( int v in ring )
+					for ( int k = 0; k < 4; k++ )
+						if ( batch.Weights[v * 4 + k] > 0 ) weights[batch.Bones[v * 4 + k]] = weights.GetValueOrDefault( batch.Bones[v * 4 + k] ) + batch.Weights[v * 4 + k];
+				var strongest = weights.OrderByDescending( w => w.Value ).Take( 4 ).ToList();
+				float total = strongest.Sum( w => w.Value );
+				int first = ring[0];
+				int at = mesh.Positions.Count;
+				mesh.Positions.Add( tip );
+				mesh.Normals.Add( up );
+				if ( mesh.Tangents.Count > first ) mesh.Tangents.Add( mesh.Tangents[first] );
+				if ( mesh.Uvs.Count > first ) mesh.Uvs.Add( mesh.Uvs[first] );
+				if ( mesh.Uvs2.Count > first ) mesh.Uvs2.Add( mesh.Uvs2[first] );
+				mesh.Bones?.Add( mesh.Bones[first] );
+				mesh.Groups?.Add( mesh.Groups[first] );
+				for ( int k = 0; k < 4; k++ )
+				{
+					batch.Bones.Add( k < strongest.Count ? strongest[k].Key : 0 );
+					batch.Weights.Add( k < strongest.Count && total > 0 ? strongest[k].Value / total : 0 );
+				}
+				// Each edge the other way round from its triangle, so the cap faces out as the sleeve does
+				foreach ( var (a, b) in edges )
+				{
+					indices.Add( b );
+					indices.Add( a );
+					indices.Add( at );
+				}
+			}
+		}
+
+		/// <summary>Whether a point is at an upper arm's cut (<see cref="UpperArmKept"/> from the elbow) and near the arm.</summary>
+		static bool NearCut( Vector3 at, (int Bone, Vector3 Shoulder, Vector3 Elbow) u )
+		{
+			var along = u.Elbow - u.Shoulder;
+			float t = Vector3.Dot( at - u.Shoulder, along ) / Math.Max( along.LengthSquared(), 1e-6f );
+			return Math.Abs( t - ( 1 - UpperArmKept ) ) < 0.12f && Vector3.Distance( at, u.Shoulder + along * t ) < along.Length();
 		}
 
 		static bool OnArm( CharacterBatch batch, int vertex, bool[] arm, int[] upperBones, List<(int Bone, Vector3 Shoulder, Vector3 Elbow)> uppers )
@@ -398,8 +495,19 @@ namespace FoxEngine.Formats
 		/// </summary>
 		public static readonly Vector3 LongGunGrip = new Vector3( 8f, -6f, -6.5f );
 
-		/// <summary>Where a family's gun rests in view: <see cref="RestingGrip"/> for handguns, <see cref="LongGunGrip"/> for the rest.</summary>
-		public static Vector3 RestingGripFor( string family ) => family != null && family.StartsWith( "hg", StringComparison.OrdinalIgnoreCase ) ? RestingGrip : LongGunGrip;
+		/// <summary>Where a machine gun rests: as a long gun, 2 in lower (the big receiver and the raised left arm filled the view).</summary>
+		public static readonly Vector3 MachineGunGrip = new Vector3( 8f, -6f, -8.5f );
+
+		/// <summary>
+		/// Where a family's gun rests in view: <see cref="RestingGrip"/> for handguns, <see cref="MachineGunGrip"/> for
+		/// machine guns, <see cref="LongGunGrip"/> for the rest.
+		/// </summary>
+		public static Vector3 RestingGripFor( string family )
+		{
+			if ( family is null ) return LongGunGrip;
+			if ( family.StartsWith( "hg", StringComparison.OrdinalIgnoreCase ) ) return RestingGrip;
+			return family.StartsWith( "mg", StringComparison.OrdinalIgnoreCase ) ? MachineGunGrip : LongGunGrip;
+		}
 
 		/// <summary>How far to move the whole view so a gun resting at <paramref name="gun"/> (from <see cref="ViewPlace"/>) rests at <paramref name="target"/>; never back.</summary>
 		public static BoneTransform ViewShift( BoneTransform gun, Vector3 target )

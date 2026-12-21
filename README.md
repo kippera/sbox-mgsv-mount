@@ -437,7 +437,8 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
   - **Spread:** the game's least and most, degrees, blooming with each shot and settling in the time its recovery
     rate takes.
   - **First person** (`PlayerArms`, `PlayerArmsLoader`; built 2026-12-21, not yet seen in s&box): Snake's arms and
-    hands (his body and bionic arm cut down to the forearms and hands, from just above the elbows) hold the gun, playing the
+    hands (his body and bionic arm cut down to the forearms and hands, from just above the elbows, each cut closed with a
+    rounded cap so a near elbow doesn't show an open sleeve) hold the gun, playing the
     game's own player clips for its family. The receiver model's code names the archive
     (`/Assets/tpp/motion/mtar/player2/Receiver/pl_rcvr_<family>.mtar`: ar00, hg01, sr02 ...), which holds the shot
     (`snap<family>_s_fre`; bolt and pump guns take `_s_fre2`, which also works the action) and the reload (`_s_fre_rld`,
@@ -450,7 +451,7 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
     that family is held. The gun sits on the game's right-hand point (CNP_RIGHT_HAND), moved about an inch left so its
     grip runs through the middle of Snake's fist (measured per family), then 1.5 in forward and 1 in up in the hand
     (`PlayerArms.GripNudge`). Handguns rest out in front (`PlayerArms.RestingGrip`); every other gun closer and to the
-    right, held to the shoulder (`PlayerArms.LongGunGrip`). The bionic arm's fingers curl as the left hand's do. On top of the clips the view sways:
+    right, held to the shoulder (`PlayerArms.LongGunGrip`), machine guns 2 in lower again (`PlayerArms.MachineGunGrip`). The bionic arm's fingers curl as the left hand's do. On top of the clips the view sways:
     breathing at rest, a bob walking and running, a lag behind the look, a lift in the air and a dip on landing, nearly
     still when raised to the eye (`mgsv_gun_sway`, 0 to turn it off). The muzzle flash points where he looks.
   - **Moving parts in first person** (`GunMotion`, `GunViewLoader`; built 2026-12-21, not yet seen in s&box): the gun
