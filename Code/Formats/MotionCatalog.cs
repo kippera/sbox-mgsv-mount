@@ -421,7 +421,10 @@ namespace FoxEngine.Formats
 	public static class WalkerRoles
 	{
 		public const string Idle = MotionRoles.Idle, Walk = "walk", WalkBack = "walk_b", WalkLeft = "walk_l", WalkRight = "walk_r",
-			Run = "run", RunBack = "run_b", RunLeft = "run_l", RunRight = "run_r", Roll = "roll", RollFast = "roll_fast", RollIdle = "roll_idle";
+			Run = "run", RunBack = "run_b", RunLeft = "run_l", RunRight = "run_r", Roll = "roll", RollFast = "roll_fast", RollIdle = "roll_idle",
+			// The diagonals: ahead or back, to the left or right (the game's l045/r045 and l135/r135)
+			WalkFL = "walk_fl", WalkFR = "walk_fr", WalkBL = "walk_bl", WalkBR = "walk_br",
+			RunFL = "run_fl", RunFR = "run_fr", RunBL = "run_bl", RunBR = "run_br";
 	}
 
 	/// <summary>One clip to bake: which archive, which clip in it, what it is for.</summary>
@@ -935,6 +938,14 @@ namespace FoxEngine.Formats
 				( WalkerRoles.RunBack, "wkrg/wkrg/wkrg_s_rdyrun_b180", null ),
 				( WalkerRoles.RunLeft, "wkrg/wkrg/wkrg_s_rdyrun_l090", null ),
 				( WalkerRoles.RunRight, "wkrg/wkrg/wkrg_s_rdyrun_r090", null ),
+				( WalkerRoles.WalkFL, "wkrg/wkrg/wkrg_s_rdywlk_l045", null ),
+				( WalkerRoles.WalkFR, "wkrg/wkrg/wkrg_s_rdywlk_r045", null ),
+				( WalkerRoles.WalkBL, "wkrg/wkrg/wkrg_s_rdywlk_l135", null ),
+				( WalkerRoles.WalkBR, "wkrg/wkrg/wkrg_s_rdywlk_r135", null ),
+				( WalkerRoles.RunFL, "wkrg/wkrg/wkrg_s_rdyrun_l045", null ),
+				( WalkerRoles.RunFR, "wkrg/wkrg/wkrg_s_rdyrun_r045", null ),
+				( WalkerRoles.RunBL, "wkrg/wkrg/wkrg_s_rdyrun_l135", null ),
+				( WalkerRoles.RunBR, "wkrg/wkrg/wkrg_s_rdyrun_r135", null ),
 				( WalkerRoles.Roll, "wkrg/wkrg/wkrg_s_rol_mov_lp", null ),
 				( WalkerRoles.RollFast, "wkrg/wkrg/wkrg_s_rol_mov_high_lp", null ),
 				( WalkerRoles.RollIdle, "wkrg/wkrg/wkrg_s_rol_idl_lp", null ) );

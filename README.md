@@ -760,7 +760,9 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
   TppCommonWalkerGear2) and the D-WALKER (Snake's buddy, TppWalkerGear2), both `mgm1_main0_def` on its own rig
   (`tpp_walkergear.frig`), on the Entities page with the vehicles.
   - The model carries the game's own clips (`walkergear2_layers.mtar`, the dictionary names them `wkrg_*`): its
-    idle, the weapon-ready step and jog in four directions (`rdywlk_*`, `rdyrun_*`) and the roll on its feet's wheels
+    idle, the weapon-ready step and jog in eight directions (`rdywlk_*`, `rdyrun_*`: `f000`, `l045` ... `r135`; it
+    takes the nearest to the way it's going, kept until the way is 10° into another's eighth so it doesn't flicker)
+    and the roll on its feet's wheels
     (`rol_mov_lp`, `rol_mov_high_lp`, `rol_idl_lp`), baked in place (`MotionCatalog` set `tpp_walkergear`).
   - Put together from the pieces its level files list: the Walker Gear with its front and side shields
     (`mgm1_shed0`, `mgm0_sids0/1`), the D-Walker with its head (`mgm1_head0`) and third arm (`mgm1_rarm0`). Both carry

@@ -179,6 +179,11 @@ public sealed class MgsvWalker : Component
 	[Rpc.Broadcast( NetFlags.Unreliable )]
 	void Landed( string eventName, float volume ) => MgsvVehicleSounds.Play( eventName, WorldPosition, volume, 60f );
 
+	/// <summary>The walk and run clips by way, counterclockwise from ahead in eighths: ahead, ahead-left, left, back-left, back ...</summary>
+	static readonly string[] WalkWays = { WalkerRoles.Walk, WalkerRoles.WalkFL, WalkerRoles.WalkLeft, WalkerRoles.WalkBL, WalkerRoles.WalkBack, WalkerRoles.WalkBR, WalkerRoles.WalkRight, WalkerRoles.WalkFR };
+	static readonly string[] RunWays = { WalkerRoles.Run, WalkerRoles.RunFL, WalkerRoles.RunLeft, WalkerRoles.RunBL, WalkerRoles.RunBack, WalkerRoles.RunBR, WalkerRoles.RunRight, WalkerRoles.RunFR };
+	int direction = -1;
+
 	void PickGait( Vector2 local, float speed, bool rolling )
 	{
 		string gait;
@@ -191,9 +196,15 @@ public sealed class MgsvWalker : Component
 		else
 		{
 			bool running = speed > ( WalkSpeed + RunSpeed ) * 0.5f;
-			bool ahead = MathF.Abs( local.x ) >= MathF.Abs( local.y );
-			gait = ahead ? ( local.x >= 0f ? ( running ? WalkerRoles.Run : WalkerRoles.Walk ) : ( running ? WalkerRoles.RunBack : WalkerRoles.WalkBack ) )
-				: local.y > 0f ? ( running ? WalkerRoles.RunLeft : WalkerRoles.WalkLeft ) : ( running ? WalkerRoles.RunRight : WalkerRoles.WalkRight );
+			// Eight ways, as the game's clips go (f000, l045, l090, l135, b180 and the right's): the nearest to the way it's
+			// going, kept until the way is well into another's eighth, so it doesn't flicker between two on their edge
+			float angle = MathF.Atan2( local.y, local.x ).RadianToDegree();
+			int nearest = ( (int)MathF.Round( angle / 45f ) + 8 ) % 8;
+			if ( direction < 0 || MathF.Abs( MathX.DeltaDegrees( direction * 45f, angle ) ) > 22.5f + 10f ) direction = nearest;
+			gait = ( running ? RunWays : WalkWays )[direction];
+			if ( rig is not null && !rig.ClipLengths.ContainsKey( gait ) )
+				// A rig without the diagonals: the nearest of the four
+				gait = ( running ? RunWays : WalkWays )[( ( (int)MathF.Round( angle / 90f ) + 4 ) % 4 ) * 2];
 			// Its feet keep pace with the ground
 			float clipSpeed = rig is not null && rig.ClipSpeeds.TryGetValue( gait, out var s ) && s > 1f ? s / Metre : running ? RunSpeed : WalkSpeed;
 			rate = Math.Clamp( speed / MathF.Max( clipSpeed, 0.1f ), 0.45f, 1.5f );
