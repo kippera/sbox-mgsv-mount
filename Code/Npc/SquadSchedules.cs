@@ -31,6 +31,24 @@ internal static class SquadSchedules
 	/// <summary>Where the squad last saw its enemy (updated every look while anyone sees them; never through cover).</summary>
 	internal static Vector3? Threat( MgsvSoldier soldier ) => soldier.Squad?.LastKnown;
 
+	/// <summary>
+	/// A quick step out of the enemy's line of fire (in the open, with no cover to go to): a few metres to one side,
+	/// across the line to the threat, reachable on the navigation mesh; he keeps facing the threat as he goes.
+	/// </summary>
+	internal static void Sidestep( MgsvSoldier soldier, Vector3 threat )
+	{
+		float metre = SoldierSettings.Metre;
+		var toThreat = ( threat - soldier.WorldPosition ).WithZ( 0 ).Normal;
+		var across = new Vector3( -toThreat.y, toThreat.x, 0 ) * ( Game.Random.Float() < 0.5f ? 1f : -1f );
+		for ( int tries = 0; tries < 2; tries++, across = -across )
+		{
+			var want = soldier.WorldPosition + across * Game.Random.Float( 3f, 6f ) * metre - toThreat * Game.Random.Float( 0f, 1.5f ) * metre;
+			if ( soldier.Scene.NavMesh.GetClosestPoint( want ) is not Vector3 point || point.WithZ( 0 ).Distance( want.WithZ( 0 ) ) > 1.5f * metre ) continue;
+			soldier.Movement?.MoveTo( point, 16f, soldier.RunSpeed );
+			return;
+		}
+	}
+
 	/// <summary>Stands up out of cover (moving, gesturing, throwing).</summary>
 	internal static void Rise( MgsvSoldier soldier )
 	{
@@ -176,11 +194,10 @@ public sealed class SquadTakeCoverTask : BaseTask
 				}
 				if ( soldier.Cover is not { } found )
 				{
-					// No cover: down on one knee where he is
+					// No cover: kneeling in the open hides nothing, so he stays up and steps out of the line of fire
 					SquadSystem.ReleaseClaim( soldier );
-					soldier.Movement?.Stop();
-					soldier.Crouched = true;
-					soldier.InCover = false;
+					SquadSchedules.Rise( soldier );
+					SquadSchedules.Sidestep( soldier, threat );
 					return TaskResult.Success;
 				}
 				SquadSystem.Claim( soldier, found.Position );
@@ -205,8 +222,8 @@ public sealed class SquadTakeCoverTask : BaseTask
 		if ( soldier.WorldPosition.WithZ( 0 ).Distance( destination.Value.WithZ( 0 ) ) > 28f && started < 8f ) return TaskResult.Running;
 		soldier.Movement?.Stop();
 		if ( !soldier.TurnToward( threat, 15f ) && started < 9f ) return TaskResult.Running;
-		soldier.Crouched = true;
 		soldier.InCover = soldier.Cover is not null;
+		soldier.Crouched = soldier.InCover;
 		return TaskResult.Success;
 	}
 }
@@ -242,8 +259,8 @@ public sealed class SquadCoverFireTask : BaseTask
 		if ( Npc is MgsvSoldier soldier )
 		{
 			SquadFire.Release( soldier );
-			soldier.Crouched = true;
 			soldier.InCover = soldier.Cover is not null;
+			soldier.Crouched = soldier.InCover;
 		}
 	}
 
@@ -251,6 +268,9 @@ public sealed class SquadCoverFireTask : BaseTask
 	{
 		if ( Npc is not MgsvSoldier soldier || soldier.Squad is not { } squad || SquadSchedules.Threat( soldier ) is not { } threat ) return TaskResult.Failed;
 		if ( started > 15f && stage == Stage.Down ) return TaskResult.Success; // re-think now and then
+		// In the open: look for cover again every few seconds, and at once when shot at
+		if ( soldier.Cover is null && stage == Stage.Down && ( started > SoldierSettings.OpenRethink || soldier.SinceShotAt < 0.5f && started > 0.5f ) )
+			return TaskResult.Failed;
 		float metre = SoldierSettings.Metre;
 		var target = squad.Target;
 		var spotted = soldier.Awareness == SoldierAwareness.Spotted && soldier.SpottedTarget.IsValid() ? soldier.SpottedTarget : null;
@@ -262,8 +282,10 @@ public sealed class SquadCoverFireTask : BaseTask
 			bool close = soldier.WorldPosition.Distance( threat ) < SoldierSettings.CoverMinEnemy * metre;
 			bool seen = soldier.Cover is { } cover && target.IsValid() && squad.SinceSeen < 1f
 				&& !CoverFinder.Hides( soldier.Scene, cover.Position, Sandbox.Npcs.BaseNpc.CalculateEyePosition( target ), target );
-			// In the open (no cover found) there is nothing to leave: he fights where he is rather than re-planning every frame
-			if ( soldier.Cover is not null && ( close || seen ) )
+			// Hit behind cover that should hide him: it doesn't
+			bool hit = soldier.SinceShotAt < 1f && started > 1f;
+			// In the open (no cover found) there is nothing to leave here: the re-think above looks for cover again
+			if ( soldier.Cover is not null && ( close || seen || hit ) )
 			{
 				soldier.Cover = null;
 				SquadSystem.ReleaseClaim( soldier );
@@ -279,6 +301,8 @@ public sealed class SquadCoverFireTask : BaseTask
 		{
 			case Stage.Down:
 				soldier.TurnToward( threat, 20f );
+				// In the open he keeps moving: a sidestep now and then, so he isn't a standing target
+				if ( soldier.Cover is null && inStage > 1.5f && Game.Random.Float() < Time.Delta / 3f ) SquadSchedules.Sidestep( soldier, threat );
 				if ( inStage < downFor ) break;
 				bool canFire = soldier.Cover is not { } c || c.CanFire;
 				var fireAt = spotted ?? target;
@@ -413,8 +437,8 @@ public sealed class SquadBoundTask : BaseTask
 		if ( !arrived && !close && started < 10f ) return TaskResult.Running;
 
 		soldier.Movement?.Stop();
-		soldier.Crouched = true;
 		soldier.InCover = soldier.Cover is not null && arrived;
+		soldier.Crouched = soldier.InCover;
 		soldier.SettleRole( SquadRole.Hold );
 		return TaskResult.Success;
 	}

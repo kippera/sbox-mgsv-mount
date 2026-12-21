@@ -25,7 +25,7 @@ public enum CoverMode { Hold, Advance, Flank }
 /// </summary>
 internal static class CoverFinder
 {
-	static readonly float[] Rings = { 3f, 6f, 9f, 12f };
+	static readonly float[] Rings = { 3f, 6f, 9f, 12f, 16f, 20f };
 	const int Yaws = 8;
 	const float CrouchHead = 36f, Chest = 24f, StandingHead = 64f;
 

@@ -78,6 +78,9 @@ public static class SoldierSettings
 	[ConVar( "mgsv_ai_squads", Help = "MGSV soldiers form squads with a leader, cover, flanking and fire discipline" )]
 	public static bool Squads { get; set; } = true;
 
+	[ConVar( "mgsv_ai_open_rethink", Help = "Seconds an MGSV soldier caught with no cover fights in the open before looking for cover again" )]
+	public static float OpenRethink { get; set; } = 4f;
+
 	[ConVar( "mgsv_ai_spread", Help = "Metres MGSV soldiers keep between them when checking, hunting or searching one place (0: no spreading)" )]
 	public static float SpreadGap { get; set; } = 4f;
 
