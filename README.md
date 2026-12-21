@@ -496,8 +496,9 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
     (`/Assets/tpp/weapon/bul/Scenes/bu11_main0_def.fmdl`, a chain of 12 bones) is bent along a smooth curve from the
     ammo box's CNP_BANDOLIER_AMMO, where it runs up out of the box, to the feed tray's CNP_BANDOLIER_BODY, where it
     runs across the receiver, the rounds pointing forward and the rounds left over sunk into the box. It is part of
-    the magazine: in first person it goes out with the box on a reload. Not covered: it doesn't sway or shorten as
-    rounds are fired.
+    the magazine: in first person it goes out with the box on a reload. In first person each round has a bone of its
+    own: the last 12 rounds in the box go from the box's end as they're fired (a fresh box brings a full belt), and the
+    length hanging between box and gun swings with turning, jumping and shooting (a spring, held at both ends).
   - **Moving parts in first person** (`GunMotion`, `GunViewLoader`; built 2026-12-21, not yet seen in s&box): the gun
     in view is its own model, `player/<weapon id>.vmdl`, built with its parts' bones (slide, bolt, charging handle,
     hammer, cylinder; each vertex on the bone leading it), playing the arms' clip of the same name at the same speed.

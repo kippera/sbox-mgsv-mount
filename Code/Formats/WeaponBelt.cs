@@ -111,15 +111,15 @@ namespace FoxEngine.Formats
 					var t = batch.Tangents[v];
 					batch.Tangents[v] = new Vector4( Vector3.Transform( new Vector3( t.X, t.Y, t.Z ), turned[b] ), t.W );
 				}
-				// Bent into place: it moves as one piece from here on
-				if ( weapon.WithBones ) { for ( int v = 0; v < batch.Bones.Count; v++ ) batch.Bones[v] = 0; }
+				// Bent into place: each vertex keeps its round (first person hides the rounds fired and sways the rest)
+				if ( weapon.WithBones ) { for ( int v = 0; v < batch.Bones.Count; v++ ) batch.Bones[v] = Math.Clamp( batch.Bones[v], 0, count - 1 ); }
 				else { batch.Bones = null; batch.Groups = null; }
 			}
 
 			var belt = new WeaponPiece
 			{
 				Part = new WeaponPartRef { Slot = WeaponSlot.Magazine, Parts = Model },
-				Model = Model, Package = file.Package, File = model, HungOn = $"{ammo.Name} ({ammo.Slot})",
+				Model = Model, Package = file.Package, File = model, HungOn = $"{ammo.Name} ({ammo.Slot})", Chain = placed,
 			};
 			belt.FirstBatch = weapon.Geometry.Batches.Count;
 			foreach ( var batch in geometry.Batches )

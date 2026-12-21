@@ -67,6 +67,9 @@ namespace FoxEngine.Formats
 		/// <summary>The first and one past the last of its batches in <see cref="WeaponGeometry.Geometry"/>.</summary>
 		public int FirstBatch, EndBatch;
 
+		/// <summary>A machine gun's belt (<see cref="WeaponBelt"/>): each round's place, the box's end first; null for other pieces.</summary>
+		public Vector3[] Chain;
+
 		/// <summary>The variation dressing it by default (null when none).</summary>
 		public FovaDefault Variation;
 

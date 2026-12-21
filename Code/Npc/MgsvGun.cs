@@ -362,6 +362,68 @@ public sealed class MgsvGun : BaseCombatWeapon
 		base.OnPreRender();
 		if ( !arms.IsValid() || !viewGun.IsValid() || !TryGetHand( out var hand ) ) return;
 		viewGun.LocalTransform = hand.ToWorld( gunInHand );
+		UpdateBelt();
+	}
+
+	// A machine gun's belt in first person: its rounds (GunRig's belt0 ... belt11, the box's end first) go as the box
+	// empties, the last into the feed tray last, and the length hanging between box and gun swings with the view
+
+	Model beltOf;
+	List<BoneCollection.Bone> belt;
+	Vector2 beltSwing, beltSwingSpeed;
+	Angles beltEyes;
+
+	void UpdateBelt()
+	{
+		if ( !gunParts.IsValid() || gunParts.Model is not { } model ) return;
+		if ( beltOf != model )
+		{
+			beltOf = model;
+			belt = new();
+			for ( int i = 0; model.Bones.GetBone( $"{Formats.GunRig.BeltBone}{i}" ) is { } bone; i++ ) belt.Add( bone );
+		}
+		if ( belt.Count == 0 || belt[0].Parent is not { } parent || !TryGetModelSpace( parent, out var holder ) ) return;
+
+		// The swing: a spring pushed by turning the view, moving and shooting
+		float dt = Math.Clamp( Time.Delta, 0f, 0.05f );
+		var drive = Vector2.Zero;
+		if ( Holder is PlayerController pc )
+		{
+			var eyes = pc.EyeAngles;
+			drive += new Vector2( Angles.NormalizeAngle( eyes.yaw - beltEyes.yaw ), Angles.NormalizeAngle( eyes.pitch - beltEyes.pitch ) ) * 6f / MathF.Max( dt, 1e-3f ) * 0.02f;
+			beltEyes = eyes;
+			drive += new Vector2( 0f, pc.Velocity.z * 0.01f );
+		}
+		if ( TimeSinceShoot < 0.05f ) drive += new Vector2( Game.Random.Float( -1f, 1f ), 1f ) * 60f;
+		beltSwingSpeed += ( drive * 10f - beltSwing * 160f - beltSwingSpeed * 7f ) * dt;
+		beltSwing += beltSwingSpeed * dt;
+		beltSwing = beltSwing.Clamp( -1.2f, 1.2f );
+
+		// Rounds left in the box: all while a fresh box goes in
+		int shown = IsReloading ? belt.Count : Math.Clamp( Clip1, 0, belt.Count );
+		for ( int i = 0; i < belt.Count; i++ )
+		{
+			var rest = belt[i].LocalTransform;
+			// Held at both ends (in the box, in the feed tray): the middle swings most
+			float free = MathF.Sin( MathF.PI * i / MathF.Max( belt.Count - 1, 1 ) );
+			var place = rest.WithPosition( rest.Position + new Vector3( 0f, beltSwing.x, -beltSwing.y ) * free );
+			if ( i < belt.Count - shown ) place = place.WithScale( 0.001f );
+			gunParts.SetBoneTransform( belt[i], holder.ToWorld( place ) );
+		}
+	}
+
+	/// <summary>A bone of the gun's parts in the model's space this frame: its animated place relative to its parent, composed up to the root.</summary>
+	bool TryGetModelSpace( BoneCollection.Bone bone, out global::Transform place )
+	{
+		place = global::Transform.Zero;
+		bool first = true;
+		for ( ; bone is not null; bone = bone.Parent )
+		{
+			if ( !gunParts.TryGetBoneTransformLocal( bone.Name, out var local ) ) return false;
+			place = first ? local : local.ToWorld( place );
+			first = false;
+		}
+		return true;
 	}
 
 	/// <summary>

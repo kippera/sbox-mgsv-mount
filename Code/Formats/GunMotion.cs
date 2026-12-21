@@ -196,6 +196,9 @@ namespace FoxEngine.Formats
 		/// </summary>
 		public const ulong MagazineGroup = 0x41b84e943dfcUL;
 
+		/// <summary>A machine-gun belt's round bones: belt0 (deepest in the box) to belt11 (at the feed tray).</summary>
+		public const string BeltBone = "belt";
+
 		/// <summary>The middle of the magazine's vertices at rest (the gun's space); zero without one.</summary>
 		public Vector3 MagazineCentre;
 
@@ -220,7 +223,20 @@ namespace FoxEngine.Formats
 				var model = piece.File;
 				var map = new int[Math.Max( model.Bones.Count, 1 )];
 				map[0] = part;
-				for ( int b = 1; b < model.Bones.Count; b++ )
+				if ( piece.Chain != null )
+				{
+					// A belt: a bone per round where it was laid, each straight under the belt's own (so one can go alone)
+					for ( int b = 0; b < piece.Chain.Length && b < map.Length; b++ )
+					{
+						map[b] = rig.Bones.Count;
+						rig.Bones.Add( new GunBone
+						{
+							Name = $"{BeltBone}{b}", Parent = part, Position = piece.Position + Vector3.Transform( piece.Chain[b], piece.Rotation ),
+							Rotation = piece.Rotation, LocalPosition = piece.Chain[b],
+						} );
+					}
+				}
+				for ( int b = 1; b < model.Bones.Count && piece.Chain == null; b++ )
 				{
 					var bone = model.Bones[b];
 					int parent = bone.Parent > 0 && bone.Parent < b ? map[bone.Parent] : part;
@@ -267,7 +283,7 @@ namespace FoxEngine.Formats
 			int count = 0;
 			for ( int b = 0; b < rig.VertexBones.Count; b++ )
 				for ( int v = 0; v < rig.VertexBones[b].Length; v++ )
-					if ( rig.Magazines.Contains( rig.VertexBones[b][v] ) ) { sum += weapon.Geometry.Batches[b].Positions[v]; count++; }
+					if ( rig.Magazines.Contains( rig.VertexBones[b][v] ) || rig.Magazines.Contains( rig.Bones[rig.VertexBones[b][v]].Parent ) ) { sum += weapon.Geometry.Batches[b].Positions[v]; count++; }
 			if ( count > 0 ) rig.MagazineCentre = sum / count;
 			return rig;
 		}
