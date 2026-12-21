@@ -303,7 +303,7 @@ namespace FoxEngine.Formats
 		/// below, so the hands and gun sit in the picture rather than under the chin as the game's camera-at-the-eyes has
 		/// them. The arms move with it (<see cref="ViewShift"/>).
 		/// </summary>
-		public static readonly Vector3 RestingGrip = new Vector3( 11f, -2.5f, -7.5f );
+		public static readonly Vector3 RestingGrip = new Vector3( 14f, -2.5f, -6.5f );
 
 		/// <summary>How far to move the whole view so a gun resting at <paramref name="gun"/> (from <see cref="ViewPlace"/>) rests at <see cref="RestingGrip"/>; never back.</summary>
 		public static BoneTransform ViewShift( BoneTransform gun )
