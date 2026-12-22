@@ -114,10 +114,11 @@ What the features above are built on:
 | `.gani` | Animation clip | ❔ | ❔ | Every clip's curves decode offline (TPP 8,074, GZ 3,904): 12-, 13- and 15-bit quaternions, 16- and 32-bit vectors, and their delta forms. Played at 60 fps (the files don't store a rate; walk and run pace fit 60). Root travel is removed so loops play in place. Motion points, events and face shader tracks are skipped. |
 | Weapon tables (`.lua`) | Weapons, their parts and stats | ❔ | ➖ | `EquipIdTable.lua`, `EquipParameters.lua` (the level_asset copy), `ChimeraPartsPackageTable.lua` and `EquipDevelopConstSetting.lua`, run by the data-only Lua reader (`WeaponTables`): 178 equip weapons, 499 gunBasic rows, 587 part files, 120 paints, 439 R&D weapons. GZ keeps its weapons in code. |
 | `.lng2` | Display text | ❔ | ➖ | `LangFile`: the weapons' names (`tpp_weapon.eng.lng2`, 678 entries). |
-| `.fox2` (levels) | What stands where | ❌ | ❔ | Camp Omega: models, arrays of models, lamps and tents, the ground's tiles and materials, the sea (`MapPlacements`, probe `MAP=1`). Decals aren't drawn yet. |
+| `.fox2` (levels) | What stands where | ❌ | ❔ | Camp Omega: models, arrays of models, lamps, tents, doors and soldiers, the ground's tiles and materials, the sea (`MapPlacements`, probe `MAP=1`). Decals aren't drawn yet. |
 | `.htre` / `.tre2` | Ground | ❌ | ❔ | Heights, weights and materials of Camp Omega's 25 tiles and the coarse ground round them (`TerrainFile`). The Phantom Pain's have the same layout. |
 | `.geom` | Collision | ❌ | ❔ | Both meshes of every model on Camp Omega (`GeomFile`). The level's invisible walls are left out. |
 | `.grxla` | Light list | ❌ | ❔ | Camp Omega's point and spot lights (`LightArrayFile`), used by the night map. |
+| `.frt` | Soldiers' routes | ❌ | ❔ | Camp Omega's: points, stops, how long and which way he faces, where he runs (`RouteFile`). Ground Zeroes' layout only; what he does at a stop beyond that is left out. |
 | `.fdes` | Pieces a thing falls into | ❌ | ❔ | The wooden guard tower's 41 pieces and where each sits (`FragmentFile`). |
 | `.lba`, `.obr`, `.frt` | Placed fixtures, plants, routes | ❌ | ❌ | Worked out in `docs/STAGE4_MAPS_RESEARCH.md`, not read yet. |
 | `.veh` / `.vdp` | Vehicle setup | ❔ | ❌ | TPP: the 10 vehicle bodies' `.veh` (wheels, suspension, grip, drive split, torque curve) and `.ph` (mass, centre of mass, body boxes) are read (`VehicleCatalog`, probe `VEHICLES=1`); `.vdp` is not. |
@@ -917,11 +918,21 @@ Stage 4, started 2026-12-22; checked offline only, not yet seen in s&box. See `d
   the files only name them. The effects are The Phantom Pain's, so without it things break without one (Ground
   Zeroes' own `.vfx` have another layout). The guns can't be used and the searchlights stay off, as nobody mans them yet.
 - **The power switch**: press Use on the generator's switch to turn 28 lamps, and by night their 39 lights, off and on.
-- In a session the host decides what breaks and `MgsvMapState` tells everyone, also those who join later. Loose pieces
+- **Doors** (`MapDoor`, `MgsvMapDoor`): all 40 of the game's, with its locks. Use opens a door away from you, or shuts it.
+  23 are locked: hold Use for 3 seconds to pick one (that time is ours). Soldiers open any door in their way and shut it
+  behind them. The big gate slides open from its switch only. The game's door sounds aren't found by name in The Phantom
+  Pain's banks and Ground Zeroes' banks aren't read, so doors sound as s&box's own metal does when struck.
+- **Soldiers** (`MapRoutes`, `MgsvMapSoldiers`, `SoldierRouteSchedule`): 40 by day and 40 by night, at the places the
+  game's missions give them, on the game's routes: they walk its points, stop as long and face the way it says. Who takes
+  which route is worked out by the nearest one, not read from the missions' scripts. Alerted, they behave as every MGSV
+  soldier here does, then go back to their route. They carry The Phantom Pain's nearest gun, so without it they have none.
+  `mgsv_map_soldiers 0` keeps them off the map or removes them, 1 brings them all back (saved; the host's counts). At
+  night they see less, as with `mgsv_ai_night 1`. Those on a tower out of reach of paths stand and look.
+- In a session the host decides what breaks, which doors are open and what the soldiers do; `MgsvMapState` tells everyone, also those who join later. Loose pieces
   fall on each machine by itself and go after about 12 seconds.
 - **Sun, sky, haze and sea** (`MapScene`, `MgsvMapEnvironment`): the sun where it stood at that hour, the game's cloud
   picture, its haze, and the engine's sea at the game's height. The overall brightness is picked by hand.
-- **Missing so far:** doors and other fixtures that work, barricades, cones and signs, soldiers, vehicles, sound, effects,
+- **Missing so far:** barricades, cones and signs, vehicles, guns and searchlights that work, sound, effects,
   rain, decals, grass and bushes, and the invisible walls: you can leave the camp and walk off the edge.
 
 ### Metal Gear Survive
@@ -1517,7 +1528,8 @@ backup exists, so mods don't leak into the mount. See `docs/STAGE0_RESEARCH.md`.
 4. Maps (see `docs/STAGE4_MAPS_RESEARCH.md`): all of Ground Zeroes first, then The Phantom Pain with block streaming.
    - Camp Omega's ground and standing things (built), by day and at midnight (built);
    - what breaks, and the power switch (built);
-   - its doors, soldiers (with a console switch) on the game's routes, vehicles and guns, sound and effects;
+   - its doors, and soldiers (with a console switch) on the game's routes (built);
+   - its vehicles and guns, sound and effects;
    - its other hours, then the short Mother Base scene (`ombs`).
 5. Weapons (see `docs/STAGE5_WEAPONS_RESEARCH.md`):
    - 5a: assembled weapon models with points and paints (built);

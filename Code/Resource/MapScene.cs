@@ -56,6 +56,13 @@ internal sealed class MapScene( MapEntry map ) : SceneLoader<FoxMount>
 			world.LinkLights( environment.Lamps );
 		}
 
+		// Paths for all of the land and what stands on it, but not for the sea floor and the sky
+		var land = world.Bounds;
+		float low = world.SeaLevel is { } shore ? shore * FmdlCoordinates.Scale : land.Mins.z;
+		root.Scene.NavMesh.CustomBounds = true;
+		root.Scene.NavMesh.Bounds = new BBox( land.Mins.WithZ( low - 40 ), land.Maxs.WithZ( land.Maxs.z + 1200 ) );
+		if ( world.Soldiers.Count > 0 ) environment.GameObject.AddComponent<MgsvMapSoldiers>().Set( Host.Ident, root.Scene.NavMesh.Bounds, map.Lighting.Night, world.Soldiers );
+
 		var start = FmdlCoordinates.Position( map.Start );
 		var spawn = Child( root, "Start" );
 		spawn.WorldPosition = new Vector3( start.X, start.Y, start.Z + 4 );

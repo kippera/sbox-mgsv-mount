@@ -80,18 +80,24 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 	readonly Dictionary<uint, byte> surfaceOfMaterial = new();
 	readonly Collision solid = new(), fences = new(), shotsOnly = new();
 	readonly List<(MgsvMapFixture Component, MapFixture Fixture)> fixtures = new();
-	int placed, aggregates, single, triangles;
+	int placed, aggregates, single, triangles, doorCount;
 
 	public readonly List<string> Problems = new();
 
 	/// <summary>The lights that burn.</summary>
 	public List<MapLight> Lights { get; private set; } = new();
 
+	/// <summary>The soldiers of the level's mission.</summary>
+	public List<MapSoldier> Soldiers { get; private set; } = new();
+
+	/// <summary>The land walked on: everywhere its fine ground is.</summary>
+	public BBox Bounds { get; private set; }
+
 	/// <summary>The sea's height in metres; null without one.</summary>
 	public float? SeaLevel { get; private set; }
 
 	public override string ToString() =>
-		$"{placed} things as {aggregates} groups and {single} see-through objects, {fixtures.Count} that break or switch, {triangles} triangles drawn, {solid.Triangles} solid, {fences.Triangles} in fences, {shotsOnly.Triangles} for shots only, {Lights.Count} lights";
+		$"{placed} things as {aggregates} groups and {single} see-through objects, {fixtures.Count} that break or switch, {doorCount} doors, {triangles} triangles drawn, {solid.Triangles} solid, {fences.Triangles} in fences, {shotsOnly.Triangles} for shots only, {Lights.Count} lights";
 
 	public void Build( GameObject root )
 	{
@@ -101,6 +107,7 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 		var ground = MapCatalog.ReadTerrain( placements, host.Packages );
 		SeaLevel = placements.SeaLevel;
 		Lights = placements.Lights;
+		Soldiers = placements.Soldiers;
 
 		// Everything is set up while off and switched on at the end, so nothing is built twice
 		var world = new GameObject( false, "World" ) { Parent = root, NetworkMode = NetworkMode.Never, IsStatic = true };
@@ -287,6 +294,7 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 	{
 		var kinds = new Dictionary<MapFixtureKind, FixtureParts>();
 		var byName = new Dictionary<string, MgsvMapFixture>();
+		var doors = new Dictionary<MapFixture, MgsvMapDoor>();
 		for ( int i = 0; i < placements.Fixtures.Count; i++ )
 		{
 			var fixture = placements.Fixtures[i];
@@ -297,6 +305,11 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 				kinds[fixture.Kind] = parts;
 			}
 			if ( parts is null ) continue;
+			if ( fixture.Door is not null )
+			{
+				doors[fixture] = AddDoor( parent, fixture, parts, i );
+				continue;
+			}
 			var component = AddFixture( parent, fixture, parts, i );
 			fixtures.Add( (component, fixture) );
 			if ( fixture.Name is not null ) byName.TryAdd( fixture.Name, component );
@@ -305,6 +318,7 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 		foreach ( var (component, fixture) in fixtures )
 		{
 			foreach ( var name in fixture.Switches ) if ( byName.TryGetValue( name, out var lamp ) ) component.Switches.Add( lamp );
+			if ( fixture.Opens is not null && doors.TryGetValue( fixture.Opens, out var gate ) ) component.Opens = gate;
 			// What stands more than a metre up on something that falls apart
 			if ( fixture.Kind.Fragments )
 				component.Carries = fixtures.Select( f => f.Component ).Where( other => other != component && component.WorldTransform.PointToLocal( other.WorldPosition ) is var at
@@ -374,12 +388,50 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 		return description;
 	}
 
+	/// <summary>Its object, still off. The same id on every machine: a player's shots tell the host by it what they hit.</summary>
+	GameObject Stand( GameObject parent, MapFixture fixture, int index )
+	{
+		var go = MapScene.WithId( parent, fixture.Name?.Split( '|' )[0] ?? "Fixture", $"{path}/fixture/{index}".ToGuid() );
+		go.WorldTransform = new Transform( ToEngine( fixture.Position ), ToEngine( fixture.Rotation ) ) { Scale = ToEngine( fixture.Scale ) };
+		return go;
+	}
+
+	/// <summary>A door: one box for its leaf, as it moves.</summary>
+	MgsvMapDoor AddDoor( GameObject parent, MapFixture fixture, FixtureParts parts, int index )
+	{
+		var source = parts.Source;
+		var go = Stand( parent, fixture, index );
+		if ( source.Stops == MapStops.People ) go.Tags.Add( "playerclip" );
+		// Paths lead through doors people can open, but round the gate
+		if ( !fixture.Door.Remote ) go.Tags.Add( "nonav" );
+		AddLook( go, parts.Shadowed, false, ModelRenderer.ShadowRenderType.On );
+		AddLook( go, parts.Clear, false, ModelRenderer.ShadowRenderType.Off );
+
+		var solid = go.AddComponent<BoxCollider>();
+		var leaf = BBox.FromPoints( source.Solid.SelectMany( s => s.Points ).Select( ToEngine ) );
+		solid.Center = leaf.Center;
+		solid.Scale = Vector3.Max( leaf.Size, 1.5f );
+		solid.Surface = surfaces[source.Solid.SelectMany( s => s.Materials ).Where( m => m != 0 ).Select( SurfaceOf ).FirstOrDefault()];
+
+		var door = go.AddComponent<MgsvMapDoor>();
+		door.Index = index;
+		door.Slides = fixture.Door.Slides;
+		door.Seconds = MathF.Max( fixture.Door.Seconds, 0.4f );
+		door.Locked = fixture.Door.Locked;
+		door.Pickable = fixture.Door.Pickable;
+		door.Remote = fixture.Door.Remote;
+		door.Leaf = leaf;
+		door.Solid = solid;
+		doorCount++;
+		triangles += source.Looks[0].Sum( l => l.TriangleCount );
+		go.Enabled = true;
+		return door;
+	}
+
 	MgsvMapFixture AddFixture( GameObject parent, MapFixture fixture, FixtureParts parts, int index )
 	{
 		var source = parts.Source;
-		// The same id on every machine: a player's shots tell the host by it what they hit
-		var go = MapScene.WithId( parent, fixture.Name?.Split( '|' )[0] ?? "Fixture", $"{path}/fixture/{index}".ToGuid() );
-		go.WorldTransform = new Transform( ToEngine( fixture.Position ), ToEngine( fixture.Rotation ) ) { Scale = ToEngine( fixture.Scale ) };
+		var go = Stand( parent, fixture, index );
 		if ( source.Stops == MapStops.Shots ) go.Tags.Add( "noclip", "nonav" );
 		else if ( source.Stops == MapStops.People ) go.Tags.Add( "playerclip" );
 
@@ -458,6 +510,7 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 	void AddGround( GameObject parent, TerrainMesh ground, MapPlacements placements )
 	{
 		var looks = new Dictionary<string, Material>();
+		bool any = false;
 		for ( int row = 0; row < ground.Rows; row++ )
 			for ( int column = 0; column < ground.Columns; column++ )
 				foreach ( var patch in ground.Patches( column, row ) )
@@ -465,6 +518,9 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 					var key = string.Join( ",", patch.Materials );
 					if ( !looks.TryGetValue( key, out var look ) ) looks[key] = look = GroundLook( patch.Materials.Select( id => GroundTextures( placements, id ) ).ToList() );
 					AddPatch( parent, patch, look, $"Ground {column} {row}" );
+					var box = BBox.FromPoints( patch.Positions.Select( ToEngine ) );
+					Bounds = any ? Bounds.AddBBox( box ) : box;
+					any = true;
 
 					var kinds = patch.Materials.Select( id => GroundSurface( placements, id ) ).ToArray();
 					var (points, indices, surfaces) = solid.At( ToEngine( patch.Positions[patch.Positions.Length / 2] ) );

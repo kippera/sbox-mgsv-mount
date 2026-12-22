@@ -68,6 +68,11 @@ public sealed class MgsvMapFixture : Component, Component.IDamageable, Component
 	/// <summary>For a power switch: the lamps it works.</summary>
 	[Property, Group( "Power" )] public List<MgsvMapFixture> Switches { get; set; } = new();
 
+	/// <summary>For a gate's switch: the gate.</summary>
+	[Property, Group( "Power" )] public MgsvMapDoor Opens { get; set; }
+
+	bool IsSwitch => Switches.Count > 0 || Opens.IsValid();
+
 	public bool Broken { get; private set; }
 
 	/// <summary>Has power; for a switch, is as it was at the start.</summary>
@@ -239,15 +244,17 @@ public sealed class MgsvMapFixture : Component, Component.IDamageable, Component
 		renderer.Enabled = model is not null;
 	}
 
-	bool IPressable.CanPress( IPressable.Event e ) => Switches.Count > 0 && !Broken;
+	bool IPressable.CanPress( IPressable.Event e ) => IsSwitch && !Broken;
 
 	bool IPressable.Press( IPressable.Event e )
 	{
-		if ( Switches.Count == 0 || Broken || MgsvMapState.Of( Scene ) is not { } state ) return false;
+		if ( !IsSwitch || Broken || MgsvMapState.Of( Scene ) is not { } state ) return false;
 		state.Press( Index );
 		return true;
 	}
 
 	IPressable.Tooltip? IPressable.GetTooltip( IPressable.Event e )
-		=> Switches.Count > 0 && !Broken ? new IPressable.Tooltip( Powered ? "Switch the lamps off" : "Switch the lamps on", "power_settings_new", "Power switch" ) : null;
+		=> !IsSwitch || Broken ? null
+			: Opens.IsValid() ? new IPressable.Tooltip( Opens.Side != 0 ? "Close the gate" : "Open the gate", "power_settings_new", "Gate switch" )
+			: new IPressable.Tooltip( Powered ? "Switch the lamps off" : "Switch the lamps on", "power_settings_new", "Power switch" );
 }

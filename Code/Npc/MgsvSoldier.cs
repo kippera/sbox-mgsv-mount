@@ -128,6 +128,8 @@ public sealed partial class MgsvSoldier : BaseNpc
 			return check;
 		}
 
+		// On a mounted level: the game's own route
+		if ( Route is { Count: > 0 } ) return GetSchedule<SoldierRouteSchedule>();
 		return Patrols ? GetSchedule<SoldierPatrolSchedule>() : GetSchedule<SoldierPostSchedule>();
 	}
 

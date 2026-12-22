@@ -14,6 +14,7 @@ using FoxEngine.Formats;
 ///   MAP_EXTRACT=package[,package]  write every file inside a package (path, or the end of one) below MAP_OUT, by inner path,
 ///                                  and every .fox2/.parts in it as text next to it (".txt"); MAP_OUT is required and
 ///                                  must be outside the project
+///   MAP_EVENTS=file                which of the sound event names in a text file (one a line) the game's banks have
 /// </summary>
 static class MapProbe
 {
@@ -21,6 +22,11 @@ static class MapProbe
 
 	public static int Run( string game, FileIndex index, NameDictionary names )
 	{
+		if ( Env( "MAP_EVENTS" ) is { } guesses )
+		{
+			var library = SoundLibrary.Build( TppSounds.Sources( index ) );
+			foreach ( var name in File.ReadLines( guesses ) ) if ( library.HasEvent( WwiseBank.Fnv1Lower( name ) ) ) Console.WriteLine( $"     event {name}" );
+		}
 		bool check = Env( "MAP" ) != null;
 		var wanted = Env( "MAP_EXTRACT" );
 		if ( !check && wanted == null ) return 0;
@@ -150,6 +156,8 @@ static class MapProbe
 		else Expect( placements.Lights.Count == 0, "no lamp light by day" );
 
 		CheckFixtures( packages, placements, textures, loaded, Expect );
+		CheckDoors( placements, loaded, Expect );
+		CheckSoldiers( placements, loaded, MapCatalog.ReadTerrain( placements, packages ), Expect );
 		failures += CheckGround( game, map, packages, placements, textures, loaded, out var patches, out var surroundings );
 		Console.WriteLine( $"     read and checked in {timer.ElapsedMilliseconds} ms" );
 		if ( Env( "FMDL_OUT" ) is { } folder ) Draw( Path.Combine( folder, $"map_{map.Id}.ppm" ), map.Lighting, placements, loaded, patches, surroundings );
@@ -507,6 +515,89 @@ static class MapProbe
 			Console.WriteLine( $"     on {tower.Name}: {string.Join( ", ", on.Select( m => $"{Path.GetFileNameWithoutExtension( m.Model )} ({m.Class}) {( m.Position - tower.Position ).Z:0} up" ) )}" );
 		}
 	}
+
+	/// <summary>Doors: a flat leaf from its hinge along +Y, with room to swing (or along -Y, to slide).</summary>
+	static void CheckDoors( MapPlacements placements, Dictionary<string, Loaded> loaded, Action<bool, string> expect )
+	{
+		var doors = placements.Fixtures.Where( f => f.Door != null ).ToList();
+		int odd = 0, stuck = 0;
+		foreach ( var door in doors )
+		{
+			var l = loaded[door.Model];
+			var (min, max) = (l.Look.Min, l.Look.Max);
+			if ( l.Solid.Length == 0 || max.X - min.X > 30 || max.Y - min.Y < 40 || (door.Door.Slides ? max.Y : -min.Y) > 4 || max.Z - min.Z < 60 ) odd++;
+			var near = Around( placements, loaded, door.Position, 400 );
+			// Rays across the leaf's height from near the hinge to its end, as the door itself looks before it opens
+			bool Free( float degrees ) => new[] { 0.3f, 0.6f, 0.85f }.All( up => Clear( near, door, Turned( new Vector3( 0, max.Y * 0.3f, min.Z + (max.Z - min.Z) * up ), degrees ), Turned( new Vector3( 0, max.Y * 0.95f, min.Z + (max.Z - min.Z) * up ), degrees ) ) );
+			string room;
+			if ( door.Door.Slides )
+			{
+				bool Slid( float by ) => new[] { 0.3f, 0.6f, 0.85f }.All( up => Clear( near, door, new Vector3( (min.X + max.X) / 2, min.Y + by + 4, min.Z + (max.Z - min.Z) * up ), new Vector3( (min.X + max.X) / 2, max.Y + by - 4, min.Z + (max.Z - min.Z) * up ) ) );
+				float length = max.Y - min.Y;
+				room = $"slides {length:0} in; room towards +Y {Slid( length )}, towards -Y {Slid( -length )}, shut {Slid( 0 )}";
+				if ( !Slid( -length ) ) stuck++;
+			}
+			else
+			{
+				bool left = Free( 45 ) && Free( 90 ), right = Free( -45 ) && Free( -90 );
+				room = $"swings {(left ? "+90" : "")} {(right ? "-90" : "")}, shut {Free( 0 )}";
+				if ( !left && !right ) stuck++;
+			}
+			Console.WriteLine( $"     door {door.Door.Id} {Path.GetFileNameWithoutExtension( door.Model )} {(door.Door.Locked ? "locked" : "")} {(door.Door.Remote ? "by switch" : "")} box {min:0} to {max:0}, stops {l.Look.Stops}: {room}" );
+		}
+		var gates = placements.Fixtures.Where( f => f.Opens != null ).ToList();
+		expect( doors.Count > 0 && odd == 0 && stuck == 0 && gates.Count == doors.Count( d => d.Door.Remote ), $"{doors.Count} doors, {doors.Count( d => d.Door.Locked )} locked, {gates.Count} worked by a switch; {odd} not a leaf on its hinge, {stuck} with no room to open" );
+	}
+
+	static Vector3 Turned( Vector3 point, float degrees ) => Vector3.Transform( point, Quaternion.CreateFromAxisAngle( Vector3.UnitZ, degrees * MathF.PI / 180 ) );
+
+	/// <summary>The solid triangles of everything standing within a distance.</summary>
+	static Vector3[] Around( MapPlacements placements, Dictionary<string, Loaded> loaded, Vector3 point, float distance ) =>
+		placements.Everything.Where( m => !m.Distant && !(m is MapFixture { Door: { } }) && loaded.TryGetValue( m.Model, out var l ) && l.Solid.Length > 0 && l.Look.Stops != MapStops.Shots && NearBox( m, l.Look, point, distance ) )
+			.SelectMany( m => loaded[m.Model].Solid.Select( m.ToWorld ) ).ToArray();
+
+	static bool Clear( Vector3[] triangles, MapPlacement space, Vector3 from, Vector3 to )
+	{
+		(from, to) = (space.ToWorld( from ), space.ToWorld( to ));
+		float length = Vector3.Distance( from, to );
+		var way = (to - from) / length;
+		for ( int t = 0; t < triangles.Length; t += 3 ) if ( HitAt( from, way, triangles[t], triangles[t + 1], triangles[t + 2] ) < length ) return false;
+		return true;
+	}
+
+	/// <summary>Soldiers: each on his route, every point of it above something to stand on, and what he walks through on the way.</summary>
+	static void CheckSoldiers( MapPlacements placements, Dictionary<string, Loaded> loaded, TerrainMesh ground, Action<bool, string> expect )
+	{
+		int floating = 0, points = 0, blocked = 0, legs = 0;
+		var used = new HashSet<string>();
+		var doors = placements.Fixtures.Where( f => f.Door != null ).ToList();
+		foreach ( var soldier in placements.Soldiers )
+		{
+			var route = soldier.Route ?? new List<MapRouteNode> { new MapRouteNode { Position = soldier.Position } };
+			string start = soldier.Route == null ? "stands" : $"{soldier.RouteName} from {soldier.Start} of {route.Count}, {Vector3.Distance( route[soldier.Start].Position, soldier.Position ) / FmdlCoordinates.Scale:0.0} m off, turned {MathF.Abs( MathF.IEEERemainder( (route[soldier.Start].Stops.Count > 0 ? route[soldier.Start].Stops[0].Yaw : soldier.Yaw) - soldier.Yaw, 360 ) ):0}, {route.Sum( n => n.Stops.Count )} stops{(route.Any( n => n.Run ) ? ", runs" : "")}{(route.Any( n => n.Stops.Any( s => s.Forever ) ) ? ", stays" : "")}";
+			for ( int n = 0; n < route.Count; n++ )
+			{
+				var here = route[n].Position;
+				var next = route[(n + 1) % route.Count].Position;
+				var near = Around( placements, loaded, here, MathF.Max( 60, Vector3.Distance( here, next ) ) );
+				points++;
+				float floor = float.MaxValue;
+				for ( int t = 0; t < near.Length; t += 3 ) floor = MathF.Min( floor, HitAt( here + Vector3.UnitZ * 20, -Vector3.UnitZ, near[t], near[t + 1], near[t + 2] ) );
+				if ( ground.HeightAt( here.Y / FmdlCoordinates.Scale, here.X / FmdlCoordinates.Scale ) is { } height ) floor = MathF.Min( floor, here.Z + 20 - height * FmdlCoordinates.Scale );
+				if ( floor < 0 || floor > 60 ) { floating++; start += $"; point {n} floor {floor - 20:0}"; }
+				// Knee and chest
+				if ( route.Count == 1 || Vector3.Distance( here, next ) < 1 ) continue;
+				legs++;
+				foreach ( var door in doors ) if ( !Clear( loaded[door.Model].Solid.Select( door.ToWorld ).ToArray(), flat, here + Vector3.UnitZ * 45, next + Vector3.UnitZ * 45 ) ) used.Add( door.Door.Id );
+				if ( !new[] { 25f, 45f }.All( up => Clear( near, flat, here + Vector3.UnitZ * up, next + Vector3.UnitZ * up ) ) ) blocked++;
+			}
+			Console.WriteLine( $"     soldier {soldier.Name} {soldier.Weapon}: {start}" );
+		}
+		int on = placements.Soldiers.Count( s => s.Route != null );
+		expect( placements.Soldiers.Count > 0 && on * 10 >= placements.Soldiers.Count * 9 && floating * 50 < points, $"{placements.Soldiers.Count} soldiers, {on} on a route; {points} points, {floating} without a floor; {blocked} of {legs} legs not straight ahead; through the doors {string.Join( ", ", used )}" );
+	}
+
+	static readonly MapPlacement flat = new MapPlacement();
 
 	/// <summary>Whether a thing's drawn box comes within a distance of a point.</summary>
 	static bool NearBox( MapPlacement thing, MapModel look, Vector3 point, float distance )

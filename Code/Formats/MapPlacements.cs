@@ -61,7 +61,7 @@ namespace FoxEngine.Formats
 
 		public readonly List<MapPlacement> Models = new List<MapPlacement>();
 
-		/// <summary>The things that break or are switched, in an order every player's game gives alike.</summary>
+		/// <summary>The things that break, open or are switched, in an order every player's game gives alike.</summary>
 		public readonly List<MapFixture> Fixtures = new List<MapFixture>();
 
 		/// <summary>Both of these.</summary>
@@ -79,6 +79,10 @@ namespace FoxEngine.Formats
 		/// which <see cref="MapCatalog.Read"/> adds for a level at night.
 		/// </summary>
 		public readonly List<MapLight> Lights = new List<MapLight>();
+
+		/// <summary>The soldiers a mission starts with, and its lists of routes in use by name (<see cref="MapRouting"/>).</summary>
+		public readonly List<MapSoldier> Soldiers = new List<MapSoldier>();
+		public readonly Dictionary<string, List<string>> RouteSets = new Dictionary<string, List<string>>();
 
 		public readonly List<MapTerrainTile> Terrain = new List<MapTerrainTile>();
 
@@ -148,6 +152,10 @@ namespace FoxEngine.Formats
 						if ( entity.GetEntity( "params" ) is { } settings && entity.GetValue( "enable", true ) ) AddLocator( entity, settings );
 						break;
 
+					case "TppRouteSet":
+						if ( entity.Name != null ) RouteSets[entity.Name] = entity.GetStrings( "routeIds" );
+						break;
+
 					case "TerrainRender":
 						AddGround( entity, surfaces );
 						break;
@@ -180,13 +188,17 @@ namespace FoxEngine.Formats
 		}
 
 		/// <summary>
-		/// Something the game runs a script for: crates, towers, searchlights, guns, switches, alarms. Doors are left out, and
-		/// what only lies in the way to be kicked over (road cones, signs), which is marked not to be drawn at first.
+		/// Something the game runs a script for: crates, towers, searchlights, guns, switches, alarms, doors and soldiers. Left
+		/// out is what only lies in the way to be kicked over (road cones, signs), which is marked not to be drawn at first.
 		/// </summary>
 		void AddLocator( FoxDataEntity entity, FoxDataEntity settings )
 		{
 			switch ( settings.ClassName )
 			{
+				case "TppHumanEnemyLocatorParameter":
+					AddSoldier( entity, settings );
+					return;
+				case "TppDoorLocatorParameter":
 				case "TppBreakableObjectLocatorParameter":
 				case "TppSearchLightObjectLocatorParameter":
 				case "TppAttackEmplacementLocatorParameter":
@@ -205,6 +217,18 @@ namespace FoxEngine.Formats
 				return;
 			}
 
+			string id = entity.GetString( "characterId" );
+			if ( settings.ClassName == "TppDoorLocatorParameter" )
+			{
+				var door = new MapDoor
+				{
+					Id = id, Slides = settings.GetValue( "isSlideDoor", false ), Seconds = settings.GetValue( "timeToOpen", 0f ),
+					Locked = settings.GetValue( "isLocked", false ), Pickable = settings.GetValue( "enablePicking", false ),
+				};
+				AddFixture( new MapFixture { Name = entity.Name, Kind = Parts( parts ), Door = door }, entity );
+				return;
+			}
+
 			// What a damage set lets through goes before the type's name, which says too little
 			string hurtBy = settings.GetString( "damageSetType" ) ?? "", rules = File( "damageSet" );
 			bool blastsOnly = rules != null && rules.EndsWith( "gadget_exp_dmgset.fdmg", StringComparison.Ordinal );
@@ -217,8 +241,20 @@ namespace FoxEngine.Formats
 				Vehicles = !blastsOnly && !hurtBy.Contains( "NO_VEHICLE" ),
 				Blast = MapBlast.Of( settings.GetString( "explodeWeaponId" ) ),
 				Switches = Links( settings, "relatedObjects" ),
+				SwitchId = settings.ClassName == "TppSwitchGadgetLocatorParameter" ? id : null,
 				Lit = settings.ClassName == "TppSwitchGadgetLocatorParameter" && settings.GetValue( "initialOn", false ),
 			}, entity );
+		}
+
+		void AddSoldier( FoxDataEntity entity, FoxDataEntity settings )
+		{
+			var place = World( entity );
+			var facing = FmdlCoordinates.Direction( Vector3.TransformNormal( Vector3.UnitZ, place ) );
+			Soldiers.Add( new MapSoldier
+			{
+				Name = entity.GetString( "characterId" ) ?? entity.Name, Weapon = settings.GetString( "initWeaponId" ),
+				Position = FmdlCoordinates.Position( place.Translation ), Yaw = MathF.Atan2( facing.Y, facing.X ) * 180 / MathF.PI,
+			} );
 		}
 
 		/// <summary>The names of what a property links to.</summary>
@@ -238,7 +274,7 @@ namespace FoxEngine.Formats
 		}
 
 		/// <summary>
-		/// Once everything is read: what neither breaks nor is switched, nor is worked by a switch, is scenery like the rest.
+		/// Once everything is read: what neither breaks, opens nor is switched, nor is worked by a switch, is scenery like the rest.
 		/// </summary>
 		public void SortFixtures()
 		{
@@ -248,12 +284,22 @@ namespace FoxEngine.Formats
 			foreach ( var fixture in Fixtures )
 				for ( int i = 0; i < fixture.Lights.Count; i++ ) fixture.LightShares[i] /= sharers[fixture.Lights[i]];
 
+			// The switch of a gate isn't linked to it, only named after it
+			foreach ( var fixture in Fixtures )
+				if ( fixture.SwitchId != null )
+					foreach ( var gate in Fixtures )
+						if ( gate.Door is { Id: { } id } && fixture.SwitchId == id + "Switch" )
+						{
+							fixture.Opens = gate;
+							gate.Door.Remote = true;
+						}
+
 			var worked = new HashSet<string>();
 			foreach ( var fixture in Fixtures ) worked.UnionWith( fixture.Switches );
 			for ( int i = 0; i < Fixtures.Count; )
 			{
 				var fixture = Fixtures[i];
-				if ( fixture.Kind.Breaks || fixture.IsSwitch || worked.Contains( fixture.Name ) )
+				if ( fixture.Kind.Breaks || fixture.IsSwitch || fixture.Door != null || worked.Contains( fixture.Name ) )
 				{
 					i++;
 					continue;

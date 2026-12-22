@@ -1,7 +1,10 @@
+using Sandbox.Npcs;
+
 namespace FoxEngine;
 
 /// <summary>
-/// What has happened to an MGSV level since it started: which of its fixtures are broken and which switches are thrown.
+/// What has happened to an MGSV level since it started: which of its fixtures are broken, which switches are thrown and
+/// which doors are open.
 /// The level itself doesn't go over the network, as every player builds it from their own game, so the host spawns this
 /// one small object beside it and everyone, however late they join, brings their copy of the level up to date from it.
 /// </summary>
@@ -16,6 +19,24 @@ public sealed class MgsvMapState : Component
 
 	/// <summary>The switches turned from how they were at the start.</summary>
 	[Sync( SyncFlags.FromHost )] public NetList<int> Thrown { get; set; } = new();
+
+	/// <summary>The doors that are open: their number (<see cref="MgsvMapDoor.Index"/>) plus one, negative when they turned the other way.</summary>
+	[Sync( SyncFlags.FromHost )] public NetList<int> Open { get; set; } = new();
+
+	/// <summary>The doors whose locks were picked.</summary>
+	[Sync( SyncFlags.FromHost )] public NetList<int> Unlocked { get; set; } = new();
+
+	/// <summary>The level's soldiers are out (<see cref="MgsvMapSoldiers"/>), so a new host doesn't send them again.</summary>
+	[Sync( SyncFlags.FromHost )] public bool SoldiersOut { get; set; }
+
+	readonly Dictionary<int, MgsvMapDoor> doors = new();
+
+	/// <summary>Host: doors a soldier opened, and since when nobody has been in them.</summary>
+	readonly Dictionary<int, TimeSince> passing = new();
+	TimeUntil nextDoorCheck;
+
+	/// <summary>A soldier's door falls shut this long after he is through, seconds.</summary>
+	const float ShutAfter = 1.2f;
 
 	readonly Dictionary<int, MgsvMapFixture> fixtures = new();
 	readonly HashSet<int> shown = new();
@@ -47,9 +68,69 @@ public sealed class MgsvMapState : Component
 	[Rpc.Host]
 	public void Press( int index )
 	{
-		if ( !fixtures.TryGetValue( index, out var fixture ) || !fixture.IsValid() || fixture.Switches.Count == 0 || fixture.Broken ) return;
+		if ( !fixtures.TryGetValue( index, out var fixture ) || !fixture.IsValid() || fixture.Broken ) return;
+		if ( fixture.Opens.IsValid() ) SetDoor( fixture.Opens, fixture.Opens.Side == 0 ? 1 : 0 );
+		if ( fixture.Switches.Count == 0 ) return;
 		if ( Thrown.Contains( index ) ) Thrown.Remove( index );
 		else Thrown.Add( index );
+	}
+
+	/// <summary>Anyone, standing at <paramref name="from"/>: opens a door that isn't locked, or shuts it.</summary>
+	[Rpc.Host]
+	public void UseDoor( int index, Vector3 from )
+	{
+		if ( !doors.TryGetValue( index, out var door ) || !door.IsValid() || door.Remote || door.Locked && !Unlocked.Contains( index ) ) return;
+		passing.Remove( index );
+		SetDoor( door, door.Side == 0 ? door.SideFor( from ) : 0 );
+	}
+
+	/// <summary>Anyone: has picked a door's lock, and opens it.</summary>
+	[Rpc.Host]
+	public void PickLock( int index, Vector3 from )
+	{
+		if ( !doors.TryGetValue( index, out var door ) || !door.IsValid() || !door.Pickable ) return;
+		if ( !Unlocked.Contains( index ) ) Unlocked.Add( index );
+		passing.Remove( index );
+		if ( door.Side == 0 ) SetDoor( door, door.SideFor( from ) );
+	}
+
+	/// <summary>Host.</summary>
+	void SetDoor( MgsvMapDoor door, int side )
+	{
+		int number = door.Index + 1;
+		Open.Remove( number );
+		Open.Remove( -number );
+		if ( side != 0 ) Open.Add( number * side );
+	}
+
+	/// <summary>Host: soldiers open the doors in their way and shut them once through.</summary>
+	protected override void OnFixedUpdate()
+	{
+		if ( !Networking.IsHost || doors.Count == 0 || !nextDoorCheck ) return;
+		nextDoorCheck = 0.1f;
+		foreach ( var npc in Scene.GetAllComponents<BaseNpc>() )
+		{
+			var velocity = npc.Animation.IsValid() ? npc.Animation.MoveVelocity.WithZ( 0 ) : Vector3.Zero;
+			if ( velocity.Length < 10f ) continue;
+			foreach ( var door in doors.Values )
+			{
+				if ( !door.IsValid() || door.Side != 0 || !door.IsInWay( npc.WorldPosition, velocity ) ) continue;
+				SetDoor( door, door.SideFor( npc.WorldPosition ) );
+				passing[door.Index] = 0;
+			}
+		}
+		if ( passing.Count == 0 ) return;
+		foreach ( int index in passing.Keys.ToArray() )
+		{
+			var door = doors[index];
+			if ( !door.IsValid() ) passing.Remove( index );
+			else if ( Scene.GetAllComponents<BaseNpc>().Any( n => door.IsNear( n.WorldPosition, 60f ) ) || Scene.GetAllComponents<PlayerController>().Any( p => door.IsNear( p.WorldPosition, 60f ) ) ) passing[index] = 0;
+			else if ( passing[index] > ShutAfter )
+			{
+				passing.Remove( index );
+				SetDoor( door, 0 );
+			}
+		}
 	}
 
 	protected override void OnUpdate()
@@ -60,9 +141,13 @@ public sealed class MgsvMapState : Component
 			// The level may come after this does
 			foreach ( var fixture in Scene.GetAllComponents<MgsvMapFixture>() ) fixtures[fixture.Index] = fixture;
 			if ( fixtures.Count == 0 ) return;
+			foreach ( var door in Scene.GetAllComponents<MgsvMapDoor>() ) doors[door.Index] = door;
 			first = true;
 			Effects.MgsvEffects.Preload( fixtures.Values.SelectMany( f => new[] { f.Effect, f.Smoke } ).Where( e => e is not null ).Distinct().ToList() );
 		}
+
+		foreach ( var (index, door) in doors )
+			if ( door.IsValid() ) door.Move( Open.Contains( index + 1 ) ? 1 : Open.Contains( -index - 1 ) ? -1 : 0, first );
 
 		foreach ( int index in Thrown ) if ( shown.Add( index ) ) SetPower( index, false );
 		if ( shown.Count > Thrown.Count )

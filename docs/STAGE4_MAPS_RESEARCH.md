@@ -110,7 +110,18 @@ What the build found (each checked by the probe, `MAP=1 GAME=gz`):
 - Blasts are only names (`ATK_GuardTower`, `WP_HydrantTank`, `WP_Drum`): their strength is taken as a grenade's, their
   reach (6, 9, 5 m) is a guess.
 - Ground Zeroes' own `.vfx` have another layout (0 of 447 read); The Phantom Pain has every effect these name.
-- Not placed yet: barricades and agaves (in `.lba` lists), cones, signs and cable boxes, doors.
+- Not placed yet: barricades and agaves (in `.lba` lists), cones, signs and cable boxes.
+
+Doors and soldiers (`MAP=1 GAME=gz`):
+
+- 40 doors on both maps: 39 swing, one (the big gate) slides by its own length towards -Y. 23 are locked. All have room to
+  open; the check notes the cage doors that have it on one side only. The mount swings a door away from whoever opens it, or the other way if that side is blocked.
+- The gate's switch is tied to it by name only: the door's id with "Switch" after it.
+- A mission's soldiers are in `<mission>_area01_enemy.fox2`, but its route sets are in another file of the same package.
+- Soldiers get the nearest pairs of place and route first. That puts all 40 on a route on both maps. Routes that lead off
+  to somewhere else (`Leaves` in `MapRouting`) count as further away, as the scripts keep those for later.
+- A route that goes there and back lists the way back itself, so it is walked round and round from last to first.
+- 116,532 guessed door event names (probe `MAP_EVENTS=file`): none is in The Phantom Pain's banks.
 
 Cones (69), signs (22) and cable boxes (6) have a life but no broken look: they are knocked about as loose objects.
 

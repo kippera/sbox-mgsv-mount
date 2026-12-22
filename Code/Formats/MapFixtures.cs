@@ -130,8 +130,29 @@ namespace FoxEngine.Formats
 	}
 
 	/// <summary>
-	/// A thing in a level with a state of its own: a lamp, a crate, a guard tower. It can be broken, or switched on and off,
-	/// or both, so it is an object of its own rather than part of the scenery.
+	/// What makes a fixture a door. It stands shut where it is placed, its hinge at its origin and its leaf along s&amp;box's
+	/// +Y; a sliding one lies along -Y and goes on that way by its own length.
+	/// </summary>
+	public sealed class MapDoor
+	{
+		/// <summary>What scripts call it.</summary>
+		public string Id;
+
+		/// <summary>It slides along its own length instead of swinging.</summary>
+		public bool Slides;
+
+		/// <summary>How long it takes to open, seconds. Near nothing for doors the game's people open by hand.</summary>
+		public float Seconds;
+
+		public bool Locked, Pickable;
+
+		/// <summary>It has a switch (<see cref="MapFixture.Opens"/>) and isn't opened by hand.</summary>
+		public bool Remote;
+	}
+
+	/// <summary>
+	/// A thing in a level with a state of its own: a lamp, a crate, a guard tower. It can be broken, opened, or switched on and off,
+	/// or several of these, so it is an object of its own rather than part of the scenery.
 	/// </summary>
 	public sealed class MapFixture : MapPlacement
 	{
@@ -159,7 +180,14 @@ namespace FoxEngine.Formats
 		/// <summary>For a power switch: the names of the lamps it works. Otherwise empty.</summary>
 		public List<string> Switches = new List<string>();
 
-		public bool IsSwitch => Switches.Count > 0;
+		/// <summary>For a switch: what scripts call it, and the gate it opens; else null.</summary>
+		public string SwitchId;
+		public MapFixture Opens;
+
+		public bool IsSwitch => Switches.Count > 0 || Opens != null;
+
+		/// <summary>For a door; else null.</summary>
+		public MapDoor Door;
 	}
 
 	/// <summary>
