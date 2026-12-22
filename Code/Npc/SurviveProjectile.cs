@@ -125,7 +125,9 @@ public sealed class SurviveProjectile : Component
 		{
 			var blast = new GameObject( true, "survive_round_blast" );
 			blast.WorldPosition = at;
-			var damage = blast.AddComponent<RadiusDamage>();
+			// Added disabled: enabled, RadiusDamage blasts at once with its defaults (512 units, 100 damage) before these are set
+			var damage = blast.AddComponent<RadiusDamage>( false );
+			damage.DamageOnEnabled = false;
 			damage.Radius = BlastRadius;
 			damage.DamageAmount = BlastDamage;
 			damage.Occlusion = true;
