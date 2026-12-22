@@ -741,6 +741,13 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
     buildings and walls; straight on where there's no path), and stops at a fighting distance; blocked, he backs off
     and tries again. A soldier piloting a Walker Gear walks the same paths. A player who takes the wheel throws out any crew hostile to them; 0 spawns
     them empty.
+  - **Crewed vehicles as NPCs** (built 2026-12-22, checked offline only, not yet seen in s&box): the ten land vehicles,
+    the Walker Gear and the Krokodil are also on the NPCs page (`npcs/vehicles/<id>`, "... (crewed)"), always with a
+    driver and, armed, a gunner, whatever `mgsv_vehicle_crew` says. They wait where they're put until the crew notice
+    someone; there are no patrols. Removed, they take those still aboard with them.
+  - What a crew sees: the game's own sight sets for them (`Soldier2ParameterTables`: `vehicle`, `armoredVehicle`,
+    `walkerGear`), out through the vehicle they're in (its hull used to block their sight, so crews in closed ones saw
+    nobody), the gunner along his gun. A hit on the vehicle alerts them.
 - **Helicopters** (`VehicleCatalog.Helicopters`, `HeliPrefab`, `MgsvHeliFlight`): the UTH-66 BLACKFOOT (the Diamond
   Dogs' Pequod, `uth0_main0_def.parts`) and the HP-48 KROKODIL (the enemy's, `sbh0_main0_ene_v00.parts`), on the
   Entities page with the vehicles. Their `.parts` give the body, its points and its effects; the rest is set by hand.
@@ -772,6 +779,9 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
   - Seats: the Blackfoot's `CNP_pos_*`, its pilot in the right-hand seat (`psr`), eight riding. The game seats the
     Krokodil's pilot and gunner by animation, so their seats are placed by hand in its two canopies; five ride in the
     cabin. A Soviet soldier crews the Krokodil's guns (`mgsv_vehicle_crew`); the Blackfoot comes empty.
+  - A soldier flying one (`MgsvVehicleDrive.CrewFly`, ours): up to 20 m over the ground or what's in his way, and hovering
+    there; he turns to whom the crew have spotted or are hunting, flies at them at up to 22 m/s and holds 35 m or so off.
+    The rocket pods don't turn, so they fire only while the helicopter points at the target.
   - Life and resistance as the game's executable has them: 5600 and 9000 for the Blackfoot, 2800 and 6000 for the
     Krokodil. Masses (7000 and 8500 kg) and top speeds (120 and 135 mph) are set by hand. The heli damage smokes from
     their `.fpk` rise from the engines below half and a quarter of their life.

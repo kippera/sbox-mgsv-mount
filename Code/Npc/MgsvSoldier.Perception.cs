@@ -65,7 +65,19 @@ public sealed partial class MgsvSoldier
 	void Look( float dt )
 	{
 		var senses = SoldierSettings.Senses;
-		var set = senses.SightFor( Awareness == SoldierAwareness.Spotted || Phase >= SoldierPhase.Evasion ? "combat" : SoldierSettings.Night ? "night" : "base" );
+		bool fighting = Awareness == SoldierAwareness.Spotted || Phase >= SoldierPhase.Evasion;
+		var set = senses.SightFor( fighting ? "combat" : SoldierSettings.Night ? "night" : "base" );
+		gaze = null;
+		if ( IsSeated && GetComponentInParent<MgsvVehicle>() is { } vehicle )
+		{
+			// Crewing one of the game's vehicles: its own sight set (none for the night: as much less as his own is), his gun's way
+			if ( !string.IsNullOrEmpty( vehicle.CrewSight ) )
+			{
+				set = senses.SightFor( vehicle.CrewSight );
+				if ( SoldierSettings.Night && !fighting ) set = set.ScaledLike( senses.SightFor( "base" ), senses.SightFor( "night" ) );
+			}
+			gaze = vehicle.Gaze( this );
+		}
 		var (distanceRate, angleRate) = senses.WeatherRates( SoldierSettings.SightWeather );
 
 		GameObject best = null;
@@ -135,8 +147,11 @@ public sealed partial class MgsvSoldier
 	}
 
 	/// <summary>Whether <paramref name="target"/> is in one of the set's cones and in the open (<see cref="FoxPerception.InSight"/>).</summary>
+	/// <summary>Which way he looks when it isn't the way he faces (in a vehicle).</summary>
+	Rotation? gaze;
+
 	bool InSight( SightSet set, float distanceRate, float angleRate, GameObject target, out SightBand band, out Vector3 point ) =>
-		FoxPerception.InSight( this, set, distanceRate, angleRate, target, CalculateAimPoint( target ), out band, out point );
+		FoxPerception.InSight( this, set, distanceRate, angleRate, target, CalculateAimPoint( target ), out band, out point, gaze );
 
 	static float Visibility( PlayerController player ) => FoxPerception.Visibility( player );
 

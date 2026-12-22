@@ -110,6 +110,8 @@ internal sealed class HeliPrefab( VehicleDef def, string modelPath ) : ResourceL
 			var loader = new HeliPrefab( def, $"mount://{mount.Ident}/{model}.vmdl" ) { Tables = tables };
 			loader.Tags.Add( "item" );
 			context.Add( ResourceType.PrefabFile, prefab, loader );
+			if ( def.Code != "uth" )
+				VehiclePrefab.RegisterCrewed( mount, context, taken, def, new HeliPrefab( def, $"mount://{mount.Ident}/{model}.vmdl" ) { Tables = tables, Crewed = true } );
 			count++;
 		}
 		return count;
@@ -117,13 +119,16 @@ internal sealed class HeliPrefab( VehicleDef def, string modelPath ) : ResourceL
 
 	internal WeaponTables Tables { get; init; }
 
+	/// <summary>The NPCs page's entry: it spawns with its whole crew.</summary>
+	internal bool Crewed { get; init; }
+
 	string Title => Stats.TryGetValue( def.Id, out var s ) ? s.Title : def.Id;
 
 	const float M = SoldierSettings.Metre;
 
 	protected override object Load()
 	{
-		var builder = new PrefabBuilder().WithName( Path ).WithMetadata( "Title", Title )
+		var builder = new PrefabBuilder().WithName( Path ).WithMetadata( "Title", Crewed ? $"{Title} (crewed)" : Title )
 			.WithMetadata( "Group", "Vehicles" ).WithMetadata( "Category", "Vehicles" ).WithMetadata( "PreviewModel", modelPath );
 		using ( builder.Scope() )
 		{
@@ -300,6 +305,8 @@ internal sealed class HeliPrefab( VehicleDef def, string modelPath ) : ResourceL
 		life.BrokenSmokePoint = engineAt;
 		// The Krokodil comes with a Soviet gunner; the Pequod is the Diamond Dogs', crewed by nobody here
 		life.CrewKind = uth ? null : "svs0";
+		life.CrewSight = "armoredVehicle";
+		life.Crewed = Crewed;
 	}
 
 	/// <summary>The position lights: the .parts' PositionLight effects at their points (each brings its own light and blink).</summary>

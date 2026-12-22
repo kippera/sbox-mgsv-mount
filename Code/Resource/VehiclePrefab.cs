@@ -80,11 +80,28 @@ internal sealed class VehiclePrefab( VehicleDef def, string modelPath ) : Resour
 			var loader = new VehiclePrefab( def, $"mount://{mount.Ident}/{model}.vmdl" ) { Tables = tables };
 			loader.Tags.Add( "item" );
 			context.Add( ResourceType.PrefabFile, prefab, loader );
+			RegisterCrewed( mount, context, taken, def, new VehiclePrefab( def, $"mount://{mount.Ident}/{model}.vmdl" ) { Tables = tables, Crewed = true } );
 			count++;
 		}
 		return count + HeliPrefab.Register( mount, context, taken ) + WalkerPrefab.Register( mount, context, taken ) + HorsePrefab.Register( mount, context, taken )
 			+ BattleGearPrefab.Register( mount, context, taken );
 	}
+
+	/// <summary>
+	/// The same vehicle again on the NPCs page, with a full crew of its army whatever mgsv_vehicle_crew says
+	/// (<see cref="MgsvVehicle.Crewed"/>). <paramref name="loader"/> builds it.
+	/// </summary>
+	internal static void RegisterCrewed( FoxMount mount, MountContext context, HashSet<string> taken, VehicleDef def, ResourceLoader<FoxMount> loader )
+	{
+		string prefab = $"npcs/vehicles/{def.Id}";
+		if ( !taken.Add( prefab + ".prefab" ) ) return;
+		loader.Tags.Add( "npc" );
+		context.Add( ResourceType.PrefabFile, prefab, loader );
+		mount.prefabIcons.Add( ($"mount://{mount.Ident}/{prefab}.prefab", $"mount://{mount.Ident}/{VehicleLoader.ResourcePathOf( def )}.vmdl") );
+	}
+
+	/// <summary>The NPCs page's entry: it spawns with its whole crew.</summary>
+	internal bool Crewed { get; init; }
 
 	/// <summary>The game's weapon tables (bullet, blast and attack rows for the guns); null: guns without numbers aren't fitted.</summary>
 	internal WeaponTables Tables { get; init; }
@@ -93,7 +110,7 @@ internal sealed class VehiclePrefab( VehicleDef def, string modelPath ) : Resour
 
 	protected override object Load()
 	{
-		var builder = new PrefabBuilder().WithName( Path ).WithMetadata( "Title", Title )
+		var builder = new PrefabBuilder().WithName( Path ).WithMetadata( "Title", Crewed ? $"{Title} (crewed)" : Title )
 			.WithMetadata( "Group", "Vehicles" ).WithMetadata( "Category", "Vehicles" ).WithMetadata( "PreviewModel", modelPath );
 		using ( builder.Scope() )
 		{
@@ -286,6 +303,8 @@ internal sealed class VehiclePrefab( VehicleDef def, string modelPath ) : Resour
 		life.BrokenSmoke = broken?.Effect;
 		life.BrokenSmokePoint = Point( rig, broken, bounds );
 		life.CrewKind = def.Id.StartsWith( "east", StringComparison.OrdinalIgnoreCase ) ? "svs0" : "pfs0";
+		life.CrewSight = Open( def ) ? "vehicle" : "armoredVehicle";
+		life.Crewed = Crewed;
 	}
 
 	/// <summary>The body's sounds in the vehicle bank (Play_sfx_c_&lt;body&gt;_engine ...): its engine, its class's horn, the skid.</summary>

@@ -385,7 +385,7 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 
 	/// <summary>
 	/// Host: a helicopter's step. The pilot's stick flies it (jump climbs, duck sinks, reload throws flares); a soldier at
-	/// the controls keeps it where it is; the guns and the crew as on the ground.
+	/// the controls flies it himself (<see cref="CrewFly"/>); the guns and the crew as on the ground.
 	/// </summary>
 	void Fly( PhysicsBody physics, float dt )
 	{
@@ -393,16 +393,65 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 		bool piloted = Driver.IsValid() && sinceInput < 0.5f && !Disabled;
 		bool soldier = !Driver.IsValid() && Seat.IsValid() && Seat.GetOccupant<MgsvSoldier>() is not null && !Disabled;
 		float climb = piloted ? ( inHandbrake ? 1f : 0f ) - ( ( triggers & DescendBit ) != 0 ? 1f : 0f ) : 0f;
-		flight.Fly( physics, dt, piloted || soldier || Driver.IsValid() && !Disabled, Disabled, piloted ? inThrottle : 0f, piloted ? inSteer : 0f, climb, piloted && inBoost );
+		if ( soldier ) climb = CrewFly( physics );
+		bool flown = piloted || soldier;
+		flight.Fly( physics, dt, flown || Driver.IsValid() && !Disabled, Disabled, flown ? inThrottle : 0f, flown ? inSteer : 0f, climb, piloted && inBoost );
 		if ( piloted && ( triggers & HornBit ) != 0 ) flight.Flare();
 		Running = flight.Spin > 0.05f;
 		Rev = flight.Work;
-		Throttle = piloted ? inThrottle : 0f;
-		Steer = piloted ? inSteer : 0f;
+		Throttle = flown ? inThrottle : 0f;
+		Steer = flown ? inSteer : 0f;
 		Horn = false;
 		BrakeLights = false;
 		Slip = 0f;
 	}
+
+	/// <summary>How high a soldier keeps a helicopter over what's under it, how far off he keeps from whom he's after (units), and his best speed.</summary>
+	const float HoverHeight = 20f * Metre, FlyKeep = 35f * Metre, CrewAirspeed = 22f * Metre;
+
+	/// <summary>
+	/// Host: a soldier flying a helicopter: up to <see cref="HoverHeight"/> over the ground (and over what's in his way) and
+	/// hovering there; whom he or his gunner has spotted, or where they're hunting them, he turns to and flies at, stopping
+	/// <see cref="FlyKeep"/> off with the nose on them. Sets the stick; returns the climb.
+	/// </summary>
+	float CrewFly( PhysicsBody physics )
+	{
+		var facing = Rotation.FromYaw( WorldRotation.Yaw() );
+		float ahead = physics.Velocity.Dot( facing.Forward );
+		SceneTraceResult Probe( Vector3 from, Vector3 to ) => Scene.Trace.Ray( from, to ).IgnoreGameObjectHierarchy( GameObject )
+			.WithoutTags( "trigger", "player", "ragdoll", "debris", "npc" ).Run();
+
+		// Over the higher of what's under it and what it's about to be over
+		var here = WorldPosition + Vector3.Up * 2f * Metre;
+		float reach = 12f * Metre + MathF.Max( ahead, 0f ) * 2f;
+		float floor = float.MinValue;
+		foreach ( float off in new[] { 0f, reach * 0.5f, reach } )
+			if ( Probe( here + facing.Forward * off, here + facing.Forward * off + Vector3.Down * 300f * Metre ) is { Hit: true, StartedSolid: false } under )
+				floor = MathF.Max( floor, under.HitPosition.z );
+		// Nothing below for 300 m: it keeps its height
+		float climb = floor == float.MinValue ? 0f : Math.Clamp( ( floor + HoverHeight - WorldPosition.z ) / ( 4f * Metre ), -0.6f, 1f );
+		bool blocked = Probe( here, here + facing.Forward * reach ).Hit;
+		if ( blocked ) climb = 1f;
+
+		float wantSpeed = 0f;
+		inSteer = 0f;
+		if ( ( Hunted( GunnerSeat ) ?? Hunted( Seat ) ) is { } goal && flight.Airborne )
+		{
+			var local = facing.Inverse * ( goal - WorldPosition ).WithZ( 0f );
+			float bearing = MathF.Atan2( local.y, local.x ).RadianToDegree(), past = local.Length - FlyKeep;
+			inSteer = Math.Clamp( bearing / 30f, -1f, 1f );
+			if ( MathF.Abs( bearing ) < 40f && MathF.Abs( past ) > 5f * Metre ) wantSpeed = Math.Clamp( past * 0.35f, -6f * Metre, CrewAirspeed );
+		}
+		if ( blocked ) wantSpeed = MathF.Min( wantSpeed, 0f );
+		// Leaning to reach that speed, and against any drift when hovering
+		inThrottle = Math.Clamp( ( wantSpeed - ahead ) / ( 8f * Metre ), -1f, 1f );
+		return climb;
+	}
+
+	/// <summary>Host: where the soldier in this seat has someone, or is hunting them; null when he's after nobody.</summary>
+	static Vector3? Hunted( BaseChair seat ) => !seat.IsValid() || seat.GetOccupant<MgsvSoldier>() is not { } soldier ? null
+		: soldier.Awareness == SoldierAwareness.Spotted && soldier.SpottedTarget.IsValid() ? soldier.TargetPoint
+		: soldier.Phase == SoldierPhase.Alert ? soldier.LastKnown : null;
 
 	/// <summary>
 	/// Host: a walker's step. The pilot's stick walks it where the view looks (Run rolls, Duck steps slowly); a soldier

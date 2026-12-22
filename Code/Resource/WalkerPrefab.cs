@@ -99,12 +99,17 @@ internal sealed class WalkerPrefab( VehicleDef def, string modelPath ) : Resourc
 			var loader = new WalkerPrefab( def, $"mount://{mount.Ident}/{model}.vmdl" ) { Tables = tables };
 			loader.Tags.Add( "item" );
 			context.Add( ResourceType.PrefabFile, prefab, loader );
+			if ( def.Id == "walker_gear" )
+				VehiclePrefab.RegisterCrewed( mount, context, taken, def, new WalkerPrefab( def, $"mount://{mount.Ident}/{model}.vmdl" ) { Tables = tables, Crewed = true } );
 			count++;
 		}
 		return count;
 	}
 
 	internal WeaponTables Tables { get; init; }
+
+	/// <summary>The NPCs page's entry: it spawns with its pilot.</summary>
+	internal bool Crewed { get; init; }
 
 	/// <summary>Its weight, kg (the files have none): about a small car's.</summary>
 	const float Mass = 1600f;
@@ -116,7 +121,7 @@ internal sealed class WalkerPrefab( VehicleDef def, string modelPath ) : Resourc
 
 	protected override object Load()
 	{
-		var builder = new PrefabBuilder().WithName( Path ).WithMetadata( "Title", Title )
+		var builder = new PrefabBuilder().WithName( Path ).WithMetadata( "Title", Crewed ? $"{Title} (crewed)" : Title )
 			.WithMetadata( "Group", "Vehicles" ).WithMetadata( "Category", "Vehicles" ).WithMetadata( "PreviewModel", modelPath );
 		using ( builder.Scope() )
 		{
@@ -239,6 +244,8 @@ internal sealed class WalkerPrefab( VehicleDef def, string modelPath ) : Resourc
 		life.BrokenSmokePoint = engineAt;
 		// The enemy's comes with a Soviet pilot (mgsv_vehicle_crew); the D-Walker is the Diamond Dogs', crewed by nobody here
 		life.CrewKind = Buddy ? null : "svs0";
+		life.CrewSight = "walkerGear";
+		life.Crewed = Crewed;
 	}
 
 	/// <summary>The pilot's seat: CNP_ppos_a on the body, riding it as it moves. The pilot aims and fires too.</summary>

@@ -144,7 +144,7 @@ public sealed partial class MgsvSoldier : Component.IDamageable
 	}
 
 	/// <summary>Hit by <paramref name="attacker"/> from <paramref name="origin"/>: alert, and on them if they are an enemy.</summary>
-	void Attacked( GameObject attacker, Vector3 origin )
+	internal void Attacked( GameObject attacker, Vector3 origin )
 	{
 		var root = attacker.IsValid() ? attacker.Root : null;
 		if ( root.IsValid() && root != GameObject && IsLiveTarget( root ) && GetDisposition( root ) == Disposition.Hostile )

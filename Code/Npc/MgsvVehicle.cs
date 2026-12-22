@@ -15,7 +15,8 @@ namespace FoxEngine.Npc;
 /// and hurt by the blast, it stops driving and stays a burnt wreck, smoking.</item>
 /// <item>Its crew (mgsv_vehicle_crew): an armed vehicle comes with a soldier of its army at the guns (the east's
 /// Soviets, the west's PF), who fights from there (<see cref="MgsvVehicleDrive.GunnerSeat"/>); at 2 every vehicle has a
-/// soldier at the wheel too, who stays put. A player who takes the wheel throws out any crew hostile to them.</item>
+/// soldier at the wheel too, who drives at whom he's spotted. The NPCs page's entry (<see cref="Crewed"/>) always has
+/// them all. Hit, they're alert. A player who takes the wheel throws out any crew hostile to them.</item>
 /// </list>
 /// </summary>
 public sealed class MgsvVehicle : Component, Component.IDamageable
@@ -44,6 +45,13 @@ public sealed class MgsvVehicle : Component, Component.IDamageable
 
 	/// <summary>The soldiers that crew it: their bodies' prefix ("svs0" Soviet, "pfs0" PF).</summary>
 	[Property, Group( "MGSV" )] public string CrewKind { get; set; }
+	/// <summary>The game's sight set its crew sees by (Soldier2ParameterTables: vehicle, armoredVehicle, walkerGear).</summary>
+	[Property, Group( "MGSV" )] public string CrewSight { get; set; }
+	/// <summary>
+	/// An NPC (the NPCs page's entry): it always comes with its whole crew, whatever <see cref="CrewSetting"/> says, and
+	/// taken away whole, those still aboard go with it.
+	/// </summary>
+	[Property, Group( "MGSV" )] public bool Crewed { get; set; }
 
 	public const string Explosion = MgsvEffects.UavExplosion;
 
@@ -80,7 +88,15 @@ public sealed class MgsvVehicle : Component, Component.IDamageable
 		if ( bullet ) applied /= MathF.Max( ArmourFactor, 1f );
 		Health = MathF.Max( 0f, Health - applied );
 		if ( attacker.IsValid() ) lastAttacker = attacker;
+		Alarm( attacker );
 		if ( Health <= 0f ) Wreck( attacker );
+	}
+
+	/// <summary>Host: hit from outside, its crew are alert, and on whoever did it.</summary>
+	void Alarm( GameObject attacker )
+	{
+		if ( !attacker.IsValid() || attacker.Root == GameObject.Root ) return;
+		foreach ( var soldier in GetComponentsInChildren<MgsvSoldier>() ) soldier.Attacked( attacker, attacker.WorldPosition );
 	}
 
 	void IDamageable.OnDamage( in DamageInfo damage )
@@ -94,6 +110,7 @@ public sealed class MgsvVehicle : Component, Component.IDamageable
 		if ( !explosion ) applied /= MathF.Max( ArmourFactor, 1f );
 		Health = MathF.Max( 0f, Health - applied );
 		if ( damage.Attacker.IsValid() ) lastAttacker = damage.Attacker;
+		Alarm( damage.Attacker );
 		if ( Health <= 0f ) Wreck( damage.Attacker );
 	}
 
@@ -131,30 +148,59 @@ public sealed class MgsvVehicle : Component, Component.IDamageable
 
 	// The crew: soldiers spawned with it, seated once they're in the world
 
-	bool crewed;
+	bool boarded;
 	TimeSince sinceSpawned;
+	/// <summary>Host: the soldiers sitting in it that it brought.</summary>
+	readonly List<MgsvSoldier> aboard = new();
 	readonly List<(MgsvSoldier Soldier, BaseChair Seat)> boarding = new();
 
 	void Crew()
 	{
-		if ( !crewed && sinceSpawned > 0.5f )
+		if ( !boarded && sinceSpawned > 0.5f )
 		{
-			crewed = true;
+			boarded = true;
+			int crew = Crewed ? 2 : CrewSetting;
 			var drive = GetComponent<MgsvVehicleDrive>();
-			if ( CrewSetting >= 1 && drive?.GunnerSeat is { } gunnerSeat && Components.GetAll<MgsvVehicleGun>().Any() ) Board( gunnerSeat );
+			if ( crew >= 1 && drive?.GunnerSeat is { } gunnerSeat && Components.GetAll<MgsvVehicleGun>().Any() ) Board( gunnerSeat );
 			// A walker's pilot is its gunner: one seat, one soldier
-			if ( CrewSetting >= 2 && drive?.Seat is { } driverSeat && driverSeat != drive.GunnerSeat ) Board( driverSeat );
+			if ( crew >= 2 && drive?.Seat is { } driverSeat && driverSeat != drive.GunnerSeat ) Board( driverSeat );
 		}
 		for ( int i = boarding.Count - 1; i >= 0; i-- )
 		{
 			var (soldier, seat) = boarding[i];
-			if ( !soldier.IsValid() || !seat.IsValid() || soldier.IsSeated || Wrecked ) { boarding.RemoveAt( i ); continue; }
+			if ( !soldier.IsValid() || !seat.IsValid() || soldier.IsSeated || Wrecked )
+			{
+				if ( soldier.IsValid() && soldier.IsSeated ) aboard.Add( soldier );
+				boarding.RemoveAt( i );
+				continue;
+			}
 			if ( !seat.IsOccupied ) soldier.EnterSeat( seat );
 		}
+		aboard.RemoveAll( s => !s.IsValid() || !s.IsSeated );
 		// The wheel taken: hostile crew out
 		if ( GetComponent<MgsvVehicleDrive>()?.Seat?.GetOccupant() is { } player )
 			foreach ( var chair in GetComponentsInChildren<BaseChair>( true ) )
 				if ( chair.GetOccupant<Sandbox.Npcs.BaseNpc>() is { } npc && npc.GetDisposition( player.GameObject ) == Sandbox.Npcs.Disposition.Hostile ) npc.ExitSeat( null );
+	}
+
+	/// <summary>An NPC taken away (undone, cleaned up): the engine lets its crew out first, so they're removed after it.</summary>
+	protected override void OnDestroy()
+	{
+		if ( !Crewed || Wrecked || !Networking.IsHost ) return;
+		foreach ( var soldier in aboard ) if ( soldier.IsValid() ) soldier.GameObject.Destroy();
+		foreach ( var (soldier, _) in boarding ) if ( soldier.IsValid() ) soldier.GameObject.Destroy();
+	}
+
+	/// <summary>
+	/// Which way one of its crew looks: the gunner along his gun while he's on someone; a helicopter's crew level with the
+	/// horizon and somewhat down, at the ground they hunt over; otherwise ahead.
+	/// </summary>
+	internal Rotation Gaze( MgsvSoldier soldier )
+	{
+		var drive = GetComponent<MgsvVehicleDrive>();
+		if ( drive.IsValid() && drive.CrewAiming && drive.GunnerSeat.IsValid() && drive.GunnerSeat.GetOccupant<MgsvSoldier>() == soldier )
+			return Rotation.LookAt( drive.AimPoint - soldier.EyePosition );
+		return GetComponent<MgsvHeliFlight>().IsValid() ? Rotation.From( 20f, WorldRotation.Yaw(), 0f ) : soldier.WorldRotation;
 	}
 
 	/// <summary>Host: a soldier of its army spawned by the seat, to sit in it.</summary>
@@ -165,12 +211,13 @@ public sealed class MgsvVehicle : Component, Component.IDamageable
 		lock ( mount.SoldierPrefabs )
 			choices = mount.SoldierPrefabs.Where( p => System.IO.Path.GetFileName( p.Id ).StartsWith( CrewKind + "_", StringComparison.OrdinalIgnoreCase )
 				&& !p.Id.Contains( "_dds", StringComparison.OrdinalIgnoreCase ) && !p.Id.Contains( "_unq", StringComparison.OrdinalIgnoreCase ) ).Select( p => p.Prefab ).ToList();
-		if ( choices.Count == 0 ) return;
+		if ( choices.Count == 0 ) { Log.Warning( $"MGSV vehicle {DisplayName}: no soldiers {CrewKind} to crew it" ); return; }
 		var at = ( seat.SeatPosition ?? seat.GameObject ).WorldTransform;
 		GameObject go;
-		try { go = GameObject.Clone( choices[Game.Random.Int( 0, choices.Count - 1 )], new global::Transform( at.Position, at.Rotation ), null, true, null ); }
+		// Loaded first: cloning by path only finds a prefab somebody has spawned before, and says nothing
+		try { go = PrefabFile.Load( choices[Game.Random.Int( 0, choices.Count - 1 )] ) is { } prefab ? GameObject.Clone( prefab, new global::Transform( at.Position, at.Rotation ), null, true, null ) : null; }
 		catch ( Exception e ) { Log.Warning( $"MGSV vehicle {DisplayName}: its crew didn't spawn: {e.Message}" ); return; }
-		if ( go is null ) return;
+		if ( go is null ) { Log.Warning( $"MGSV vehicle {DisplayName}: its crew's prefab didn't load" ); return; }
 		go.NetworkSpawn();
 		if ( go.GetComponent<MgsvSoldier>() is { } soldier ) boarding.Add( (soldier, seat) );
 		else go.Destroy();

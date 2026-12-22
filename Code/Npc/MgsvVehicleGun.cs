@@ -355,6 +355,12 @@ public sealed class MgsvVehicleGun : Component
 			return;
 		}
 		if ( drive.CrewAiming && ( !aligned || aim.Distance( muzzle ) > MaxRange ) ) return;
+		// One that doesn't turn (a helicopter's rocket pods) only while the whole vehicle points at them
+		if ( drive.CrewAiming && string.IsNullOrEmpty( TurretBone ) )
+		{
+			var tip = Muzzle( out var way );
+			if ( Vector3.GetAngle( way, aim - tip ) > 4f ) return;
+		}
 		if ( outOfArc || Stowed ) return;
 
 		if ( ChargeLevels > 0 )

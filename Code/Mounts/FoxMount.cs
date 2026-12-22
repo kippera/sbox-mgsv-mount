@@ -252,7 +252,7 @@ public abstract class FoxMount : BaseGameMount
 	internal readonly List<(string Id, string Prefab)> SoldierPrefabs = new();
 
 	/// <summary>Each NPC prefab and the model it shows, for <see cref="CachePrefabIcons"/>.</summary>
-	readonly List<(string Prefab, string Model)> prefabIcons = new();
+	internal readonly List<(string Prefab, string Model)> prefabIcons = new();
 
 	/// <summary>
 	/// Gives every NPC prefab whose model already has a saved spawn-menu thumbnail that same thumbnail, saved under the

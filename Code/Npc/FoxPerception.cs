@@ -13,9 +13,10 @@ public static class FoxPerception
 	/// Whether <paramref name="target"/> is inside one of the set's cones, as <paramref name="self"/> looks, and in the
 	/// open: the innermost cone it is in, and the point of it that can be seen (eyes or chest). Contact range (2 m, the
 	/// game's contact sight form) counts as discovery even off to the side. <paramref name="chest"/> is the NPC's aim
-	/// point on the target (BaseNpc.CalculateAimPoint, which only the NPC itself can call).
+	/// point on the target (BaseNpc.CalculateAimPoint, which only the NPC itself can call). <paramref name="gaze"/>: the
+	/// way it looks when that isn't the way it faces.
 	/// </summary>
-	public static bool InSight( BaseNpc self, SightSet set, float distanceRate, float angleRate, GameObject target, Vector3 chest, out SightBand band, out Vector3 point )
+	public static bool InSight( BaseNpc self, SightSet set, float distanceRate, float angleRate, GameObject target, Vector3 chest, out SightBand band, out Vector3 point, Rotation? gaze = null )
 	{
 		band = SightBand.Far;
 		point = default;
@@ -24,7 +25,7 @@ public static class FoxPerception
 
 		var to = chest - eye;
 		float metres = to.Length / SoldierSettings.Metre;
-		var local = self.WorldRotation.Inverse * to;
+		var local = ( gaze ?? self.WorldRotation ).Inverse * to;
 		float horizontal = MathF.Abs( MathF.Atan2( local.y, local.x ) ) * 180f / MathF.PI;
 		float vertical = MathF.Abs( MathF.Atan2( local.z, new Vector2( local.x, local.y ).Length ) ) * 180f / MathF.PI;
 
@@ -52,7 +53,8 @@ public static class FoxPerception
 	public static bool CanSee( BaseNpc self, Vector3 from, Vector3 to, GameObject target )
 	{
 		if ( UavCloud.Blocks( self.Scene, from, to ) ) return false;
-		var trace = self.Scene.Trace.Ray( from, to ).IgnoreGameObjectHierarchy( self.GameObject ).Run();
+		// Seated, it's part of what it sits in: out through that too, or a closed vehicle's hull blinds its crew
+		var trace = self.Scene.Trace.Ray( from, to ).IgnoreGameObjectHierarchy( self.IsSeated ? self.GameObject.Root : self.GameObject ).Run();
 		return !trace.Hit || ( trace.GameObject.IsValid() && trace.GameObject.Root == target.Root );
 	}
 
