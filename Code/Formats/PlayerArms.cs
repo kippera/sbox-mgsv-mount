@@ -354,9 +354,10 @@ namespace FoxEngine.Formats
 
 		/// <summary>
 		/// Drops every triangle that isn't mostly forearm and hand, or the lower part of an upper arm
-		/// (<see cref="UpperArmKept"/>), and every mesh left without one. Returns the triangles kept.
+		/// (<paramref name="upperKept"/> of it from the elbow; by default <see cref="UpperArmKept"/>), and every mesh left
+		/// without one. Returns the triangles kept.
 		/// </summary>
-		public static int KeepArms( CharacterGeometry geometry )
+		public static int KeepArms( CharacterGeometry geometry, float upperKept = UpperArmKept )
 		{
 			var arm = ArmBones( geometry );
 			// The upper arms, shoulder to elbow (bind positions), and every bone that moves with one but not with the forearm (twist helpers)
@@ -383,7 +384,7 @@ namespace FoxEngine.Formats
 				var keep = new List<int>( indices.Count );
 				for ( int t = 0; t + 2 < indices.Count; t += 3 )
 				{
-					if ( !OnArm( batch, indices[t], arm, upperBones, uppers ) || !OnArm( batch, indices[t + 1], arm, upperBones, uppers ) || !OnArm( batch, indices[t + 2], arm, upperBones, uppers ) ) continue;
+					if ( !OnArm( batch, indices[t], arm, upperBones, uppers, upperKept ) || !OnArm( batch, indices[t + 1], arm, upperBones, uppers, upperKept ) || !OnArm( batch, indices[t + 2], arm, upperBones, uppers, upperKept ) ) continue;
 					keep.Add( indices[t] );
 					keep.Add( indices[t + 1] );
 					keep.Add( indices[t + 2] );
@@ -391,7 +392,7 @@ namespace FoxEngine.Formats
 				indices.Clear();
 				indices.AddRange( keep );
 				kept += keep.Count / 3;
-				CapCuts( batch, before, uppers );
+				CapCuts( batch, before, uppers, upperKept );
 			}
 			geometry.Batches.RemoveAll( b => b.Mesh.Indices.Count == 0 );
 			return kept;
@@ -424,7 +425,7 @@ namespace FoxEngine.Formats
 		/// (a machine gun's left arm). Each cut edge (one the dropped triangles shared) is fanned to a point a little past
 		/// the cut's middle toward the shoulder, a rounded end weighted like the ring around it.
 		/// </summary>
-		static void CapCuts( CharacterBatch batch, Dictionary<((int, int, int), (int, int, int)), int> before, List<(int Bone, Vector3 Shoulder, Vector3 Elbow)> uppers )
+		static void CapCuts( CharacterBatch batch, Dictionary<((int, int, int), (int, int, int)), int> before, List<(int Bone, Vector3 Shoulder, Vector3 Elbow)> uppers, float upperKept )
 		{
 			var mesh = batch.Mesh;
 			var indices = mesh.Indices;
@@ -439,7 +440,7 @@ namespace FoxEngine.Formats
 					// Which upper arm's cut: both ends near where it is cut
 					for ( int u = 0; u < uppers.Count; u++ )
 					{
-						if ( !NearCut( mesh.Positions[a], uppers[u] ) || !NearCut( mesh.Positions[b], uppers[u] ) ) continue;
+						if ( !NearCut( mesh.Positions[a], uppers[u], upperKept ) || !NearCut( mesh.Positions[b], uppers[u], upperKept ) ) continue;
 						( cuts[u] ??= new List<(int, int)>() ).Add( (a, b) );
 						break;
 					}
@@ -484,15 +485,15 @@ namespace FoxEngine.Formats
 			}
 		}
 
-		/// <summary>Whether a point is at an upper arm's cut (<see cref="UpperArmKept"/> from the elbow) and near the arm.</summary>
-		static bool NearCut( Vector3 at, (int Bone, Vector3 Shoulder, Vector3 Elbow) u )
+		/// <summary>Whether a point is at an upper arm's cut (<paramref name="upperKept"/> of it from the elbow) and near the arm.</summary>
+		static bool NearCut( Vector3 at, (int Bone, Vector3 Shoulder, Vector3 Elbow) u, float upperKept )
 		{
 			var along = u.Elbow - u.Shoulder;
 			float t = Vector3.Dot( at - u.Shoulder, along ) / Math.Max( along.LengthSquared(), 1e-6f );
-			return Math.Abs( t - ( 1 - UpperArmKept ) ) < 0.12f && Vector3.Distance( at, u.Shoulder + along * t ) < along.Length();
+			return Math.Abs( t - ( 1 - upperKept ) ) < 0.12f && Vector3.Distance( at, u.Shoulder + along * t ) < along.Length();
 		}
 
-		static bool OnArm( CharacterBatch batch, int vertex, bool[] arm, int[] upperBones, List<(int Bone, Vector3 Shoulder, Vector3 Elbow)> uppers )
+		static bool OnArm( CharacterBatch batch, int vertex, bool[] arm, int[] upperBones, List<(int Bone, Vector3 Shoulder, Vector3 Elbow)> uppers, float upperKept )
 		{
 			float on = 0, upper = 0;
 			for ( int k = 0; k < 4; k++ )
@@ -511,7 +512,7 @@ namespace FoxEngine.Formats
 			{
 				var along = u.Elbow - u.Shoulder;
 				float t = Vector3.Dot( at - u.Shoulder, along ) / Math.Max( along.LengthSquared(), 1e-6f );
-				if ( t >= 1 - UpperArmKept && Vector3.Distance( at, u.Shoulder + along * Math.Clamp( t, 0, 1 ) ) < along.Length() ) return true;
+				if ( t >= 1 - upperKept && Vector3.Distance( at, u.Shoulder + along * Math.Clamp( t, 0, 1 ) ) < along.Length() ) return true;
 			}
 			return false;
 		}

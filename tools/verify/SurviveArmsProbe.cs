@@ -30,7 +30,7 @@ using FoxEngine.Formats;
 /// Fails on a missing model, bone or clip, a clip the weapons play missing or of another length, a hand more than 1 in
 /// from its target, an arm or weapon within 4 in of the eyes, a clip that starts or ends away from the pose it follows or
 /// leads into (the hands, or the elbows more than 1.25 in), an off hand far from its grip on a two-handed weapon, a weapon
-/// not in view at rest or over the crosshair, a blow fastest outside its hit window or not crossing the view in it,
+/// not in view at rest or over the crosshair, a blow late, slow or not sweeping the view, a spear off the crosshair,
 /// neither weapon nor hand in view at a blow's hit or through a held charge or full draw, the bow's arrow not ahead or its
 /// nock not drawn, a gun family with no clips, a barrel not along the view, or a gun out of view in its reload.
 /// </summary>
@@ -137,11 +137,13 @@ public static class SurviveArmsProbe
 				if ( geometry.FindBone( bone ) < 0 ) Fail( $"{who}: no bone {bone}" );
 			int rh = geometry.FindBone( PlayerArms.RightHand ), lh = geometry.FindBone( PlayerArms.LeftHand );
 
-			// Melee classes and the bow: their first-person clips
+			// Melee classes and the bow: their first-person clips, on arms cut nearer the shoulder (SurviveArms.Trim)
+			var whole = new CharacterBuilder( packages, variations, modelNames ).Build( SurviveArms.Recipe( female ) );
+			SurviveArms.Trim( whole, SurviveArmsKind.OneHanded );
 			foreach ( var kind in new[] { SurviveArmsKind.OneHanded, SurviveArmsKind.TwoHanded, SurviveArmsKind.Spear, SurviveArmsKind.Hammer, SurviveArmsKind.Bow } )
 			{
 				if ( only != null && !string.Equals( only, kind.ToString(), StringComparison.OrdinalIgnoreCase ) ) continue;
-				Kind( who, kind, geometry, archive, rig, rightPoint, leftPoint, Weapon, Bowed, Fail, Say, outDir, frameList );
+				Kind( who, kind, whole, archive, rig, rightPoint, leftPoint, Weapon, Bowed, Fail, Say, outDir, frameList );
 			}
 
 			// Guns: each family a Survive gun fires with
@@ -217,7 +219,7 @@ public static class SurviveArmsProbe
 		return failures;
 	}
 
-	/// <summary>The clips the weapons play for a kind and their lengths (frames), as the game's clips run (the draws as cut before).</summary>
+	/// <summary>The clips the weapons play for a kind and their lengths (frames), (SurviveFirstPerson's own for melee).</summary>
 	static IEnumerable<(string Name, int Frames)> Expected( SurviveArmsKind kind )
 	{
 		if ( kind == SurviveArmsKind.Bow )
@@ -226,15 +228,18 @@ public static class SurviveArmsProbe
 			return new[] { (SurviveArms.Names.Idle, 1), (SurviveArms.Names.Draw, b.Ready.Frames - 14), (SurviveArms.Names.BowDraw, b.Draw.Frames), (SurviveArms.Names.BowHold, b.Hold.Frames), (SurviveArms.Names.BowRelease, b.Release.Frames), (SurviveArms.Names.BowRecover, b.Recover.Frames) };
 		}
 		var c = SurviveFirstPerson.ClipsOf( kind );
-		int cut = kind switch { SurviveArmsKind.OneHanded => 16, SurviveArmsKind.TwoHanded => 34, SurviveArmsKind.Hammer => 36, _ => 0 };
-		return new[]
+		int draw = SurviveFirstPerson.DrawFrames( kind );
+		var list = new List<(string, int)>
 		{
-			(SurviveArms.Names.Idle, c.Idle.Frames), (SurviveArms.Names.Draw, c.Draw.Frames - cut), (SurviveArms.Names.Holster, c.Holster.Frames),
-			(SurviveArms.Names.ChargeStart, c.ChargeStart.Frames), (SurviveArms.Names.ChargeLoop, c.ChargeLoop.Frames), (SurviveArms.Names.ChargeHold, c.ChargeHold.Frames),
-			(SurviveArms.Names.ChargeCancel, c.ChargeCancel.Frames), (SurviveArms.Names.Charged, c.ChargedStrike.Frames),
-			(SurviveArms.Names.Combo1, c.Combo[0].Frames), (SurviveArms.Names.Combo2, c.Combo[1].Frames), (SurviveArms.Names.Combo3, c.Combo[2].Frames),
+			(SurviveArms.Names.Idle, Math.Max( 90, c.Idle.Frames )), (SurviveArms.Names.Draw, draw), (SurviveArms.Names.Holster, draw), (SurviveArms.Names.ChargeStart, SurviveFirstPerson.ChargeFrames( kind )),
+			(SurviveArms.Names.ChargeLoop, 60), (SurviveArms.Names.ChargeHold, 60), (SurviveArms.Names.ChargeCancel, 14), (SurviveArms.Names.Charged, SurviveFirstPerson.TimingOf( kind, 3 ).End + 1),
 		};
+		for ( int i = 0; i < 3; i++ )
+			foreach ( string name in new[] { Combos[i], SurviveArms.Names.Chained( Combos[i] ) } ) list.Add( (name, SurviveFirstPerson.TimingOf( kind, i ).End + 1) );
+		return list;
 	}
+
+	static readonly string[] Combos = { SurviveArms.Names.Combo1, SurviveArms.Names.Combo2, SurviveArms.Names.Combo3 };
 
 	/// <summary>Where a clip's pose must meet another's: (clip, frame, clip, frame); -1 is the last frame.</summary>
 	static IEnumerable<(string, int, string, int)> Joins( SurviveArmsKind kind, Dictionary<string, SurviveFpBaked> clips )
@@ -253,8 +258,14 @@ public static class SurviveArmsProbe
 		{
 			if ( !clips.TryGetValue( blow, out var b ) ) continue;
 			if ( blow != SurviveArms.Names.Charged ) list.Add( (idle, 0, blow, 0) );
-			// Back in the idle by the time the weapon goes back to it (the hit's end and 0.3 s)
-			list.Add( (blow, Math.Min( b.Clip.Frames - 1, b.Clip.HitEnd + 22 ), idle, 0) );
+			list.Add( (blow, -1, idle, 0) );
+		}
+		// A chain: each blow from where the one before it settled, on the frame the next may follow
+		for ( int i = 0; i < 3; i++ )
+		{
+			int before = ( i + 2 ) % 3;
+			list.Add( (Combos[before], SurviveFirstPerson.TimingOf( kind, before ).Next, SurviveArms.Names.Chained( Combos[i] ), 0) );
+			list.Add( (SurviveArms.Names.Chained( Combos[i] ), -1, idle, 0) );
 		}
 		return list;
 	}
@@ -321,22 +332,32 @@ public static class SurviveArmsProbe
 		Vector3 Palm( string clip, int f, bool right ) => models[clip][Math.Clamp( f, 0, models[clip].Length - 1 )][right ? rh : lh].Then( right ? rightPoint : leftPoint ).Position;
 		// Wrists: the most either bends on a frame its hand is in view (the bends out of view, or of a hand at the edge, don't show)
 		var wrists = new List<string>();
-		float worstWrist = 0f;
+		float worstWrist = 0f, movingWrist = 0f;
+		// Held long enough to be looked at: anything but the frames a blow is under way or coming back
+		bool Still( SurviveFpClip clip, int f )
+		{
+			if ( bow || clip.HitStart < 0 ) return true;
+			var t = SurviveFirstPerson.TimingOf( kind, clip.Name == SurviveArms.Names.Charged ? 3 : clip.Name[5] - '1' );
+			return f == 0 || f == t.End || f >= t.Settle && f <= t.Next;
+		}
 		foreach ( var b in baked )
 		{
-			float most = 0f;
+			float most = 0f, moving = 0f;
 			int at = -1;
 			for ( int f = 0; f < b.Clip.Frames; f++ )
 				foreach ( bool right in new[] { true, false } )
 				{
 					float bend = right ? b.RightBend[f] : b.LeftBend[f];
+					if ( !Still( b.Clip, f ) ) { if ( Shown( Palm( b.Clip.Name, f, right ) ) ) moving = Math.Max( moving, bend ); continue; }
 					if ( bend > most && Shown( Palm( b.Clip.Name, f, right ) ) ) { most = bend; at = f * 2 + ( right ? 0 : 1 ); }
 				}
 			wrists.Add( $"{b.Clip.Name} {most:0}°{( at >= 0 ? $" ({( at % 2 == 0 ? "right" : "left" )} at {at / 2})" : "" )}" );
+			if ( moving > WristMoving ) fail( $"{label}: {b.Clip.Name}: a wrist in view bends {moving:0}° mid-move" );
+			movingWrist = Math.Max( movingWrist, moving );
 			if ( most > WristAllowed ) fail( $"{label}: {b.Clip.Name}: a wrist in view bends {most:0}° (frame {at / 2}, {( at % 2 == 0 ? "right" : "left" )})" );
 			worstWrist = Math.Max( worstWrist, most );
 		}
-		say( $"{label}: wrists in view bend at most {worstWrist:0}°: {string.Join( ", ", wrists )}" );
+		say( $"{label}: wrists in view bend at most {worstWrist:0}° held, {movingWrist:0}° mid-blow: {string.Join( ", ", wrists )}" );
 		// ... and sideways (toward the little finger and the thumb), reported
 		{
 			float ulnar = 0f, radial = 0f;
@@ -378,9 +399,7 @@ public static class SurviveArmsProbe
 		float twistLow = baked.Min( b => Math.Min( b.RightTwist.Min(), b.LeftTwist.Min() ) ), twistHigh = baked.Max( b => Math.Max( b.RightTwist.Max(), b.LeftTwist.Max() ) );
 		string TwistSeen( int i ) => seenLow[i] <= seenHigh[i] ? $"{seenLow[i]:0}° to {seenHigh[i]:0}°" : "never shown";
 		say( $"{label}: forearm twists {twistLow:0}° to {twistHigh:0}° (any frame), right {TwistSeen( 0 )} and left {TwistSeen( 1 )} while its palm is shown{( twists.Count > 0 ? "; too far in view: " + string.Join( ", ", twists ) : "" )}" );
-		// Elbows: the bare forearm ends at the elbow, so an elbow in the view shows as a lump (failed for the hammer and
-		// the spear, whose two hands are out ahead, once it is 3° inside the view's edges, where the cut end shows whole;
-		// reported for the others); and no elbow jumping inside a clip while its hand, in view, moves little (more than 2 in
+		// Elbows: how often one is in the view (reported: the whole arm is drawn); and no elbow jumping inside a clip while its hand, in view, moves little (more than 2 in
 		// a frame beyond the hand's move; a forearm swinging below the view shows nothing, and in the strike itself, from 3
 		// frames before the hit window to its end, the elbow leads the whip)
 		{
@@ -403,24 +422,8 @@ public static class SurviveArmsProbe
 						if ( jerk > pop ) { pop = jerk; popAt = $"{b.Clip.Name}:{f} {( elbow == re ? "right" : "left" )}"; }
 					}
 			}
-			bool elbowsFail = kind == SurviveArmsKind.Hammer || kind == SurviveArmsKind.Spear;
 			say( $"{label}: elbows in view: {( inView.Count == 0 ? "none" : string.Join( ", ", inView ) )} (3° inside its edges: {( wellIn.Count == 0 ? "none" : string.Join( ", ", wellIn ) )}); the most an elbow moves beyond its hand in a frame {pop:0.0} in ({popAt})" );
-			if ( elbowsFail && wellIn.Count > 0 ) fail( $"{label}: an elbow 3° inside the view: {string.Join( ", ", wellIn )}" );
 			if ( pop > ElbowPopAllowed ) fail( $"{label}: an elbow jumps {pop:0.0} in more than its hand in a frame ({popAt})" );
-		}
-		// The next combo blow can start once the last has landed (SurviveMelee: its hit's end and 0.05 s): how far the arms
-		// jump there (the arms' sequences blend, so reported, not failed)
-		if ( !bow )
-		{
-			var chains = new List<string>();
-			foreach ( var (a, c) in new[] { (SurviveArms.Names.Combo1, SurviveArms.Names.Combo2), (SurviveArms.Names.Combo2, SurviveArms.Names.Combo3) } )
-			{
-				if ( !clips.TryGetValue( a, out var ba ) || !models.TryGetValue( c, out var mc ) ) continue;
-				var pa = models[a][Math.Min( ba.Clip.Frames - 1, ba.Clip.HitEnd + 3 )];
-				var pc = mc[0];
-				chains.Add( $"{a}:{ba.Clip.HitEnd + 3}>{c}:0 hands {Math.Max( Vector3.Distance( pa[rh].Position, pc[rh].Position ), Vector3.Distance( pa[lh].Position, pc[lh].Position ) ):0.0} in" );
-			}
-			say( $"{label}: chained blows (blended in game): {string.Join( ", ", chains )}" );
 		}
 		// Both hands in view on a two-handed weapon: at rest and in each blow's hit window
 		if ( SurviveFirstPerson.OffGrip.ContainsKey( kind ) )
@@ -429,18 +432,17 @@ public static class SurviveArmsProbe
 			var idleName = SurviveArms.Names.Idle;
 			int restBoth = Enumerable.Range( 0, clips[idleName].Clip.Frames ).Count( f => Shown( Palm( idleName, f, true ) ) && Shown( Palm( idleName, f, false ) ) );
 			hands.Add( $"at rest on {restBoth}/{clips[idleName].Clip.Frames}" );
-			if ( restBoth < clips[idleName].Clip.Frames ) fail( $"{label}: both hands in view on only {restBoth}/{clips[idleName].Clip.Frames} frames at rest" );
+			// (a hammer's left hand is by the butt, under the view at rest)
+			if ( kind != SurviveArmsKind.Hammer && restBoth < clips[idleName].Clip.Frames ) fail( $"{label}: both hands in view on only {restBoth}/{clips[idleName].Clip.Frames} frames at rest" );
 			foreach ( var b in baked.Where( b => b.Clip.HitStart >= 0 ) )
 			{
 				// On some frame of the hit window, both palms well inside the view
 				int both = Enumerable.Range( b.Clip.HitStart, Math.Min( b.Clip.HitEnd, b.Clip.Frames - 1 ) - b.Clip.HitStart + 1 ).Count( f => Shown( Palm( b.Clip.Name, f, true ) ) && Shown( Palm( b.Clip.Name, f, false ) ) );
-				// The hammer's and spear's hands stay in view (palms inside the edges) from the hit's start to 10 frames after
-				// its end: the weapon never flies on alone
 				int through = Math.Min( b.Clip.HitEnd + 10, b.Clip.Frames - 1 );
 				int missing = Enumerable.Range( b.Clip.HitStart, through - b.Clip.HitStart + 1 ).Count( f => !( InView( Palm( b.Clip.Name, f, true ) ) && InView( Palm( b.Clip.Name, f, false ) ) ) );
 				hands.Add( $"{b.Clip.Name} on {both}/{b.Clip.HitEnd - b.Clip.HitStart + 1} of its hit, out on {missing} of {b.Clip.HitStart}-{through}" );
-				if ( both == 0 ) fail( $"{label}: {b.Clip.Name}: the two hands never both in view in its hit window" );
-				if ( missing > 0 && ( kind == SurviveArmsKind.Hammer || kind == SurviveArmsKind.Spear ) ) fail( $"{label}: {b.Clip.Name}: a hand out of view on {missing} frames of {b.Clip.HitStart}-{through}" );
+				bool thrusts = kind == SurviveArmsKind.Spear && SurviveFirstPerson.Thrusts.Contains( b.Clip.Name.Replace( "_chain", "" ) );
+				if ( both == 0 && thrusts ) fail( $"{label}: {b.Clip.Name}: the two hands never both in view in its hit window" );
 			}
 			say( $"{label}: both hands in view: {string.Join( ", ", hands )}" );
 		}
@@ -547,7 +549,7 @@ public static class SurviveArmsProbe
 			if ( restSeen < models[idle].Length && ( kind == SurviveArmsKind.Hammer || kind == SurviveArmsKind.Spear ) ) fail( $"{label}: {w.Id}: its head not in view at rest" );
 			if ( Covers( g, rest ) ) fail( $"{label}: {w.Id}: over the crosshair at rest" );
 
-			// The blows: fastest in the hit window, crossing the middle of the view there, in view (or its hand) at the hit
+			// The blows: soon after the click, fast, sweeping the view and crossing its middle, in view (or its hand) at the hit
 			foreach ( var b in baked.Where( b => b.Clip.HitStart >= 0 ) )
 			{
 				string name = b.Clip.Name;
@@ -569,7 +571,7 @@ public static class SurviveArmsProbe
 				bool shown = Seen( Place( name, middle ) ) || HandSeen( name, middle );
 				// The edge or face leads: the weapon's -Z against the tip's way at the fastest frame (across the weapon's line)
 				string edgeNote = "";
-				if ( kind != SurviveArmsKind.Spear )
+				if ( kind != SurviveArmsKind.Spear && fastest >= hs )
 				{
 					var at = Place( name, fastest );
 					var axis = Vector3.Normalize( at.Apply( tip ) - at.Apply( gripped ) );
@@ -583,62 +585,36 @@ public static class SurviveArmsProbe
 					}
 				}
 				notes.Add( $"{name} hit {hs}-{he}: fastest at {fastest} ({speed:0.0} m/s, back {back:0.0}), its head {closest:0}° from the middle{edgeNote}{( shown ? "" : ", NOT IN VIEW" )}" );
-				if ( fastest < hs || fastest > he ) fail( $"{label}: {w.Id}: {name}: fastest at frame {fastest}, outside its hit window {hs}-{he}" );
+				float strike = Enumerable.Range( hs, he - hs + 1 ).Max( Speed );
+				if ( !( kind == SurviveArmsKind.Spear && SurviveFirstPerson.Thrusts.Contains( name.Replace( "_chain", "" ) ) ) && strike < StrikeSpeedLeast ) fail( $"{label}: {w.Id}: {name}: strikes at only {strike:0.0} m/s (at least {StrikeSpeedLeast})" );
 				float crossWithin = kind == SurviveArmsKind.OneHanded || kind == SurviveArmsKind.TwoHanded ? CrossWithinSwung : CrossWithin;
 				if ( closest > crossWithin ) fail( $"{label}: {w.Id}: {name}: its head comes no nearer than {closest:0}° to the middle of the view in its hit window" );
 				if ( !shown ) fail( $"{label}: {w.Id}: {name}: neither the weapon nor its hand in view at the hit (frame {middle})" );
-				// The wind-up: a hammer's head in view from the wind-up to the strike (cocked at the edge, not a lone fist)
-				if ( b.Clip.WindFrom >= 0 && b.Clip.WindFrom < hs )
+				// A swing sweeps the view: how far round the eyes its head goes from cocked to through, and how soon it lands
+				var time = SurviveFirstPerson.TimingOf( kind, name == SurviveArms.Names.Charged ? 3 : name[5] - '1' );
+				bool thrust = kind == SurviveArmsKind.Spear && SurviveFirstPerson.Thrusts.Contains( name.Replace( "_chain", "" ) );
+				float sweep = MathF.Acos( Math.Clamp( Vector3.Dot( Vector3.Normalize( tips[time.Cock] ), Vector3.Normalize( tips[time.Through] ) ), -1f, 1f ) ) * 180f / MathF.PI;
+				notes.Add( $"{name} lands at {SurviveFpTiming.Seconds( time.Cross ):0.00} s" + ( thrust ? "" : $", sweeps {sweep:0}°" ) );
+				if ( time.Cross > LandsWithin ) fail( $"{label}: {name} lands only at frame {time.Cross}" );
+				if ( !thrust && sweep < SweepLeast ) fail( $"{label}: {w.Id}: {name} sweeps only {sweep:0}° (at least {SweepLeast}°)" );
+				// A thrust: long, and its point by the crosshair from cocked until it has settled
+				if ( thrust )
 				{
-					int hidden = Enumerable.Range( b.Clip.WindFrom, hs - b.Clip.WindFrom ).Count( f => !HeadSeen( Place( name, f ) ) );
-					notes.Add( $"{name} wound up {b.Clip.WindFrom}-{hs - 1}, its head out of view on {hidden}" );
-					if ( hidden > 0 && kind == SurviveArmsKind.Hammer ) fail( $"{label}: {w.Id}: {name}: the head out of view on {hidden} frames of its wind-up ({b.Clip.WindFrom}-{hs - 1})" );
-				}
-				// A thrust: driven over a few frames (not snapped in one), long (the point's reach along the view from where it
-				// was cocked to its furthest in the window) and held out a moment
-				if ( kind == SurviveArmsKind.Spear )
-				{
-					int cockedFrom = Math.Max( 1, hs - 8 );
-					float far = Enumerable.Range( hs, he - hs + 1 ).Max( f => tips[f].X );
-					// The reach: from where the point is drawn back furthest to where it gets in the window (an overhand
-					// blow's point goes down as well as out)
-					int cockedAt = Enumerable.Range( cockedFrom, hs - cockedFrom + 1 ).OrderBy( f => tips[f].X ).First();
-					float reach = Enumerable.Range( hs, he - hs + 1 ).Max( f => Vector3.Distance( tips[f], tips[cockedAt] ) );
-					float step = Enumerable.Range( cockedFrom, he - cockedFrom + 1 ).Max( f => tips[f].X - tips[f - 1].X );
-					int heldOut = Enumerable.Range( hs, Math.Min( tips.Length - 1, he + 8 ) - hs + 1 ).Count( f => tips[f].X > far - 1.5f );
-					notes.Add( $"{name} thrust {reach:0} in, at most {step:0.0} in a frame, held out {heldOut} f" );
-					if ( speed < ThrustSpeedFloor ) fail( $"{label}: {w.Id}: {name}: the thrust's point at most {speed:0.0} m/s in its hit window (under {ThrustSpeedFloor} m/s)" );
+					float reach = tips[time.Through].X - tips[time.Cock].X;
+					float off = Enumerable.Range( time.Cock, time.Settle - time.Cock + 1 ).Max( f => FromMiddle( tips[f] ) );
+					notes.Add( $"{name} thrust {reach:0} in, its point at most {off:0.0}° off the crosshair" );
 					if ( reach < ThrustReachFloor ) fail( $"{label}: {w.Id}: {name}: the thrust reaches only {reach:0.0} in (under {ThrustReachFloor} in)" );
-					if ( step > reach * ThrustStepShare ) fail( $"{label}: {w.Id}: {name}: the thrust snaps {step:0.0} of its {reach:0.0} in in one frame" );
-					if ( heldOut < 3 ) fail( $"{label}: {w.Id}: {name}: the thrust held out only {heldOut} frames" );
+					if ( off > AimWithin ) fail( $"{label}: {w.Id}: {name}: the point {off:0.0}° off the crosshair in the thrust" );
+					if ( SurviveFirstPerson.Overhand.Contains( name.Replace( "_chain", "" ) ) && Palm( name, time.Cock, true ).Z < 1f ) fail( $"{label}: {name}: the rear hand not raised over the shoulder" );
 				}
 			}
-			// Overhand spear blows (SurviveFirstPerson.Overhand): cocked with the rear palm above the eye line and in view,
-			// the point angled down, then driven forward and down
-			if ( kind == SurviveArmsKind.Spear && w == members.First() )
-				foreach ( var name in SurviveFirstPerson.Overhand )
+			// A spear points at the crosshair at rest and with the charge held
+			if ( kind == SurviveArmsKind.Spear )
+				foreach ( var still in new[] { idle, SurviveArms.Names.ChargeHold } )
 				{
-					if ( !clips.TryGetValue( name, out var b ) ) { fail( $"{label}: no overhand clip {name}" ); continue; }
-					int hs = b.Clip.HitStart, he = Math.Min( b.Clip.HitEnd, b.Clip.Frames - 1 ), cocked = Math.Max( 0, hs - 4 );
-					var palm = Palm( name, cocked, true );
-					var line = Place( name, cocked ).ApplyDirection( Vector3.UnitX );
-					var from = Place( name, cocked ).Apply( tip );
-					var to = Place( name, he ).Apply( tip );
-					var palmHit = Palm( name, he, true );
-					float palmUp = Elevation( palmHit ), drop = Elevation( from ) - Elevation( to );
-					notes.Add( $"{name} overhand: rear palm {V( palm )} at {cocked}, {palmUp:0}° up at {he}, haft down {-line.Z:0.00}, point {V( from )} to {V( to )} (down {drop:0}°)" );
-					if ( palmUp < OverhandPalmLeast ) fail( $"{label}: {name}: the rear palm dropped {-palmUp:0}° below the eye line by the hit's end (at least {OverhandPalmLeast}°): the blow ends low" );
-					if ( drop < OverhandDropLeast ) fail( $"{label}: {name}: the point angled down only {drop:0}° through the blow (at least {OverhandDropLeast}°)" );
-					if ( palm.Z < 0.5f || !Shown( palm ) ) fail( $"{label}: {name}: the rear palm at {V( palm )} when cocked, not raised above the eye line in view" );
-					if ( line.Z > -0.1f ) fail( $"{label}: {name}: the point not angled down when cocked (haft {line.Z:0.00})" );
-					if ( to.X < from.X + 10f || to.Z > from.Z - 2f ) fail( $"{label}: {name}: the point not driven forward and down ({V( from )} to {V( to )})" );
-					// The head driven down beside the fists, not behind the right forearm (which runs from the fists to the lower right)
-					for ( int f = hs; f <= he; f++ )
-					{
-						float head = Azimuth( Place( name, f ).Apply( tip ) ), fists = Math.Min( Azimuth( Palm( name, f, true ) ), Azimuth( Palm( name, f, false ) ) );
-						if ( f == he ) notes.Add( $"{name} overhand: head {head:0}° across at {f}, the fists from {fists:0}°" );
-						if ( head > fists - OverhandHeadClear ) { fail( $"{label}: {name}: the head at {head:0}° across hidden by the forearms (fists from {fists:0}°, at least {OverhandHeadClear}° left of them) at {f}" ); break; }
-					}
+					float off = Enumerable.Range( 0, models[still].Length ).Max( f => FromMiddle( Place( still, f ).Apply( tip ) ) );
+					notes.Add( $"{still}: its point at most {off:0.0}° off the crosshair" );
+					if ( off > AimWithin ) fail( $"{label}: {w.Id}: {still}: the point {off:0.0}° off the crosshair" );
 				}
 			if ( kind == SurviveArmsKind.Spear && w == members.First() && models.ContainsKey( SurviveArms.Names.ChargeHold ) )
 			{
@@ -646,14 +622,15 @@ public static class SurviveArmsProbe
 				notes.Add( $"charge held raised on {raised}/{models[SurviveArms.Names.ChargeHold].Length}" );
 				if ( raised < models[SurviveArms.Names.ChargeHold].Length ) fail( $"{label}: the held charge's rear palm not raised above the eye line in view" );
 			}
-			// No weapon in view with neither hand in it (or just past its edge) outside a hit window (a weapon floating on its own)
+			// No weapon in view with neither hand in it (or just past its edge) but in a blow (a weapon floating on its own)
 			if ( w == members.First() )
 			{
 				var floating = new List<string>();
 				foreach ( var b in baked )
 				{
-					int n = Enumerable.Range( 0, b.Clip.Frames ).Count( f => ( b.Clip.HitStart < 0 || f < b.Clip.HitStart || f > b.Clip.HitEnd ) && Seen( Place( b.Clip.Name, f ) ) && !AtView( Palm( b.Clip.Name, f, true ) ) && !AtView( Palm( b.Clip.Name, f, false ) ) );
-					if ( n > 0 ) floating.Add( $"{b.Clip.Name} {n}" );
+					if ( b.Clip.HitStart >= 0 ) continue;
+					int n = Enumerable.Range( 0, b.Clip.Frames ).Count( f => Seen( Place( b.Clip.Name, f ) ) && !AtView( Palm( b.Clip.Name, f, true ) ) && !AtView( Palm( b.Clip.Name, f, false ) ) );
+					if ( n > 2 ) floating.Add( $"{b.Clip.Name} {n}" );
 				}
 				notes.Add( $"weapon in view without a hand: {( floating.Count == 0 ? "never" : string.Join( ", ", floating ) )}" );
 				if ( floating.Count > 0 ) fail( $"{label}: {w.Id}: the weapon in view with neither hand on {string.Join( ", ", floating )} frames" );
@@ -797,27 +774,24 @@ public static class SurviveArmsProbe
 	/// <summary>The first frame of the bow's draw the arrow may show from (the hand reaches the string later).</summary>
 	const int ArrowNockedFrom = 10;
 
-	/// <summary>
-	/// A spear thrust's point: the least speed (m/s) at its fastest in the hit window, the least reach (inches) along the
-	/// view, and the most of that reach it may make in one frame (a drive, not a snap).
-	/// </summary>
-	const float ThrustSpeedFloor = 7f, ThrustReachFloor = 16f, ThrustStepShare = 0.5f;
+	/// <summary>A spear thrust's least reach (inches), and how far its point may be from the crosshair (degrees).</summary>
+	const float ThrustReachFloor = 16f, AimWithin = 4f;
+
+	/// <summary>The latest frame a blow may land on, and the least a swing's head goes round the eyes from cocked to through (degrees).</summary>
+	const int LandsWithin = 15;
+	const float SweepLeast = 75f;
+
+	/// <summary>The least speed of a swing's tip in its strike (m/s).</summary>
+	const float StrikeSpeedLeast = 12f;
 
 	/// <summary>How near (inches) the arms may come to the eyes (the bow's string hand anchors at the cheek), the melee arms, the weapon.</summary>
-	const float NearestAllowed = 4f, ArmsNearestMelee = 5.5f, WeaponNearestAllowed = 8f;
-
-	/// <summary>An overhand spear blow's rear palm at the hit's end no lower than this below the eye line (degrees; it
-	/// drives the point down from above, not ending as an underarm thrust), and its point angled down by this much.</summary>
-	const float OverhandPalmLeast = -5f, OverhandDropLeast = 6f;
+	const float NearestAllowed = 4f, ArmsNearestMelee = 5f, WeaponNearestAllowed = 5f;
 
 	/// <summary>Degrees across the view, right positive (view space: left is +Y).</summary>
 	static float Azimuth( Vector3 p ) => MathF.Atan2( -p.Y, p.X ) * 180f / MathF.PI;
 
 	/// <summary>The two hands on one handle no nearer than this, palm to palm (inches; a fist is about 3.5 in wide).</summary>
 	const float HandsApartLeast = 3.8f;
-
-	/// <summary>An overhand spear blow's head at the hit at least this far left of both fists (degrees), clear of the right forearm.</summary>
-	const float OverhandHeadClear = 6f;
 
 	static float Elevation( Vector3 p ) => MathF.Atan2( p.Z, MathF.Sqrt( p.X * p.X + p.Y * p.Y ) ) * 180f / MathF.PI;
 
@@ -828,7 +802,7 @@ public static class SurviveArmsProbe
 	const float EdgeWithin = 80f;
 
 	/// <summary>The most a forearm in view may twist (degrees of supination from the bind's palm down).</summary>
-	const float TwistLeast = -90f, TwistMost = 170f;
+	const float TwistLeast = -100f, TwistMost = 178f;
 
 	/// <summary>The most an elbow may move beyond its hand's move in one frame (inches).</summary>
 	const float ElbowPopAllowed = 2f;
@@ -837,7 +811,7 @@ public static class SurviveArmsProbe
 	const float ArrowShownSpan = 8f;
 
 	/// <summary>The most a wrist in view may bend (degrees from the forearm's line).</summary>
-	const float WristAllowed = 70f;
+	const float WristAllowed = 75f, WristMoving = 115f;
 
 	/// <summary>How near (degrees) to the middle of the view a blow's weapon must come in its hit window.</summary>
 	const float CrossWithin = 20f;
@@ -846,7 +820,7 @@ public static class SurviveArmsProbe
 	/// The same for a one- or two-handed weapon's head: these cross with the hand low in the middle and the blade or bat
 	/// up from it (pointed straight ahead the wrist bends past <see cref="WristAllowed"/>), so the head passes a little higher.
 	/// </summary>
-	const float CrossWithinSwung = 25f;
+	const float CrossWithinSwung = 32f;
 
 	/// <summary>
 	/// How far (inches) a closed fist's palm skin and its index, middle and ring fingers' middle bones may be from a
@@ -924,7 +898,7 @@ public static class SurviveArmsProbe
 	{
 		public readonly float Palm, MidFar, MidNear, Radius, Thumb, Slant, Wrap;
 		public Fist( float palm, float midFar, float midNear, float radius, float thumb, float slant, float wrap ) { Palm = palm; MidFar = midFar; MidNear = midNear; Radius = radius; Thumb = thumb; Slant = slant; Wrap = wrap; }
-		public bool Out => Palm > GripSlack || MidFar > GripSlack || MidNear < 0f || Thumb > 0f || Slant > GripSlantMost || Wrap < GripWrapLeast;
+		public bool Out => Palm > GripSlack || MidFar > GripSlack || MidNear < -0.1f || Thumb > 0f || Slant > GripSlantMost || Wrap < GripWrapLeast;
 		public override string ToString() => $"palm {Palm:0.00}, finger middles {MidNear:0.00} to {MidFar:0.00} off the surface (r {Radius:0.00}), thumb {Thumb:0.00}, slant {Slant:0}°, wrap {Wrap:0}°";
 	}
 

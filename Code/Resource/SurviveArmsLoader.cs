@@ -132,7 +132,7 @@ internal sealed class SurviveArmsLoader( SurviveArmsKind kind, string family, bo
 		try
 		{
 			geometry = CharacterLoader.Builders.For( Host ).Build( SurviveArms.Recipe( female ) );
-			PlayerArms.KeepArms( geometry );
+			SurviveArms.Trim( geometry, kind );
 			if ( geometry.IsEmpty || geometry.Bones.Count > CharacterBuilder.MaxBones )
 			{
 				Log.Warning( $"{Host.LogName}: {Who}: nothing to show ({string.Join( "; ", geometry.Problems.Take( 4 ) )}); first person shows the weapon alone" );

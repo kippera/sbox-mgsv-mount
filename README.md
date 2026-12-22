@@ -39,7 +39,7 @@ attacks and hits now show the game's own particle effects (built 2026-12-20, off
 wanderers' dissolve, explosions, muzzle flashes, the Lord of Dust's and Gluttony's dust, REX's laser and the Siren
 camera's sight line, read from the game's .vfx files ("Particle effects" below).
 Its player weapons (stage S5, built 2026-12-21, not yet seen in s&box): 94 hand weapons with the game's names and numbers
-are spawnable weapons: melee weapons that swing their combo and charged strike on the game's clip timing, bows that
+are spawnable weapons: melee weapons that swing their combo and charged strike, bows that
 draw and loose arrows, guns with the game's rate, magazine and fall-off, and the throwables and placed items ("Player
 weapons" below).
 
@@ -1350,8 +1350,10 @@ its own `.parts` (with its form variation dressing it). 94 in all, read from the
 Blades, Glaives and Jet Hammers, the Jet Axe, the Crossline Bow). Names are the game's own, read from its production lang files
 when the mount loads (86 named; the rest, mostly the launchers and submachine guns, named from their ids).
 - **Melee** (`SurviveMelee`): the primary button swings the game's three-blow combo, the secondary held charges and let
-  go brings down the charged strike. Each blow lands in its player clip's hit window (`SsdPlayer_layers.mtar`, the
-  one-handed, two-handed, spear and hammer sets), at the move's speed (`survive_melee_speed` scales it), for the
+  go brings down the charged strike. Each blow lands a moment after the click (0.12 s with a blade or spear,
+  0.17 s with a bat or two-handed axe, 0.25 s with a hammer) and the next can follow after 0.4, 0.53 and 0.73 s, at the
+  move's speed (`survive_melee_speed` scales it); a click during a blow is kept for the next. This is the mount's own
+  timing: the game's third-person clips wind up for 0.3-2.7 s before each blow. A blow does the
   weapon's attack × the move's damage rate (a Rusty Machete 82, 98, 107 and 139 charged), reaching as far as the arm
   and the weapon and the move's length, with the move's hit radius around the aim. Blows go through hitboxes, so a
   head or crystal multiplies them as it does bullets, and they are tagged by their kind (`ssd_melee` plus slash,
@@ -1374,8 +1376,8 @@ when the mount loads (86 named; the rest, mostly the launchers and submachine gu
   and net mine, and the decoys.
 - **Damage**: the game's numbers over `survive_damage_taken`, which Survive's creatures multiply back, so a blow takes
   the game's life points off a wanderer (before weak points and defence).
-- **First person** (`SurviveArmsLoader`, `SurviveArms`, `SurviveFirstPerson`, `SurviveGrip`; built 2026-12-21, melee and bow rebuilt
-  the same day, grips and blows reworked 2026-12-22, not yet seen in s&box): the survivor's own arms hold the weapon: the avatar's base body, bare arm and
+- **First person** (`SurviveArmsLoader`, `SurviveArms`, `SurviveFirstPerson`, `SurviveGrip`; built 2026-12-21, grips reworked and
+  the melee blows remade fast and wide 2026-12-22, the new blows not yet seen in s&box): the survivor's own arms hold the weapon: the avatar's base body, bare arm and
   first outfit's sleeve, cut down to the arms as Snake's are (`survive_arms` picks male, the default, female, or none
   for the weapon alone). The melee classes and the bow are animated in code for a first-person view (the game's own
   clips are third-person, made for a camera behind the body): each clip is keyframes of the weapon's grip in view,
@@ -1385,22 +1387,14 @@ when the mount loads (86 named; the rest, mostly the launchers and submachine gu
   wrists, the rolls and elbow swings chosen over each whole clip so the hands never flip between frames). Every hand
   that holds a handle closes a fist round it: the handle through the fist across the palm, as a hand grips (no more
   than about 17° off the knuckles' line), the fingers curled until they lie on it without passing into it, the thumb
-  over them; one handle size per class, the bow's riser through the left fist. Every
-  clip keeps the game's name and length, so the weapons drive them as before. One-handed: ready low at the right with
-  the blade up and forward; a forehand cut from the upper right down to the left, a backhand back across, a chop from
-  above at the right down across to the left. Two-handed: both hands on the handle in view at the right, the bat or
-  axe upright; a flat swing to the left, a diagonal back down to the right, a cut from over the right shoulder; the
-  way back from a blow passes low, under the crosshair. Hammer: the right hand by the butt, the left up the handle,
-  the head in view at the upper right at rest, through every wind-up and while the charge is held; slow wind-ups
-  cocked high at the right, the left hand sliding down to the right hand as the head comes down through the middle:
-  a smash from the upper right, a flat sweep across the middle and one down the other diagonal (lifted back up it),
-  each with an unhurried way back. Spear: a guard with both hands in view, the rear low at the right and the front ahead of it; each thrust
-  drawn back over several frames, driven out over four, held a moment at full reach and drawn back in: a low jab
-  from the hip, an overhand stab (the rear hand raised by the ear, the point angled down, driven forward and down), a
-  long rising thrust; the charge is held raised overhand and released as a big overhand lunge, leaning in, the rear
-  hand kept at the eyes' height as the point is driven down. Each blow crosses the
-  middle of the view early in the game's hit window and follows through to an edge of the view; the charge cocks the
-  weapon and trembles, and the charged strike is the biggest blow. The bow stands upright in the left hand at the
+  over them; one handle size per class, the bow's riser through the left fist. Melee
+  keeps the arms up to the shoulder, so an elbow in the view shows an arm, not a cut end. Every swing goes from off
+  one edge of the view, through the middle, off the other: a cut from the right down to the left, a backhand back to
+  the right, then one brought down from overhead, and the charged strike the widest. A combo runs on: each blow
+  starts from where the one before it ended. The hammer is held like a bat, both hands low on the handle, its head
+  swinging far out. The spear points at the crosshair at rest, with its charge held and all through its thrusts: one
+  from the hip, one from over the shoulder, then a sweep across the view; its charged strike is a lunge from over the
+  shoulder. The bow stands upright in the left hand at the
   left; drawing raises it at arm's length (about 27 in out), canted with its top to the left so the riser stays left
   of the crosshair, while the right hand takes the string (the arrow appears on it then) and pulls it to under the
   chin; the arrow runs past the riser's right side to its head by the crosshair. The release springs the hand open

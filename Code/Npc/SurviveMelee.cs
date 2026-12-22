@@ -5,15 +5,16 @@ namespace FoxEngine.Npc;
 
 /// <summary>
 /// A Survive melee weapon in the player's hands (stage S5): a machete, axe, bat, spear or hammer with the game's numbers.
-/// The primary button swings the combo (the game's COMBO_1-3 of the weapon's move set, each on the timing of the
-/// player clip for it: the blow lands in the clip's hit window, at the move's speed); holding the secondary button
-/// charges, and letting go once charged brings down the charged strike (STRONG_1 on its clip). A blow's damage is the
+/// The primary button swings the combo (the game's COMBO_1-3 of the weapon's move set), each blow landing a moment after
+/// the click (<see cref="SurviveFirstPerson.TimingOf"/>, at the move's speed: the game's own third-person clips wind up
+/// for up to 2.7 s); a click during a blow is kept and swings the next as soon as it can follow. Holding the secondary
+/// button charges, and letting go once charged brings down the charged strike (STRONG_1). A blow's damage is the
 /// weapon's attack row × (1 + the move's damage rate), reaching as far as the arm and weapon and the move's length,
 /// and it lands on Survive's creatures through their hitboxes (a head or crystal multiplies it as for bullets). It
 /// plays the game's swing, hit and charge sounds and the weapon's own swing effect. In first person the survivor's arms
 /// play the class's clips for each of these (the combo blow's own clip at the move's speed, so the blade crosses the
-/// view as the blow lands; the charge's start and hold; the charged strike; the draw on taking it out); without arms the
-/// weapon swings on its own.
+/// view as the blow lands, or its chained one, running on from where the blow before it ended; the charge's start and
+/// hold; the charged strike; the draw on taking it out); without arms the weapon swings on its own.
 /// </summary>
 [Title( "Survive Melee Weapon" ), Category( "Metal Gear Survive" ), Icon( "hardware" )]
 public sealed class SurviveMelee : SurviveHeldWeapon
@@ -22,31 +23,35 @@ public sealed class SurviveMelee : SurviveHeldWeapon
 	[Property, Group( "Survive" )] public string SwingEffect { get; set; }
 	[Property, Group( "Survive" )] public string StrongEffect { get; set; }
 
-	[ConVar( "survive_melee_speed", Help = "Speed of the MGS Survive melee weapons' swings (1: the game's clip timing)" )]
+	[ConVar( "survive_melee_speed", Help = "Speed of the MGS Survive melee weapons' swings (1: their own timing)" )]
 	public static float SpeedScale { get; set; } = 1f;
 
 	/// <summary>Metres the arm adds to the weapon's own length (shoulder to grip, inferred).</summary>
 	const float ArmMetres = 0.55f;
 
-	/// <summary>Seconds after a blow before the weapon is back at rest, and how long after that the next press still continues the combo.</summary>
-	const float RecoverSeconds = 0.3f, ComboSeconds = 0.8f;
+	/// <summary>How long after a swing the next press still continues the combo.</summary>
+	const float ComboSeconds = 0.8f;
 
-	SurviveMeleeClips Clips => Data is { } data ? SurviveWeaponClips.For( data.Class ) : null;
+	SurviveArmsKind Kind => ( Data is { } data ? SurviveArms.KindOf( data.Class ) : null ) ?? SurviveArmsKind.OneHanded;
 
-	// The swing under way (owner): its move, clip, playback rate and when it started; the combo step; the charge
+	// The swing under way (owner): its move, playback rate and when it started, whether it runs on from the one before,
+	// and a press kept for the next; the combo step; the charge
 	SurviveMeleeMove move;
-	SurviveClip clip;
 	float rate = 1f;
 	TimeSince swingTime;
-	bool struck, strong, swinging;
+	bool struck, strong, swinging, chained, queued;
 	int comboStep = -1;
 	TimeSince sinceSwing;
 	bool charging, chargeFull;
 	TimeSince chargeTime;
 
-	// The swing as everyone sees it in view: its shape, when it strikes, ends and recovers (seconds from its start)
+	// The swing's timing (seconds from its start): cocked, landing, through, when the next may follow, back at rest
 	int shape;
-	float windEnd, strikeEnd, recoverEnd;
+	float windEnd, landAt, strikeEnd, nextAt, recoverEnd;
+
+	// Whether the swing cut another short, and how long after that one's next could first follow (seconds)
+	bool cutShort;
+	float sinceNext;
 
 	// The swing the arms last started (each swing has its own number), so a new one plays its clip from the start
 	int swingNumber, armsSwing;
@@ -78,59 +83,66 @@ public sealed class SurviveMelee : SurviveHeldWeapon
 	/// <summary>The playback rate of a move: the game's base speed offset (1 + base), times survive_melee_speed.</summary>
 	static float RateOf( SurviveMeleeMove m ) => Math.Clamp( ( 1f + ( m?.BaseSpeed ?? 0f ) ) * Math.Clamp( SpeedScale, 0.25f, 4f ), 0.25f, 6f );
 
-	// Input: the primary button swings (a press each); the secondary is read in Think (hold to charge)
-	protected override bool WantsPrimaryAttack() => Input.Pressed( "attack1" ) && !charging;
+	// Input: the primary button swings (a press each, one kept while a blow is under way); the secondary is read in Think (hold to charge)
+	protected override bool WantsPrimaryAttack() => ( queued || Input.Pressed( "attack1" ) ) && !charging;
 	protected override bool WantsSecondaryAttack() => false;
 	protected override bool WantsReload() => false;
 
-	public override bool CanPrimaryAttack() => base.CanPrimaryAttack() && !charging && Data is not null && Clips is not null;
+	public override bool CanPrimaryAttack() => base.CanPrimaryAttack() && !charging && Data is not null;
 
 	/// <summary>The next swing of the combo (back to the first after a pause or after the third).</summary>
 	public override void PrimaryAttack()
 	{
-		var clips = Clips;
-		if ( Data is null || clips is null ) return;
-		bool continues = comboStep >= 0 && comboStep < 2 && ( swinging || sinceSwing < ComboSeconds );
-		comboStep = continues ? comboStep + 1 : 0;
-		StartSwing( Data.Move( $"COMBO_{comboStep + 1}" ), clips.Combo[Math.Min( comboStep, clips.Combo.Length - 1 )], false );
+		if ( Data is null ) return;
+		queued = false;
+		bool continues = comboStep >= 0 && ( swinging || sinceSwing < ComboSeconds );
+		// Straight on from the blow before while the weapon is still out where that ended
+		bool runsOn = continues && swinging && !strong;
+		comboStep = continues ? ( comboStep + 1 ) % 3 : 0;
+		StartSwing( Data.Move( $"COMBO_{comboStep + 1}" ), false, runsOn );
 	}
 
-	void StartSwing( SurviveMeleeMove m, SurviveClip c, bool isStrong )
+	void StartSwing( SurviveMeleeMove m, bool isStrong, bool runsOn = false )
 	{
+		cutShort = swinging;
+		sinceNext = swinging ? swingTime - nextAt : 0f;
 		move = m;
-		clip = c;
 		strong = isStrong;
+		chained = runsOn;
 		rate = RateOf( m );
 		swingTime = 0;
 		swingNumber++;
 		struck = false;
 		swinging = true;
-		Shape( isStrong ? 3 : comboStep, c, rate );
-		// The next blow can follow once this one has landed
-		SetNextPrimaryFire( strikeEnd + 0.05f );
+		queued = false;
+		Shape( isStrong ? 3 : comboStep );
+		SetNextPrimaryFire( nextAt );
 	}
 
-	/// <summary>The swing's timing from its clip (60 frames a second): the blow lands in its hit window.</summary>
-	void Shape( int which, SurviveClip c, float r )
+	/// <summary>The swing's timing: ours for the class and blow, at the move's rate.</summary>
+	void Shape( int which )
 	{
 		shape = which;
-		float start = c?.HitStart >= 0 ? c.HitStart : 20;
-		float end = c?.HitEnd >= 0 ? c.HitEnd : start + 6;
-		windEnd = start / SurviveClip.FramesPerSecond / r;
-		strikeEnd = MathF.Max( end / SurviveClip.FramesPerSecond / r, windEnd + 0.06f );
-		recoverEnd = strikeEnd + RecoverSeconds;
+		var t = SurviveFirstPerson.TimingOf( Kind, which );
+		windEnd = SurviveFpTiming.Seconds( t.Cock ) / rate;
+		landAt = SurviveFpTiming.Seconds( t.Cross ) / rate;
+		strikeEnd = SurviveFpTiming.Seconds( t.Through ) / rate;
+		nextAt = SurviveFpTiming.Seconds( t.Next ) / rate;
+		recoverEnd = SurviveFpTiming.Seconds( t.End ) / rate;
 	}
 
 	protected override void Think()
 	{
 		base.Think();
-		var clips = Clips;
-		if ( Data is null || clips is null ) return;
+		if ( Data is null ) return;
+		// A press during a blow is kept for the next (not the press that started this one, seen again)
+		if ( swinging && swingTime > 0.05f && Input.Pressed( "attack1" ) ) queued = true;
 
-		// Charging: held, the charge builds for the clip's length; let go charged, the strong blow, else nothing
-		if ( !swinging && !charging && Input.Pressed( "attack2" ) && NextPrimaryFire <= 0 )
+		// Charging: held (from as soon as a blow is done), the charge builds; let go charged, the strong blow, else nothing
+		if ( !charging && !queued && ( !swinging || swingTime >= nextAt ) && Input.Down( "attack2" ) && NextPrimaryFire <= 0 )
 		{
 			charging = true;
+			swinging = false;
 			chargeFull = false;
 			chargeTime = 0;
 			comboStep = -1;
@@ -138,18 +150,18 @@ public sealed class SurviveMelee : SurviveHeldWeapon
 		}
 		if ( charging )
 		{
-			float needed = ( clips.ChargeStart?.Seconds ?? 0.6f ) / RateOf( Data.Move( "STRONG_1" ) );
+			float needed = SurviveFpTiming.Seconds( SurviveFirstPerson.ChargeFrames( Kind ) ) / RateOf( Data.Move( "STRONG_1" ) );
 			if ( !chargeFull && chargeTime >= needed ) chargeFull = true;
 			if ( !Input.Down( "attack2" ) )
 			{
 				charging = false;
-				if ( chargeFull ) StartSwing( Data.Move( "STRONG_1" ), clips.ChargedStrike ?? clips.Combo[0], true );
+				if ( chargeFull ) StartSwing( Data.Move( "STRONG_1" ), true );
 			}
 		}
 
 		if ( !swinging ) return;
-		// The blow, in the middle of the clip's hit window
-		if ( !struck && swingTime >= ( windEnd + strikeEnd ) * 0.5f )
+		// The blow, as the weapon crosses the middle of the view
+		if ( !struck && swingTime >= landAt )
 		{
 			struck = true;
 			Strike();
@@ -164,6 +176,7 @@ public sealed class SurviveMelee : SurviveHeldWeapon
 	protected override void ResetAction()
 	{
 		swinging = false;
+		queued = false;
 		charging = false;
 		chargeFull = false;
 		struck = true;
@@ -223,8 +236,8 @@ public sealed class SurviveMelee : SurviveHeldWeapon
 
 	/// <summary>
 	/// The arms' clip for what the weapon is doing: a new swing plays its clip (the combo step's, the charged strike's)
-	/// from the start at the swing's rate, so its hit frames come as the blow lands, and the arms go back to the idle
-	/// as the swing recovers; a charge plays its start, then holds; a charge let go too soon, its cancel.
+	/// from the start at the swing's rate, so it crosses the view as the blow lands, and the arms go back to the idle
+	/// when it is done; a charge plays its start, then holds; a charge let go too soon, its cancel.
 	/// </summary>
 	protected override void UpdateArms()
 	{
@@ -235,8 +248,10 @@ public sealed class SurviveMelee : SurviveHeldWeapon
 			if ( armsSwing != swingNumber )
 			{
 				armsSwing = swingNumber;
-				string clipName = strong ? SurviveArms.Names.Charged : $"combo{Math.Clamp( comboStep, 0, 2 ) + 1}";
-				if ( !PlayArms( clipName, rate ) && strong ) PlayArms( SurviveArms.Names.Combo1, rate );
+				string combo = $"combo{Math.Clamp( comboStep, 0, 2 ) + 1}", clipName = strong ? SurviveArms.Names.Charged : chained ? SurviveArms.Names.Chained( combo ) : combo;
+				// Faded in only where the arms aren't where it starts (a chained blow late, the weapon already on its way back; a first one after a charged strike)
+				bool apart = !strong && ( chained ? sinceNext > 0.05f : cutShort );
+				PlayArms( clipName, rate, blend: apart );
 			}
 			return;
 		}
@@ -253,10 +268,10 @@ public sealed class SurviveMelee : SurviveHeldWeapon
 			if ( !PlayArms( SurviveArms.Names.ChargeCancel ) ) PlayArms( SurviveArms.Names.Idle, looping: true );
 			return;
 		}
-		// A swing's clip runs on past its recovery (its length is the game's): back to the idle there
-		if ( now is SurviveArms.Names.Combo1 or SurviveArms.Names.Combo2 or SurviveArms.Names.Combo3 or SurviveArms.Names.Charged )
+		// A swing done: its clip ends at rest
+		if ( now is SurviveArms.Names.Charged || now?.StartsWith( "combo" ) == true )
 		{
-			PlayArms( SurviveArms.Names.Idle, looping: true );
+			PlayArms( SurviveArms.Names.Idle, looping: true, blend: false );
 			return;
 		}
 		base.UpdateArms();

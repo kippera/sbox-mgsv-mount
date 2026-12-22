@@ -307,10 +307,15 @@ public abstract class SurviveHeldWeapon : BaseCombatWeapon
 	/// <summary>A clip's length at its own speed, seconds (0 when the arms have none such).</summary>
 	protected float ArmsLength( string clip ) => armsInfo is not null && clip is not null && armsInfo.Lengths.TryGetValue( clip, out var seconds ) ? seconds : 0f;
 
-	/// <summary>Plays one of the arms' clips from its start at <paramref name="rate"/> (no such clip: nothing changes).</summary>
-	protected bool PlayArms( string clip, float rate = 1f, bool looping = false )
+	/// <summary>
+	/// Plays one of the arms' clips from its start at <paramref name="rate"/> (no such clip: nothing changes).
+	/// <paramref name="blend"/>: faded in from the clip before; not for a fast blow that starts where the arms already
+	/// are, which a fade would hold back.
+	/// </summary>
+	protected bool PlayArms( string clip, float rate = 1f, bool looping = false, bool blend = true )
 	{
 		if ( !viewArms.IsValid() || !HasArmsClip( clip ) ) return false;
+		viewArms.Sequence.Blending = blend;
 		viewArms.Sequence.Name = clip;
 		viewArms.Sequence.Looping = looping;
 		viewArms.Sequence.Time = 0f;

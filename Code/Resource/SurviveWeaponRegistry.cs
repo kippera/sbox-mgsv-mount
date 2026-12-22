@@ -215,7 +215,7 @@ internal sealed class SurviveWeaponPrefab( SurviveWeapon weapon, string title, s
 				melee.UsesAmmo = false;
 				melee.PrimaryAutomatic = false;
 				melee.PrimaryDelay = 0.1f;
-				melee.DeployTime = SurviveWeaponClips.For( weapon.Class )?.Draw?.Seconds ?? 0.5f;
+				melee.DeployTime = SurviveFpTiming.Seconds( SurviveFirstPerson.DrawFrames( SurviveArms.KindOf( weapon.Class ) ?? SurviveArmsKind.OneHanded ) );
 				held = melee;
 			}
 			else if ( weapon.Class == SurviveWeaponClass.Bow )

@@ -67,7 +67,7 @@ namespace FoxEngine.Formats
 	/// <summary>
 	/// One first-person clip: its name and length as the weapons play it, the weapon's track and the free hand's (the
 	/// one not on the weapon: a one-handed weapon's left, the bow's string hand), and a breath or a tremble over it when
-	/// it loops. <see cref="HitStart"/>-<see cref="HitEnd"/>: a blow's hit window (the game clip's), the strike crossing
+	/// it loops. <see cref="HitStart"/>-<see cref="HitEnd"/>: a blow's strike (from cocked to through, <see cref="SurviveFpTiming"/>), crossing
 	/// the view in it.
 	/// </summary>
 	public sealed class SurviveFpClip
@@ -80,10 +80,34 @@ namespace FoxEngine.Formats
 		public float Breath, Tremble;
 		public int HitStart = -1, HitEnd = -1;
 
-		/// <summary>A blow's frame where its wind-up is reached (from there to the hit the weapon is cocked); -1 none.</summary>
-		public int WindFrom = -1;
+		/// <summary>The clip (and its frame) this one starts from where that isn't the usual one (<see cref="SurviveFirstPerson.Neighbours"/>): a chained blow's, the blow before it.</summary>
+		public string From;
+		public int FromFrame;
 
 		public override string ToString() => $"{Name} ({Frames} f{( HitStart >= 0 ? $", hit {HitStart}-{HitEnd}" : "" )})";
+	}
+
+	/// <summary>
+	/// A blow's timing in first person (frames, 60 a second): cocked, crossing the middle of the view (when it lands),
+	/// through at the far edge, settled there, the first frame the next blow may follow on, and back at rest (the clip's
+	/// end). Ours, not the game's: its third-person clips wind up for 0.3-2.7 s before a blow lands, which in first
+	/// person is a wait after every click.
+	/// </summary>
+	public readonly struct SurviveFpTiming
+	{
+		public readonly int Cock, Cross, Through, Settle, Next, End;
+
+		public SurviveFpTiming( int cock, int cross, int through, int settle, int next, int end )
+		{
+			Cock = cock;
+			Cross = cross;
+			Through = through;
+			Settle = settle;
+			Next = next;
+			End = end;
+		}
+
+		public static float Seconds( int frames ) => frames / SurviveClip.FramesPerSecond;
 	}
 
 	/// <summary>
@@ -115,9 +139,10 @@ namespace FoxEngine.Formats
 	/// <summary>
 	/// First-person melee and bow motion for Metal Gear Survive's survivor arms (stage S5), made here, not taken from
 	/// the game: the game's melee and bow clips are third-person fighting moves (the weapon cocked beside or behind the
-	/// head, the body side-on), which a camera at the eyes sees nothing of. Each kind's clips (the names and lengths the
-	/// weapons play, every blow crossing the view inside its game clip's hit window, so the blow's timing, sound and damage
-	/// are the game's) are keys of the weapon's grip in view space (<see cref="SurviveFpPose"/>), eased between; the arms
+	/// head, the body side-on), which a camera at the eyes sees nothing of. Each kind's clips
+	/// are keys of the weapon's grip in view space (<see cref="SurviveFpPose"/>), eased between, on a timing of their own
+	/// (<see cref="TimingOf"/>: a blow lands a moment after the click, sweeping the whole view; the game's clips wind up
+	/// for 0.3-2.7 s first); the arms
 	/// reach for it by two-bone IK from shoulders fixed under the eyes (<see cref="SurviveFpRig"/>): the right hand on
 	/// the grip, the left on the weapon's own left_hand point (two-handed, hammer, spear) or on the bow, the free hand on
 	/// its own track, the fingers closed as a game clip closes them on a grip. Engine-neutral; the key values were chosen
@@ -205,11 +230,11 @@ namespace FoxEngine.Formats
 		}
 
 		/// <summary>
-		/// How far down a kind's weapon from its right_hand point the right hand holds it (inches): a hammer's by the butt
-		/// (the game's left_hand point is 23.6 in down, the butt 31), so the left hand can slide down the long handle to it
-		/// through a blow, as a sledgehammer is swung (our choice; the game holds it mid-handle); 0 for the others.
+		/// How far down a kind's weapon from its right_hand point the right hand holds it (inches): a hammer's well down
+		/// the handle, for a long swing, the left below it by the butt (31 in down), as a bat is held (our choice; the game
+		/// holds it mid-handle); 0 for the others.
 		/// </summary>
-		public static float HandDown( SurviveArmsKind kind ) => kind == SurviveArmsKind.Hammer ? 25f : 0f;
+		public static float HandDown( SurviveArmsKind kind ) => kind == SurviveArmsKind.Hammer ? 19f : 0f;
 
 		/// <summary>
 		/// Where the left hand closes on a grip: CNP_LEFT_HAND (moved into the fist on a two-handed class's handle, as the
@@ -235,13 +260,12 @@ namespace FoxEngine.Formats
 		/// Where the left hand holds each two-handed kind before it slides (<see cref="SurviveFpPose.Slide"/>), along the
 		/// weapon from its right_hand point (inches; every weapon of a class has its left_hand point there: the two-handed
 		/// blades and bats 5.5 in down the handle, a spear's front hand 19.7 up the haft from its rear one). A hammer's left
-		/// hand starts up by the game's right_hand point, 1 in below it, the right being by the butt (<see cref="HandDown"/>),
-		/// and slides down to it. The arms model is one per class, so it's the class's.
+		/// hand is below its right one, by the butt (<see cref="HandDown"/>). The arms model is one per class, so it's the class's.
 		/// </summary>
 		public static readonly Dictionary<SurviveArmsKind, Vector3> OffGrip = new Dictionary<SurviveArmsKind, Vector3>
 		{
 			[SurviveArmsKind.TwoHanded] = new Vector3( -5.51f, 0f, 0f ),
-			[SurviveArmsKind.Hammer] = new Vector3( -1f, 0f, 0f ),
+			[SurviveArmsKind.Hammer] = new Vector3( -25f, 0f, 0f ),
 			[SurviveArmsKind.Spear] = new Vector3( 19.69f, 0f, 0f ),
 		};
 
@@ -251,6 +275,7 @@ namespace FoxEngine.Formats
 		/// </summary>
 		public const float HandsApart = 4.0f;
 
+		/// <summary>How gradually a sliding hand comes to that stop (inches).</summary>
 		const float SoftStop = 1f;
 
 		/// <summary>Where the left hand is on a two-handed kind's weapon (its space, from the right_hand point), slid <paramref name="slide"/> inches toward the right hand, stopping <see cref="HandsApart"/> short of it.</summary>
@@ -281,18 +306,31 @@ namespace FoxEngine.Formats
 		};
 
 		/// <summary>
-		/// Frames each melee kind's draw keeps of the game's draw (its length less the frames the game spends taking the
-		/// weapon off the back or the hip), so the draw lasts as it did when the game's clip played.
+		/// Each melee kind's blows (combo 1-3, then the charged one, which starts already cocked): light weapons land 0.12 s
+		/// after the click, a hammer 0.25 s (our choice; see <see cref="SurviveFpTiming"/>).
 		/// </summary>
-		static readonly Dictionary<SurviveArmsKind, int> DrawCut = new Dictionary<SurviveArmsKind, int>
+		public static SurviveFpTiming TimingOf( SurviveArmsKind kind, int blow )
 		{
-			[SurviveArmsKind.OneHanded] = 16,
-			[SurviveArmsKind.TwoHanded] = 34,
-			[SurviveArmsKind.Hammer] = 36,
-			[SurviveArmsKind.Spear] = 0,
-		};
+			bool charged = blow >= 3;
+			return kind switch
+			{
+				SurviveArmsKind.TwoHanded => charged ? new SurviveFpTiming( 3, 8, 13, 18, 38, 58 ) : new SurviveFpTiming( 5, 10, 14, 19, 32, 50 ),
+				SurviveArmsKind.Hammer => charged ? new SurviveFpTiming( 4, 10, 15, 20, 52, 76 ) : new SurviveFpTiming( 8, 15, 20, 25, 44, 68 ),
+				SurviveArmsKind.Spear => charged ? new SurviveFpTiming( 2, 6, 9, 13, 32, 48 ) : blow == 2 ? new SurviveFpTiming( 4, 8, 12, 16, 27, 43 ) : new SurviveFpTiming( 4, 7, 9, 13, 24, 38 ),
+				_ => charged ? new SurviveFpTiming( 2, 6, 10, 14, 30, 46 ) : new SurviveFpTiming( 4, 7, 11, 14, 23, 38 ),
+			};
+		}
 
-		/// <summary>The spear's blows struck overhand: raised over the shoulder, the point angled down, driven forward and down.</summary>
+		/// <summary>Frames a melee kind's charge takes to fill (the weapon is raised in the first of them).</summary>
+		public static int ChargeFrames( SurviveArmsKind kind ) => kind switch { SurviveArmsKind.TwoHanded => 32, SurviveArmsKind.Hammer => 40, _ => 24 };
+
+		/// <summary>Frames a melee weapon takes to be drawn (and put away).</summary>
+		public static int DrawFrames( SurviveArmsKind kind ) => kind switch { SurviveArmsKind.TwoHanded => 18, SurviveArmsKind.Hammer => 24, SurviveArmsKind.Spear => 18, _ => 14 };
+
+		/// <summary>The spear's blows that thrust along the line of sight; its third combo blow is a sweep.</summary>
+		public static readonly string[] Thrusts = { SurviveArms.Names.Combo1, SurviveArms.Names.Combo2, SurviveArms.Names.Charged };
+
+		/// <summary>The spear's thrusts from high up: the rear hand raised over the shoulder.</summary>
 		public static readonly string[] Overhand = { SurviveArms.Names.Combo2, SurviveArms.Names.Charged };
 
 		/// <summary>Frames the bow's draw (its readying) keeps of the game's ready clip.</summary>
@@ -405,7 +443,7 @@ namespace FoxEngine.Formats
 			{
 				if ( bow ) return null;
 				if ( rolls.TryGetValue( clip.Name, out var known ) ) return known;
-				var (previous, previousFrame, following) = Neighbours( clip.Name );
+				var (previous, previousFrame, following) = NeighboursOf( clip );
 				float RollAt( string name, int frame )
 				{
 					if ( clip.Looping || name == null || name == clip.Name || clips.FirstOrDefault( c => c.Name == name ) is not { } other ) return float.NaN;
@@ -459,9 +497,9 @@ namespace FoxEngine.Formats
 			var pending = clips.Where( c => !c.Looping ).ToList();
 			while ( pending.Count > 0 )
 			{
-				var clip = pending.FirstOrDefault( c => Neighbours( c.Name ).Next is not { } next || !pending.Any( p => p.Name == next ) ) ?? pending[0];
+				var clip = pending.FirstOrDefault( c => NeighboursOf( c ).Next is not { } next || !pending.Any( p => p.Name == next ) ) ?? pending[0];
 				pending.Remove( clip );
-				var (previous, previousFrame, following) = Neighbours( clip.Name );
+				var (previous, previousFrame, following) = NeighboursOf( clip );
 				var (startRight, startLeft) = At( previous, previousFrame );
 				var (endRight, endLeft) = At( following, 0 );
 				// The frame from which the hands stay where the clip leaves them (a blow back at the ready): the swings are
@@ -517,13 +555,12 @@ namespace FoxEngine.Formats
 		/// </summary>
 		const float RollFree = 90f, LeadSlack = 60f, LeadSoft = 40f, RollMost = 110f;
 
-		/// <summary>How much a frame is in a blow's strike (1 in it, easing to 0 over 6 frames either side; 0 away from blows and for the spear).</summary>
+		/// <summary>How much a frame is in a blow's strike (1 in it, easing up to it from the clip's start and off over 6 frames after; 0 away from blows and for the spear).</summary>
 		static float StrikeWeight( SurviveArmsKind kind, SurviveFpClip clip, int frame )
 		{
 			if ( clip.HitStart < 0 || kind == SurviveArmsKind.Spear || kind == SurviveArmsKind.Bow ) return 0f;
-			int last = Math.Min( clip.HitEnd, clip.HitStart + 3 );
-			float off = frame < clip.HitStart - 3 ? clip.HitStart - 3 - frame : frame > last ? frame - last : 0f;
-			float t = 1f - Math.Clamp( off / 6f, 0f, 1f );
+			// From none on the first frame (where the clip before left the weapon) to all by the hit, and off again after
+			float t = Math.Clamp( frame < clip.HitStart ? frame / (float)clip.HitStart : frame > clip.HitEnd ? 1f - ( frame - clip.HitEnd ) / 6f : 1f, 0f, 1f );
 			return t * t * ( 3f - 2f * t );
 		}
 
@@ -544,10 +581,10 @@ namespace FoxEngine.Formats
 		{
 			float w = strike = StrikeWeight( kind, clip, frame );
 			if ( w <= 0f ) return pose;
-			// The strike's way where it is fastest (early in the window), not the frame's own (a wind-up still coiling back)
+			// The strike's way where it is fastest, not the frame's own (a wind-up still coiling back)
 			int fastest = clip.HitStart;
 			float most = -1f;
-			for ( int f = clip.HitStart; f <= Math.Min( clip.HitEnd, clip.HitStart + 4 ); f++ )
+			for ( int f = clip.HitStart; f <= clip.HitEnd; f++ )
 			{
 				SurviveFpPose a = WeaponAt( clip, Math.Max( 0, f - 1 ) ), b = WeaponAt( clip, f );
 				float speed = Vector3.Distance( a.At + a.Along * 24f, b.At + b.Along * 24f );
@@ -655,6 +692,9 @@ namespace FoxEngine.Formats
 			}
 			return result;
 		}
+
+		/// <summary><see cref="Neighbours"/>, a chained blow following the one before it.</summary>
+		static (string Previous, int PreviousFrame, string Next) NeighboursOf( SurviveFpClip clip ) => clip.From != null ? (clip.From, clip.FromFrame, SurviveArms.Names.Idle) : Neighbours( clip.Name );
 
 		/// <summary>
 		/// The clip a clip follows (and the frame of it it starts from; -1 the last) and the one it leads into (from its
@@ -797,379 +837,232 @@ namespace FoxEngine.Formats
 
 		// ---- The clips
 
-		/// <summary>A blow's key frames from its game clip's hit window: the strike from just before it to just after, crossing the view at its middle.</summary>
-		readonly struct Hit
-		{
-			public readonly int Start, End, Middle;
-			public Hit( SurviveClip clip )
-			{
-				Start = clip?.HitStart >= 0 ? clip.HitStart : 20;
-				End = clip?.HitEnd >= 0 ? clip.HitEnd : Start + 6;
-				Middle = ( Start + End ) / 2;
-			}
-		}
-
 		static SurviveFpKey K( int frame, SurviveFpPose pose, bool pass = false ) => new SurviveFpKey( frame, pose, pass );
 
 		static SurviveFpPose P( float x, float y, float z, Vector3 along, Vector3 facing, float twist = 0f, float lean = 0f, float slide = 0f ) => new SurviveFpPose( new Vector3( x, y, z ), along, facing, twist, lean, slide );
 
-		/// <summary>
-		/// A spear's pose from its rear (right) hand toward a point it aims at, its -Z to the right (the front hand's knuckles
-		/// that way, its forearm in from the left), the body turned by <paramref name="twist"/> and leaned by
-		/// <paramref name="lean"/>, the front hand <paramref name="apart"/> inches up the haft from the rear one (the haft
-		/// slides through it as the rear hand drives it).
-		/// </summary>
-		static SurviveFpPose Haft( Vector3 rear, Vector3 aim, float twist, float lean = 0f, float apart = 19.69f ) =>
-			new SurviveFpPose( rear, Vector3.Normalize( aim - rear ), D( 0f, -1f, 0f ), twist, lean, Math.Max( 0f, OffGrip[SurviveArmsKind.Spear].X - apart ) );
+		/// <summary>Inches from a spear's rear grip to its point (the class's; its longest are a little over).</summary>
+		const float SpearReach = 55f;
 
 		/// <summary>
-		/// A hammer's pose from its right hand (by the butt, <see cref="HandDown"/>): the handle along <paramref name="along"/>,
-		/// its face to <paramref name="facing"/>, the left hand <paramref name="apart"/> inches up the handle from the right.
+		/// A spear's pose from its rear (right) hand, its point on the line of sight just under the crosshair
+		/// (<paramref name="below"/> inches), wherever the hand is: so it points at the crosshair at rest, drawn back and
+		/// driven out. The front hand is <paramref name="apart"/> inches up the haft from the rear one (the haft slides
+		/// through it).
 		/// </summary>
-		static SurviveFpPose Sledge( float x, float y, float z, Vector3 along, Vector3 facing, float twist, float lean, float apart )
+		static SurviveFpPose Aimed( float x, float y, float z, float twist, float lean, float apart, float below = 2.2f )
 		{
-			float down = HandDown( SurviveArmsKind.Hammer );
-			return new SurviveFpPose( new Vector3( x, y, z ) + along * down, along, facing, twist, lean, Math.Max( 0f, down + OffGrip[SurviveArmsKind.Hammer].X - apart ) );
+			var rear = new Vector3( x, y, z );
+			float across = y * y + ( z + below ) * ( z + below );
+			var point = new Vector3( x + MathF.Sqrt( Math.Max( 1f, SpearReach * SpearReach - across ) ), 0f, -below );
+			return Haft( rear, point - rear, twist, lean, apart );
 		}
 
-		/// <summary>
-		/// A thrust's keys (the spear), <paramref name="poses"/> being the drawn-back, cocked, full-reach, held-out and
-		/// settled poses and any passed on the way back: held at <paramref name="start"/> until <paramref name="windBy"/>,
-		/// drawn back over the frames to the drive (the anticipation that shows), a moment cocked, driven out over
-		/// <paramref name="drive"/> frames centred on the hit's start (so the fastest frames are inside the window), held out
-		/// for 5 frames, eased back over 12 to the settled pose and back to <paramref name="ready"/> by the hit's end and
-		/// 0.3 s (when the weapon goes back to its idle), held to the clip's end.
-		/// </summary>
-		static SurviveFpKey[] Lunge( SurviveClip clip, SurviveFpPose start, SurviveFpPose ready, int windBy, SurviveFpPose[] poses, int frames, int drive, SurviveFpPose? via = null )
-		{
-			var hit = new Hit( clip );
-			int cock = Math.Max( 8, hit.Start - drive / 2 ), home = cock + drive, held = home + 5, eased = held + 12;
-			int from = Math.Clamp( windBy, 1, cock - 6 ), drawn = cock - 3;
-			var keys = new List<SurviveFpKey> { K( 0, start ), K( from, start ) };
-			// Raised (overhand) by way of the right if a pose is given, the butt kept off the face
-			if ( via is { } passing && poses[0].At.Z > start.At.Z + 4f ) keys.Add( K( ( from + drawn ) / 2, passing, true ) );
-			keys.AddRange( new[] { K( drawn, poses[0] ), K( cock, poses[1] ), K( home, poses[2] ), K( held, poses[3] ), K( eased, poses[4] ) } );
-			int back = Math.Min( frames - 1, Math.Max( eased + 6 * ( poses.Length - 4 ), hit.End + 20 ) );
-			for ( int i = 5; i < poses.Length; i++ ) keys.Add( K( eased + ( back - eased ) * ( i - 4 ) / ( poses.Length - 4 ), poses[i], true ) );
-			keys.Add( K( back, ready ) );
-			if ( back < frames - 1 ) keys.Add( K( frames - 1, ready ) );
-			return keys.ToArray();
-		}
+		/// <summary>A spear's pose from its rear hand along a way, the front hand <paramref name="apart"/> inches up it.</summary>
+		static SurviveFpPose Haft( Vector3 rear, Vector3 along, float twist, float lean, float apart ) =>
+			new SurviveFpPose( rear, Vector3.Normalize( along ), D( 0f, -1f, 0f ), twist, lean, Math.Max( 0f, OffGrip[SurviveArmsKind.Spear].X - apart ) );
 
 		/// <summary>
-		/// A blow's keys, <paramref name="poses"/> being the wound-up, cocked, crossing, through and settled poses and any
-		/// passed on the way back: from <paramref name="start"/> wound up by <paramref name="windBy"/>, coiling on to cocked
-		/// until just before the hit, struck through the crossing at the hit's start plus 3 (or its middle, if sooner: the
-		/// weapon crossing the view early in a long hit window, so the blow is fast), on through by the hit's end, eased out
-		/// to settle, and back to <paramref name="ready"/> about when the weapon goes back to its idle (the hit's end and 0.3
-		/// s), held there to the clip's end. A <paramref name="heavy"/> blow (the hammer) is through 5 frames after crossing
-		/// and settled 7 after that, so its way back (around the view's edge, by the poses passed) takes longer and goes
-		/// slower than the blow. Without poses passed, the way back passes halfway between settled and ready, dropped by
-		/// <paramref name="dip"/> inches and tipped forward with it (low, under the crosshair).
+		/// A hammer's pose from its right hand (well down the handle, <see cref="HandDown"/>; the left is below it, by the
+		/// butt): the handle along <paramref name="along"/>, its face to <paramref name="facing"/>.
 		/// </summary>
-		static SurviveFpKey[] Blow( SurviveClip clip, SurviveFpPose start, SurviveFpPose ready, int windBy, SurviveFpPose[] poses, int frames, bool heavy, float dip = 0f )
+		static SurviveFpPose Sledge( float x, float y, float z, Vector3 along, Vector3 facing, float twist, float lean ) =>
+			new SurviveFpPose( new Vector3( x, y, z ) + along * HandDown( SurviveArmsKind.Hammer ), along, facing, twist, lean );
+
+		/// <summary>
+		/// A blow's keys: from <paramref name="start"/> snapped to cocked, whipped through the crossing to the far edge, settled
+		/// there (drifting a little on, until the next blow could follow) and brought back to <paramref name="ready"/>,
+		/// dipping by <paramref name="dip"/> inches on the way so it passes under the crosshair.
+		/// </summary>
+		static SurviveFpKey[] Strike( SurviveFpTiming t, SurviveFpPose start, SurviveFpPose ready, SurviveFpPose[] poses, float dip )
 		{
-			var hit = new Hit( clip );
-			int strike = Math.Max( 2, hit.Start - 3 );
-			int coil = Math.Clamp( windBy, 1, strike - 1 );
-			int crossAt = Math.Min( hit.Middle, hit.Start + 3 );
-			int after = heavy ? crossAt + 5 : Math.Max( crossAt + 5, hit.End + 2 );
-			int eased = after + 7;
-			int back = Math.Min( frames - 1, Math.Max( eased + ( heavy ? 12 : 8 ), hit.End + 20 ) );
-			var settle = poses[4];
-			var keys = new List<SurviveFpKey> { K( 0, start ), K( coil, poses[0] ), K( strike, poses[1] ), K( crossAt, poses[2], true ), K( after, poses[3], true ), K( eased, settle ) };
-			if ( poses.Length > 5 )
-				for ( int i = 5; i < poses.Length; i++ ) keys.Add( K( eased + ( back - eased ) * ( i - 4 ) / ( poses.Length - 4 ), poses[i], true ) );
-			else
-				// Halfway back the off hand still as far up a long handle as it was (its butt kept off the face as it turns)
-				keys.Add( K( ( eased + back ) / 2, new SurviveFpPose( Vector3.Lerp( settle.At, ready.At, 0.5f ) - new Vector3( 0f, 0f, dip ), Unit( settle.Along + ready.Along + new Vector3( 0.15f, 0f, -0.1f ) * dip, ready.Along ), Unit( settle.Facing + ready.Facing, ready.Facing ),
-					( settle.Twist + ready.Twist ) * 0.5f, ( settle.Lean + ready.Lean ) * 0.5f, Math.Max( settle.Slide, ready.Slide ) ), true ) );
-			keys.Add( K( back, ready ) );
-			if ( back < frames - 1 ) keys.Add( K( frames - 1, ready ) );
-			return keys.ToArray();
+			var (cock, cross, through, settled) = (poses[0], poses[1], poses[2], poses[3]);
+			var back = new SurviveFpPose( ( settled.At + ready.At ) * 0.5f - new Vector3( 0f, 0f, dip ), Unit( settled.Along + ready.Along, ready.Along ), Unit( settled.Facing + ready.Facing, ready.Facing ),
+				( settled.Twist + ready.Twist ) * 0.5f, ( settled.Lean + ready.Lean ) * 0.5f, ( settled.Slide + ready.Slide ) * 0.5f );
+			return new[] { K( 0, start ), K( t.Cock, cock ), K( t.Cross, cross, true ), K( t.Through, through, true ), K( t.Settle, settled ), K( t.Next, settled.Moved( new Vector3( -0.6f, 0f, -0.5f ) ) ),
+				K( ( t.Next + t.End ) / 2, back, true ), K( t.End, ready ) };
 		}
 
 		/// <summary>
 		/// The weapon brought up from below the view into <paramref name="ready"/> (a draw), or taken down out of it (a
-		/// holster): through <paramref name="lift"/> if given (the hands brought into the view before the weapon swings up,
-		/// so it never shows without them), else a pose between.
+		/// holster), through <paramref name="lift"/> (the hands brought into the view before the weapon swings up, so it
+		/// never shows without them).
 		/// </summary>
-		static SurviveFpKey[] Raise( SurviveFpPose ready, SurviveFpPose low, int frames, bool down = false, SurviveFpPose? lift = null )
+		static SurviveFpKey[] Raise( SurviveFpPose ready, SurviveFpPose low, int frames, bool down, SurviveFpPose lift )
 		{
-			int last = Math.Max( 1, frames - 1 );
-			var mid = lift ?? new SurviveFpPose( Vector3.Lerp( low.At, ready.At, 0.6f ) + new Vector3( 0f, 0f, 1.5f ), Vector3.Lerp( low.Along, ready.Along, 0.7f ), Vector3.Lerp( low.Facing, ready.Facing, 0.7f ), ready.Twist, ready.Lean, ( low.Slide + ready.Slide ) * 0.5f );
+			int last = Math.Max( 2, frames - 1 );
 			return down
-				? new[] { K( 0, ready ), K( lift != null ? last * 11 / 20 : last / 3, mid, true ), K( last, low ) }
-				: new[] { K( 0, low ), K( lift != null ? last * 9 / 20 : last * 2 / 3, mid, true ), K( last, ready ) };
+				? new[] { K( 0, ready ), K( last * 11 / 20, lift, true ), K( last, low ) }
+				: new[] { K( 0, low ), K( last * 9 / 20, lift, true ), K( last, ready ) };
+		}
+
+		/// <summary>One kind's melee poses: ready, below the view and the one it lifts through, the charge held, and each blow's cocked, crossing, through and settled poses.</summary>
+		sealed class MeleeStyle
+		{
+			public SurviveFpPose Ready, Low, Lift, Held, Free;
+			public SurviveFpPose[][] Blows = new SurviveFpPose[4][];
+			public float Breath = 0.25f, Dip = 3f;
 		}
 
 		/// <summary>
-		/// One kind's melee poses: ready, the charge held, and each blow's wind-up, cocked, crossing, through and settled
-		/// poses (then any passed on the way back to ready); the draw's low pose and the one it lifts through.
+		/// The styles. Every swing goes from off one edge of the view, through the middle, off the other: a cut down to the
+		/// left, a backhand to the right, then one brought down from overhead; a charged blow the widest. Each blow ends
+		/// where the next is cocked from, so a chain runs on from side to side. Drawn by eye, then settled by an offline
+		/// search near the drawn poses for where the wrists, forearms and elbows rest best with the edge leading; a thrust's
+		/// point stays by the crosshair (<see cref="Aimed"/>'s poses, their hands' turns settled the same way).
 		/// </summary>
-		sealed class MeleeStyle
-		{
-			public SurviveFpPose Ready, Low, Held;
-			public SurviveFpPose? Lift;
-
-			/// <summary>A pose the weapon passes on its way between ready and <see cref="Held"/> (wound up for a charge or let down from one), if not straight.</summary>
-			public SurviveFpPose? Lowered;
-			public SurviveFpPose[][] Blows = new SurviveFpPose[4][];
-			public int[] WindBy = { 14, 14, 14, 10 };
-			public SurviveFpPose Free;
-			public float Breath = 0.25f;
-
-			/// <summary>Heavy blows (the hammer, <see cref="Blow"/>): through soon after crossing, a long slow way back.</summary>
-			public bool Heavy;
-
-			/// <summary>
-			/// How far (inches) the hand drops and the weapon tips forward halfway back from a blow (<see cref="Blow"/>), so
-			/// a blade or bat brought back from the left passes low, under the crosshair, not across it.
-			/// </summary>
-			public float Dip;
-
-			/// <summary>Thrusts (the spear: <see cref="Lunge"/>) rather than swings, each driven out in these frames; WindBy is then when the draw back starts.</summary>
-			public int[] Drive;
-		}
-
 		static MeleeStyle StyleOf( SurviveArmsKind kind )
 		{
 			var s = new MeleeStyle();
+			// The way each swing's edge leads: down to the left, to the right, straight down
+			Vector3 toLeft = D( 0f, 0.85f, -0.5f ), toRight = D( 0f, -1f, -0.1f ), down = D( 0.3f, 0f, -1f );
 			switch ( kind )
 			{
-				case SurviveArmsKind.OneHanded:
-					// The blade up and forward from a fist low at the right, its edge ahead; the free hand low at the left.
-					// Each blow crosses the middle with the hand low and the blade angled up from it (the wrist near straight),
-					// and follows through to an edge of the view, the blade still in it. The blows' keys were drawn by eye, then
-					// refined by an offline search over the baked clips against the probe's limits (wrists, forearm turns,
-					// elbows, the blow's speed and lead), kept near the drawn ones
-					s.Ready = P( 15f, -8f, -6.3f, D( 0.65f, 0.18f, 0.74f ), D( 1f, 0f, -0.6f ) );
-					s.Low = P( 11f, -11f, -26f, D( 0.6f, 0.1f, -0.4f ), D( 0.4f, 0f, 0.9f ) );
-					s.Lift = P( 15f, -9f, -8f, D( 0.7f, -0.3f, -0.3f ), D( 0.5f, 0f, 0.9f ) );
-					s.Free = P( 12f, 11f, -21f, D( 0.3f, -0.2f, 0.9f ), D( 1f, 0.2f, 0f ) );
-					s.WindBy = new[] { 12, 18, 24, 12 };
-					s.Dip = 2.5f;
-					// combo1: forehand cut from the upper right down to the left, the hand ending low by the middle
-					s.Blows[0] = new[]
-					{
-						P( 14f, -11f, 0f, D( -0.2f, -0.45f, 0.87f ), D( 0.62f, 0.72f, 0.31f ), -15f, 0f, 0f ),
-						P( 10.82f, -10.96f, 0.89f, D( -0.35f, -0.48f, 0.81f ), D( 0.58f, 0.72f, 0.37f ), -24.43f, -0.27f, 0f ),
-						P( 18.6f, -5.41f, -7.93f, D( 0.7f, 0.45f, 0.55f ), D( 0.53f, 0.27f, -0.81f ), 2.83f, -0.36f, 0f ),
-						P( 21.38f, 0.69f, -4.51f, D( 0.36f, 0.74f, -0.57f ), D( 0.69f, -0.25f, -0.67f ), 2.55f, 0.81f, 0f ),
-						P( 20.45f, 0.44f, -3.79f, D( 0.64f, 0.39f, -0.66f ), D( 0.89f, -0.13f, -0.43f ), 16.28f, -0.33f, 0f ),
-						P( 20.81f, -9.75f, -2.68f, D( 0.89f, 0.31f, -0.33f ), D( 0.96f, -0.25f, -0.16f ), 10.34f, -0.18f, 0f ),
-						P( 16.77f, -10.42f, -3.39f, D( 0.57f, 0.3f, 0.76f ), D( 0.98f, -0.19f, -0.09f ), 4.05f, -2.11f, 0f ),
-					};
-					// combo2: backhand from the left across to the right
-					s.Blows[1] = new[]
-					{
-						P( 18.38f, 4.21f, -3.19f, D( -0f, 0.82f, 0.57f ), D( 0.87f, -0.45f, -0.19f ), 19.39f, -0.99f, 0f ),
-						P( 16.59f, 5.15f, -6.16f, D( -0.05f, 0.77f, 0.64f ), D( 0.5f, -0.84f, 0.2f ), 30.74f, -0.45f, 0f ),
-						P( 19.21f, -1.24f, -6.2f, D( 0.73f, -0.07f, 0.68f ), D( 0.49f, -0.85f, -0.21f ), -8f, -1.27f, 0f ),
-						P( 16.11f, -10.17f, -6.57f, D( 0.28f, -0.82f, 0.5f ), D( 0.68f, 0.07f, -0.73f ), -21.86f, 0.92f, 0f ),
-						P( 15f, -10f, -7f, D( 0.3f, -0.85f, 0.43f ), D( 0.81f, 0.2f, -0.55f ), -22f, 0f, 0f ),
-					};
-					// combo3: a chop, the blade cocked up at the upper right (its tip in view), down through the middle and
-					// across to the lower left, its flat in view there
-					s.Blows[2] = new[]
-					{
-						P( 13f, -9f, 1.5f, D( 0.15f, -0.3f, 0.94f ), D( 1f, 0f, 0.1f ), -12f, -2f, 0f ),
-						P( 15.63f, -14.55f, 1.84f, D( 0.53f, -0.7f, 0.48f ), D( 0.66f, -0.08f, -0.75f ), -14.18f, -0.23f, 0f ),
-						P( 18.96f, -1.91f, -1.99f, D( 0.75f, 0.18f, 0.63f ), D( 0.45f, 0.16f, -0.88f ), 0.68f, 1.15f, 0f ),
-						P( 19.23f, -0.72f, -8.74f, D( 0.27f, 0.61f, -0.75f ), D( -0.3f, -0.24f, -0.92f ), 11.15f, 4.19f, 0f ),
-						P( 13.47f, 2.32f, -8.29f, D( 0.78f, 0.29f, -0.56f ), D( 0.92f, -0.34f, -0.21f ), 25.65f, 8.17f, 0f ),
-						P( 15.17f, -10.35f, -10.87f, D( 0.9f, 0.37f, -0.24f ), D( 0.8f, -0.09f, -0.6f ), 11.18f, 0.33f, 0f ),
-						P( 15.57f, 0.6f, -6.75f, D( 0.45f, -0.19f, 0.87f ), D( 0.86f, 0.48f, 0.16f ), 18.52f, -0.71f, 0f ),
-					};
-					// The charge: the blade cocked high at the right edge; the charged blow a big cut down to the lower left
-					s.Held = P( 14f, -11f, 3f, D( -0.5f, -0.35f, 0.8f ), D( 0.46f, 0.76f, 0.46f ), -25f, -1f, 0f );
-					s.Blows[3] = new[]
-					{
-						P( 12.63f, -12.23f, 3.84f, D( -0.59f, -0.4f, 0.7f ), D( 0.5f, 0.62f, 0.6f ), -35.55f, -0.37f, 0f ),
-						P( 11.84f, -14.75f, 3.15f, D( -0.71f, -0.38f, 0.59f ), D( -0.03f, 0.93f, 0.36f ), -21.61f, -0.73f, 0f ),
-						P( 22.51f, -7.01f, -7.1f, D( 0.58f, 0.51f, 0.64f ), D( 0.68f, 0.07f, -0.73f ), 1.83f, 4.2f, 0f ),
-						P( 22.34f, 0.83f, -4.3f, D( 0.32f, 0.77f, -0.55f ), D( 0.56f, -0.22f, -0.8f ), -2.25f, 3.6f, 0f ),
-						P( 22.45f, -1.47f, -6.44f, D( 0.42f, 0.57f, -0.7f ), D( 0.44f, -0.01f, -0.9f ), 22.28f, 0.17f, 0f ),
-						P( 19.72f, -7.73f, -4.52f, D( 0.76f, 0.49f, -0.43f ), D( 0.78f, -0.08f, -0.62f ), -2.92f, -2.58f, 0f ),
-						P( 18.72f, -7.81f, -8.65f, D( 0.51f, -0.09f, 0.85f ), D( 0.72f, -0.7f, 0.02f ), -2.14f, -0.75f, 0f ),
-					};
-					break;
 				case SurviveArmsKind.TwoHanded:
-					// Both hands on the handle low at the right, the left under the right, the bat or axe upright up the right
-					// side, its face ahead. The blows as the one-handed ones, the hands kept higher (the left is 5.5 in below),
-					// their keys refined offline as the one-handed ones are
-					s.Ready = P( 19f, -6.5f, -1.5f, D( 0.15f, -0.1f, 0.98f ), D( 1f, 0f, -0.15f ) );
-					// Drawn from below at the right, the bat lying out to the right under the view until the hands are in
-					s.Low = P( 10f, -13.2f, -24.2f, D( 0.1f, -0.9f, -0.3f ), D( 0.66f, -0.38f, -0.65f ), -3.4f, 1.8f, 0f );
-					s.Lift = P( 18f, -9.5f, -8f, D( 0.05f, -0.78f, 0.62f ), D( 0.96f, 0f, -0.29f ), 0f, 0f, 0f );
+					s.Ready = P( 20f, -7f, -2.5f, D( 0.4f, -0.2f, 0.89f ), D( 1f, 0f, -0.3f ) );
+					s.Low = P( 10f, -13.2f, -24.2f, D( 0.1f, -0.9f, -0.3f ), D( 0.66f, -0.38f, -0.65f ), -3.4f, 1.8f );
+					s.Lift = P( 18f, -9.5f, -8f, D( 0.05f, -0.78f, 0.62f ), D( 0.96f, 0f, -0.29f ) );
 					s.Dip = 4f;
-					s.WindBy = new[] { 34, 18, 30, 12 };
-					// combo1: a flat swing from the right across to the left
 					s.Blows[0] = new[]
 					{
-						P( 14f, -10f, -4f, D( -0.3f, -0.55f, 0.78f ), D( 0.41f, 0.82f, 0.41f ), -30f, 0f, 0f ),
-						P( 11.67f, -12.61f, -2f, D( -0.32f, -0.53f, 0.79f ), D( 0.4f, 0.85f, 0.33f ), -39.64f, 0.43f, 0f ),
-						P( 20.08f, -0f, -3.27f, D( 0.77f, 0.46f, 0.44f ), D( 0.35f, 0.66f, -0.66f ), 14.41f, -0.47f, 0f ),
-						P( 14.23f, 6.78f, -10.09f, D( -0.14f, 0.85f, 0.51f ), D( 0.6f, 0.21f, -0.77f ), 38.06f, 0.21f, 0f ),
-						P( 11.68f, 8.04f, -7.18f, D( -0.05f, 0.91f, 0.41f ), D( 0.6f, 0.06f, -0.79f ), 20.89f, -0.71f, 0f ),
+						P( 14.96f, -10.59f, -2.85f, D( 0.11f, -0.59f, 0.8f ), D( -0.06f, -0.15f, -0.99f ), -20.1f, -2.1f, 0f ),
+						P( 19.79f, -1.7f, -6.09f, D( 0.71f, -0.07f, 0.7f ), D( -0.74f, -0.07f, 0.67f ), 20.7f, 2.2f, 0f ),
+						P( 16.16f, 6.7f, -9.24f, D( 0.57f, 0.82f, 0.08f ), D( 0.79f, -0.6f, 0.13f ), 29f, -2.6f, 0f ),
+						P( 18.58f, 4.71f, -7.84f, D( 0.5f, 0.83f, -0.24f ), D( 0.52f, 0.34f, -0.79f ), 17.2f, -2.1f, 0f ),
 					};
-					// combo2: back down from the upper left to the lower right
 					s.Blows[1] = new[]
 					{
-						P( 16.85f, 3.53f, -6.22f, D( -0.01f, 0.53f, 0.85f ), D( 0.49f, -0.84f, 0.22f ), 21.04f, -0.79f, 0f ),
-						P( 15.8f, 3.86f, -4.4f, D( -0.13f, 0.56f, 0.82f ), D( 0.53f, -0.81f, 0.24f ), 20.06f, -0.28f, 0f ),
-						P( 18.82f, -3.07f, -3.64f, D( 0.82f, 0.02f, 0.57f ), D( 0.65f, -0.61f, -0.45f ), 3.46f, -0.42f, 0f ),
-						P( 16.97f, -9.19f, -8.14f, D( 0.6f, -0.72f, 0.35f ), D( 0.58f, 0.18f, -0.8f ), -36.66f, -0.23f, 0f ),
-						P( 17.97f, -9.44f, -8.43f, D( 0.6f, -0.73f, 0.34f ), D( 0.7f, 0.52f, -0.48f ), -33.97f, -1.87f, 0f ),
+						P( 15.61f, 7.11f, -7.06f, D( 0.19f, 0.86f, 0.47f ), D( 0.14f, -0.7f, -0.7f ), 25.2f, -0.3f, 0f ),
+						P( 19.32f, 0.69f, -8.28f, D( 0.73f, -0.1f, 0.67f ), D( 0.61f, -0.68f, 0.41f ), -4.4f, 3.5f, 0f ),
+						P( 17f, -9.2f, -6.83f, D( 0.59f, -0.74f, 0.33f ), D( -0.04f, 0.9f, 0.43f ), -33f, -1.2f, 0f ),
+						P( 20.41f, -9.41f, -6.98f, D( 0.5f, -0.7f, 0.52f ), D( 0.69f, -0.7f, 0.21f ), -11.7f, 0.3f, 0f ),
 					};
-					// combo3: over the right shoulder and down across to the lower left
 					s.Blows[2] = new[]
 					{
-						P( 12.3f, -8.07f, 0.55f, D( -0.63f, -0.37f, 0.68f ), D( 0.4f, 0.64f, 0.66f ), -19.51f, -3.7f, 0f ),
-						P( 11.31f, -6.53f, 0.13f, D( -0.83f, -0.07f, 0.55f ), D( 0.49f, 0.69f, 0.53f ), -27.78f, -1.9f, 0f ),
-						P( 18.3f, -7.12f, -4.59f, D( 0.8f, 0.25f, 0.55f ), D( 0.41f, 0.4f, -0.82f ), 18.5f, 1.78f, 0f ),
-						P( 14.05f, 4.74f, -9.6f, D( 0.36f, 0.93f, 0.05f ), D( 0.46f, 0.2f, -0.86f ), 41.5f, 2.49f, 0f ),
-						P( 9.05f, 6.2f, -6.84f, D( -0.02f, 0.99f, 0.15f ), D( 0.6f, 0f, -0.8f ), 31.53f, -0.36f, 0f ),
+						P( 12.17f, -5.8f, 2.4f, D( -0.34f, -0.36f, 0.87f ), D( 0.43f, 0.11f, -0.89f ), 4.3f, -0.2f, 0f ),
+						P( 19.48f, -4.03f, -4.29f, D( 0.6f, 0.33f, 0.73f ), D( -0.32f, -0.37f, 0.87f ), 12.4f, 6.1f, 0f ),
+						P( 20.11f, -4.37f, -9.92f, D( 0.82f, 0.56f, -0.12f ), D( 0.06f, 1f, -0.06f ), -7.5f, 3.6f, 0f ),
+						P( 20.29f, -3.53f, -6.4f, D( 0.73f, 0.53f, -0.43f ), D( 0.95f, 0f, 0.32f ), -14.6f, 0.7f, 0f ),
 					};
-					// The charge: cocked back over the right shoulder; the charged blow a big flat swing across
-					s.Held = P( 14f, -10f, 1f, D( -0.55f, -0.45f, 0.7f ), D( 0.51f, 0.76f, 0.41f ), -40f, -1f, 0f );
+					s.Held = P( 17.28f, -9.65f, -2.59f, D( 0.44f, -0.59f, 0.67f ), D( 0.41f, 0.33f, 0.85f ), -30.4f, -2.2f, 0f );
 					s.Blows[3] = new[]
 					{
-						P( 13f, -11f, 1.5f, D( -0.55f, -0.45f, 0.7f ), D( 0.51f, 0.76f, 0.41f ), -44f, -1f, 0f ),
-						P( 12.5f, -11.91f, 4.35f, D( -0.63f, -0.59f, 0.5f ), D( 0.55f, 0.53f, 0.65f ), -40.84f, 0.32f, 0f ),
-						P( 22f, -0.07f, -4.4f, D( 0.71f, 0.5f, 0.49f ), D( 0.53f, 0.53f, -0.67f ), 14.6f, 1.61f, 0f ),
-						P( 14.52f, 6.15f, -11.36f, D( 0.01f, 0.98f, 0.18f ), D( 0.21f, -0.13f, -0.97f ), 50.81f, -0.18f, 0f ),
-						P( 14.49f, 7.55f, -9.22f, D( -0.16f, 0.97f, 0.2f ), D( 0.52f, -0.03f, -0.85f ), 51.3f, 4.33f, 0f ),
+						P( 13.35f, -11.53f, 0.66f, D( 0.03f, -0.72f, 0.69f ), D( 0.45f, 0.89f, 0f ), -41.6f, -1.5f, 0f ),
+						P( 19.04f, -1.95f, -6.15f, D( 0.71f, 0.09f, 0.69f ), D( 0f, 0.83f, -0.56f ), 12.6f, 1.5f, 0f ),
+						P( 18.77f, 10.21f, -9.01f, D( 0.74f, 0.66f, -0.1f ), D( 0.83f, -0.37f, -0.43f ), 48.2f, -1.4f, 0f ),
+						P( 20.75f, 6.04f, -5.66f, D( 0.6f, 0.74f, -0.3f ), D( 0.79f, 0.59f, -0.18f ), 24.2f, 0.5f, 0f ),
 					};
 					break;
 				case SurviveArmsKind.Hammer:
-					// Held across: the right hand by the butt low in the middle, the left 5 in up the handle, the handle up
-					// to the right so the head rests in view at the upper right (about 28° right, 25° up, 60 in out). The
-					// hands stay low (at about the shoulders' height) through every move, or the left arm, reaching across to
-					// a hand up at the right, shows its cut end in front of the eyes. Each blow is cocked with the head raised
-					// at the upper right corner and the hands at the lower right (from the eyes a sledgehammer's head behind
-					// the shoulder is gone, leaving a fist), struck through the middle with both hands low in the view, through
-					// soon after (a heavy blow), then the head is let down to the bottom edge and lifted up the right edge to
-					// rest (combo3's back up the middle). Keys drawn by eye, then refined offline as the one-handed ones are
-					s.Heavy = true;
-					s.Ready = P( 32.5f, -13.03f, 8.26f, D( 0.58f, -0.48f, 0.65f ), D( 0.46f, 0.73f, -0.5f ), -10.83f, -0.9f, 19f );
-					// Drawn from below the view, the head down ahead at the right: the hands come into the view first, then
-					// the head swings up
-					s.Low = P( 25.72f, -18.2f, -35.46f, D( 0.67f, -0.37f, -0.65f ), D( 0.35f, -0.07f, 0.93f ), -28.24f, 1.33f, 19f );
-					s.Lift = P( 33.49f, -14.22f, -23.08f, D( 0.56f, -0.55f, -0.62f ), D( 0.69f, 0.57f, 0.45f ), -18.29f, -2.59f, 19f );
+					// Both hands by the butt, the head swinging 50 in out from them
+					s.Ready = P( 31.08f, -12.07f, 5.64f, D( 0.67f, -0.35f, 0.65f ), D( 0.6f, 0.71f, -0.37f ), -7f, 0.8f, 0f );
+					s.Low = Sledge( 12f, -9f, -22f, D( 0.67f, -0.37f, -0.65f ), D( 0.35f, -0.07f, 0.93f ), -28f, 1f );
+					s.Lift = Sledge( 18f, -6.5f, -9f, D( 0.6f, -0.62f, -0.5f ), D( 0.69f, 0.57f, 0.45f ), -18f, 1f );
 					s.Breath = 0.35f;
-					s.WindBy = new[] { 40, 40, 70, 16 };
-					var down = D( 0.5f, 0.2f, -0.85f );
-					var lowRight = Sledge( 15f, -4f, -6.8f, D( 0.9f, -0.42f, -0.08f ), D( -0.4f, 0.2f, -0.9f ), -8f, 2f, 3f );
-					// combo1: from raised at the right brought down through the middle, the head ending low ahead, then let
-					// down to the lower right
+					s.Dip = 3f;
 					s.Blows[0] = new[]
 					{
-						P( 29.16f, -18.49f, 3.9f, D( 0.53f, -0.48f, 0.7f ), D( 0.22f, -0.59f, -0.78f ), -16.59f, -0.14f, 19.5f ),
-						P( 32.82f, -22.66f, 4.85f, D( 0.5f, -0.57f, 0.65f ), D( 0.35f, -0.4f, -0.85f ), -36.57f, 0.97f, 20f ),
-						P( 40.09f, -3.67f, -3.25f, D( 0.96f, -0.27f, 0f ), D( -0.07f, -0.16f, -0.98f ), 0.41f, 4.01f, 19.5f ),
-						P( 38.57f, -3.42f, -15.59f, D( 0.91f, -0.1f, -0.4f ), D( -0.35f, 0.32f, -0.88f ), -0.1f, 3.52f, 21f ),
-						P( 38.15f, -7.98f, -4.19f, D( 0.82f, -0.53f, -0.2f ), D( 0.12f, 0.96f, -0.26f ), 17.55f, 5.32f, 21f ),
-						P( 37.49f, -11.68f, 0.59f, D( 0.67f, -0.58f, 0.46f ), D( 0.4f, 0.71f, -0.58f ), -2.68f, 1.4f, 20f ),
+						P( 23.48f, -20.33f, 10.83f, D( 0.52f, -0.5f, 0.69f ), D( 0f, -0.9f, -0.44f ), -21.7f, -4f, 0f ),
+						P( 34.49f, -2.23f, 3.71f, D( 0.69f, 0f, 0.72f ), D( 0.41f, -0.91f, -0.02f ), 8.5f, 5.9f, 0f ),
+						P( 27.17f, 17.34f, -13.25f, D( 0.24f, 0.94f, -0.25f ), D( 0.36f, -0.87f, -0.32f ), 9f, 3.3f, 0f ),
+						P( 32.14f, 14.81f, -11.98f, D( 0.64f, 0.74f, -0.21f ), D( 0.59f, 0.09f, -0.81f ), -2.2f, -3.5f, 0f ),
 					};
-					// combo2: a flat sweep from the right edge across the middle and out at the left, let down below the
-					// view and brought back along the bottom to the lower right
 					s.Blows[1] = new[]
 					{
-						P( 33.57f, -24.12f, -4.55f, D( 0.52f, -0.82f, 0.23f ), D( 0.81f, 0.53f, -0.24f ), -23.18f, 3.26f, 19.5f ),
-						P( 33.2f, -26.61f, -1.42f, D( 0.65f, -0.76f, -0.05f ), D( 0.49f, 0.53f, 0.7f ), -47.23f, 2.88f, 20f ),
-						P( 41.76f, 3.06f, 2.64f, D( 0.99f, -0.05f, 0.12f ), D( 0.11f, 0.95f, 0.29f ), -3.76f, 4.58f, 19.5f ),
-						P( 35.94f, 12.94f, -5.33f, D( 0.94f, 0.18f, -0.27f ), D( -0.28f, 0.85f, -0.46f ), 19.08f, 1.27f, 20f ),
-						P( 40.62f, 0.33f, -15.04f, D( 0.84f, -0.01f, -0.54f ), D( -0.22f, 0.91f, -0.36f ), 18.84f, 0.99f, 20f ),
-						P( 38.67f, -11.76f, -8.11f, D( 0.81f, -0.59f, -0.08f ), D( -0.09f, 0.62f, -0.78f ), 2.98f, 0.74f, 21f ),
+						P( 25.44f, 21.25f, -1.66f, D( 0.43f, 0.86f, 0.28f ), D( 0.94f, -0.27f, 0.22f ), 19.2f, -2.9f, 0f ),
+						P( 35.28f, -0.53f, 3.06f, D( 0.84f, 0.17f, 0.52f ), D( -0.14f, -0.96f, -0.26f ), -7.1f, 2.4f, 0f ),
+						P( 27.52f, -22.91f, -2.21f, D( 0.51f, -0.78f, 0.37f ), D( -0.12f, -0.84f, -0.53f ), -56.5f, -0.4f, 0f ),
+						P( 30.72f, -19.84f, -0.54f, D( 0.95f, -0.32f, 0.03f ), D( -0.08f, 0.69f, 0.72f ), -14.7f, 0.5f, 0f ),
 					};
-					// combo3: hoisted higher at the right and brought down across the middle to the lower left (the other
-					// diagonal), then lifted back up it, slower, to rest (swung back along the bottom, the hands dropped out
-					// of the view)
 					s.Blows[2] = new[]
 					{
-						P( 27.78f, -19.01f, 3.28f, D( 0.28f, -0.57f, 0.77f ), D( 0.74f, -0.21f, -0.64f ), -23.26f, 1.42f, 19.5f ),
-						P( 30.93f, -13.99f, 8.78f, D( 0.53f, -0.63f, 0.57f ), D( 0.53f, 0.01f, -0.85f ), -17.85f, -2.46f, 20f ),
-						P( 42.52f, 5.53f, -3.23f, D( 0.92f, 0.34f, 0.18f ), D( 0.23f, 0.04f, -0.97f ), -13.23f, -1.87f, 19.5f ),
-						P( 40.62f, 11.96f, -18.9f, D( 0.77f, 0.46f, -0.44f ), D( -0.32f, 0.04f, -0.95f ), 23.72f, 2.68f, 20f ),
-						P( 45.31f, 4.71f, -15.77f, D( 0.94f, 0.06f, -0.34f ), D( 0f, -0.84f, -0.55f ), 12.68f, 4.57f, 20f ),
-						P( 43.47f, -3.95f, -3.25f, D( 0.97f, 0.21f, 0.15f ), D( 0.16f, 0.13f, -0.98f ), -12.31f, 0.29f, 20f ),
-						P( 34.7f, -9.54f, 2f, D( 0.73f, -0.41f, 0.55f ), D( 0.17f, 0.17f, -0.97f ), 4.14f, 1.73f, 20f ),
+						P( 18.89f, -9.59f, 17.72f, D( 0.1f, -0.21f, 0.97f ), D( 0.95f, 0.28f, 0.11f ), -10.3f, -1.3f, 0f ),
+						P( 34.74f, -2.76f, 7.28f, D( 0.6f, -0.1f, 0.79f ), D( -0.99f, 0.13f, 0.03f ), 12.5f, 4.6f, 0f ),
+						P( 36.21f, 3.09f, -16.72f, D( 0.6f, 0.66f, -0.45f ), D( 0.65f, -0.69f, -0.31f ), -4.6f, 10.9f, 0f ),
+						P( 35.46f, 3.05f, -14.63f, D( 0.79f, 0.35f, -0.5f ), D( 0.74f, 0.14f, 0.66f ), -0.9f, 4.9f, 0f ),
 					};
-					// The charge: hoisted at the right, the head at the upper right corner; the charged blow the biggest
-					// smash, leaned into
-					s.Held = P( 29.37f, -22.3f, 5.8f, D( 0.54f, -0.49f, 0.68f ), D( 0.62f, -0.06f, -0.78f ), -45.43f, -2.2f, 20f );
+					s.Held = P( 28.53f, -15.16f, 7.1f, D( 0.69f, -0.33f, 0.64f ), D( -0.67f, 0.55f, -0.5f ), -23.1f, -0.5f, 0f );
 					s.Blows[3] = new[]
 					{
-						P( 28.96f, -22.39f, 6.2f, D( 0.6f, -0.44f, 0.66f ), D( 0.68f, 0.27f, -0.68f ), -48.6f, -1.79f, 20f ),
-						P( 31.04f, -19.89f, 3.81f, D( 0.54f, -0.62f, 0.57f ), D( 0.12f, -0.44f, -0.89f ), -21.07f, -4.52f, 20f ),
-						P( 41.15f, -0.57f, -2.6f, D( 0.97f, -0.23f, 0.1f ), D( 0.05f, -0.1f, -0.99f ), 2.68f, 3.26f, 19.5f ),
-						P( 39.82f, 3.15f, -11.46f, D( 0.93f, -0.22f, -0.29f ), D( -0.3f, -0.02f, -0.95f ), -11.58f, 7.5f, 21f ),
-						P( 39.25f, -10.89f, -10.53f, D( 0.83f, -0.54f, -0.12f ), D( -0.67f, -0.17f, -0.73f ), 0.04f, -2.41f, 21f ),
+						P( 17.57f, -15.05f, 19.33f, D( 0.08f, -0.33f, 0.94f ), D( 0.69f, 0.51f, -0.52f ), -22.8f, -3.6f, 0f ),
+						P( 36.33f, -1.88f, 8.35f, D( 0.72f, 0.13f, 0.68f ), D( 0.12f, -0.35f, -0.93f ), 5.1f, 5.7f, 0f ),
+						P( 34.75f, 2.13f, -16.12f, D( 0.69f, 0.67f, -0.26f ), D( 0.66f, -0.32f, -0.68f ), 9.7f, 10.2f, 0f ),
+						P( 38.66f, 2f, -11.53f, D( 0.86f, 0.48f, -0.16f ), D( -0.49f, -0.35f, 0.8f ), 9.4f, -0.4f, 0f ),
 					};
 					break;
 				case SurviveArmsKind.Spear:
-					// A low guard: the rear hand low at the right, the front hand 8 in up the haft ahead of it (both in view,
-					// the elbows below it), the point below the crosshair. The jab (combo1) and the rising thrust (combo3)
-					// draw the rear hand back (the point pulled back and dropped, so the anticipation shows), drive it out
-					// through the front hand over 4 frames (the haft sliding through it), hold a moment at full reach and come
-					// back. The overhand stab (combo2) and the charge raise the spear over the shoulder (the rear hand up by
-					// the ear, the point angled down ahead) and drive it forward and down, the rear hand still high at full
-					// reach. Each pose was searched near the one drawn for where both wrists bend least with the haft through
-					// both fists (offline, by the probe's measures)
-					s.Ready = Haft( new Vector3( 15f, -5.6f, -6.4f ), new Vector3( 65.6f, -2.3f, -16.4f ), -19.3f, 3.1f, 8f );
-					// Brought in from upright at the right, the point swung down to the guard
-					s.Low = Haft( new Vector3( 13.3f, -6.6f, -15.2f ), new Vector3( 49.2f, -1.2f, -37.8f ), -27.8f, 4f, 6.8f );
-					s.Lift = Haft( new Vector3( 14f, -6f, -8f ), new Vector3( 60f, -2.5f, -33f ), -22f, 3.5f, 7.5f );
+					// Always at the crosshair but for the sweep: combo1 a thrust from the hip, combo2 one from over the shoulder,
+					// combo3 a sweep across; the charge held high, let go in a lunge from there
+					s.Ready = Aimed( 15.5f, -7f, -7.5f, -14f, 3f, 8f, 3.2f );
+					s.Low = Haft( new Vector3( 12f, -8f, -20f ), D( 0.75f, 0.1f, -0.65f ), -25f, 2f, 9f );
+					s.Lift = Haft( new Vector3( 13f, -7.5f, -11f ), D( 0.9f, 0.1f, -0.42f ), -20f, 2f, 10f );
 					s.Breath = 0.3f;
-					s.WindBy = new[] { 28, 14, 48, 24 };
-					s.Drive = new[] { 4, 4, 4, 4 };
-					var settled = Haft( new Vector3( 15.6f, -4.2f, -5.2f ), new Vector3( 64.2f, 1.4f, -12.4f ), -11.5f, 4.8f, 7.5f );
-					// combo1: a straight jab, drawn back with the point dropped and turned right, driven into the crosshair
+					s.Dip = 1.5f;
 					s.Blows[0] = new[]
 					{
-						Haft( new Vector3( 10.2f, -8.3f, -4.7f ), new Vector3( 54.3f, -5.3f, -12.5f ), -29.7f, -0.5f, 11.5f ),
-						Haft( new Vector3( 9.7f, -8.3f, -4.6f ), new Vector3( 54.3f, -5.8f, -13f ), -31.7f, -0.5f, 11.5f ),
-						Haft( new Vector3( 19.9f, -4.1f, -4.7f ), new Vector3( 71.5f, 0.6f, -4f ), -3.6f, 8.1f, 4f ),
-						Haft( new Vector3( 20.3f, -4f, -4.7f ), new Vector3( 71.7f, 0.6f, -3.8f ), -3.3f, 8.2f, 4f ),
-						settled,
+						Aimed( 5f, -9.5f, -7.5f, -34f, -1f, 13f ),
+						Aimed( 20f, -4.5f, -6f, 4f, 8f, 5f ),
+						Aimed( 23f, -3.5f, -5.5f, 10f, 11f, 4.5f ),
+						Aimed( 20.5f, -4f, -6f, 6f, 9f, 4.5f ),
 					};
-					// combo2: overhand: the spear raised over the right shoulder, the rear hand up by the ear and the point
-					// angled down below the crosshair, then driven forward and down, the rear hand still at the eyes' height
 					s.Blows[1] = new[]
 					{
-						Haft( new Vector3( 11f, -7.8f, 1.5f ), new Vector3( 52.5f, -1.1f, -6.9f ), -39f, -0.3f, 10.8f ),
-						Haft( new Vector3( 10.6f, -7.6f, 1.6f ), new Vector3( 51.2f, -2.2f, -6.9f ), -40.3f, 0f, 11.1f ),
-						Haft( new Vector3( 23.4f, -3.6f, -1f ), new Vector3( 82f, 8f, -21.5f ), -17f, 8f, 4.2f ),
-						Haft( new Vector3( 23.8f, -3.6f, -1.2f ), new Vector3( 82.1f, 8f, -22.2f ), -17f, 8f, 4.2f ),
-						settled,
+						P( 3f, -11f, 4f, D( 0.97f, 0.2f, -0.11f ), D( 0.14f, -0.99f, 0.06f ), -32.6f, 0f, 8.69f ),
+						P( 15f, -8f, 4.5f, D( 0.98f, 0.15f, -0.13f ), D( 0.09f, -0.32f, 0.94f ), -12.6f, 4f, 14.69f ),
+						P( 18.5f, -7.5f, 3.5f, D( 0.98f, 0.14f, -0.12f ), D( -0.26f, 0.22f, 0.94f ), -9.2f, 6f, 15.19f ),
+						P( 16.5f, -8f, 3f, D( 0.98f, 0.15f, -0.11f ), D( 0.72f, -0.55f, 0.42f ), -23.3f, 5f, 15.19f ),
 					};
-					// combo3: a rising thrust, drawn back low (the point dipped), driven up into the crosshair
 					s.Blows[2] = new[]
 					{
-						Haft( new Vector3( 10.4f, -8f, -5.6f ), new Vector3( 50f, -4f, -19.5f ), -29f, -1.8f, 10.2f ),
-						Haft( new Vector3( 10.1f, -7.8f, -5.7f ), new Vector3( 50f, -4f, -20.4f ), -30.8f, -1.9f, 10.2f ),
-						Haft( new Vector3( 19.3f, -4.1f, -5f ), new Vector3( 75.5f, 1.5f, 0.4f ), -3.6f, 8.6f, 4.5f ),
-						Haft( new Vector3( 19.7f, -4f, -5f ), new Vector3( 75.6f, 1.5f, 0.6f ), -3.3f, 8.7f, 4.5f ),
-						settled,
+						P( 11.4f, -3.01f, -6.66f, D( 0.58f, -0.77f, 0.27f ), D( 0.2f, -0.95f, 0.26f ), -42.5f, 1.4f, 12.69f ),
+						P( 16.01f, -3.11f, -6.59f, D( 1f, -0.01f, 0.1f ), D( 0.27f, -0.93f, -0.24f ), -0.6f, 4.8f, 13.69f ),
+						P( 13.41f, 2.49f, -7.52f, D( 0.5f, 0.87f, 0.02f ), D( 0.71f, -0.62f, -0.34f ), 45.7f, 4.7f, 14.19f ),
+						P( 17.6f, 2.32f, -4.23f, D( 0.79f, 0.61f, 0.03f ), D( 0.62f, -0.76f, 0.21f ), 28.1f, 2f, 14.19f ),
 					};
-					// The charge: held raised overhand (both hands in view, the rear one by the ear, the point level ahead);
-					// the charged blow a big overhand lunge from it, leaned into, the point brought down from the crosshair's
-					// height to well below it
-					// Wound up to the charge and let down from it by way of the right, the butt kept off the face
-					s.Lowered = Haft( new Vector3( 13f, -8f, -2f ), new Vector3( 61f, -2f, -12f ), -28f, 1f, 8.5f );
-					s.Held = Haft( new Vector3( 11f, -7.6f, 2.8f ), new Vector3( 57.4f, 0f, -8.6f ), -36f, -0.5f, 9.4f );
+					s.Held = Aimed( 12f, -10.5f, 4f, -30f, 3f, 9f );
 					s.Blows[3] = new[]
 					{
-						Haft( new Vector3( 10.8f, -7f, 2.7f ), new Vector3( 57.6f, 1.6f, -9.7f ), -36f, -1.1f, 8.8f ),
-						Haft( new Vector3( 11.2f, -8.2f, 2.5f ), new Vector3( 58.3f, 1.6f, -10.8f ), -36f, -1.7f, 8.2f ),
-						Haft( new Vector3( 25.4f, -4.4f, -1.6f ), new Vector3( 89f, 10f, -30f ), -2.3f, 12f, 4.2f ),
-						Haft( new Vector3( 25.8f, -4.4f, -1.8f ), new Vector3( 89f, 9.6f, -30.6f ), -2f, 12f, 4.2f ),
-						settled,
+						P( 2.5f, -11.5f, 5f, D( 0.97f, 0.21f, -0.13f ), D( -0.1f, 0f, 0.99f ), -32.1f, -1f, 8.69f ),
+						P( 16f, -8f, 5f, D( 0.98f, 0.15f, -0.14f ), D( 0.34f, -0.08f, 0.94f ), -31.3f, 5f, 14.69f ),
+						P( 20f, -7.5f, 3.5f, D( 0.98f, 0.14f, -0.12f ), D( -0.34f, -0.14f, 0.93f ), -34.1f, 7.5f, 15.19f ),
+						P( 18f, -8f, 3f, D( 0.98f, 0.15f, -0.11f ), D( -0.77f, -0.16f, 0.62f ), -27.6f, 6f, 15.19f ),
 					};
 					break;
 				default:
-					return StyleOf( SurviveArmsKind.OneHanded );
+					s.Ready = P( 16f, -8f, -7f, D( 0.62f, 0.1f, 0.78f ), D( 1f, 0f, -0.6f ) );
+					s.Low = P( 11f, -11f, -26f, D( 0.6f, 0.1f, -0.4f ), D( 0.4f, 0f, 0.9f ) );
+					s.Lift = P( 15f, -9f, -8f, D( 0.7f, -0.3f, -0.3f ), D( 0.5f, 0f, 0.9f ) );
+					s.Free = P( 12f, 11f, -21f, D( 0.3f, -0.2f, 0.9f ), D( 1f, 0.2f, 0f ) );
+					s.Blows[0] = new[]
+					{
+						P( 15.27f, -11.18f, -0.88f, D( 0.15f, -0.54f, 0.83f ), D( 0.05f, 0.58f, -0.81f ), -25f, 0f, 0f ),
+						P( 18.84f, -2.24f, -6.4f, D( 0.57f, 0.04f, 0.82f ), D( -0.32f, 0.65f, -0.69f ), 4.6f, 2.9f, 0f ),
+						P( 16.1f, 8.55f, -9.44f, D( 0.39f, 0.91f, -0.13f ), D( 0.08f, 0.79f, 0.61f ), 34.1f, 2.6f, 0f ),
+						P( 17.14f, 7.83f, -6.06f, D( 0.68f, 0.73f, 0.08f ), D( -0.1f, 0.99f, -0.07f ), 53.5f, 0.8f, 0f ),
+					};
+					s.Blows[1] = new[]
+					{
+						P( 15.03f, 7.75f, -7.13f, D( 0.15f, 0.92f, 0.37f ), D( 0.8f, -0.58f, 0.19f ), 34.2f, -2.4f, 0f ),
+						P( 18.71f, -1.12f, -9.52f, D( 0.43f, 0f, 0.9f ), D( -0.83f, -0.55f, -0.12f ), 1.4f, 1.7f, 0f ),
+						P( 18.14f, -13.06f, -8.18f, D( 0.62f, -0.74f, 0.25f ), D( 0.63f, -0.66f, 0.41f ), -28f, 1.9f, 0f ),
+						P( 18.52f, -10.4f, -7.31f, D( 0.66f, -0.6f, 0.45f ), D( 0.22f, -0.97f, -0.08f ), -16.8f, 0.7f, 0f ),
+					};
+					s.Blows[2] = new[]
+					{
+						P( 13.24f, -8.18f, 3.3f, D( -0.08f, -0.42f, 0.91f ), D( 0.7f, 0.66f, -0.27f ), -15.6f, -2.1f, 0f ),
+						P( 17.63f, -3.63f, -2.4f, D( 0.62f, 0.13f, 0.77f ), D( 0.43f, -0.64f, -0.64f ), 3.3f, 5.6f, 0f ),
+						P( 19.53f, -4f, -9.31f, D( 0.61f, 0.61f, -0.5f ), D( -0.63f, 0f, -0.78f ), 3f, 0.5f, 0f ),
+						P( 21.1f, -2.07f, -4.57f, D( 0.81f, 0.46f, -0.37f ), D( 0.94f, 0.27f, -0.18f ), -0.3f, 0.5f, 0f ),
+					};
+					s.Held = P( 16.31f, -10.89f, -0.39f, D( 0.39f, -0.55f, 0.74f ), D( -0.36f, -0.74f, -0.56f ), -31.3f, -1f, 0f );
+					s.Blows[3] = new[]
+					{
+						P( 14.05f, -12.06f, 2.61f, D( -0.14f, -0.59f, 0.79f ), D( 0.32f, 0.46f, -0.83f ), -37f, -1.9f, 0f ),
+						P( 19.28f, -1.56f, -5.94f, D( 0.63f, 0.15f, 0.76f ), D( 0.55f, 0.24f, -0.8f ), 7.4f, 5.6f, 0f ),
+						P( 16.21f, 9.26f, -11.32f, D( 0.38f, 0.92f, -0.06f ), D( 0.37f, 0.84f, -0.4f ), 39.1f, 3.3f, 0f ),
+						P( 17.49f, 7.38f, -8.04f, D( 0.67f, 0.73f, -0.09f ), D( 0.2f, 0.71f, -0.67f ), 51f, 4.3f, 0f ),
+					};
+					break;
 			}
 			return s;
 		}
@@ -1180,42 +1073,41 @@ namespace FoxEngine.Formats
 			var s = StyleOf( kind );
 			var list = new List<SurviveFpClip>();
 			if ( game == null ) return list;
-			int Frames( SurviveClip c, int cut = 0 ) => Math.Max( 2, ( c?.Frames ?? 30 ) - cut );
 			SurviveFpKey[] Hold( SurviveFpPose pose, int frames ) => new[] { K( 0, pose ), K( frames - 1, pose ) };
-			SurviveFpKey[] Free( int frames ) => s.Free.Along == Vector3.Zero ? null : Hold( s.Free, frames );
-			void Add( string name, int frames, SurviveFpKey[] keys, bool looping = false, SurviveClip hit = null, float breath = 0f, float tremble = 0f )
+			SurviveFpClip Add( string name, int frames, SurviveFpKey[] keys, bool looping = false, float breath = 0f, float tremble = 0f )
 			{
-				var clip = new SurviveFpClip { Name = name, Frames = frames, Looping = looping, Weapon = keys, Free = Free( frames ), Breath = breath, Tremble = tremble };
-				if ( hit != null ) { var h = new Hit( hit ); clip.HitStart = h.Start; clip.HitEnd = h.End; clip.WindFrom = keys.Length > 1 ? keys[1].Frame : -1; }
+				var clip = new SurviveFpClip { Name = name, Frames = frames, Looping = looping, Weapon = keys, Free = s.Free.Along == Vector3.Zero ? null : Hold( s.Free, frames ), Breath = breath, Tremble = tremble };
 				list.Add( clip );
+				return clip;
 			}
-			int idle = Frames( game.Idle );
-			Add( SurviveArms.Names.Idle, idle, Hold( s.Ready, idle ), true, breath: s.Breath * Math.Min( 1f, idle / 90f ) );
-			int draw = Frames( game.Draw, DrawCut.GetValueOrDefault( kind ) );
-			Add( SurviveArms.Names.Draw, draw, Raise( s.Ready, s.Low, draw, lift: s.Lift ) );
-			int holster = Frames( game.Holster );
-			Add( SurviveArms.Names.Holster, holster, Raise( s.Ready, s.Low, holster, true, s.Lift ) );
-			// The charge: wound up to the held pose over most of its start, held trembling, let down when cancelled
-			int start = Frames( game.ChargeStart );
-			Add( SurviveArms.Names.ChargeStart, start, s.Lowered is { } passing
-				? new[] { K( 0, s.Ready ), K( Math.Max( 1, start * 3 / 4 ) / 2, passing, true ), K( Math.Max( 1, start * 3 / 4 ), s.Held ), K( start - 1, s.Held ) }
-				: new[] { K( 0, s.Ready ), K( Math.Max( 1, start * 3 / 4 ), s.Held ), K( start - 1, s.Held ) } );
-			int loop = Frames( game.ChargeLoop );
-			Add( SurviveArms.Names.ChargeLoop, loop, Hold( s.Held, loop ), true, tremble: 0.12f );
-			int hold = Frames( game.ChargeHold );
+			int idle = Math.Max( 90, game.Idle?.Frames ?? 90 ), draw = DrawFrames( kind );
+			Add( SurviveArms.Names.Idle, idle, Hold( s.Ready, idle ), true, breath: s.Breath );
+			Add( SurviveArms.Names.Draw, draw, Raise( s.Ready, s.Low, draw, false, s.Lift ) );
+			Add( SurviveArms.Names.Holster, draw, Raise( s.Ready, s.Low, draw, true, s.Lift ) );
+			// The charge: raised quickly, held trembling, let down when cancelled
+			int charge = ChargeFrames( kind ), hold = 60, cancel = 14;
+			Add( SurviveArms.Names.ChargeStart, charge, new[] { K( 0, s.Ready ), K( Math.Min( 12, charge - 2 ), s.Held ), K( charge - 1, s.Held ) } );
+			Add( SurviveArms.Names.ChargeLoop, hold, Hold( s.Held, hold ), true, tremble: 0.12f );
 			Add( SurviveArms.Names.ChargeHold, hold, Hold( s.Held, hold ), true, tremble: 0.12f );
-			int cancel = Frames( game.ChargeCancel );
-			Add( SurviveArms.Names.ChargeCancel, cancel, s.Lowered is { } lowered
-				? new[] { K( 0, s.Held ), K( Math.Max( 1, cancel - 4 ) / 2, lowered, true ), K( Math.Max( 1, cancel - 4 ), s.Ready ), K( cancel - 1, s.Ready ) }
-				: new[] { K( 0, s.Held ), K( Math.Max( 1, cancel - 4 ), s.Ready ), K( cancel - 1, s.Ready ) } );
-			int charged = Frames( game.ChargedStrike );
-			Add( SurviveArms.Names.Charged, charged, s.Drive != null ? Lunge( game.ChargedStrike, s.Held, s.Ready, s.WindBy[3], s.Blows[3], charged, s.Drive[3] )
-				: Blow( game.ChargedStrike, s.Held, s.Ready, s.WindBy[3], s.Blows[3], charged, s.Heavy, s.Dip ), hit: game.ChargedStrike );
-			for ( int i = 0; i < 3 && game.Combo != null && i < game.Combo.Length; i++ )
+			Add( SurviveArms.Names.ChargeCancel, cancel, new[] { K( 0, s.Held ), K( cancel - 1, s.Ready ) } );
+			SurviveFpClip Blow( string name, int blow, SurviveFpPose from )
 			{
-				int frames = Frames( game.Combo[i] );
-				Add( $"combo{i + 1}", frames, s.Drive != null ? Lunge( game.Combo[i], s.Ready, s.Ready, s.WindBy[i], s.Blows[i], frames, s.Drive[i], s.Lowered )
-					: Blow( game.Combo[i], s.Ready, s.Ready, s.WindBy[i], s.Blows[i], frames, s.Heavy, s.Dip ), hit: game.Combo[i] );
+				var t = TimingOf( kind, blow );
+				var clip = Add( name, t.End + 1, Strike( t, from, s.Ready, s.Blows[blow], s.Dip ) );
+				clip.HitStart = t.Cock + 1;
+				clip.HitEnd = t.Through;
+				return clip;
+			}
+			Blow( SurviveArms.Names.Charged, 3, s.Held );
+			string[] combo = { SurviveArms.Names.Combo1, SurviveArms.Names.Combo2, SurviveArms.Names.Combo3 };
+			var blows = combo.Select( ( name, i ) => Blow( name, i, s.Ready ) ).ToArray();
+			// The same blows following on from the one before (the third leading back to the first), from where it settled
+			for ( int i = 0; i < combo.Length; i++ )
+			{
+				int before = ( i + 2 ) % 3, next = TimingOf( kind, before ).Next;
+				var chained = Blow( SurviveArms.Names.Chained( combo[i] ), i, Sample( blows[before].Weapon, next ) );
+				chained.From = combo[before];
+				chained.FromFrame = next;
 			}
 			return list;
 		}
@@ -1245,7 +1137,7 @@ namespace FoxEngine.Formats
 				new SurviveFpClip { Name = name, Frames = Math.Max( 1, frames ), Looping = looping, Weapon = bow, Free = hand, Tremble = tremble };
 			list.Add( Clip( SurviveArms.Names.Idle, 1, new[] { K( 0, rest ) }, new[] { K( 0, handRest ) }, true ) );
 			int draw = Math.Max( 2, ( game.Ready?.Frames ?? 32 ) - BowDrawCut );
-			list.Add( Clip( SurviveArms.Names.Draw, draw, Raise( rest, low, draw, lift: P( 17f, 10f, -9.5f, D( 0.95f, -0.1f, 0f ), D( 0.1f, -1f, -0.35f ), -10f ) ), new[] { K( 0, handRest ) } ) );
+			list.Add( Clip( SurviveArms.Names.Draw, draw, Raise( rest, low, draw, false, P( 17f, 10f, -9.5f, D( 0.95f, -0.1f, 0f ), D( 0.1f, -1f, -0.35f ), -10f ) ), new[] { K( 0, handRest ) } ) );
 			int pull = game.Draw?.Frames ?? 68;
 			list.Add( Clip( SurviveArms.Names.BowDraw, pull,
 				new[] { K( 0, rest ), K( 18, aim ), K( pull - 1, aim ) },
@@ -1466,10 +1358,11 @@ namespace FoxEngine.Formats
 		const float Degree = MathF.PI / 180f;
 
 		/// <summary>
-		/// How much an elbow up in the view (above 33° below the middle), or above its wrist, costs the swing that puts it
-		/// there: the bare forearm's cut end at the elbow shows as a lump in front of the eyes.
+		/// How much an elbow above its wrist, or up in the view (above 22° below the middle), costs the swing that puts it
+		/// there: the forearm should rise to the hand. Low in the view it may show, the whole arm being drawn
+		/// (<see cref="SurviveArms.Trim"/>).
 		/// </summary>
-		const float ElbowWeight = 10f;
+		const float ElbowWeight = 10f, ElbowInViewWeight = 10f;
 
 		/// <summary>
 		/// How much the wrist's bend weighs in the elbow's swing (and the forearm's twist beyond what a forearm turns, so it
@@ -1523,10 +1416,10 @@ namespace FoxEngine.Formats
 			// Kept off the eyes: the upper arm and forearm (their bones' lines) no nearer than Clearance
 			float near = Math.Min( FromEyes( shoulder, elbow ), FromEyes( elbow, wrist ) );
 			if ( near < Clearance ) cost += ClearWeight * Sq( ( Clearance - near ) / 1.5f );
-			// Kept below the view: an elbow up in it shows the arm end-on, a lump in front of the eyes (weighed in smoothly
+			// Rather below the view than up in it (weighed in smoothly
 			// from the view's sides and the eyes' plane, so the swing doesn't jump as the elbow crosses them)
 			float ahead = Smooth01( elbow.X / 2f ) * Smooth01( ( 1.25f * elbow.X - Math.Abs( elbow.Y ) ) / ( 0.3f * Math.Max( 0f, elbow.X ) + 1f ) );
-			if ( ahead > 0f ) cost += ElbowWeight * ahead * Sq( Math.Max( 0f, elbow.Z + 0.65f * elbow.X ) / 3f );
+			if ( ahead > 0f ) cost += ElbowInViewWeight * ahead * Sq( Math.Max( 0f, elbow.Z + 0.4f * elbow.X ) / 3f );
 			// ... and under the wrist: the forearm rising to the hand, not seen side-on across the view
 			cost += ElbowWeight * Sq( Math.Max( 0f, elbow.Z - wrist.Z + 3f ) / 4f );
 			return cost;

@@ -16,8 +16,7 @@ namespace FoxEngine.Formats
 	/// clips: its guns play The Phantom Pain's player gun clips, which it ships again at the same paths (pl_rcvr_*.mtar;
 	/// the slingshot's in its own archive), so guns go through <see cref="PlayerArms"/> unchanged with this body; its
 	/// melee and bow clips (SsdPlayer_layers.mtar, <see cref="SurviveWeaponClips"/>) are third-person fighting moves, so
-	/// melee and the bow play first-person motion made for them instead (<see cref="SurviveFirstPerson"/>), on the
-	/// game's timing. The weapon rides the hand at the body's own connection point (<see cref="HandPoints"/>) less the
+	/// melee and the bow play first-person motion made for them instead (<see cref="SurviveFirstPerson"/>). The weapon rides the hand at the body's own connection point (<see cref="HandPoints"/>) less the
 	/// weapon's own point for that hand (<see cref="WeaponOnHand"/>). Engine-neutral.
 	/// </summary>
 	public static class SurviveArms
@@ -54,6 +53,13 @@ namespace FoxEngine.Formats
 			recipe.Models.Add( Sleeves[sex] );
 			return recipe;
 		}
+
+		/// <summary>
+		/// How much of the upper arms <see cref="PlayerArms.KeepArms"/> keeps: for melee and the bow nearly all, their
+		/// shoulders staying below and behind the eyes while an elbow often comes into the view (cut above the elbow, the
+		/// arm's end showed); for guns as Snake's.
+		/// </summary>
+		public static int Trim( CharacterGeometry geometry, SurviveArmsKind kind ) => kind == SurviveArmsKind.Gun ? PlayerArms.KeepArms( geometry ) : PlayerArms.KeepArms( geometry, 0.9f );
 
 		/// <summary>The models <see cref="Recipe"/> needs (all must exist).</summary>
 		public static IEnumerable<string> RecipeModels( bool female ) => Recipe( female ).Models;
@@ -110,6 +116,9 @@ namespace FoxEngine.Formats
 			public const string Idle = "idle", Draw = "draw", Holster = "holster";
 			public const string Combo1 = "combo1", Combo2 = "combo2", Combo3 = "combo3";
 			public const string ChargeStart = "charge_start", ChargeLoop = "charge_loop", ChargeHold = "charge_hold", ChargeCancel = "charge_cancel", Charged = "charged";
+
+			/// <summary>A combo blow's clip when it follows on from the blow before it (from where that one ended, not from rest).</summary>
+			public static string Chained( string combo ) => combo + "_chain";
 			public const string BowDraw = "bow_draw", BowHold = "bow_hold", BowRelease = "bow_release", BowRecover = "bow_recover";
 		}
 
