@@ -479,6 +479,8 @@ public sealed class MgsvVehicleGun : Component
 		sinceShot = 0;
 		var muzzle = Muzzle( out var direction );
 		if ( Spread > 0f ) direction = ( Rotation.LookAt( direction ) * Rotation.From( Game.Random.Float( -Spread, Spread ), Game.Random.Float( -Spread, Spread ), 0f ) ).Forward;
+		// Heard by soldiers near and far when a player fires it (a crew's fight is on the radio already)
+		if ( drive.Driver is { } player && player.IsValid() ) FoxPerception.Gunshot( Scene, muzzle, player.GameObject, suppressed: false );
 		if ( !string.IsNullOrEmpty( MuzzleFlash ) ) MgsvEffects.Broadcast( MuzzleFlash, muzzle, Rotation.LookAt( direction ) );
 		bool levelled = level > 0 && ChargeShotEvents.Count > 0;
 		if ( level > 0 ) ChargeShot( muzzle, level );

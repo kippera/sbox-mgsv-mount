@@ -101,7 +101,8 @@ public sealed partial class MgsvSoldier
 		// His gun's own flash and gunshot where the round leaves, and a ricochet off metal
 		GunFired( muzzle, direction );
 		Effects.MgsvEffects.RicochetIfMetal( trace );
-		EmitStimulus( StimulusKinds.Gunshot, 3000f, 1.5f );
+		if ( SoldierArms.IsSuppressed( gunSound ) ) FoxPerception.Gunshot( Scene, WorldPosition, GameObject, suppressed: true );
+		else EmitStimulus( StimulusKinds.Gunshot, 3000f, 1.5f );
 
 		if ( !trace.Hit || !trace.GameObject.IsValid() ) return;
 		var damageable = trace.GameObject.GetComponentInParent<Component.IDamageable>();

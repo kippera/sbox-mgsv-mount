@@ -238,7 +238,7 @@ a pop at the loop).
 Soldiers behave like MGSV guards (stage 3b, built 2026-12-19, not yet seen in s&box). Every armed soldier (213 TPP and 6 GZ
 characters, the ones with the rifle idle) spawns from the NPCs page as an MGSV soldier: he sees by the game's own
 four sight cones (read from TPP's `Soldier2ParameterTables.lua`), fills a notice meter, hears footsteps, gunshots and
-things landing by the game's hearing ranges, and checks out what he noticed. Plan and sources: `docs/STAGE3B_RESEARCH.md`.
+things landing by the game's hearing ranges (a shot 160 m; a suppressed one 15 m, our pick), and checks out what he noticed. Plan and sources: `docs/STAGE3B_RESEARCH.md`.
 
 Soldiers animate through a graph built at run time (`soldier.ag` below the model, `Code/Resource/SoldierGraphLoader.cs`,
 a spike built 2026-12-19): standing, walking and running blend by speed, stances cross-fade (0.3 s) and the notice start

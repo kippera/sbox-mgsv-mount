@@ -165,7 +165,7 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 		if ( total <= 0f ) foreach ( var w in Wheels ) w.Drive = 1f / Math.Max( Wheels.Count, 1 );
 	}
 
-	PlayerController Driver => Seat.IsValid() ? Seat.GetOccupant() : null;
+	internal PlayerController Driver => Seat.IsValid() ? Seat.GetOccupant() : null;
 
 	public bool Disabled => GetComponent<MgsvVehicle>() is { Wrecked: true };
 

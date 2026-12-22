@@ -87,8 +87,28 @@ public static class FoxPerception
 		return "m";
 	}
 
-	/// <summary>The game's class for something on the engine's stimulus bus: a gunshot is "ll" (160 m), anything else "l" (30 m).</summary>
-	public static string StimulusNoise( Stimulus stimulus ) => stimulus.Kind == StimulusKinds.Gunshot ? "ll" : "l";
+	/// <summary>
+	/// The game's class for something on the engine's stimulus bus: a gunshot is "ll" (160 m), one that doesn't carry (a
+	/// suppressed one, <see cref="Gunshot"/>) "m" (15 m), anything else "l" (30 m).
+	/// </summary>
+	public static string StimulusNoise( Stimulus stimulus ) =>
+		stimulus.Kind != StimulusKinds.Gunshot ? "l" : stimulus.Radius <= SuppressedCarries * SoldierSettings.Metre + 1f ? "m" : "ll";
+
+	/// <summary>
+	/// How far a shot is heard by NPCs, metres: the game's "ll" class, and for a suppressed one its "m" (a sprint's
+	/// footsteps). Which class the game gives a suppressed shot is in its C++, so "m" is a guess.
+	/// </summary>
+	const float ShotCarries = 160f, SuppressedCarries = 15f;
+
+	/// <summary>
+	/// Host: a shot of the mount's guns put on the stimulus bus, as the sandbox's own guns do with theirs (the engine's
+	/// weapon doesn't): every NPC in reach can hear it but <paramref name="shooter"/>.
+	/// </summary>
+	public static void Gunshot( Scene scene, Vector3 position, GameObject shooter, bool suppressed )
+	{
+		if ( !Networking.IsHost ) return;
+		scene?.GetSystem<NpcSystem>()?.EmitStimulus( StimulusKinds.Gunshot, position, shooter, ( suppressed ? SuppressedCarries : ShotCarries ) * SoldierSettings.Metre, 1.5f );
+	}
 
 	/// <summary>Turning the navigation mesh on only starts an empty one: build it from the world once, on the host.</summary>
 	public static void EnsureNavMesh( Scene scene )

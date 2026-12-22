@@ -569,7 +569,10 @@ public sealed class MgsvGun : BaseCombatWeapon
 	protected override void OnShootEffects( ShotEffect shot )
 	{
 		base.OnShootEffects( shot );
-		if ( shot.NoEvents || Application.IsDedicatedServer ) return;
+		if ( shot.NoEvents ) return;
+		if ( ( Owner?.GameObject ?? Attacker ) is { } shooter && shooter.IsValid() )
+			FoxPerception.Gunshot( Scene, shooter.WorldPosition, shooter, SoldierArms.IsSuppressed( SoundRoot ) );
+		if ( Application.IsDedicatedServer ) return;
 		var muzzle = GetMuzzleTransform();
 		// The flame along the shot: through the owner's own eyes, where he looks (a shot into the sky hits nothing to aim at);
 		// else the way the engine says the shot went

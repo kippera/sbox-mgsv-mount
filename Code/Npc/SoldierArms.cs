@@ -156,7 +156,8 @@ public static class SoldierArms
 	/// "_active" for handguns and the like (whichever the bank has); 0 when neither. A suppressed gun's root ends in
 	/// "_sup" ("sfx_w_e_ar01_sup_active"); where the banks have no such shot, the plain one.
 	/// </summary>
-	static bool IsSuppressed( string root ) => root.EndsWith( Formats.WeaponTables.SuppressedSound, StringComparison.Ordinal );
+	/// <summary>Whether a sound root is a suppressed gun's ("ar00_sup").</summary>
+	internal static bool IsSuppressed( string root ) => root is not null && root.EndsWith( Formats.WeaponTables.SuppressedSound, StringComparison.Ordinal );
 
 	/// <summary>How far a shot carries, metres (a guess: the banks' own distances aren't read).</summary>
 	const float ShotCarries = 200f, SuppressedCarries = 60f;
