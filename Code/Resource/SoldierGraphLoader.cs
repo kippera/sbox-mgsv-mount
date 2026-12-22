@@ -234,7 +234,9 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 		var roles = MotionRoles.OneShots.Concat( MotionRoles.ActionLoops ).Where( clips.ContainsKey ).ToArray();
 		var action = builder.IdParameter( "action", new[] { "none" }.Concat( roles ).ToArray() );
 		var acting = builder.BoolParameter( "acting" );
-		var stance = builder.IdParameter( "stance", "relaxed", "alert", "check", "check_alt", "crouch", "cover" );
+		// Sitting in a vehicle: a stance for each seated loop his set has
+		var seated = MotionRoles.Seated.Where( clips.ContainsKey ).ToArray();
+		var stance = builder.IdParameter( "stance", new[] { "relaxed", "alert", "check", "check_alt", "crouch", "cover" }.Concat( seated ).ToArray() );
 		
 		GraphBuilder.Node Loop( string role, string fallback = null ) =>
 			builder.Clip( clips.GetValueOrDefault( role ) ?? clips.GetValueOrDefault( fallback ?? MotionRoles.Idle ) ?? clips[MotionRoles.Idle],
@@ -272,6 +274,18 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 		foreach ( var (from, _) in named )
 			foreach ( var (to, id) in named )
 				if ( from != to ) stances.AddTransition( from, to, builder.IdCompare( stance, id ), fade );
+		// Into and out of a seat at once: he's moved there, not walking
+		var snap = new GraphBuilder.TransitionSettings { Duration = 0.05f };
+		foreach ( var role in seated )
+		{
+			var sit = stances.AddState( Loop( role ) );
+			var chosen = builder.IdCompare( stance, role );
+			foreach ( var (standing, id) in named )
+			{
+				stances.AddTransition( standing, sit, chosen, snap );
+				stances.AddTransition( sit, standing, builder.IdCompare( stance, id ), snap );
+			}
+		}
 
 		GraphBuilder.Node output = stances;
 

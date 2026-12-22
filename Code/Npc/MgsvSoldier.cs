@@ -293,13 +293,14 @@ public sealed partial class MgsvSoldier : BaseNpc
 		UpdateCrouch();
 		UpdateOutfit();
 		UpdateGun();
-		UpdateHitboxes();
+		UpdateSeatedLook();
+		if ( unseen is null ) UpdateHitboxes();
 		if ( !IsProxy )
 		{
 			UpdateGaze();
-			if ( !Reacting ) UpdateFacing();
+			if ( !Reacting && !IsSeated ) UpdateFacing();
 		}
-		Animate();
+		if ( unseen is null ) Animate();
 		FollowSequence();
 		UpdateCigar();
 		if ( SoldierSettings.Debug ) DrawDebug();
@@ -415,6 +416,9 @@ public sealed partial class MgsvSoldier : BaseNpc
 			oneShotStarted = false;
 		}
 		if ( oneShot is not null && sinceAction >= oneShotLength ) oneShot = null;
+		// Sitting: his seat's loop, with nothing played over it (they're all standing or crouched)
+		var sitting = SeatedMotion();
+		if ( sitting is not null ) oneShot = null;
 		bool still = smoothedSpeed < 12f;
 		// Crouched and moving: the crouched walk where his set has it, else he stands to move
 		bool crouchedPose = Crouched && ( still || HasSequenceSafe( MotionRoles.CrouchWalk ) );
@@ -426,8 +430,8 @@ public sealed partial class MgsvSoldier : BaseNpc
 		{
 			var parameters = Renderer.Animation.Parameters;
 			parameters.Set( "speed", smoothedSpeed );
-			AnimateGaze( parameters, crouchedPose, oneShot is not null );
-			parameters.Set( "stance", crouchedPose ? ( InCover ? "cover" : "crouch" )
+			AnimateGaze( parameters, crouchedPose || sitting is not null, oneShot is not null );
+			parameters.Set( "stance", sitting is not null ? ( sitting == MotionRoles.CrouchIdle ? "crouch" : sitting ) : crouchedPose ? ( InCover ? "cover" : "crouch" )
 				: Checking ? ( CheckingRight ? "check_alt" : "check" ) : OnCaution ? "check"
 				: Awareness == SoldierAwareness.Relaxed && Phase == SoldierPhase.Sneak ? "relaxed" : "alert" );
 			parameters.Set( "action", oneShot ?? "none" );
@@ -444,7 +448,8 @@ public sealed partial class MgsvSoldier : BaseNpc
 		}
 
 		string motion;
-		if ( speed > ( WalkSpeed + RunSpeed ) * 0.5f ) motion = MotionRoles.Run;
+		if ( sitting is not null ) motion = sitting;
+		else if ( speed > ( WalkSpeed + RunSpeed ) * 0.5f ) motion = MotionRoles.Run;
 		else if ( speed > 5f && crouchedPose ) motion = MotionRoles.CrouchWalk;
 		else if ( speed > 5f ) motion = Awareness == SoldierAwareness.Relaxed && Phase == SoldierPhase.Sneak ? MotionRoles.Walk : MotionRoles.CautionWalk;
 		else if ( Crouched ) motion = InCover && HasSequence( MotionRoles.CoverIdle ) ? MotionRoles.CoverIdle : MotionRoles.CrouchIdle;

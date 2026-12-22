@@ -411,11 +411,12 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 
 	/// <summary>
 	/// Host: a soldier flying a helicopter: up to <see cref="HoverHeight"/> over the ground (and over what's in his way) and
-	/// hovering there; whom he or his gunner has spotted, or where they're hunting them, he turns to and flies at, stopping
-	/// <see cref="FlyKeep"/> off with the nose on them. Sets the stick; returns the climb.
+	/// roaming round where he took off (<see cref="Roam"/>); whom he or his gunner has spotted, or where they're hunting them,
+	/// he turns to and flies at, stopping <see cref="FlyKeep"/> off with the nose on them. Sets the stick; returns the climb.
 	/// </summary>
 	float CrewFly( PhysicsBody physics )
 	{
+		flyHome ??= WorldPosition;
 		var facing = Rotation.FromYaw( WorldRotation.Yaw() );
 		float ahead = physics.Velocity.Dot( facing.Forward );
 		SceneTraceResult Probe( Vector3 from, Vector3 to ) => Scene.Trace.Ray( from, to ).IgnoreGameObjectHierarchy( GameObject )
@@ -441,11 +442,55 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 			float bearing = MathF.Atan2( local.y, local.x ).RadianToDegree(), past = local.Length - FlyKeep;
 			inSteer = Math.Clamp( bearing / 30f, -1f, 1f );
 			if ( MathF.Abs( bearing ) < 40f && MathF.Abs( past ) > 5f * Metre ) wantSpeed = Math.Clamp( past * 0.35f, -6f * Metre, CrewAirspeed );
+			roamTo = null;
+		}
+		else if ( flight.Airborne && climb < 0.5f && Roam() is { } place )
+		{
+			// Easy: slower than after someone, and slower still through a turn
+			var local = facing.Inverse * ( place - WorldPosition ).WithZ( 0f );
+			float bearing = MathF.Atan2( local.y, local.x ).RadianToDegree();
+			inSteer = Math.Clamp( bearing / 45f, -0.6f, 0.6f );
+			wantSpeed = MathF.Abs( bearing ) > 60f ? 0f : Math.Clamp( local.Length * 0.35f, 2f * Metre, RoamAirspeed ) * ( 1f - MathF.Abs( bearing ) / 90f );
 		}
 		if ( blocked ) wantSpeed = MathF.Min( wantSpeed, 0f );
 		// Leaning to reach that speed, and against any drift when hovering
 		inThrottle = Math.Clamp( ( wantSpeed - ahead ) / ( 8f * Metre ), -1f, 1f );
 		return climb;
+	}
+
+	/// <summary>How far from where he took off a soldier roams in a helicopter (units), and how fast.</summary>
+	const float RoamRadius = 90f * Metre, RoamAirspeed = 12f * Metre;
+	Vector3? flyHome, roamTo;
+	TimeUntil roamWait, roamUntil;
+
+	/// <summary>
+	/// Host: where a soldier with nobody to hunt flies next: one place after another round where he took off, each with
+	/// ground under it and nothing between, hovering a few seconds at each. Null while he hovers.
+	/// </summary>
+	Vector3? Roam()
+	{
+		if ( roamTo is { } to )
+		{
+			if ( ( to - WorldPosition ).WithZ( 0f ).Length > 8f * Metre && roamUntil > 0f ) return to;
+			roamTo = null;
+			roamWait = Game.Random.Float( 2f, 6f );
+		}
+		if ( roamWait > 0f || flyHome is not { } home ) return null;
+		// None open this time (he's among tall buildings): he looks again in a second
+		roamWait = 1f;
+		for ( int i = 0; i < 8; i++ )
+		{
+			var place = home + Rotation.FromYaw( Game.Random.Float( 0f, 360f ) ).Forward * RoamRadius * MathF.Sqrt( Game.Random.Float( 0.05f, 1f ) );
+			place = place.WithZ( WorldPosition.z );
+			if ( ( place - WorldPosition ).Length < 25f * Metre ) continue;
+			SceneTraceResult Probe( Vector3 from, Vector3 end ) => Scene.Trace.Ray( from, end ).IgnoreGameObjectHierarchy( GameObject )
+				.WithoutTags( "trigger", "player", "ragdoll", "debris", "npc" ).Run();
+			if ( Probe( WorldPosition + Vector3.Up * 2f * Metre, place + Vector3.Up * 2f * Metre ).Hit || !Probe( place, place + Vector3.Down * 300f * Metre ).Hit ) continue;
+			roamTo = place;
+			roamUntil = 30f;
+			return place;
+		}
+		return null;
 	}
 
 	/// <summary>Host: where the soldier in this seat has someone, or is hunting them; null when he's after nobody.</summary>

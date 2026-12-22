@@ -304,6 +304,8 @@ internal sealed class VehiclePrefab( VehicleDef def, string modelPath ) : Resour
 		life.BrokenSmokePoint = Point( rig, broken, bounds );
 		life.CrewKind = def.Id.StartsWith( "east", StringComparison.OrdinalIgnoreCase ) ? "svs0" : "pfs0";
 		life.CrewSight = Open( def ) ? "vehicle" : "armoredVehicle";
+		life.DriverPose = def.Id.EndsWith( "_trc", StringComparison.OrdinalIgnoreCase ) ? MotionRoles.SitTruck : MotionRoles.SitDrive;
+		life.HidesCrew = !Open( def );
 		life.Crewed = Crewed;
 	}
 

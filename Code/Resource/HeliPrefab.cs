@@ -306,6 +306,8 @@ internal sealed class HeliPrefab( VehicleDef def, string modelPath ) : ResourceL
 		// The Krokodil comes with a Soviet gunner; the Pequod is the Diamond Dogs', crewed by nobody here
 		life.CrewKind = uth ? null : "svs0";
 		life.CrewSight = "armoredVehicle";
+		// The Krokodil's body has its two pilots modelled in the cockpit
+		life.HidesCrew = !uth;
 		life.Crewed = Crewed;
 	}
 

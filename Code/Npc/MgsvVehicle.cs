@@ -47,6 +47,14 @@ public sealed class MgsvVehicle : Component, Component.IDamageable
 	[Property, Group( "MGSV" )] public string CrewKind { get; set; }
 	/// <summary>The game's sight set its crew sees by (Soldier2ParameterTables: vehicle, armoredVehicle, walkerGear).</summary>
 	[Property, Group( "MGSV" )] public string CrewSight { get; set; }
+	/// <summary>How its driver sits (<see cref="Formats.MotionRoles.Seated"/>); the others as a passenger.</summary>
+	[Property, Group( "MGSV" )] public string DriverPose { get; set; }
+	/// <summary>Its soldiers aren't seen in it: closed in (a tank, an APC), or its body has its crew modelled (the Krokodil).</summary>
+	[Property, Group( "MGSV" )] public bool HidesCrew { get; set; }
+
+	/// <summary>How a soldier sits in this chair, or null for a passenger's way.</summary>
+	internal string PoseOf( BaseChair chair ) => chair.IsValid() && GetComponent<MgsvVehicleDrive>()?.Seat == chair ? DriverPose : null;
+
 	/// <summary>
 	/// An NPC (the NPCs page's entry): it always comes with its whole crew, whatever <see cref="CrewSetting"/> says, and
 	/// taken away whole, those still aboard go with it.

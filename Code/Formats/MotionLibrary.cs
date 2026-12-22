@@ -130,6 +130,7 @@ namespace FoxEngine.Formats
 			if ( reference.IsRange ) Cut( clip, reference.RangeStart, reference.RangeEnd );
 			if ( reference.FaceForward ) FaceForward( geometry, clip );
 			if ( reference.HeldFrame >= 0 ) Hold( clip, reference.HeldFrame );
+			if ( reference.SeatAt is { } seat ) FromSeat( geometry, clip, seat, reference.SeatPitch );
 			// Hovering and hanging creatures: stand the first frame on the floor the character was spawned on. Not the
 			// Mimic's buried clips: their body belongs under the floor, with only the lure showing
 			if ( animal && !reference.AsAuthored ) CharacterPose.LiftAboveFloor( geometry, clip );
@@ -139,6 +140,22 @@ namespace FoxEngine.Formats
 			clip.Sounds = MotionEvents.Fit( sounds, clip.FrameCount, reference.RangeStart, reference.RangeEnd, reference.HeldFrame >= 0 );
 			foreach ( var sound in clip.Sounds ) sound.Bone = MotionEvents.BoneFor( sound.Locator, sound.AnimEvent, geometry );
 			return clip;
+		}
+
+		/// <summary>Moves the clip's roots into the frame of a seat at <paramref name="seat"/> (Fox metres) leaning forward by <paramref name="pitch"/> degrees.</summary>
+		static void FromSeat( CharacterGeometry geometry, AnimationClip clip, System.Numerics.Vector3 seat, float pitch )
+		{
+			var turn = System.Numerics.Quaternion.CreateFromAxisAngle( System.Numerics.Vector3.UnitX, -pitch * MathF.PI / 180f );
+			// Roots are stored without the ground lift they're placed with: it turns about the seat too
+			var lift = System.Numerics.Vector3.UnitY * ( geometry.GroundOffset / FmdlCoordinates.Scale );
+			foreach ( var bone in geometry.Bones )
+			{
+				if ( bone.Parent >= 0 || !clip.Tracks.TryGetValue( bone.NameHash, out var track ) ) continue;
+				if ( track.Positions != null )
+					for ( int f = 0; f < track.Positions.Length; f++ ) track.Positions[f] = System.Numerics.Vector3.Transform( track.Positions[f] + lift - seat, turn ) - lift;
+				if ( track.Rotations != null )
+					for ( int f = 0; f < track.Rotations.Length; f++ ) track.Rotations[f] = System.Numerics.Quaternion.Normalize( turn * track.Rotations[f] );
+			}
 		}
 
 		/// <summary>

@@ -47,7 +47,8 @@ public sealed partial class MgsvSoldier
 			if ( string.IsNullOrEmpty( Gun ) ) Gun = SoldierArms.Pick( Renderer.Model.ResourcePath, Faction == Factions.Ally );
 		}
 		if ( Gun != gunBuilt ) BuildGun( Gun );
-		bool show = SoldierArms.Show && !Application.IsDedicatedServer;
+		// Put away while he sits: his hands are on the controls
+		bool show = SoldierArms.Show && !Application.IsDedicatedServer && !IsSeated;
 		if ( gunObject.IsValid() && gunShown != show ) gunObject.Enabled = gunShown = show;
 	}
 
@@ -77,7 +78,7 @@ public sealed partial class MgsvSoldier
 		gunObject.SetParent( GameObject, false );
 		gunRenderer = gunObject.AddComponent<ModelRenderer>();
 		gunRenderer.Model = model;
-		gunShown = SoldierArms.Show && !Application.IsDedicatedServer;
+		gunShown = SoldierArms.Show && !Application.IsDedicatedServer && !IsSeated;
 		gunObject.Enabled = gunShown;
 		PlaceGun();
 	}

@@ -280,6 +280,16 @@ namespace FoxEngine.Formats
 			CrouchHitFront, CrouchHitBack, CrouchHitArmL, CrouchHitArmR, CrouchHitLeg, KnockdownFront, KnockdownBack, Down, DownBack, GetUp, GetUpBack,
 		};
 
+		/// <summary>
+		/// Sitting in a vehicle (stage 6), loops: at a 4WD's wheel, beside its driver (any other seat too), at a truck's wheel,
+		/// and piloting a Walker Gear. Baked from the mount's seats (<see cref="MotionClipRef.SeatAt"/>). The game has none for
+		/// tanks, APCs and helicopters: nobody is seen in those.
+		/// </summary>
+		public const string SitDrive = "sit_drive", SitRide = "sit_ride", SitTruck = "sit_truck", SitWalker = "sit_walker";
+
+		/// <summary>Every seated loop.</summary>
+		public static readonly string[] Seated = { SitDrive, SitRide, SitTruck, SitWalker };
+
 		/// <summary>Loops played on the one-shot layer for as long as the soldier says (the middle of a routine, lying out cold).</summary>
 		public static readonly string[] ActionLoops = { RoutineSmoke, RoutineShade, Down, DownBack };
 
@@ -350,6 +360,7 @@ namespace FoxEngine.Formats
 			HitFrontL, HitFrontR, HitBackL, HitBackR, HitArmL, HitArmR, HitLegL, HitLegR, HitSmall,
 			CrouchHitFront, CrouchHitBack, CrouchHitArmL, CrouchHitArmR, CrouchHitLeg, KnockdownFront, KnockdownBack, Down, DownBack, GetUp, GetUpBack,
 			Attack, Attack2, Lunge, Slam, Grab, GrabHold, Alarm, Lure, Emerge, EmergeEnd, Bury, LureUp, Attack3, GroundGrab,
+			SitDrive, SitRide, SitTruck, SitWalker,
 		};
 
 		/// <summary>Every role played once rather than looped.</summary>
@@ -492,6 +503,13 @@ namespace FoxEngine.Formats
 		/// clip: Shagohod's drive is a stretch of its rampage run (#5, frames 609-705, whose ends meet within 6 cm).
 		/// </summary>
 		public int RangeStart = -1, RangeEnd = -1;
+
+		/// <summary>
+		/// A seated clip's seat in the clip's space (Fox metres) and how far it leans forward (degrees): the clip is baked as
+		/// seen from there, so whoever plays it sits right with his origin on the seat. Null: baked as stored.
+		/// </summary>
+		public System.Numerics.Vector3? SeatAt;
+		public float SeatPitch;
 
 		/// <summary>True when only a stretch of the clip is baked (<see cref="RangeStart"/>).</summary>
 		public bool IsRange => RangeStart >= 0 && RangeEnd > RangeStart;
@@ -665,7 +683,17 @@ namespace FoxEngine.Formats
 				( MotionRoles.Down, "enet/enetasr/enetasr_s_swn_get_up_a", null ),
 				( MotionRoles.DownBack, "enet/enetasr/enetasr_s_swn_get_up_b", null ),
 				( MotionRoles.GetUp, "enet/enetasr/enetasr_s_swn_get_up_a", null ),
-				( MotionRoles.GetUpBack, "enet/enetasr/enetasr_s_swn_get_up_b", null ) );
+				( MotionRoles.GetUpBack, "enet/enetasr/enetasr_s_swn_get_up_b", null ),
+				// Vehicle crews (stage 6)
+				( MotionRoles.SitDrive, "enet/enetvcl/enetvcl_fl_idl", "soldier2/npc_human_common.mtar" ),
+				( MotionRoles.SitRide, "enet/enetvcl/enetvcl_fr_idl", null ),
+				( MotionRoles.SitTruck, "enet/enetsmt/enetsmt_fl_idl", "soldier2/npc_human_common.mtar" ),
+				( MotionRoles.SitWalker, "enet/enetwkg/enetwkg_s_idl", null ) );
+			// The car clips stand on the game's seat point (CNP_ppos_*), 4 in above the mount's seats; the walker's on the
+			// walker's own origin, its seat (CNP_ppos_a, 4 in lower) here in its idle, leaning 10 degrees (VEHICLES=1 prints it)
+			foreach ( var clip in byName["tpp_soldier"].Clips )
+				if ( clip.Role == MotionRoles.SitWalker ) { clip.SeatAt = new System.Numerics.Vector3( 0f, 1.4318f, -0.3234f ); clip.SeatPitch = 9.98f; }
+				else if ( Array.IndexOf( MotionRoles.Seated, clip.Role ) >= 0 ) clip.SeatAt = new System.Numerics.Vector3( 0f, -0.1016f, 0f );
 			Add( "tpp_unarmed", false, HumanRig, null, "player2/player2_resident.mtar",
 				"TPP player, no weapon (snapnon): stand and crouch idles, walk, run",
 				( MotionRoles.Idle, "snap/snapnon/snapnon_s_idl_l", null ),

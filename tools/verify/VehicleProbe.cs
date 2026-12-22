@@ -10,6 +10,9 @@ using FoxEngine.Formats;
 ///                       weapons (their bullet, attack and blast rows, a separate gun's model), attachments (their
 ///                       bones and points), effects, and the model's bones and connection points
 ///   VEHICLES_ONLY=text  only vehicles whose id contains the text
+///   VEHICLES_BODIES=dir each vehicle's body as OBJ (s&amp;box units, as the mount stands it; a walker in its idle's first frame)
+///                       with its seat points in &lt;id&gt;.txt, to put posed crew in (POSE=1 POSE_CLIP=core#sit_drive ...).
+///                       Never into the project
 /// </summary>
 public static class VehicleProbe
 {
@@ -332,6 +335,48 @@ public static class VehicleProbe
 				catch ( Exception e ) { Console.WriteLine( $"{game}: vehicles: horse clip {reference.Role}: {e.Message}" ); }
 			}
 		}
+		if ( Environment.GetEnvironmentVariable( "VEHICLES_BODIES" ) is { Length: > 0 } bodies )
+			foreach ( var def in vehicles.Concat( VehicleCatalog.Helicopters( Read ) ).Concat( walkers ) )
+			{
+				var variations = new FormVariationLibrary( index, packages );
+				variations.EnsureLoaded();
+				var recipe = new CharacterRecipe { Id = def.Id, Group = "Vehicles", Source = def.PartsFile, Rig = def.GameRig };
+				recipe.Models.Add( def.ModelFile );
+				var geometry = new CharacterBuilder( packages, variations, FmdlNames.CreateDefault() ).Build( recipe );
+				var idle = def.GameRig == null ? null : new MotionLibrary( Read, FoxGame.Tpp ).ClipsFor( recipe, geometry ).FirstOrDefault( c => c.Name == MotionRoles.Idle );
+				var pose = idle == null ? null : new CharacterPose( geometry, idle, CharacterPose.RootMotion.InPlace ).Model( 0 );
+				var skin = pose == null ? null : CharacterPose.Skin( geometry, pose ).Positions;
+				using ( var obj = new System.IO.StreamWriter( System.IO.Path.Combine( bodies, def.Id + ".obj" ) ) )
+				{
+					int first = 1;
+					for ( int b = 0; b < geometry.Batches.Count; b++ )
+					{
+						var batch = geometry.Batches[b];
+						if ( !batch.DrawnByDefault ) continue;
+						obj.WriteLine( $"o batch{b}" );
+						var at = skin?[b] ?? batch.Mesh.Positions;
+						foreach ( var v in at ) obj.WriteLine( FormattableString.Invariant( $"v {v.X} {v.Y} {v.Z}" ) );
+						for ( int i = 0; i + 2 < batch.Mesh.Indices.Count; i += 3 ) obj.WriteLine( $"f {first + batch.Mesh.Indices[i]} {first + batch.Mesh.Indices[i + 1]} {first + batch.Mesh.Indices[i + 2]}" );
+						first += at.Count;
+					}
+				}
+				var seats = def.ConnectFile != null && Read( def.ConnectFile ) is { } cnp ? ConnectPointFile.Read( cnp ).Points : new List<ConnectPoint>();
+				using ( var text = new System.IO.StreamWriter( System.IO.Path.Combine( bodies, def.Id + ".txt" ) ) )
+				{
+					text.WriteLine( FormattableString.Invariant( $"lift 0 0 {geometry.GroundOffset} 0" ) );
+					foreach ( var seat in seats.Where( c => c.Name.StartsWith( "CNP_ppos", StringComparison.OrdinalIgnoreCase ) || c.Name.StartsWith( "CNP_pos_", StringComparison.OrdinalIgnoreCase ) ) )
+					{
+						ulong parent = FmdlNames.Hash( seat.Parent ?? "" ) & 0xFFFFFFFFFFFFUL;
+						int bone = geometry.Bones.FindIndex( b => string.Equals( b.Name, seat.Parent, StringComparison.OrdinalIgnoreCase ) || ( b.NameHash & 0xFFFFFFFFFFFFUL ) == parent );
+						var offset = FmdlCoordinates.Position( seat.Translation );
+						var place = bone < 0 ? new Vector3( 0, 0, geometry.GroundOffset ) + offset
+							: pose == null ? geometry.Bones[bone].Position + offset : pose[bone].Position + Vector3.Transform( offset, pose[bone].Rotation );
+						float yaw = 2f * MathF.Atan2( seat.Rotation.Y, seat.Rotation.W ) * 180f / MathF.PI;
+						text.WriteLine( FormattableString.Invariant( $"{seat.Name} {place.X} {place.Y} {place.Z} {yaw}" ) );
+						if ( pose != null && bone >= 0 ) Console.WriteLine( $"{game}: vehicles: {def.Id} idle: {seat.Name} at {place}, turned {pose[bone].Rotation}" );
+					}
+				}
+			}
 		// VEHICLES_FIT=<id>: the body as VehicleLoader builds it (s&box units, raised to stand on its lowest point) against
 		// its collision boxes, wheels and seats, to see that the boxes wrap the body
 		if ( Environment.GetEnvironmentVariable( "VEHICLES_FIT" ) is { } fitId && vehicles.FirstOrDefault( v => v.Id == fitId ) is { } fit )

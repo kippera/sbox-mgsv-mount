@@ -245,6 +245,7 @@ internal sealed class WalkerPrefab( VehicleDef def, string modelPath ) : Resourc
 		// The enemy's comes with a Soviet pilot (mgsv_vehicle_crew); the D-Walker is the Diamond Dogs', crewed by nobody here
 		life.CrewKind = Buddy ? null : "svs0";
 		life.CrewSight = "walkerGear";
+		life.DriverPose = MotionRoles.SitWalker;
 		life.Crewed = Crewed;
 	}
 
