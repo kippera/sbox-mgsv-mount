@@ -165,6 +165,7 @@ static class MapProbe
 		CheckSearchlights( packages, map, placements, loaded, Expect );
 		failures += CheckGround( game, map, packages, placements, textures, loaded, out var patches, out var surroundings );
 		Console.WriteLine( $"     read and checked in {timer.ElapsedMilliseconds} ms" );
+		if ( map.Rainy ) CheckRoofs( map, placements, loaded, patches, Expect );
 		MapSoundProbe.Check( map, current, packages, strings, Expect );
 		if ( Env( "FMDL_OUT" ) is { } folder ) Draw( Path.Combine( folder, $"map_{map.Id}.ppm" ), map.Lighting, placements, loaded, patches, surroundings );
 		return failures;
@@ -307,6 +308,31 @@ static class MapProbe
 	static FileIndex current;
 
 	/// <summary>The map from above, lit from the north-west: highest surface wins. North up, one pixel per 0.5 m.</summary>
+	/// <summary>What the rain reaches: the picture of what is under the sky, by places known to be under a roof or not.</summary>
+	static void CheckRoofs( MapEntry map, MapPlacements placements, Dictionary<string, Loaded> loaded, List<TerrainPatch> patches, Action<bool, string> expect )
+	{
+		var land = patches.SelectMany( p => p.Positions ).ToList();
+		var min = land.Aggregate( Vector3.Min );
+		var size = land.Aggregate( Vector3.Max ) - min;
+		var timer = System.Diagnostics.Stopwatch.StartNew();
+		var roofs = new MapRoofs( min.X, min.Y, size.X, size.Y, 0.5f * FmdlCoordinates.Scale );
+		foreach ( var p in patches ) for ( int t = 0; t + 2 < p.Indices.Length; t += 3 ) roofs.Add( p.Positions[p.Indices[t]], p.Positions[p.Indices[t + 1]], p.Positions[p.Indices[t + 2]] );
+		var bare = (float[])roofs.Metres.Clone();
+		foreach ( var m in placements.Models )
+			if ( !m.Distant && loaded.TryGetValue( m.Model, out var l ) && l.Look.Stops != MapStops.People )
+				for ( int t = 0; t + 2 < l.Solid.Length; t += 3 ) roofs.Add( m.ToWorld( l.Solid[t] ), m.ToWorld( l.Solid[t + 1] ), m.ToWorld( l.Solid[t + 2] ) );
+		float Over( Vector3 fox ) => roofs.At( FmdlCoordinates.Position( fox ) ) - fox.Y;
+		float start = Over( map.Start ), boiler = Over( new Vector3( -136.5f, 24, -18 ) );
+		int holes = bare.Count( h => h == MapRoofs.Nothing );
+		expect( MathF.Abs( start ) < 1.5f && boiler > 2 && holes < bare.Length / 100,
+			$"rain: {roofs.Width}x{roofs.Height} squares in {timer.ElapsedMilliseconds} ms, {holes} of the land without ground, {bare.Zip( roofs.Metres ).Count( h => h.Second > h.First + 1 )} built over; above the start {start:0.0} m, above the boiler room's floor {boiler:0.0} m" );
+		if ( Env( "FMDL_OUT" ) is not { } folder ) return;
+		float low = bare.Where( h => h != MapRoofs.Nothing ).Min(), high = roofs.Metres.Max();
+		using var file = File.Create( Path.Combine( folder, "roofs.pgm" ) );
+		file.Write( System.Text.Encoding.ASCII.GetBytes( $"P5\n{roofs.Width} {roofs.Height}\n255\n" ) );
+		file.Write( roofs.Metres.Select( h => (byte)Math.Clamp( (h - low) / (high - low) * 255, 0, 255 ) ).ToArray() );
+	}
+
 	static void Draw( string path, MapLighting lighting, MapPlacements placements, Dictionary<string, Loaded> loaded, List<TerrainPatch> patches, TerrainPatch surroundings )
 	{
 		const float pixel = FmdlCoordinates.Scale / 2;

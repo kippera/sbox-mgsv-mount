@@ -192,7 +192,14 @@ Vehicles, guns and searchlights (each checked by the probe):
   100 streaks: `FxCameraFollowVectorNode` gives the box's place before the camera, `Unnamed_6120291d1c21` half its size (each streak comes
   back at the other side), then speed (40-50 m/s down) and size. Its texture is a map of slopes, not a picture: the game bends the
   background by it; here the slope is how clear the streak is. `WindParameter` has the wind (8.2, 0, 5.7 m/s).
-- `TppRainFilter` (wet surfaces) and `TppWaterDropsOnCameraLens` are not used. Traps stop rain and thunder under tarps; here a look upwards does.
+- `TppRainFilter` wets the finished picture: roughness times 0.48 where above 0.2, floors by a picture of splashes repeating every
+  1.5 m, walls at a quarter, gone between 140 and 170 m. `TppRainFilterInterrupt` keeps it off 62 flat places under roofs (a
+  matrix and a mask each). Here the surface shader does it, and the level's collision seen from above says what is dry.
+- `TppWeatherThunder` is with the night's sky (`gntn_nightRain_sky.fox2`, in the mission's package): probability 0.5, a light of
+  300,000 lumens for 0.3 to 0.6 s, and three effects by strength (from 1, 0.5 and 0.3), which hold nothing but a sound each. The
+  strongest one's event has no actions, so it is silent; the other goes on for ever, one recording at random pitches. How often
+  the probability is rolled isn't known. Four traps have `ThunderLightning` with a power of 5, not used.
+- `TppWaterDropsOnCameraLens` is not used. Traps switch the rain filter under tarps; here a look upwards does.
 
 ## The s&box side
 

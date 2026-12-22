@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 
 namespace FoxEngine.Formats
 {
@@ -30,6 +31,9 @@ namespace FoxEngine.Formats
 
 		/// <summary>The rain falling round the camera, the splashes it makes, and the spray blown past; null when it is dry.</summary>
 		public string Rain, Splash, Spray;
+
+		/// <summary>The lightning of its storm; null without one.</summary>
+		public MapThunder Thunder;
 		public readonly List<string> Problems = new List<string>();
 
 		/// <summary>Haze hundreds of metres across for a far camera: here it would be a flat sheet in one's face.</summary>
@@ -59,6 +63,15 @@ namespace FoxEngine.Formats
 					result.Splash = VfxCatalog.NameOf( set.FirstOfClass( "TppFloorRainSplashData" )?.GetString( "vfxFile" ) );
 				}
 			foreach ( var set in sets )
+				if ( set.FirstOfClass( "TppWeatherThunder" ) is { } thunder && thunder.GetValue( "enable", true ) )
+					result.Thunder = new MapThunder
+					{
+						Probability = Math.Clamp( thunder.GetValue( "probability", 0.5f ), 0, 1 ),
+						Shortest = thunder.GetValue( "spotLightLifeMin", 0.3f ), Longest = thunder.GetValue( "spotLightLifeMax", 0.6f ),
+						Strong = thunder.GetValue( "fxThresholdStrong", 1f ), Normal = thunder.GetValue( "fxThresholdNormal", 0.5f ), Weak = thunder.GetValue( "fxThresholdWeak", 0.3f ),
+						Effects = new[] { "vfxFileStrong", "vfxFileNormal", "vfxFileWeak" }.Select( p => VfxCatalog.NameOf( thunder.GetString( p ) ) ).Where( n => n != null ).Distinct().ToArray(),
+					};
+			foreach ( var set in sets )
 				foreach ( var entity in set.OfClass( "FxLocatorData" ) ) result.Add( entity, map.Lighting.Night );
 			return result;
 		}
@@ -72,6 +85,15 @@ namespace FoxEngine.Formats
 			if ( !Matrix4x4.Decompose( m, out _, out var turn, out var place ) ) return;
 			Placed.Add( new MapEffect { Name = name, Position = FmdlCoordinates.Position( place ), Rotation = new Quaternion( turn.Z, turn.X, turn.Y, turn.W ), Glare = glare } );
 		}
+	}
+
+	/// <summary>A storm's lightning (TppWeatherThunder): how likely, seconds a flash lasts, and how strong one must be for which thunder.</summary>
+	public sealed class MapThunder
+	{
+		public float Probability, Shortest, Longest, Strong, Normal, Weak;
+
+		/// <summary>Effects with nothing to see: each names the sound of a thunder (the strongest one's is empty in the banks).</summary>
+		public string[] Effects = Array.Empty<string>();
 	}
 
 	/// <summary>

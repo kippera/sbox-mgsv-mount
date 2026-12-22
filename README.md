@@ -917,7 +917,7 @@ Stage 4, started 2026-12-22. First seen in s&box that day with one ground tile o
 heaped at the map's middle (positions read as zero, see the research notes); fixed since. Then with things breaking without
 effects, the gate silent until it had shut and no soldiers. Since then seen working there: the soldiers appear, the lamps are on
 at night, locks can be picked and soldiers open doors. Checked offline only: effects and pieces of what breaks, the gate's sound,
-the power switch, the vehicles, the guns, the searchlights, the background sound, the placed effects and the rain. See `docs/STAGE4_MAPS_RESEARCH.md`.
+the power switch, the vehicles, the guns, the searchlights, the background sound, the placed effects, the rain, the wet surfaces and the lightning. See `docs/STAGE4_MAPS_RESEARCH.md`.
 
 - **Camp Omega** (`mount://mgsvgz/maps/camp_omega.scene`) is on the maps page under Ground Zeroes: the whole camp at once,
   at two in the afternoon under cloud. You start on the cliffs where the main mission does.
@@ -972,19 +972,27 @@ the power switch, the vehicles, the guns, the searchlights, the background sound
 - **Background sound** (`MapAmbience`, `AmbientEvent`, `WwiseNodes`, `MgsvMapAmbience`): the level's wind and sea, by night its rain,
   the ground one stands on (mud, concrete, tents, by the game's 8 m grid), the 48 indoor areas, and what hums, drips and flaps at
   121 places by day and 218 by night, from Ground Zeroes' banks with their volumes, pitches, distances and pauses. Indoors the
-  outside grows quieter and duller. How the wind changes is ours; 13 layers of wind noise that Wwise makes itself, lightning
-  and echoes are left out. `mgsv_map_ambience` sets how loud (0 none, saved).
+  outside grows quieter and duller. How the wind changes is ours; 13 layers of wind noise that Wwise makes itself and echoes
+  are left out. `mgsv_map_ambience` sets how loud (0 none, saved).
 - **Effects and rain** (`MapEffects`, `RainLayer`, `MgsvMapEffects`): the camp's own, from Ground Zeroes: smoke and splashing water by
   day, and by night water running off roofs, sparks and the glare of lamps, which goes out with the lamp. The nearest 24 within
   40 m play. The night's rain is the game's 600 streaks in six boxes ahead of the camera, with its splashes and spray; it falls only
   where nothing is overhead (looked for every half metre). How clear a streak is is ours: `mgsv_map_rain` sets it (0 none), and
   `mgsv_map_effects 0` turns the placed effects off (both saved). In it soldiers hear and see as with `mgsv_ai_weather rain`.
-  Left out: haze hundreds of metres wide, wet surfaces and drops on the lens.
+  Left out: haze hundreds of metres wide and drops on the lens.
+- **Wet surfaces** (`Assets/shaders/fox_wet.slang`, `MapRoofs`): by night everything of the level that the sky is over is darker
+  and glossier, walls a quarter as much, with standing water on flat ground and rings where drops fall in it. What a roof is over
+  stays dry, from a picture of the level's solid things from above (half a metre a square). How much smoother rain makes a surface
+  and how far off it is seen are the game's; the darkening, the puddles' places and the rings are ours. People, vehicles
+  and guns stay dry, and so does the floor below anything that breaks or opens.
+- **Lightning** (`MapThunder`, `MgsvMapLightning`): the sky, the moon's light and the light from all round flare up for the game's
+  0.3 to 0.6 seconds, every 20 seconds or so, with the game's thunder after the stronger ones, sooner the brighter they were. How often,
+  how bright and from where are ours, and each player sees their own. `mgsv_map_lightning` sets how bright (0 none and no thunder, saved).
 - In a session the host decides what breaks, which doors are open and what the soldiers do; `MgsvMapState` tells everyone, also those who join later. Loose pieces
   fall on each machine by itself and go after about 12 seconds.
 - **Sun, sky, haze and sea** (`MapScene`, `MgsvMapEnvironment`): the sun where it stood at that hour, the game's cloud
   picture, its haze, and the engine's sea at the game's height. The overall brightness is picked by hand.
-- **Missing so far:** barricades, cones and signs, lightning, wet surfaces,
+- **Missing so far:** barricades, cones and signs,
   decals, grass and bushes, and the invisible walls: you can leave the camp and walk off the edge.
 
 ### Metal Gear Survive

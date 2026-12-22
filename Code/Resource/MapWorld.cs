@@ -59,6 +59,14 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 			return mesh;
 		}
 
+		/// <summary>Hands over every triangle.</summary>
+		public void Each( Action<System.Numerics.Vector3, System.Numerics.Vector3, System.Numerics.Vector3> take )
+		{
+			static System.Numerics.Vector3 Plain( Vector3 v ) => new( v.x, v.y, v.z );
+			foreach ( var (points, indices, _) in squares.Values )
+				for ( int i = 0; i + 2 < indices.Count; i += 3 ) take( Plain( points[(int)indices[i]] ), Plain( points[(int)indices[i + 1]] ), Plain( points[(int)indices[i + 2]] ) );
+		}
+
 		public PhysicsGroupDescription Create( string name, List<Surface> surfaces )
 		{
 			var body = new PhysicsBodyBuilder { Surface = surfaces[0], Mass = 1000 };
@@ -117,6 +125,7 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 		var world = new GameObject( false, "World" ) { Parent = root, NetworkMode = NetworkMode.Never, IsStatic = true };
 		world.Tags.Add( "world" );
 		SurfaceIndex( "default" );
+		if ( map.Rainy && ground is not null ) StartRain( ground );
 		if ( ground is not null ) AddGround( MapScene.Child( world, "Ground" ), ground, placements );
 		AddModels( MapScene.Child( world, "Models" ), placements );
 		AddCollider( world, "Solid", solid );
@@ -125,12 +134,46 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 		// And the other way round: nothing moving bumps into "noclip", and paths don't go round it
 		AddCollider( world, "Signs", shotsOnly, "noclip", "nonav" );
 		world.Enabled = true;
+		FinishRain();
 
 		var things = new GameObject( false, "Fixtures" ) { Parent = root, NetworkMode = NetworkMode.Never };
 		things.Tags.Add( "world" );
 		AddFixtures( things, placements );
 		things.Enabled = true;
 		Problems.AddRange( placements.Problems );
+	}
+
+	// ---- Rain ----
+
+	/// <summary>Inches across a square of the picture of what the sky is over.</summary>
+	const float RoofSquare = 0.5f * FmdlCoordinates.Scale;
+
+	RainOnMap rain;
+	MapRoofs roofs;
+	Texture roofPicture;
+
+	/// <summary>The materials want the picture before what goes in it is known: it starts empty.</summary>
+	void StartRain( TerrainMesh ground )
+	{
+		var points = new List<Vector3>();
+		for ( int row = 0; row < ground.Rows; row++ )
+			for ( int column = 0; column < ground.Columns; column++ )
+				foreach ( var patch in ground.Patches( column, row ) ) points.AddRange( patch.Positions.Select( ToEngine ) );
+		if ( points.Count == 0 ) return;
+		var land = BBox.FromPoints( points );
+		roofs = new MapRoofs( land.Mins.x, land.Mins.y, land.Size.x, land.Size.y, RoofSquare );
+		roofPicture = Texture.Create( roofs.Width, roofs.Height, ImageFormat.R16F ).WithDynamicUsage().WithData( roofs.Halves() ).Finish();
+		rain = new RainOnMap( roofPicture, new Vector4( roofs.X, roofs.Y, 1f / (roofs.Width * roofs.Cell), 1f / (roofs.Height * roofs.Cell) ) );
+	}
+
+	void FinishRain()
+	{
+		if ( roofs is null ) return;
+		solid.Each( roofs.Add );
+		// Awnings and the like, too
+		shotsOnly.Each( roofs.Add );
+		roofPicture.Update( roofs.Halves() );
+		roofs = null;
 	}
 
 	void AddCollider( GameObject world, string name, Collision collision, params string[] tags )
@@ -183,7 +226,7 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 				var piece = MakePiece( part.Batch );
 				foreach ( var copy in copies ) piece.Places.Add( new Transform( ToEngine( copy.Position ), ToEngine( copy.Rotation ) ) { Scale = ToEngine( copy.Scale ) } );
 				triangles += piece.Indices.Count / 3 * piece.Places.Count;
-				var material = host.GetMaterial( part.Batch.Surface, model.Package, Problems );
+				var material = host.GetMaterial( part.Batch.Surface, model.Package, Problems, first.Distant ? null : rain );
 				bool shadow = part.Shadow && !first.Distant;
 				if ( part.Batch.Surface.Blend is PropBlend.Translucent or PropBlend.Additive )
 				{
@@ -379,7 +422,7 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 		foreach ( var (batch, package) in batches )
 		{
 			var piece = MakePiece( batch );
-			var mesh = new Mesh( host.GetMaterial( batch.Surface, package, Problems ) );
+			var mesh = new Mesh( host.GetMaterial( batch.Surface, package, Problems, rain ) );
 			mesh.CreateVertexBuffer<Vertex>( piece.Vertices.Length, piece.Vertices );
 			mesh.CreateIndexBuffer( piece.Indices.Count, piece.Indices );
 			mesh.Bounds = piece.Bounds;
@@ -588,7 +631,7 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 				foreach ( var patch in ground.Patches( column, row ) )
 				{
 					var key = string.Join( ",", patch.Materials );
-					if ( !looks.TryGetValue( key, out var look ) ) looks[key] = look = GroundLook( patch.Materials.Select( id => GroundTextures( placements, id ) ).ToList() );
+					if ( !looks.TryGetValue( key, out var look ) ) looks[key] = look = GroundLook( patch.Materials.Select( id => GroundTextures( placements, id ) ).ToList(), rain );
 					AddPatch( parent, patch, look, $"Ground {column} {row}" );
 					var box = BBox.FromPoints( patch.Positions.Select( ToEngine ) );
 					Bounds = any ? Bounds.AddBBox( box ) : box;
@@ -644,7 +687,7 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 	}
 
 	/// <summary>Colour, normal and specular map of up to eight ground materials in one material.</summary>
-	Material GroundLook( List<FtexSource[]> layers )
+	Material GroundLook( List<FtexSource[]> layers, RainOnMap rain = null )
 	{
 		var material = Material.Create( $"foxengine/{host.Ident}/ground/{map.Id}{models.Count}", "shaders/fox_ground.shader" );
 		for ( int i = 0; i < TerrainPatch.MostMaterials; i++ )
@@ -654,6 +697,8 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 			material.Set( $"g_tNormal{i}", Load( layer?[1] ) ?? PropMaterials.Flat( "normal", new Color32( 128, 128, 128, 128 ) ) );
 			material.Set( $"g_tSpecular{i}", Load( layer?[2] ) ?? PropMaterials.Flat( "ground", new Color32( 64, 230, 0, 255 ) ) );
 		}
+		if ( rain is null ) material.Set( "g_bWet", false );
+		else rain.Set( material );
 		return material;
 	}
 

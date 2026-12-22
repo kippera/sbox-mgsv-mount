@@ -65,6 +65,7 @@ internal sealed class MapScene( MapEntry map ) : SceneLoader<FoxMount>
 
 		if ( map.SoundSets.Length > 0 ) environment.GameObject.AddComponent<MgsvMapAmbience>().Rainy = map.Rainy;
 		if ( map.EffectSets.Length > 0 ) environment.GameObject.AddComponent<MgsvMapEffects>();
+		if ( map.Rainy ) environment.GameObject.AddComponent<MgsvMapLightning>();
 
 		if ( world.Vehicles.Count > 0 ) environment.GameObject.AddComponent<MgsvMapVehicles>().Set( world.Vehicles );
 

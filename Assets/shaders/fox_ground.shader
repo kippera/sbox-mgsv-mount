@@ -3,6 +3,7 @@
 // alpha, y in green, growing along +V) and specular "_srm" (red specular, green roughness).
 // Uv is in texture repeats, U along s&box +Y (the game's east) and V along +X (its south).
 import sbox.surface.v1;
+import fox_wet;
 
 public struct GroundVertex
 {
@@ -52,6 +53,11 @@ public struct FoxGround : ISurface
 	Texture2D Specular6;
 	Texture2D Specular7;
 
+	// A level in the rain (see fox_wet.slang)
+	bool Wet;
+	Texture2D Roofs;
+	float4 RoofArea;
+
 	public SurfaceVertex BuildVertex( VertexInput v, VertexStageInput s, out Varyings values )
 	{
 		SurfaceVertex o = {};
@@ -98,5 +104,6 @@ public struct FoxGround : ISurface
 		o.Roughness = specular.g / total;
 		o.Metalness = 0;
 		o.SpecularScale = specular.r / total;
+		if ( Wet ) WetSurface( i, o, Roofs, RoofArea );
 	}
 }

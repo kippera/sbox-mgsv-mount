@@ -147,6 +147,16 @@ static class MapSoundProbe
 			catch ( InvalidDataException e ) { wrong.Add( $"{name}: {e.Message}" ); }
 		}
 		expect( wrong.Count == 0 && effects.Placed.Count > 0, $"effects: {effects.Placed.Count} of {kinds.Count( k => k.Value > 0 )} kinds, {effects.Placed.Count( e => e.Glare )} glares: {string.Join( ", ", kinds.OrderByDescending( k => k.Value ).Select( k => $"{k.Key} {k.Value}" ) )}; {string.Join( "; ", wrong.Take( 5 ) )}" );
+		if ( Env( "MAP_TEXTURES" ) is { } textures )
+			foreach ( var texture in textures.Split( ',' ) ) Describe( index, packages, Path.GetFileNameWithoutExtension( texture ), texture );
+		if ( effects.Thunder is { } storm )
+		{
+			var nodes = new WwiseNodes( library );
+			var sounds = storm.Effects.SelectMany( e => catalog.Load( e )?.Sounds ?? new List<VfxSound>() ).Select( s => s.Event ).Distinct().ToList();
+			var heard = sounds.Select( s => (Name: s, Event: AmbientEvent.Read( library, nodes, s )) ).ToList();
+			expect( heard.Any( h => h.Event != null ), $"lightning: probability {storm.Probability}, {storm.Shortest}-{storm.Longest} s, thunder {string.Join( ", ", heard.Select( h => h.Event == null ? $"{h.Name} (silent)" : $"{h.Name} ({string.Join( "+", h.Event.Parts[0].Recordings( nodes ).Select( r => $"{r.Wem}, dull {r.LowPass:0}, {(library.ReadWem( r.Wem ) != null ? "read" : "missing")}" ) )})" ) )}" );
+		}
+		else expect( !map.Rainy, "no lightning" );
 		if ( effects.Rain == null ) { expect( !map.Lighting.Night, "no rain" ); return; }
 		var layers = RainLayer.From( catalog.Load( effects.Rain ) );
 		foreach ( var texture in layers.Select( l => l.Shape.Material.Texture ).Distinct() )

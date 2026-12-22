@@ -28,6 +28,9 @@ public sealed class MgsvMapEffects : Component
 	/// <summary>How much of what is behind it a streak hides at the most.</summary>
 	const float Clarity = 0.3f;
 
+	/// <summary>The storm's lightning and the sounds of its thunder, once read; null without.</summary>
+	internal (MapThunder Storm, string[] Sounds)? Thunder => loaded?.Map.Thunder is { } storm ? (storm, loaded.Thunder) : null;
+
 	sealed class Placed
 	{
 		public string Name, Sound;
@@ -47,6 +50,7 @@ public sealed class MgsvMapEffects : Component
 		public List<RainLayer> Layers = new();
 		public List<byte[]> Streaks = new();
 		public int StreakWidth, StreakHeight;
+		public string[] Thunder = Array.Empty<string>();
 		public readonly Dictionary<string, (string Event, float Seconds)> Sounds = new();
 	}
 
@@ -153,6 +157,7 @@ public sealed class MgsvMapEffects : Component
 		var catalog = new VfxCatalog( mount.Packages );
 		foreach ( var name in effects.Placed.Select( e => e.Name ).Distinct() )
 			if ( catalog.Load( name )?.Sounds.FirstOrDefault( s => s.Event is not null ) is { } sound ) result.Sounds[name] = (sound.Event, MathF.Max( catalog.Load( name ).Seconds, 0.5f ));
+		if ( effects.Thunder is { } storm ) result.Thunder = storm.Effects.SelectMany( e => catalog.Load( e )?.Sounds ?? new() ).Select( s => s.Event ).Where( e => e is not null ).Distinct().ToArray();
 		if ( effects.Rain is null || catalog.Load( effects.Rain ) is not { } rain ) return result;
 		result.Layers = RainLayer.From( rain );
 

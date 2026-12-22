@@ -119,7 +119,10 @@ namespace FoxEngine.Formats
 				$"/Assets/tpp/level/mission/extra/{mission}/{mission}_vehicle_locator_gntn.fox2",
 			}, file => ($"/Assets/tpp/pack/mission/extra/{mission}/{area}.fpkd", file) ),
 			SoundSets = new[] { (Common, $"{Block}gntn_common_sound_se.fox2"), Mission( mission, area, "sound_se" ) },
-			EffectSets = new[] { (Common, $"{Block}gntn_common_effect.fox2"), Mission( mission, area, "effect" ) },
+			EffectSets = lighting.Night
+				// The storm's lightning is with its sky
+				? new[] { (Common, $"{Block}gntn_common_effect.fox2"), Mission( mission, area, "effect" ), ($"/Assets/tpp/pack/mission/extra/{mission}/{area}.fpkd", $"{Block}gntn_nightRain_sky.fox2") }
+				: new[] { (Common, $"{Block}gntn_common_effect.fox2"), Mission( mission, area, "effect" ) },
 			Rainy = lighting.Night,
 			SoundGrid = "/Assets/tpp/sound/ambient/gntn/gntn.adm",
 			Routes = $"/tpp/convert/pack/mission/extra/{mission}/#steam/{area}.frt", RouteSet = routeSet,

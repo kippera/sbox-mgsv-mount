@@ -125,6 +125,7 @@ public sealed class MgsvMapAmbience : Component
 			return false;
 		}
 		loaded = task.Result;
+		thunders.Clear();
 		situation = For( loaded.Map.Situation );
 		ground.Clear();
 		rooms.Clear();
@@ -188,6 +189,7 @@ public sealed class MgsvMapAmbience : Component
 		}
 		foreach ( var emitter in ground.Values ) Play( emitter, step, inOut, -1, default );
 		foreach ( var (_, emitter) in rooms ) Play( emitter, step, emitter.Room.AmbientInOut, -1, default );
+		Rumble();
 		foreach ( var emitter in loaded.Placed )
 		{
 			float metres = float.MaxValue;
@@ -204,6 +206,62 @@ public sealed class MgsvMapAmbience : Component
 			if ( emitter.Wanted <= 0 && emitter.Parts is null ) continue;
 			emitter.Parts ??= Parts( emitter.Source.Event );
 			Play( emitter, step, inOut, metres, new Vector3( at.Z, at.X, at.Y ) * Metre );
+		}
+	}
+
+	// ---- Thunder
+
+	readonly List<(float At, float Power, AmbientEvent Event)> claps = new();
+	readonly List<(Playing Playing, float Power)> thunder = new();
+	readonly Dictionary<string, AmbientEvent> thunders = new();
+
+	/// <summary>
+	/// A thunder <paramref name="seconds"/> from now, louder and higher the more <paramref name="power"/> (0-1) it has. The first of
+	/// the events that plays anything is it.
+	/// </summary>
+	internal void Thunder( IEnumerable<string> events, float power, float seconds )
+	{
+		if ( loaded is null || Loudness <= 0 ) return;
+		foreach ( var name in events )
+		{
+			if ( !thunders.TryGetValue( name, out var ev ) ) thunders[name] = ev = AmbientEvent.Read( bank.Library, loaded.Nodes, name );
+			if ( ev is null ) continue;
+			claps.Add( (RealTime.Now + seconds, power, ev) );
+			return;
+		}
+	}
+
+	/// <summary>One clap each: the game's event would go on for ever.</summary>
+	void Rumble()
+	{
+		float now = RealTime.Now;
+		for ( int i = claps.Count - 1; i >= 0; i-- )
+		{
+			var (when, power, ev) = claps[i];
+			if ( now < when || thunder.Count >= 6 ) continue;
+			var playing = new Playing { Part = ev.Parts[0], Recordings = ev.Parts[0].Recordings( loaded.Nodes ) };
+			Choose( playing, now, false );
+			if ( !playing.Started ) continue;
+			claps.RemoveAt( i );
+			foreach ( var (_, shot) in playing.Due )
+			{
+				// The nearer, the less it is drawn out and the clearer
+				shot.Pitch *= 1 - power * 0.8f;
+				playing.Voices.Add( new Voice { Shot = shot } );
+			}
+			thunder.Add( (playing, power) );
+		}
+		// Indoors it comes through the walls
+		float outdoors = Math.Clamp( inOut / MapAmbience.Outdoors, 0, 1 );
+		values.Set( MapAmbience.InOut, inOut );
+		for ( int i = thunder.Count - 1; i >= 0; i-- )
+		{
+			var (playing, power) = thunder[i];
+			var (gain, pitch, dull) = values.Of( playing.Part.Chain );
+			gain *= Loudness * (0.35f + 1.15f * power) * (0.3f + 0.7f * outdoors);
+			for ( int v = playing.Voices.Count - 1; v >= 0; v-- )
+				if ( !Sound( playing.Voices[v], gain, pitch, dull + (1 - outdoors) * Duller, false, -1, default ) ) playing.Voices.RemoveAt( v );
+			if ( playing.Voices.Count == 0 ) thunder.RemoveAt( i );
 		}
 	}
 
@@ -363,6 +421,9 @@ public sealed class MgsvMapAmbience : Component
 
 	void Silence()
 	{
+		foreach ( var (playing, _) in thunder ) Stop( playing );
+		thunder.Clear();
+		claps.Clear();
 		if ( situation is not null ) End( situation );
 		foreach ( var emitter in ground.Values ) End( emitter );
 		foreach ( var emitter in rooms.Values ) End( emitter );

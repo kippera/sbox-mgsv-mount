@@ -4,6 +4,17 @@ using PackageInfo = FoxEngine.Formats.PackageInfo;
 
 namespace FoxEngine.Resource;
 
+/// <summary>A level's rain, for its materials: where the sky is open. The picture is filled in once the level is built.</summary>
+internal sealed class RainOnMap( Texture roofs, Vector4 area )
+{
+	public void Set( Material material )
+	{
+		material.Set( "g_bWet", true );
+		material.Set( "g_tRoofs", roofs );
+		material.Set( "g_vRoofArea", area );
+	}
+}
+
 /// <summary>
 /// Materials for prop surfaces, made from the mount's own shader (Assets/shaders/fox.shader), which reads the game's
 /// colour ("_bsm"), normal ("_nrm") and specular ("_srm") textures as they are stored. One material per distinct look,
@@ -25,11 +36,12 @@ internal sealed class PropMaterials( FoxMount mount )
 	const string Shader = "shaders/fox.shader";
 
 	readonly Dictionary<string, Material> materials = new();
+	readonly System.Runtime.CompilerServices.ConditionalWeakTable<RainOnMap, Dictionary<string, Material>> ofRain = new();
 	readonly Dictionary<string, Texture> direct = new();
 	static readonly Dictionary<string, Texture> flats = new();
 	int made;
 
-	public Material Get( PropSurface surface, PackageInfo package, List<string> problems )
+	public Material Get( PropSurface surface, PackageInfo package, List<string> problems, RainOnMap rain = null )
 	{
 		var library = mount.Textures;
 		var color = surface.Override( "Base_Tex_SRGB" ) ?? library.Find( surface.Color, package );
@@ -62,6 +74,8 @@ internal sealed class PropMaterials( FoxMount mount )
 		var layerKey = layered ? $"{layer.Key}|{layerMask?.Key}|{(int)surface.LayerMode}|{uv.X}|{uv.Y}|{uv.Z}|{uv.W}|{surface.LayerOnSecondUv}|{surface.MaskOnSecondUv}" : "";
 
 		var key = $"{color?.Key}|{normal?.Key}|{specular?.Key}|{(int)surface.Blend}|{surface.TwoSided}|{surface.Unlit}|{surface.Emissive}|{surface.SelfColor}|{layerKey}|{surface.Eye}|{iris?.Key}|{lens?.Key}";
+		// A level's own stay with the level: its loader holds what draws with them
+		var materials = rain is null ? this.materials : ofRain.GetOrCreateValue( rain );
 		lock ( materials )
 		{
 			if ( materials.TryGetValue( key, out var cached ) ) return cached;
@@ -100,6 +114,8 @@ internal sealed class PropMaterials( FoxMount mount )
 		material.Set( "g_flIrisScale", PropSurface.IrisScale );
 		material.Set( "g_flNormalGreen", 1f );
 		material.Set( "g_flAlphaTestReference", 0.5f );
+		if ( rain is null ) material.Set( "g_bWet", false );
+		else rain.Set( material );
 
 		lock ( materials )
 		{

@@ -317,7 +317,7 @@ public abstract class FoxMount : BaseGameMount
 	}
 
 	/// <summary>The material a prop surface is drawn with (shared by every model that draws the same way).</summary>
-	internal Material GetMaterial( PropSurface surface, PackageInfo package, List<string> problems ) => materials.Get( surface, package, problems );
+	internal Material GetMaterial( PropSurface surface, PackageInfo package, List<string> problems, RainOnMap rain = null ) => materials.Get( surface, package, problems, rain );
 
 	/// <summary>
 	/// Converts a texture to an engine texture (largest levels above <see cref="MaxTextureSize"/> left out). Null for cube

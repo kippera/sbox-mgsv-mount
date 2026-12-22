@@ -15,6 +15,7 @@
 // ("Base_Tex2_SRGB", the face's eye colour) is read at 0.5 + ( uv - 0.5 ) * IrisScale and drawn over the disc where
 // LensHeight ("LensHeight_Tex_LIN", the cornea's bulge) is up. Their specular blue isn't metalness: eyes are non-metal.
 import sbox.surface.v1;
+import fox_wet;
 
 // Layers the game puts on the mesh's second uv set (its "_NrmUV_", "_NrmLyMskUV_" and "_MaskUV_" techniques: rocks,
 // cliffs, D-Dog's coat) read i.Uv2, which the engine streams when F_SECONDARY_UV is on.
@@ -49,6 +50,11 @@ public struct Fox : ISurface
 	[Srgb] Texture2D Iris;
 	Texture2D LensHeight;
 	float IrisScale = 1.7;
+
+	// A level in the rain (see fox_wet.slang)
+	bool Wet;
+	Texture2D Roofs;
+	float4 RoofArea;
 
 	public void Evaluate( SurfaceInput i, inout SurfaceOutput o )
 	{
@@ -94,5 +100,6 @@ public struct Fox : ISurface
 			o.Albedo = 0;
 		}
 		o.Additive = Additive;
+		if ( Wet && !Unlit && !Emissive ) WetSurface( i, o, Roofs, RoofArea );
 	}
 }
