@@ -4,32 +4,35 @@ using FoxEngine.Resource;
 
 namespace FoxEngine.Npc;
 
-/// <summary>The guns the inspector offers a soldier (<see cref="MgsvSoldier.GunChoice"/>): by side and role, none, or one of these.</summary>
+/// <summary>
+/// The guns the inspector offers a soldier (<see cref="MgsvSoldier.GunChoice"/>): by side and role, none, or one of
+/// these. Listed by id, with the kind of gun as the tooltip: the game's names are read from its files, never typed here.
+/// </summary>
 public enum SoldierGun
 {
 	[Title( "Auto (his side and role)" )] Auto,
 	[Title( "None" )] None,
-	[Title( "SVG-76 (assault rifle)" )] Svg76,
-	[Title( "SVG-67 (assault rifle)" )] Svg67,
-	[Title( "AM MRS-4 (assault rifle)" )] AmMrs4,
-	[Title( "AM MRS-4R (assault rifle)" )] AmMrs4R,
-	[Title( "UN-ARC (assault rifle)" )] UnArc,
-	[Title( "Sz.-336 (submachine gun)" )] Sz336,
-	[Title( "Ze'ev (submachine gun)" )] ZeEv,
-	[Title( "MACHT 37 (submachine gun)" )] Macht37,
-	[Title( "LPG-61 (machine gun)" )] Lpg61,
-	[Title( "UN-AAM (machine gun)" )] UnAam,
-	[Title( "ALM 48 (machine gun)" )] Alm48,
-	[Title( "Renov-Ickx (sniper rifle)" )] RenovIckx,
-	[Title( "Bambetov SV (sniper rifle)" )] BambetovSv,
-	[Title( "M2000-D (sniper rifle)" )] M2000D,
-	[Title( "AM MRS-71 (sniper rifle)" )] AmMrs71,
-	[Title( "S1000 (shotgun)" )] S1000,
-	[Title( "Kabarga-83 (shotgun)" )] Kabarga83,
-	[Title( "Burkov (handgun)" )] Burkov,
-	[Title( "AM D114 (handgun)" )] AmD114,
-	[Title( "Grom-11 (missile)" )] Grom11,
-	[Title( "FB MR R-Launcher (missile)" )] FbMrRLauncher,
+	[Description( "Assault rifle" )] Svg76,
+	[Description( "Assault rifle" )] Svg67,
+	[Description( "Assault rifle" )] AmMrs4,
+	[Description( "Assault rifle" )] AmMrs4R,
+	[Description( "Assault rifle" )] UnArc,
+	[Description( "Submachine gun" )] Sz336,
+	[Description( "Submachine gun" )] ZeEv,
+	[Description( "Submachine gun" )] Macht37,
+	[Description( "Machine gun" )] Lpg61,
+	[Description( "Machine gun" )] UnAam,
+	[Description( "Machine gun" )] Alm48,
+	[Description( "Sniper rifle" )] RenovIckx,
+	[Description( "Sniper rifle" )] BambetovSv,
+	[Description( "Sniper rifle" )] M2000D,
+	[Description( "Sniper rifle" )] AmMrs71,
+	[Description( "Shotgun" )] S1000,
+	[Description( "Shotgun" )] Kabarga83,
+	[Description( "Handgun" )] Burkov,
+	[Description( "Handgun" )] AmD114,
+	[Description( "Missile" )] Grom11,
+	[Description( "Missile" )] FbMrRLauncher,
 }
 
 /// <summary>
