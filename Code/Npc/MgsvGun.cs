@@ -395,6 +395,19 @@ public sealed class MgsvGun : BaseCombatWeapon
 		base.OnPreRender();
 		if ( !arms.IsValid() || !viewGun.IsValid() || !TryGetHand( out var hand ) ) return;
 		viewGun.LocalTransform = hand.ToWorld( gunInHand );
+		// A bolt worked by the right hand: the gun stays with the left (the clip's own move off the hand, frame by frame,
+		// between frames as the arms play it). Only while the arms show: hidden, they have no clip to ask
+		if ( arms.Active && armsClip != Resource.PlayerArmsLoader.Idle
+			&& Resource.PlayerArmsLoader.GunMovesOf( ArmsPath, armsClip ) is { Length: > 0 } moves )
+		{
+			float at = Math.Clamp( arms.Sequence.TimeNormalized, 0f, 1f ) * ( moves.Length - 1 );
+			int i = Math.Min( (int)at, Math.Max( moves.Length - 2, 0 ) );
+			var a = moves[i];
+			var b = moves[Math.Min( i + 1, moves.Length - 1 )];
+			float k = Math.Clamp( at - i, 0f, 1f );
+			var move = new global::Transform( Vector3.Lerp( a.Position, b.Position, k ), Rotation.Slerp( a.Rotation, b.Rotation, k ) );
+			viewGun.LocalTransform = viewGun.LocalTransform.ToWorld( move );
+		}
 		UpdateBelt();
 	}
 

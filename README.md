@@ -582,7 +582,9 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
     event, else a little past halfway; `GunMotion.Spend`). While a
     bolt-action rifle's bolt is worked after the shot (sr01, sr02, sr04: the right hand leaves the grip), the rifle
     stays with the left hand (`PlayerArms.GunShift`: placed by each hand, the left's wins where the two part and it
-    keeps the gun nearer the aim), baked into the gun's shot as a move of the whole gun. The shot that empties the
+    keeps the gun nearer the aim). The gun is moved off the hand frame by frame as the arms play the shot (and the
+    reload from empty, which works the bolt too) (`PlayerArmsLoader.GunMovesOf`, `MgsvGun`); baked into the model's
+    root bone, the move never showed (the engine takes a root's move as the clip's root motion). The shot that empties the
     magazine plays the receiver's last-shot moves and holds the action open (`EquipMotionDataForChimera.lua`'s
     lastshot and empty rows, clips `lastshot` and `empty`: a pistol's slide stays back) until the reload. A reload
     from an empty magazine plays the family's own empty reload where it has one apart (`_s_fre_emp_rld`: hg01, the

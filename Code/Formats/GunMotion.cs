@@ -440,18 +440,17 @@ namespace FoxEngine.Formats
 		}
 
 		/// <summary>
-		/// Moves the whole gun (its root) each frame by <paramref name="shift"/> (<see cref="PlayerArms.GunShift"/>: the left
-		/// hand holding it while the right works the action). Returns the frames it moves.
+		/// How many frames the gun moves off the right hand by <paramref name="shift"/> (<see cref="PlayerArms.GunShift"/>: the
+		/// left hand holding it while the right works the action). The move itself is made in play by moving the gun
+		/// (PlayerArmsLoader.GunMovesOf, MgsvGun): baked into the model's root bone, it was taken as the clip's root motion
+		/// and never showed. The shift still places a magazine carried in the hand (<see cref="InHand"/>), from the gun moved.
 		/// </summary>
 		static int Shift( BoneTransform[][] frames, BoneTransform[] shift )
 		{
 			if ( shift == null ) return 0;
 			int moved = 0;
 			for ( int f = 0; f < frames.Length && f < shift.Length; f++ )
-			{
-				frames[f][0] = shift[f];
 				if ( shift[f].Position.LengthSquared() > 1e-4f || Math.Abs( shift[f].Rotation.W ) < 0.99999f ) moved++;
-			}
 			return moved;
 		}
 

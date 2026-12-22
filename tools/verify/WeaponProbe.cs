@@ -165,7 +165,10 @@ public static class WeaponProbe
 				var baked = GunMotion.Clips( rig, row, PlayerArms.Pick( family.Key, cocking, read ), read, out var matched, reloadHand: reloadHand, fireShift: fireShift, reloadShift: reloadShift, emptyHand: emptyHand, emptyShift: emptyShift, spentRound: PlayerArms.SpendsRound( family.Key ) );
 				var gunFrames = baked[clip == clips.Reload && baked.ContainsKey( "reload" ) ? "reload" : clip == clips.ReloadEmpty && baked.ContainsKey( GunMotion.ReloadEmpty ) ? GunMotion.ReloadEmpty : "fire"];
 				var posed = PosedGun( weapon, rig, gunFrames[Math.Clamp( frame, 0, gunFrames.Length - 1 )] );
+				// The gun moved off the hand as MgsvGun moves it in play (the clips no longer carry it in their root)
+				var gunMove = clip == clips.Fire ? fireShift : clip == clips.ReloadEmpty ? emptyShift : null;
 				var gunTo = view.Then( hand );
+				if ( gunMove != null && gunMove.Length > 0 ) gunTo = gunTo.Then( gunMove[Math.Clamp( frame, 0, gunMove.Length - 1 )] );
 				for ( int b = 0; b < weapon.Geometry.Batches.Count; b++ ) Add( posed[b], weapon.Geometry.Batches[b].Indices, gunTo.Apply );
 				Console.WriteLine( $"{game}: weapons: arms {family.Key}: gun {gunRecipe.Id}: {matched}; magazine bones {rig.Magazines.Count}" );
 				// WEAPONS_ARMS_SHIFT=1: how much the left hand holds the gun, each clip (one digit a frame, 0-9)
