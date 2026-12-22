@@ -247,8 +247,8 @@ public sealed class MgsvHorse : Component
 		if ( VehicleGraph.Use( renderer, ref graph, ref graphTried ) )
 		{
 			// Faded from gait to gait; the same once-played role again: acting dropped a frame
-			renderer.Parameters.Set( "gait", Gait );
-			renderer.Parameters.Set( "acting", !replay );
+			renderer.Animation.Parameters.Set( "gait", Gait );
+			renderer.Animation.Parameters.Set( "acting", !replay );
 			renderer.PlaybackRate = GaitRate;
 		}
 		else renderer.Sequence.PlaybackRate = GaitRate;

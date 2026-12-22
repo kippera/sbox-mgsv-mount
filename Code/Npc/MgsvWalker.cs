@@ -233,8 +233,8 @@ public sealed class MgsvWalker : Component
 		// Faded from gait to gait by its graph (else cut from clip to clip)
 		if ( VehicleGraph.Use( renderer, ref graph, ref graphTried ) )
 		{
-			renderer.Parameters.Set( "gait", Gait );
-			renderer.Parameters.Set( "acting", true );
+			renderer.Animation.Parameters.Set( "gait", Gait );
+			renderer.Animation.Parameters.Set( "acting", true );
 			renderer.PlaybackRate = GaitRate;
 		}
 		else renderer.Sequence.PlaybackRate = GaitRate;
