@@ -43,6 +43,9 @@ namespace FoxEngine.Formats
 		/// <summary>The data packages (.fpkd) whose DataSets place the level.</summary>
 		public string[] Packages;
 
+		/// <summary>DataSets of a mission's that belong to the level all the same: its package and the file inside.</summary>
+		public (string Package, string File)[] MissionSets = Array.Empty<(string, string)>();
+
 		/// <summary>The folder of the ground's textures: "name/sourceimages/name_bsm.ftex" for each material.</summary>
 		public string GroundFolder;
 
@@ -69,7 +72,7 @@ namespace FoxEngine.Formats
 			// Two in the afternoon under cloud, the hour of the first side operation: the sun's place from the level's
 			// latitude and date, colours from its light tables, haze from its weather curve. The game exposes for the scene
 			// by itself; one exposure (Exposure) is picked here to sit well with s&box's.
-			CampOmega( "camp_omega", "Camp Omega", new MapLighting
+			CampOmega( "camp_omega", "Camp Omega", "e20020/e20020_area", new MapLighting
 			{
 				SunPitch = 61.2f, SunYaw = 126.3f, Sun = new System.Numerics.Vector3( 2.97f, 2.76f, 2.47f ) * Exposure,
 				Ambient = new System.Numerics.Vector3( 1.09f, 1.10f, 1.23f ) * Exposure,
@@ -79,7 +82,7 @@ namespace FoxEngine.Formats
 			// Midnight, the hour of the main mission: the moon where the game fixes it, its colours at the game's brightest
 			// night exposure (a quarter), the haze of its rain. The game draws moving cloud on a dome instead of a sky picture,
 			// so the afternoon's cloud stands in, as dark as the light tables say the night sky is.
-			CampOmega( "camp_omega_night", "Camp Omega (Night)", new MapLighting
+			CampOmega( "camp_omega_night", "Camp Omega (Night)", "e20010/e20010_area01", new MapLighting
 			{
 				SunPitch = 52.9f, SunYaw = 12.8f, Sun = new System.Numerics.Vector3( 0.0392f, 0.0456f, 0.0570f ),
 				Ambient = new System.Numerics.Vector3( 0.034f, 0.039f, 0.054f ),
@@ -88,10 +91,12 @@ namespace FoxEngine.Formats
 			} ),
 		};
 
-		static MapEntry CampOmega( string id, string title, MapLighting lighting ) => new MapEntry
+		static MapEntry CampOmega( string id, string title, string mission, MapLighting lighting ) => new MapEntry
 		{
 			Id = id, Title = title, Location = "gntn", GroundFolder = "/Assets/tpp/common_source/fmtr/terrain/guantanamo",
 			Packages = new[] { "/Assets/tpp/pack/location/gntn/gntn.fpkd", "/Assets/tpp/pack/location/gntn/pack_common/gntn_common.fpkd" },
+			// Where the oil drums stand is each mission's own affair
+			MissionSets = new[] { ($"/Assets/tpp/pack/mission/extra/{mission}.fpkd", "/Assets/tpp/level/location/gntn/block_mission/gntn_common_drum.fox2") },
 			// The first checkpoint of Ground Zeroes' main mission, on the cliffs
 			Start = new System.Numerics.Vector3( -218.99f, 38.64f, 297.92f ), StartYaw = 133,
 			// Flat sheets of sea to the horizon; the engine's own sea is drawn instead
@@ -128,6 +133,23 @@ namespace FoxEngine.Formats
 					}
 				}
 			}
+			foreach ( var (package, path) in map.MissionSets )
+			{
+				if ( !packages.TryGet( package, path, out var file ) )
+				{
+					placements.Problems.Add( $"{path} isn't in {package}" );
+					continue;
+				}
+				try
+				{
+					placements.Add( file.Path, FoxDataSet.Read( packages.ReadMemory( file ).Span, names ) );
+				}
+				catch ( InvalidDataException e )
+				{
+					placements.Problems.Add( $"{file.Path}: {e.Message}" );
+				}
+			}
+			placements.SortFixtures();
 			placements.Models.RemoveAll( m => Array.Exists( map.Replaced, r => m.Model.StartsWith( r, StringComparison.OrdinalIgnoreCase ) ) );
 			// Some are switched off in the data, and a few too small to matter
 			if ( map.Lighting.Night ) placements.Lights.RemoveAll( l => !l.Enabled || l.OuterRange < 0.3f || Array.Exists( map.CutsceneLights, c => l.Name != null && l.Name.StartsWith( c, StringComparison.Ordinal ) ) );

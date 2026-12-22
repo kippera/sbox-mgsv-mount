@@ -49,7 +49,12 @@ internal sealed class MapScene( MapEntry map ) : SceneLoader<FoxMount>
 		environment.Mount = Host.Ident;
 		environment.Sky = map.Lighting.Sky;
 		environment.SkyTint = ToEngine( map.Lighting.SkyTint );
-		if ( world.Lights.Count > 0 ) environment.Lamps = AddLamps( root, world.Lights, map.Lighting.LampExposure );
+		environment.Map = map.Id;
+		if ( world.Lights.Count > 0 )
+		{
+			environment.Lamps = AddLamps( root, world.Lights, map.Lighting.LampExposure );
+			world.LinkLights( environment.Lamps );
+		}
 
 		var start = FmdlCoordinates.Position( map.Start );
 		var spawn = Child( root, "Start" );
@@ -69,6 +74,19 @@ internal sealed class MapScene( MapEntry map ) : SceneLoader<FoxMount>
 	}
 
 	internal static GameObject Child( GameObject parent, string name ) => new( true, name ) { Parent = parent, NetworkMode = NetworkMode.Never };
+
+	/// <summary>
+	/// A child, still off, with an id of our choosing. The engine gives objects random ones; an id can only be set by reading
+	/// the object back from its saved form.
+	/// </summary>
+	internal static GameObject WithId( GameObject parent, string name, Guid id )
+	{
+		var go = new GameObject( false, name ) { Parent = parent, NetworkMode = NetworkMode.Never };
+		var saved = go.Serialize();
+		saved["__guid"] = id;
+		go.Deserialize( saved );
+		return go;
+	}
 
 	static Color ToEngine( System.Numerics.Vector3 v ) => new( v.X, v.Y, v.Z );
 

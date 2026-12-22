@@ -1,13 +1,15 @@
 using System.Runtime.InteropServices;
 using FoxEngine.Formats;
 using FoxEngine.Mounts;
+using PackageInfo = FoxEngine.Formats.PackageInfo;
 
 namespace FoxEngine.Resource;
 
 /// <summary>
 /// A level's ground and everything standing on it, as few objects: all copies that share a material are one
 /// <see cref="AggregateRenderer"/>, which the engine culls piece by piece and draws in one go (Camp Omega's 7,600 things
-/// make a few hundred). See-through ones are objects of their own, as they must be drawn in order. What is solid is one
+/// make a few hundred). See-through ones are objects of their own, as they must be drawn in order, and so is whatever can
+/// break or be switched (<see cref="MgsvMapFixture"/>), with its own collision. What else is solid is one
 /// collider from the game's own collision, with a second for fences shots pass through and a third for signs people do.
 /// Holds every model and the collision: the scene knows them only by name.
 /// </summary>
@@ -77,6 +79,7 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 	readonly Dictionary<string, byte> surfaceIndex = new();
 	readonly Dictionary<uint, byte> surfaceOfMaterial = new();
 	readonly Collision solid = new(), fences = new(), shotsOnly = new();
+	readonly List<(MgsvMapFixture Component, MapFixture Fixture)> fixtures = new();
 	int placed, aggregates, single, triangles;
 
 	public readonly List<string> Problems = new();
@@ -88,7 +91,7 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 	public float? SeaLevel { get; private set; }
 
 	public override string ToString() =>
-		$"{placed} things as {aggregates} groups and {single} see-through objects, {triangles} triangles drawn, {solid.Triangles} solid, {fences.Triangles} in fences, {shotsOnly.Triangles} for shots only, {Lights.Count} lights";
+		$"{placed} things as {aggregates} groups and {single} see-through objects, {fixtures.Count} that break or switch, {triangles} triangles drawn, {solid.Triangles} solid, {fences.Triangles} in fences, {shotsOnly.Triangles} for shots only, {Lights.Count} lights";
 
 	public void Build( GameObject root )
 	{
@@ -111,6 +114,11 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 		// And the other way round: nothing moving bumps into "noclip", and paths don't go round it
 		AddCollider( world, "Signs", shotsOnly, "noclip", "nonav" );
 		world.Enabled = true;
+
+		var things = new GameObject( false, "Fixtures" ) { Parent = root, NetworkMode = NetworkMode.Never };
+		things.Tags.Add( "world" );
+		AddFixtures( things, placements );
+		things.Enabled = true;
 		Problems.AddRange( placements.Problems );
 	}
 
@@ -126,9 +134,11 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 		collider.Physics = description;
 	}
 
-	Model Keep( Mesh mesh, BBox bounds )
+	Model Keep( Mesh mesh, BBox bounds ) => Keep( Model.Builder.WithViewBounds( bounds ).AddMesh( mesh ) );
+
+	Model Keep( ModelBuilder builder )
 	{
-		var model = Model.Builder.WithName( $"{path}/part{models.Count}.vmdl" ).WithViewBounds( bounds ).AddMesh( mesh ).Create();
+		var model = builder.WithName( $"{path}/part{models.Count}.vmdl" ).Create();
 		models.Add( model );
 		return model;
 	}
@@ -145,7 +155,7 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 			var first = copies.First();
 			try
 			{
-				model = MapModel.Read( first.Model, first.Geom, first.Lit, host.Packages, FoxMount.ModelNames );
+				model = MapModel.Read( first.Model, first.Geom, first.Lit ? MapLook.On : MapLook.Off, host.Packages, FoxMount.ModelNames );
 			}
 			catch ( Exception e ) when ( e is InvalidDataException or IOException or ArgumentException or IndexOutOfRangeException )
 			{
@@ -260,6 +270,187 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 			foreach ( uint material in shape.Materials ) kinds.Add( SurfaceOf( material ) );
 			target.Triangles += shape.Materials.Length;
 		}
+	}
+
+	// ---- What breaks ----
+
+	/// <summary>A kind of fixture, built: a model with and one without a shadow for each look, its collision and its pieces.</summary>
+	sealed class FixtureParts
+	{
+		public MapFixtureModel Source;
+		public readonly Model[] Shadowed = new Model[3], Clear = new Model[3];
+		public PhysicsGroupDescription Solid, Wreck;
+		public readonly List<Model> Pieces = new();
+	}
+
+	void AddFixtures( GameObject parent, MapPlacements placements )
+	{
+		var kinds = new Dictionary<MapFixtureKind, FixtureParts>();
+		var byName = new Dictionary<string, MgsvMapFixture>();
+		for ( int i = 0; i < placements.Fixtures.Count; i++ )
+		{
+			var fixture = placements.Fixtures[i];
+			if ( !kinds.TryGetValue( fixture.Kind, out var parts ) )
+			{
+				try { parts = BuildFixture( fixture.Kind, kinds.Count ); }
+				catch ( Exception e ) when ( e is InvalidDataException or IOException or ArgumentException or IndexOutOfRangeException ) { Problems.Add( $"{fixture.Model}: {e.Message}" ); }
+				kinds[fixture.Kind] = parts;
+			}
+			if ( parts is null ) continue;
+			var component = AddFixture( parent, fixture, parts, i );
+			fixtures.Add( (component, fixture) );
+			if ( fixture.Name is not null ) byName.TryAdd( fixture.Name, component );
+		}
+
+		foreach ( var (component, fixture) in fixtures )
+		{
+			foreach ( var name in fixture.Switches ) if ( byName.TryGetValue( name, out var lamp ) ) component.Switches.Add( lamp );
+			// What stands more than a metre up on something that falls apart
+			if ( fixture.Kind.Fragments )
+				component.Carries = fixtures.Select( f => f.Component ).Where( other => other != component && component.WorldTransform.PointToLocal( other.WorldPosition ) is var at
+					&& at.z > component.Bounds.Mins.z + 60 && component.Bounds.Grow( 10 ).Contains( at ) ).ToList();
+		}
+	}
+
+	FixtureParts BuildFixture( MapFixtureKind kind, int number )
+	{
+		var source = MapFixtureModel.Read( kind, host.Packages, FoxMount.ModelNames );
+		var parts = new FixtureParts { Source = source };
+		for ( int look = 0; look < 3; look++ )
+		{
+			if ( source.Looks[look] is not { } models ) continue;
+			var all = models.SelectMany( m => m.Parts.Select( p => (p.Batch, m.Package, Shadow: p.Shadow && p.Batch.Surface.Blend is not (PropBlend.Translucent or PropBlend.Additive)) ) ).ToList();
+			parts.Shadowed[look] = LookModel( all.Where( p => p.Shadow ).Select( p => (p.Batch, p.Package) ) );
+			parts.Clear[look] = LookModel( all.Where( p => !p.Shadow ).Select( p => (p.Batch, p.Package) ) );
+		}
+		parts.Solid = FixtureSolid( source.Solid, $"{path}/fixture{number}.vphys" );
+		if ( !Stays( source ) ) parts.Wreck = FixtureSolid( source.BrokenSolid, $"{path}/fixture{number}_broken.vphys" );
+		foreach ( var piece in source.Pieces )
+		{
+			var builder = LookBuilder( piece.Look.Batches.Select( b => (Batch: b, source.Package) ) );
+			builder.WithSurface( "wood" ).WithMass( piece.Mass );
+			if ( SafeHulls.Accepted( piece.Hull.Select( ToEngine ).ToList(), out _ ) is { } hull ) builder.AddCollisionHull( hull );
+			parts.Pieces.Add( Keep( builder ) );
+		}
+		return parts;
+	}
+
+	/// <summary>Broken, it is as solid as before.</summary>
+	static bool Stays( MapFixtureModel source ) => source.BrokenSolid.Count > 0 && source.BrokenSolid.SequenceEqual( source.Solid );
+
+	Model LookModel( IEnumerable<(PropBatch Batch, PackageInfo Package)> batches ) => LookBuilder( batches ) is { } builder ? Keep( builder ) : null;
+
+	ModelBuilder LookBuilder( IEnumerable<(PropBatch Batch, PackageInfo Package)> batches )
+	{
+		ModelBuilder builder = null;
+		BBox bounds = default;
+		foreach ( var (batch, package) in batches )
+		{
+			var piece = MakePiece( batch );
+			var mesh = new Mesh( host.GetMaterial( batch.Surface, package, Problems ) );
+			mesh.CreateVertexBuffer<Vertex>( piece.Vertices.Length, piece.Vertices );
+			mesh.CreateIndexBuffer( piece.Indices.Count, piece.Indices );
+			mesh.Bounds = piece.Bounds;
+			bounds = builder is null ? piece.Bounds : bounds.AddBBox( piece.Bounds );
+			builder ??= Model.Builder;
+			builder.AddMesh( mesh );
+		}
+		return builder?.WithViewBounds( bounds );
+	}
+
+	PhysicsGroupDescription FixtureSolid( List<GeomShape> shapes, string name )
+	{
+		var solid = new Collision();
+		foreach ( var shape in shapes )
+		{
+			var (points, indices, kinds) = solid.At( Vector3.Zero );
+			uint first = (uint)points.Count;
+			foreach ( var point in shape.Points ) points.Add( ToEngine( point ) );
+			foreach ( int index in shape.Indices ) indices.Add( first + (uint)index );
+			foreach ( uint material in shape.Materials ) kinds.Add( material == 0 ? (byte)0 : SurfaceOf( material ) );
+		}
+		var description = solid.Create( name.ToLowerInvariant(), surfaces );
+		if ( description is not null ) physics.Add( description );
+		return description;
+	}
+
+	MgsvMapFixture AddFixture( GameObject parent, MapFixture fixture, FixtureParts parts, int index )
+	{
+		var source = parts.Source;
+		// The same id on every machine: a player's shots tell the host by it what they hit
+		var go = MapScene.WithId( parent, fixture.Name?.Split( '|' )[0] ?? "Fixture", $"{path}/fixture/{index}".ToGuid() );
+		go.WorldTransform = new Transform( ToEngine( fixture.Position ), ToEngine( fixture.Rotation ) ) { Scale = ToEngine( fixture.Scale ) };
+		if ( source.Stops == MapStops.Shots ) go.Tags.Add( "noclip", "nonav" );
+		else if ( source.Stops == MapStops.People ) go.Tags.Add( "playerclip" );
+
+		var component = go.AddComponent<MgsvMapFixture>();
+		component.Index = index;
+		component.Lit = fixture.Lit;
+		component.Off = parts.Shadowed[0];
+		component.OffGlass = parts.Clear[0];
+		component.On = parts.Shadowed[1];
+		component.OnGlass = parts.Clear[1];
+		component.Wreck = parts.Shadowed[2];
+		component.WreckGlass = parts.Clear[2];
+		bool on = fixture.Lit && source.Looks[1] is not null;
+		component.Body = AddLook( go, parts.Shadowed, on, ModelRenderer.ShadowRenderType.On );
+		component.Glass = AddLook( go, parts.Clear, on, ModelRenderer.ShadowRenderType.Off );
+		component.Solid = AddSolid( go, parts.Solid, true );
+		component.WreckSolid = AddSolid( go, parts.Wreck, false );
+		component.KeepsSolid = Stays( source );
+
+		component.Bounds = new BBox( ToEngine( source.Min ), ToEngine( source.Max ) );
+		component.Switches = new();
+		if ( fixture.Kind.Breaks )
+		{
+			component.Life = fixture.Life;
+			component.ExplosionsOnly = fixture.ExplosionsOnly;
+			component.Vehicles = fixture.Vehicles;
+			component.BlastDamage = fixture.Blast.Damage;
+			component.BlastMetres = fixture.Blast.Metres;
+			component.Effect = fixture.Kind.Effect;
+			component.Smoke = fixture.Kind.Smoke;
+			component.EffectPoints = source.EffectPoints.Select( ToEngine ).ToList();
+			component.Pieces = parts.Pieces;
+			component.PiecePlaces = source.Pieces.Select( p => new Transform( ToEngine( p.Position ), ToEngine( p.Rotation ) ) ).ToList();
+		}
+		triangles += source.Looks[on ? 1 : 0].Sum( l => l.TriangleCount );
+		go.Enabled = true;
+		return component;
+	}
+
+	static ModelRenderer AddLook( GameObject go, Model[] looks, bool on, ModelRenderer.ShadowRenderType shadow )
+	{
+		if ( looks.All( l => l is null ) ) return null;
+		var renderer = go.AddComponent<ModelRenderer>( false );
+		renderer.Model = looks[on ? 1 : 0] ?? looks.First( l => l is not null );
+		renderer.RenderType = shadow;
+		renderer.Enabled = looks[on ? 1 : 0] is not null;
+		return renderer;
+	}
+
+	static PhysicsCollider AddSolid( GameObject go, PhysicsGroupDescription description, bool enabled )
+	{
+		if ( description is null ) return null;
+		var collider = go.AddComponent<PhysicsCollider>( false );
+		collider.Static = true;
+		collider.Physics = description;
+		collider.Enabled = enabled;
+		return collider;
+	}
+
+	/// <summary>Ties the lamps to the lights they make, once those stand under <paramref name="lights"/>.</summary>
+	public void LinkLights( GameObject lights )
+	{
+		var byName = new Dictionary<string, GameObject>();
+		foreach ( var light in lights.Children ) byName.TryAdd( light.Name, light );
+		foreach ( var (component, fixture) in fixtures )
+			for ( int i = 0; i < fixture.Lights.Count; i++ )
+				if ( byName.TryGetValue( fixture.Lights[i], out var light ) )
+				{
+					component.Lights.Add( light );
+					component.LightShares.Add( fixture.LightShares[i] );
+				}
 	}
 
 	// ---- Ground ----

@@ -82,21 +82,35 @@ standing within 15 cm of what is under them.
 
 Everything breakable is a fixture of its own in `gntn_common_gimmick.fox2` and `gntn_common_gimmick_ld.fox2` most with a `life` and a
 damage set, all with a `.parts` file naming its broken look and effect. The towers, guns and boxes are not among the static
-models, so **the map doesn't show these yet** except the lamps. Marked [L]: what a damage set lets through is read from its name,
+models; the map places them as fixtures (built 2026-12-22, except those listed as not placed below). Marked [L]: what a damage set lets through is read from its name,
 as its rules are in the game's code. Nothing else in the level has a life or a broken look tied to it: walls, tents and fences don't break.
 
 | Thing | On the map | Life | Breaks from | Breaks into |
 | --- | --- | --- | --- | --- |
-| Wooden guard tower (`gntn_wtct001`) | 5 | 3000 | explosions and vehicles [L] | 42 loose pieces (`.fdes`/`.des`: density, friction, bounce), a stump and debris model, an effect; the fall itself does blast damage (`ATK_GuardTower`) |
+| Wooden guard tower (`gntn_wtct001`) | 5 | 3000 | explosions only [L] | 41 loose pieces (`.fdes`/`.des`: density, friction, bounce), a stump and debris model, an effect; the fall itself does blast damage (`ATK_GuardTower`) |
 | Lamps | 134 of 154 | none given | any hit [L] | "MESH_break" and a spark effect; its lights go out (`relatedLights`). The tall floodlights (`gntn_lght002*`, 13), `gntn_lght007*` (5) and two more have no broken look |
 | Alarm lamps | 3 | none given | any hit [L] | effect |
 | Searchlight (`gntn_srlg001`) | 12: 5 on the wooden towers, 7 on iron ones | 300 | any hit [L] | "MESH_break", the lamps' effect |
 | Hydrant tank (`gntn_hydr001`) | 6 | 15000 | any hit [L] | explosion (`WP_HydrantTank`), a broken mesh and collision |
-| Forklift | 3 | 200 | explosions and vehicles [L] | explosion, smoke, a broken mesh |
+| Forklift | 3 | 200 | any hit [L] | explosion, smoke, a broken mesh |
 | Wooden boxes, two sizes | 66 | 200 | explosions and vehicles [L] | rubble model and an effect |
 | Anti-aircraft gun | 4 | 2400 | any hit [L] | explosion, smoke, broken collision |
 | Barricades, agaves | 97, 177 | none given | any hit [L] | broken model and an effect |
 | Oil drums | 38, from the missions' packages | 200 | not vehicles [L] | explosion (`WP_Drum`) |
+
+What the build found (each checked by the probe, `MAP=1 GAME=gz`):
+
+- A damage set decides over the type's name: the towers' lets only explosions through. The boxes have no set, only the name.
+- `.fdes`: each piece names a mesh group of the whole model and its place; the stump stays and isn't among them. The file is
+  found by the model's path, or by that path's MD5 in hex.
+- Each wooden tower carries exactly one searchlight, 237 in up, and nothing else.
+- The searchlights start switched off (`isSwichOnStart` false): the soldiers run them.
+- A lamp owns up to 5 of the level's lights; 21 lights are shared by several lamps. The switch's 28 lamps have 39 lights.
+- Oil drums differ by mission: the day map takes `e20020`'s, the night map `e20010`'s.
+- Blasts are only names (`ATK_GuardTower`, `WP_HydrantTank`, `WP_Drum`): their strength is taken as a grenade's, their
+  reach (6, 9, 5 m) is a guess.
+- Ground Zeroes' own `.vfx` have another layout (0 of 447 read); The Phantom Pain has every effect these name.
+- Not placed yet: barricades and agaves (in `.lba` lists), cones, signs and cable boxes, doors.
 
 Cones (69), signs (22) and cable boxes (6) have a life but no broken look: they are knocked about as loose objects.
 
@@ -122,6 +136,9 @@ breakable generator, but nothing in this level uses them; generators that break 
   draw. See-through things: an object each.
 - The engine's own terrain blends two materials a sample and takes no textures from a mount: the ground is ordinary meshes
   with a shader of its own.
+- Every player builds the level from their own game, so nothing in it is networked. A client's shot names what it hit by
+  object id, which the engine draws at random; fixtures get theirs from the map and their place in the list, by reading
+  the new object back from its saved form with `__guid` set (the only public way).
 - Collision tags (Sandbox): "playerclip" stops people and props, and shots leave it out; "noclip" the reverse; "nonav" keeps
   navigation off.
 - `NetworkMode.Never`: each player builds the level from their own game.

@@ -72,10 +72,11 @@ static class MapProbe
 
 		var timer = System.Diagnostics.Stopwatch.StartNew();
 		var placements = MapCatalog.Read( map, packages, strings );
-		var models = placements.Models.Select( m => m.Model ).Distinct( StringComparer.OrdinalIgnoreCase ).ToList();
-		foreach ( var group in placements.Models.GroupBy( m => m.Class ).OrderByDescending( g => g.Count() ) ) Console.WriteLine( $"     {group.Key}: {group.Count()}" );
-		Expect( placements.Models.Count > 0 && placements.Problems.Count == 0 && placements.Unnamed == 0,
-			$"{placements.Models.Count} things of {models.Count} models placed, {placements.Models.Count( m => m.Distant )} in the distance, {placements.Hidden} hidden, {placements.Unnamed} unnamed; {placements.Problems.Count} problems {string.Join( "; ", placements.Problems.Take( 4 ) )}" );
+		var everything = placements.Everything.ToList();
+		var models = everything.Select( m => m.Model ).Distinct( StringComparer.OrdinalIgnoreCase ).ToList();
+		foreach ( var group in everything.GroupBy( m => m.Class ).OrderByDescending( g => g.Count() ) ) Console.WriteLine( $"     {group.Key}: {group.Count()}" );
+		Expect( everything.Count > 0 && placements.Problems.Count == 0 && placements.Unnamed == 0,
+			$"{everything.Count} things of {models.Count} models placed, {everything.Count( m => m.Distant )} in the distance, {placements.Hidden} hidden, {placements.Unnamed} unnamed; {placements.Problems.Count} problems {string.Join( "; ", placements.Problems.Take( 4 ) )}" );
 
 		// Every model, what it is solid with, and its textures
 		var loaded = new Dictionary<string, Loaded>( StringComparer.OrdinalIgnoreCase );
@@ -90,8 +91,8 @@ static class MapProbe
 			MapModel look;
 			try
 			{
-				var one = placements.Models.Where( m => string.Equals( m.Model, path, StringComparison.OrdinalIgnoreCase ) );
-				look = MapModel.Read( path, one.FirstOrDefault( m => m.Geom != null )?.Geom, one.Any( m => m.Lit ), packages, FoxMountNames );
+				var one = everything.Where( m => string.Equals( m.Model, path, StringComparison.OrdinalIgnoreCase ) );
+				look = MapModel.Read( path, one.FirstOrDefault( m => m.Geom != null )?.Geom, one.Any( m => m.Lit ) ? MapLook.On : MapLook.Off, packages, FoxMountNames );
 			}
 			catch ( Exception e )
 			{
@@ -107,7 +108,7 @@ static class MapProbe
 				foreach ( uint material in shape.Materials ) if ( !MapSurfaces.Known( material ) ) strange.Add( material.ToString( "x8" ) );
 			loaded[path] = new Loaded { Look = look, Solid = look.Solid.SelectMany( s => s.Indices.Select( i => s.Points[i] ) ).ToArray() };
 		}
-		foreach ( var m in placements.Models )
+		foreach ( var m in everything )
 			if ( loaded.TryGetValue( m.Model, out var l ) )
 			{
 				triangles += l.Look.TriangleCount;
@@ -119,13 +120,13 @@ static class MapProbe
 		Expect( strange.Count == 0, $"every solid surface known; not {string.Join( ", ", strange.Take( 8 ) )}" );
 		foreach ( MapStops stops in Enum.GetValues( typeof( MapStops ) ) )
 		{
-			var kind = placements.Models.Where( m => !m.Distant && loaded.TryGetValue( m.Model, out var l ) && l.Look.Stops == stops && l.Solid.Length > 0 ).ToList();
+			var kind = everything.Where( m => !m.Distant && loaded.TryGetValue( m.Model, out var l ) && l.Look.Stops == stops && l.Solid.Length > 0 ).ToList();
 			Console.WriteLine( $"     stops {stops}: {kind.Count} things, {kind.Sum( m => loaded[m.Model].Solid.Length / 3 )} triangles, e.g. {string.Join( ", ", kind.Select( m => Path.GetFileNameWithoutExtension( m.Model ) ).Distinct().Take( 6 ) )}" );
 		}
 
 		// One model placed with two different collision files would need both
-		int split = placements.Models.Where( m => m.Geom != null ).GroupBy( m => m.Model, StringComparer.OrdinalIgnoreCase ).Count( g => g.Select( m => m.Geom.ToLowerInvariant() ).Distinct().Count() > 1 );
-		int bare = placements.Models.GroupBy( m => m.Model, StringComparer.OrdinalIgnoreCase ).Count( g => g.Any( m => m.Geom == null ) && g.Any( m => m.Geom != null ) );
+		int split = everything.Where( m => m.Geom != null ).GroupBy( m => m.Model, StringComparer.OrdinalIgnoreCase ).Count( g => g.Select( m => m.Geom.ToLowerInvariant() ).Distinct().Count() > 1 );
+		int bare = everything.GroupBy( m => m.Model, StringComparer.OrdinalIgnoreCase ).Count( g => g.Any( m => m.Geom == null ) && g.Any( m => m.Geom != null ) );
 		Console.WriteLine( $"     {split} models placed with more than one collision file, {bare} both with and without" );
 
 		// Collision against the drawn surface: the solid mesh should fill about the same box
@@ -148,6 +149,7 @@ static class MapProbe
 		if ( map.Lighting.Night ) CheckLights( map, placements, loaded, Expect );
 		else Expect( placements.Lights.Count == 0, "no lamp light by day" );
 
+		CheckFixtures( packages, placements, textures, loaded, Expect );
 		failures += CheckGround( game, map, packages, placements, textures, loaded, out var patches, out var surroundings );
 		Console.WriteLine( $"     read and checked in {timer.ElapsedMilliseconds} ms" );
 		if ( Env( "FMDL_OUT" ) is { } folder ) Draw( Path.Combine( folder, $"map_{map.Id}.ppm" ), map.Lighting, placements, loaded, patches, surroundings );
@@ -258,7 +260,7 @@ static class MapProbe
 		float? floor = ground.HeightAt( map.Start.X, map.Start.Z );
 		string on = "the ground";
 		var above = FmdlCoordinates.Position( map.Start );
-		foreach ( var m in placements.Models )
+		foreach ( var m in placements.Everything )
 		{
 			if ( m.Distant || !loaded.TryGetValue( m.Model, out var l ) || l.Solid == null ) continue;
 			for ( int t = 0; t < l.Solid.Length; t += 3 )
@@ -276,7 +278,7 @@ static class MapProbe
 		}
 		Expect( floor is { } h && map.Start.Y - h < 1.5f, $"start {map.Start} is {map.Start.Y - floor:0.00} m above {on}" );
 		int near = 0, tested = 0;
-		foreach ( var m in placements.Models )
+		foreach ( var m in placements.Everything )
 		{
 			if ( m.Distant || !loaded.TryGetValue( m.Model, out var l ) || l.Look.Parts.Count == 0 ) continue;
 			var foot = m.ToWorld( new Vector3( (l.Look.Min.X + l.Look.Max.X) / 2, (l.Look.Min.Y + l.Look.Max.Y) / 2, l.Look.Min.Z ) ) / FmdlCoordinates.Scale;
@@ -336,7 +338,7 @@ static class MapProbe
 		}
 		Patch( surroundings, new Vector3( 0.35f, 0.45f, 0.35f ) );
 		foreach ( var p in patches ) Patch( p, new Vector3( 0.5f, 0.6f, 0.4f ) );
-		foreach ( var m in placements.Models )
+		foreach ( var m in placements.Everything )
 		{
 			if ( !loaded.TryGetValue( m.Model, out var l ) ) continue;
 			foreach ( var batch in l.Look.Parts.Select( p => p.Batch ) )
@@ -398,7 +400,7 @@ static class MapProbe
 		expect( !lights.Any( l => map.CutsceneLights.Any( c => l.Name.StartsWith( c, StringComparison.Ordinal ) ) ) && lights.Select( l => l.Name ).Distinct().Count() == lights.Count, "no cutscene light, none twice" );
 
 		// A burning lamp should have a light at it: within 2 m of the box of what it draws
-		var lamps = placements.Models.Where( m => m.Lit && loaded.ContainsKey( m.Model ) && loaded[m.Model].Look.Parts.Count > 0 ).ToList();
+		var lamps = placements.Everything.Where( m => m.Lit && loaded.ContainsKey( m.Model ) && loaded[m.Model].Look.Parts.Count > 0 ).ToList();
 		int alone = lamps.Count( m => !lights.Any( l =>
 		{
 			var look = loaded[m.Model].Look;
@@ -406,6 +408,126 @@ static class MapProbe
 			return Vector3.Distance( local, Vector3.Clamp( local, look.Min, look.Max ) ) < 2 * FmdlCoordinates.Scale;
 		} ) );
 		expect( lamps.Count > 100 && alone * 10 < lamps.Count, $"{lamps.Count} lamps burn, {alone} of them without a light of their own; {spots - lights.Count( l => l.Spot && l.Direction.Y < 0 )} spots point upwards" );
+	}
+
+	/// <summary>What breaks or is switched: every kind read with its broken look, its lights and switches found, the tower's pieces in place.</summary>
+	static void CheckFixtures( PackageIndex packages, MapPlacements placements, TextureLibrary textures, Dictionary<string, Loaded> loaded, Action<bool, string> expect )
+	{
+		var kinds = new Dictionary<MapFixtureKind, MapFixtureModel>();
+		var bad = new List<string>();
+		var noTexture = new HashSet<string>();
+		foreach ( var group in placements.Fixtures.GroupBy( f => f.Kind ) )
+		{
+			string name = Path.GetFileNameWithoutExtension( group.Key.Model );
+			MapFixtureModel model;
+			try { model = MapFixtureModel.Read( group.Key, packages, FoxMountNames ); }
+			catch ( Exception e )
+			{
+				bad.Add( $"{name}: {e.Message}" );
+				continue;
+			}
+			kinds[group.Key] = model;
+			var off = model.Looks[0][0];
+			var broken = model.Looks[2];
+			foreach ( var look in model.Looks )
+				foreach ( var part in ( look ?? new List<MapModel>() ).SelectMany( l => l.Parts ) )
+					foreach ( var texture in new[] { part.Batch.Surface.Color, part.Batch.Surface.Normal, part.Batch.Surface.Specular } )
+						if ( texture != null && textures.Find( texture, model.Package ) == null ) noTexture.Add( $"{name}: {texture}" );
+			var one = group.First();
+			if ( off.TriangleCount == 0 || model.Solid.Count == 0 ) bad.Add( $"{name}: nothing drawn or solid" );
+			if ( group.Key.Breaks && broken.Count > 0 && broken.Sum( b => b.TriangleCount ) == 0 ) bad.Add( $"{name}: broken it is empty" );
+			// Broken, it shouldn't stand anywhere it didn't
+			if ( broken.Any( b => b.Parts.Count > 0 && ( Vector3.Min( b.Min - model.Min, model.Max - b.Max ) is var d && MathF.Min( d.X, MathF.Min( d.Y, d.Z ) ) < -80 ) ) ) bad.Add( $"{name}: broken it is somewhere else" );
+			Console.WriteLine( $"     {group.Count(),3} {name}: {( one.ExplosionsOnly ? "explosions" : "any hit" )}{( one.Vehicles ? ", vehicles" : "" )}, life {one.Life}, blast {one.Blast.Damage}/{one.Blast.Metres} m; {off.TriangleCount} triangles"
+				+ $"{( model.Looks[1] is { } on ? $", on {on.Sum( l => l.TriangleCount )}" : "" )}, broken {( !group.Key.Breaks ? "never" : broken.Count == 0 ? "gone" : broken.Sum( l => l.TriangleCount ).ToString() )}; stops {model.Stops}{( model.SolidAsDrawn ? " as drawn" : "" )}, solid {model.Solid.Sum( x => x.Materials.Length )} then {model.BrokenSolid.Sum( x => x.Materials.Length )}; "
+				+ $"effect {group.Key.Effect} at {string.Join( " ", model.EffectPoints.Select( p => $"({p.X:0},{p.Y:0},{p.Z:0})" ) )}, box {model.Min:0} to {model.Max:0}{( group.Key.Smoke != null ? ", smokes" : "" )}{( model.Pieces.Count > 0 ? $", {model.Pieces.Count} pieces" : "" )}" );
+
+			if ( model.Pieces.Count == 0 ) continue;
+			int outside = 0, lifeless = 0;
+			var (min, max) = (new Vector3( float.MaxValue ), new Vector3( float.MinValue ));
+			foreach ( var piece in model.Pieces )
+			{
+				if ( piece.Hull.Count < 4 || piece.Mass <= 1 ) lifeless++;
+				foreach ( var batch in piece.Look.Batches )
+					foreach ( var p in batch.Positions )
+					{
+						var at = Vector3.Transform( p, piece.Rotation ) + piece.Position;
+						min = Vector3.Min( min, at );
+						max = Vector3.Max( max, at );
+						if ( Vector3.Distance( at, Vector3.Clamp( at, model.Min, model.Max ) ) > 4 ) outside++;
+					}
+			}
+			var gap = Vector3.Max( Vector3.Abs( min - model.Min ), Vector3.Abs( max - model.Max ) );
+			expect( outside == 0 && lifeless == 0 && gap.X < 12 && gap.Y < 12 && gap.Z < 60, $"{name}'s {model.Pieces.Count} pieces fill the box of the whole ({gap:0} in off, the stump stays), {outside} corners outside, {lifeless} without a body; {model.Pieces.Sum( p => p.Mass ):0} kg" );
+		}
+		expect( bad.Count == 0 && noTexture.Count == 0, $"{placements.Fixtures.Count} things that break or switch, of {kinds.Count} kinds; {bad.Count} wrong {string.Join( "; ", bad.Take( 6 ) )}; {noTexture.Count} textures not found {string.Join( ", ", noTexture.Take( 4 ) )}" );
+
+		var lights = placements.Lights.Where( l => l.Name != null ).Select( l => l.Name ).ToHashSet();
+		var owned = placements.Fixtures.SelectMany( f => f.Lights.Distinct() ).ToList();
+		if ( lights.Count > 0 ) Console.WriteLine( $"     {owned.Distinct().Count( lights.Contains )} of {lights.Count} lights belong to a lamp, {owned.GroupBy( l => l ).Count( g => g.Count() > 1 )} to several; {owned.Distinct().Count( l => !lights.Contains( l ) )} named lights don't burn; most to one lamp: {string.Join( ", ", placements.Fixtures.OrderByDescending( f => f.Lights.Count ).Take( 3 ).Select( f => $"{f.Name} {f.Lights.Count}" ) )}" );
+		foreach ( var s in placements.Fixtures.Where( f => f.IsSwitch ) )
+		{
+			var lamps = s.Switches.Select( n => placements.Fixtures.Where( f => f.Name == n ).ToList() ).ToList();
+			expect( lamps.All( l => l.Count == 1 ), $"switch {s.Name} ({( s.Lit ? "on" : "off" )}) works {lamps.Count( l => l.Count == 1 )} of its {s.Switches.Count} lamps, with {lamps.SelectMany( l => l ).SelectMany( l => l.Lights ).Distinct().Count( lights.Contains )} lights" );
+		}
+		// Every lamp must be open to shots from somewhere: rays from a metre and a half out all round, stopped by nothing before its own box
+		int hidden = 0, inwards = 0;
+		var hiddenNames = new List<string>();
+		foreach ( var lamp in placements.Fixtures.Where( f => f.Kind.Lamp && f.Kind.Breaks ) )
+		{
+			var model = kinds[lamp.Kind];
+			if ( model.SolidAsDrawn )
+				foreach ( var box in model.Solid )
+					for ( int i = 0; i < box.Indices.Length; i += 3 )
+						if ( Vector3.Dot( Vector3.Cross( box.Points[box.Indices[i + 1]] - box.Points[box.Indices[i]], box.Points[box.Indices[i + 2]] - box.Points[box.Indices[i]] ), box.Points[box.Indices[i]] - ( model.Min + model.Max ) / 2 ) <= 0 ) inwards++;
+			var centre = lamp.ToWorld( ( model.Min + model.Max ) / 2 );
+			var near = placements.Models.Where( m => !m.Distant && loaded.TryGetValue( m.Model, out var l ) && l.Solid.Length > 0 && NearBox( m, l.Look, centre, 200 ) ).SelectMany( m => loaded[m.Model].Solid.Select( m.ToWorld ) ).ToArray();
+			int open = 0;
+			for ( int i = 0; i < 60; i++ )
+			{
+				// Evenly spread directions
+				float z = 1 - ( i + 0.5f ) / 30, round = i * 2.39996f, r = MathF.Sqrt( 1 - z * z );
+				var way = new Vector3( r * MathF.Cos( round ), r * MathF.Sin( round ), z );
+				float own = model.Solid.SelectMany( s => s.Indices.Select( k => lamp.ToWorld( s.Points[k] ) ) ).Chunk( 3 ).Select( t => HitAt( centre + way * 60, -way, t[0], t[1], t[2] ) ).DefaultIfEmpty( 999 ).Min();
+				bool blocked = own > 80;
+				for ( int t = 0; t < near.Length && !blocked; t += 3 ) blocked = HitAt( centre + way * 60, -way, near[t], near[t + 1], near[t + 2] ) < own;
+				if ( !blocked ) open++;
+			}
+			if ( open > 5 ) continue;
+			hidden++;
+			hiddenNames.Add( $"{lamp.Name} {open}/60" );
+		}
+		expect( hidden == 0 && inwards == 0, $"every lamp can be hit; {hidden} hardly: {string.Join( ", ", hiddenNames.Take( 6 ) )}; {inwards} box sides inside out" );
+
+		// Things standing on something that falls
+		foreach ( var tower in placements.Fixtures.Where( f => f.Kind.Fragments ) )
+		{
+			var model = kinds[tower.Kind];
+			var on = placements.Everything.Where( m => m != tower && Vector3.Transform( m.Position - tower.Position, Quaternion.Conjugate( tower.Rotation ) ) is var p && p.X > model.Min.X - 8 && p.Y > model.Min.Y - 8 && p.X < model.Max.X + 8 && p.Y < model.Max.Y + 8 && p.Z > 40 && p.Z < model.Max.Z + 80 ).ToList();
+			Console.WriteLine( $"     on {tower.Name}: {string.Join( ", ", on.Select( m => $"{Path.GetFileNameWithoutExtension( m.Model )} ({m.Class}) {( m.Position - tower.Position ).Z:0} up" ) )}" );
+		}
+	}
+
+	/// <summary>Whether a thing's drawn box comes within a distance of a point.</summary>
+	static bool NearBox( MapPlacement thing, MapModel look, Vector3 point, float distance )
+	{
+		if ( look.Parts.Count == 0 ) return Vector3.Distance( thing.Position, point ) < distance;
+		var local = Vector3.Transform( point - thing.Position, Quaternion.Conjugate( thing.Rotation ) ) / thing.Scale;
+		return Vector3.Distance( local, Vector3.Clamp( local, look.Min, look.Max ) ) < distance;
+	}
+
+	/// <summary>How far along a ray a triangle is hit, from either side; huge when it isn't.</summary>
+	static float HitAt( Vector3 from, Vector3 way, Vector3 a, Vector3 b, Vector3 c )
+	{
+		var (e, f) = (b - a, c - a);
+		var p = Vector3.Cross( way, f );
+		float d = Vector3.Dot( e, p );
+		if ( MathF.Abs( d ) < 1e-6f ) return float.MaxValue;
+		var s = from - a;
+		float u = Vector3.Dot( s, p ) / d;
+		var q = Vector3.Cross( s, e );
+		float v = Vector3.Dot( way, q ) / d, t = Vector3.Dot( f, q ) / d;
+		return u < 0 || v < 0 || u + v > 1 || t < 0 ? float.MaxValue : t;
 	}
 
 	static void Extract( string game, PackageIndex packages, FoxDataNames strings, string wanted )

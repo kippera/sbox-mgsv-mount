@@ -7,7 +7,7 @@ namespace FoxEngine.Formats
 	using System.Numerics;
 
 	/// <summary>One model standing in a level, in s&amp;box space (inches, Z up).</summary>
-	public sealed class MapPlacement
+	public class MapPlacement
 	{
 		/// <summary>The .fmdl and, when it has collision of its own, the .geom, both in the model's space.</summary>
 		public string Model, Geom;
@@ -47,7 +47,7 @@ namespace FoxEngine.Formats
 	}
 
 	/// <summary>
-	/// What a level's DataSets (.fox2) place: static models, lamps and cloths, the ground's tiles and materials, the sea.
+	/// What a level's DataSets (.fox2) place: static models, lamps and cloths, things that break, the ground's tiles and materials, the sea.
 	/// <para>
 	/// A StaticModel stands at its transform (scale, then turn, then move), inside its parent's when it has one. A
 	/// StaticModelArray holds many copies as matrices already in world space. Lamps (TppBreakableStreetLampModel) and
@@ -60,6 +60,20 @@ namespace FoxEngine.Formats
 		const uint Visible = 1, InheritTransform = 4;
 
 		public readonly List<MapPlacement> Models = new List<MapPlacement>();
+
+		/// <summary>The things that break or are switched, in an order every player's game gives alike.</summary>
+		public readonly List<MapFixture> Fixtures = new List<MapFixture>();
+
+		/// <summary>Both of these.</summary>
+		public IEnumerable<MapPlacement> Everything
+		{
+			get
+			{
+				foreach ( var model in Models ) yield return model;
+				foreach ( var fixture in Fixtures ) yield return fixture;
+			}
+		}
+
 		/// <summary>
 		/// The lights placed one by one. Nearly all of a level's are in its light list instead (<see cref="LightArrayFile"/>),
 		/// which <see cref="MapCatalog.Read"/> adds for a level at night.
@@ -85,7 +99,7 @@ namespace FoxEngine.Formats
 
 		public readonly List<string> Problems = new List<string>();
 
-		readonly Dictionary<string, (string Model, string Geom)> parts = new Dictionary<string, (string, string)>( StringComparer.OrdinalIgnoreCase );
+		readonly Dictionary<string, MapFixtureKind> parts = new Dictionary<string, MapFixtureKind>( StringComparer.OrdinalIgnoreCase );
 		readonly Func<string, FoxDataSet> open;
 
 		readonly bool night;
@@ -119,12 +133,19 @@ namespace FoxEngine.Formats
 						break;
 
 					case "TppSkeletalModel":
-					case "TppBreakableStreetLampModel":
 						if ( entity.GetString( "partsFile" ) is { } file && IsVisible( entity ) )
 						{
-							var (model, geom) = Parts( file );
-							Place( model, geom, World( entity ), entity, distant );
+							var kind = Parts( file );
+							Place( kind.Model, kind.Geom, World( entity ), entity, distant );
 						}
+						break;
+
+					case "TppBreakableStreetLampModel":
+						if ( entity.GetString( "partsFile" ) is { } lamp && IsVisible( entity ) ) AddLamp( entity, Parts( lamp ) );
+						break;
+
+					case "ChCharacterLocatorData":
+						if ( entity.GetEntity( "params" ) is { } settings && entity.GetValue( "enable", true ) ) AddLocator( entity, settings );
 						break;
 
 					case "TerrainRender":
@@ -144,6 +165,101 @@ namespace FoxEngine.Formats
 						SeaLevel = entity.GetValue( "baseHeight", 0f );
 						break;
 				}
+			}
+		}
+
+		void AddLamp( FoxDataEntity entity, MapFixtureKind kind )
+		{
+			kind.Lamp = true;
+			// Any hit puts a lamp out
+			var lamp = new MapFixture { Name = entity.Name, Kind = kind, Life = 1, Vehicles = true, Lights = Links( entity, "relatedLights" ) };
+			lamp.Lit = entity.GetValue( "initialOn", true ) && (night || !entity.GetValue( "lightOnlyNight", true ));
+			var weights = entity.Get( "weightLights" )?.Values;
+			for ( int i = 0; i < lamp.Lights.Count; i++ ) lamp.LightShares.Add( weights != null && i < weights.Length && weights[i] is float w && w > 0 ? w : 1 );
+			AddFixture( lamp, entity );
+		}
+
+		/// <summary>
+		/// Something the game runs a script for: crates, towers, searchlights, guns, switches, alarms. Doors are left out, and
+		/// what only lies in the way to be kicked over (road cones, signs), which is marked not to be drawn at first.
+		/// </summary>
+		void AddLocator( FoxDataEntity entity, FoxDataEntity settings )
+		{
+			switch ( settings.ClassName )
+			{
+				case "TppBreakableObjectLocatorParameter":
+				case "TppSearchLightObjectLocatorParameter":
+				case "TppAttackEmplacementLocatorParameter":
+				case "TppAnimateObjectLocatorParameter":
+				case "TppSwitchGadgetLocatorParameter":
+					break;
+				default:
+					return;
+			}
+			if ( !IsVisible( entity ) ) return;
+			var files = settings.GetEntity( "fileResources" )?.Get( "resources" );
+			string File( string key ) => files?.Get( key ) is FoxDataString { Text: { Length: > 0 } text } ? text : null;
+			if ( (File( "parts" ) ?? File( "lodparts" ) ?? settings.GetString( "partsName" )) is not { } parts )
+			{
+				Unnamed++;
+				return;
+			}
+
+			// What a damage set lets through goes before the type's name, which says too little
+			string hurtBy = settings.GetString( "damageSetType" ) ?? "", rules = File( "damageSet" );
+			bool blastsOnly = rules != null && rules.EndsWith( "gadget_exp_dmgset.fdmg", StringComparison.Ordinal );
+			AddFixture( new MapFixture
+			{
+				Name = entity.Name, Kind = Parts( parts ),
+				// Alarms have no life of their own: they go like lamps
+				Life = MathF.Max( settings.GetValue( "life", 1 ), 1 ),
+				ExplosionsOnly = blastsOnly || rules == null && hurtBy.Contains( "EXPLOSION" ),
+				Vehicles = !blastsOnly && !hurtBy.Contains( "NO_VEHICLE" ),
+				Blast = MapBlast.Of( settings.GetString( "explodeWeaponId" ) ),
+				Switches = Links( settings, "relatedObjects" ),
+				Lit = settings.ClassName == "TppSwitchGadgetLocatorParameter" && settings.GetValue( "initialOn", false ),
+			}, entity );
+		}
+
+		/// <summary>The names of what a property links to.</summary>
+		static List<string> Links( FoxDataEntity entity, string property )
+		{
+			var names = new List<string>();
+			foreach ( var value in entity.Get( property )?.Values ?? Array.Empty<object>() )
+				if ( value is FoxDataEntityLink { NameInArchive: { Text: { Length: > 0 } name } } ) names.Add( name );
+			return names;
+		}
+
+		void AddFixture( MapFixture fixture, FoxDataEntity entity )
+		{
+			fixture.Model = fixture.Kind.Model;
+			fixture.Geom = fixture.Kind.Geom;
+			if ( Locate( fixture, World( entity ), entity ) ) Fixtures.Add( fixture );
+		}
+
+		/// <summary>
+		/// Once everything is read: what neither breaks nor is switched, nor is worked by a switch, is scenery like the rest.
+		/// </summary>
+		public void SortFixtures()
+		{
+			var sharers = new Dictionary<string, float>();
+			foreach ( var fixture in Fixtures )
+				for ( int i = 0; i < fixture.Lights.Count; i++ ) sharers[fixture.Lights[i]] = (sharers.TryGetValue( fixture.Lights[i], out float sum ) ? sum : 0) + fixture.LightShares[i];
+			foreach ( var fixture in Fixtures )
+				for ( int i = 0; i < fixture.Lights.Count; i++ ) fixture.LightShares[i] /= sharers[fixture.Lights[i]];
+
+			var worked = new HashSet<string>();
+			foreach ( var fixture in Fixtures ) worked.UnionWith( fixture.Switches );
+			for ( int i = 0; i < Fixtures.Count; )
+			{
+				var fixture = Fixtures[i];
+				if ( fixture.Kind.Breaks || fixture.IsSwitch || worked.Contains( fixture.Name ) )
+				{
+					i++;
+					continue;
+				}
+				Models.Add( fixture );
+				Fixtures.RemoveAt( i );
 			}
 		}
 
@@ -195,10 +311,17 @@ namespace FoxEngine.Formats
 
 		void Place( string model, string geom, Matrix4x4 m, FoxDataEntity entity, bool distant )
 		{
-			if ( model == null )
+			var placement = new MapPlacement { Model = model, Geom = geom, Distant = distant };
+			if ( Locate( placement, m, entity ) ) Models.Add( placement );
+		}
+
+		/// <summary>Puts something where a matrix says; false when it has no model, or the matrix makes no sense.</summary>
+		bool Locate( MapPlacement placement, Matrix4x4 m, FoxDataEntity entity )
+		{
+			if ( placement.Model == null )
 			{
 				Unnamed++;
-				return;
+				return false;
 			}
 			var x = new Vector3( m.M11, m.M12, m.M13 );
 			var y = new Vector3( m.M21, m.M22, m.M23 );
@@ -207,8 +330,8 @@ namespace FoxEngine.Formats
 			float determinant = Vector3.Dot( Vector3.Cross( x, y ), z );
 			if ( !float.IsFinite( determinant ) || scale.X < 1e-6f || scale.Y < 1e-6f || scale.Z < 1e-6f )
 			{
-				Problems.Add( $"{entity.ClassName} {entity.Name}: {model} has a flat or broken transform" );
-				return;
+				Problems.Add( $"{entity.ClassName} {entity.Name}: {placement.Model} has a flat or broken transform" );
+				return false;
 			}
 			// None is mirrored in Ground Zeroes; if one ever is, the mirror goes into one axis of the scale
 			if ( determinant < 0 ) scale.X = -scale.X;
@@ -216,35 +339,28 @@ namespace FoxEngine.Formats
 			y /= scale.Y;
 			z /= scale.Z;
 			var turn = Quaternion.Normalize( Quaternion.CreateFromRotationMatrix( new Matrix4x4( x.X, x.Y, x.Z, 0, y.X, y.Y, y.Z, 0, z.X, z.Y, z.Z, 0, 0, 0, 0, 1 ) ) );
-			Models.Add( new MapPlacement
-			{
-				Model = model, Geom = geom, Class = entity.ClassName, Distant = distant,
-				Lit = entity.ClassName == "TppBreakableStreetLampModel" && entity.GetValue( "initialOn", true ) && (night || !entity.GetValue( "lightOnlyNight", true )),
-				Position = FmdlCoordinates.Position( new Vector3( m.M41, m.M42, m.M43 ) ),
-				Rotation = new Quaternion( turn.Z, turn.X, turn.Y, turn.W ),
-				Scale = new Vector3( scale.Z, scale.X, scale.Y ),
-			} );
+			placement.Class = entity.ClassName;
+			placement.Position = FmdlCoordinates.Position( new Vector3( m.M41, m.M42, m.M43 ) );
+			placement.Rotation = new Quaternion( turn.Z, turn.X, turn.Y, turn.W );
+			placement.Scale = new Vector3( scale.Z, scale.X, scale.Y );
+			return true;
 		}
 
-		/// <summary>The model and collision a .parts file stands for.</summary>
-		(string Model, string Geom) Parts( string file )
+		/// <summary>What a .parts file stands for; empty when it can't be read.</summary>
+		MapFixtureKind Parts( string file )
 		{
 			if ( parts.TryGetValue( file, out var known ) ) return known;
-			string model = null, geom = null;
+			var kind = new MapFixtureKind();
 			try
 			{
-				if ( open( file ) is { } set )
-				{
-					foreach ( var entity in set.OfClass( "ModelDescription" ) ) model ??= entity.GetString( "modelFile" );
-					foreach ( var entity in set.OfClass( "GeomDescription" ) ) geom ??= entity.GetString( "geomFile" );
-				}
+				if ( open( file ) is { } set ) kind = MapFixtureKind.Read( set );
 				else Problems.Add( $"{file} not found" );
 			}
 			catch ( InvalidDataException e )
 			{
 				Problems.Add( $"{file}: {e.Message}" );
 			}
-			return parts[file] = (model, geom);
+			return parts[file] = kind;
 		}
 
 		void AddGround( FoxDataEntity entity, Dictionary<ulong, string> surfaces )

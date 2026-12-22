@@ -19,8 +19,8 @@ namespace FoxEngine.Formats
 	}
 
 	/// <summary>
-	/// A model as a level uses it: what is drawn, in the state the level starts in, and what is solid. Lamps hold a set of
-	/// meshes for each state ("MESH_on", "MESH_off", "MESH_break"), all marked visible, and the game picks one.
+	/// A model as a level uses it: what is drawn in one of its states, and what is solid. Things with states hold a set of
+	/// meshes for each ("MESH_on", "MESH_off", "MESH_before", "MESH_break"), most marked visible, and the game picks.
 	/// </summary>
 	public sealed class MapModel
 	{
@@ -58,31 +58,63 @@ namespace FoxEngine.Formats
 			}
 		}
 
-		/// <param name="lit">Whether a lamp is burning.</param>
-		public static MapModel Read( string path, string geomPath, bool lit, PackageIndex packages, FmdlNames names )
+		/// <summary>The model has meshes for being broken.</summary>
+		public bool CanLookBroken;
+
+		public static MapModel Read( string path, string geomPath, MapLook look, PackageIndex packages, FmdlNames names )
 		{
 			if ( !packages.TryGet( path, out var file ) ) throw new FileNotFoundException( $"{path} isn't in the archives" );
 			var data = packages.ReadMemory( file );
 			var model = FmdlFile.Read( data.Span, names );
 			var result = new MapModel { Package = file.Package };
 
-			bool Unused( FmdlMesh mesh )
+			// Broken parts are often in groups marked invisible
+			var shown = new HashSet<ulong>();
+			for ( int i = 0; i < model.MeshGroups.Count; i++ )
 			{
-				string group = mesh.MeshGroup >= 0 && mesh.MeshGroup < model.MeshGroups.Count ? model.MeshGroups[mesh.MeshGroup].Name : null;
-				return group == "MESH_break" || group == (lit ? "MESH_off" : "MESH_on");
+				if ( !IsBroken( model.MeshGroups[i].Name ) ) continue;
+				if ( model.Meshes.Exists( m => m.MeshGroup == i ) ) result.CanLookBroken = true;
+				if ( look == MapLook.Broken ) shown.Add( model.MeshGroups[i].NameHash & 0xffffffffffffUL );
 			}
+			// Rubble is a model of its own, hidden until needed
+			if ( look == MapLook.Broken && !result.CanLookBroken ) foreach ( var group in model.MeshGroups ) shown.Add( group.NameHash & 0xffffffffffffUL );
 			foreach ( bool shadow in new[] { true, false } )
 			{
-				var geometry = PropBuilder.Build( model, null, false, mesh => Unused( mesh ) || mesh.Has( FmdlMeshFlags.NoShadow ) == shadow );
+				var geometry = PropBuilder.Build( model, shown, false, mesh => !IsDrawn( model, mesh.MeshGroup, look ) || mesh.Has( FmdlMeshFlags.NoShadow ) == shadow );
 				if ( geometry.Batches.Count == 0 ) continue;
 				foreach ( var batch in geometry.Batches ) result.Parts.Add( new Part { Batch = batch, Shadow = shadow } );
 				result.Min = Vector3.Min( result.Min, geometry.Min );
 				result.Max = Vector3.Max( result.Max, geometry.Max );
 			}
+			if ( geomPath != null ) result.AddSolid( geomPath, data.Span, packages );
+			return result;
+		}
 
-			if ( geomPath == null ) return result;
+		/// <summary>Meshes of the broken state: "MESH_break", "MESH_break_IV", "MESH_BODY_BRE_IV".</summary>
+		static bool IsBroken( string group ) => group != null && (group.StartsWith( "MESH_break", StringComparison.Ordinal ) || group.EndsWith( "_BRE", StringComparison.Ordinal ) || group.EndsWith( "_BRE_IV", StringComparison.Ordinal ));
+
+		/// <summary>Whether a mesh group, and every group it is in, belongs to a look.</summary>
+		static bool IsDrawn( FmdlFile model, int group, MapLook look )
+		{
+			for ( int depth = 0; group >= 0 && group < model.MeshGroups.Count && depth < 64; depth++ )
+			{
+				string name = model.MeshGroups[group].Name ?? "";
+				if ( IsBroken( name ) ? look != MapLook.Broken
+					: name == "MESH_on" || name == "MESH_pon" ? look != MapLook.On
+					: name == "MESH_off" || name == "MESH_poff" ? look != MapLook.Off
+					: name.StartsWith( "MESH_before", StringComparison.Ordinal ) || name.EndsWith( "_DEF", StringComparison.Ordinal ) ? look == MapLook.Broken
+					// The pieces of something that falls apart, all lying round the model's origin
+					: name.Contains( "_FRAC_" ) ) return false;
+				group = model.MeshGroups[group].Parent;
+			}
+			return true;
+		}
+
+		/// <summary>Adds what a .geom makes solid. <paramref name="model"/> is the .fmdl it belongs to, whose vertices it may share.</summary>
+		public void AddSolid( string geomPath, ReadOnlySpan<byte> model, PackageIndex packages )
+		{
 			if ( !packages.TryGet( geomPath, out var geomFile ) ) throw new FileNotFoundException( $"{geomPath} isn't in the archives" );
-			var shapes = GeomFile.Read( packages.ReadMemory( geomFile ).Span, GeomTags.Character | GeomTags.Bullet, GeomFile.ModelVertices( data.Span ) ).Shapes;
+			var shapes = GeomFile.Read( packages.ReadMemory( geomFile ).Span, GeomTags.Character | GeomTags.Bullet, GeomFile.ModelVertices( model ) ).Shapes;
 			uint chainLink = GeomFile.MaterialHash( "MTR_FENC_A" ), wire = GeomFile.MaterialHash( "MTR_FENC_B" );
 			bool people = false, shots = false, through = false;
 			foreach ( var shape in shapes )
@@ -95,15 +127,14 @@ namespace FoxEngine.Formats
 				else if ( (shape.Tags & GeomTags.ThroughLineOfFire) != 0 ) through = true;
 				else shots = true;
 			}
-			if ( !people && !shots ) return result;
-			result.Stops = !people ? MapStops.Shots : through && !shots ? MapStops.People : MapStops.Everything;
+			if ( !people && !shots ) return;
+			Stops = !people ? MapStops.Shots : through && !shots ? MapStops.People : MapStops.Everything;
 			foreach ( var shape in shapes )
 			{
 				if ( (shape.Tags & GeomTags.Character) == 0 && (people || (shape.Tags & GeomTags.ThroughLineOfFire) != 0) ) continue;
 				for ( int i = 0; i < shape.Points.Length; i++ ) shape.Points[i] = FmdlCoordinates.Position( shape.Points[i] );
-				result.Solid.Add( shape );
+				Solid.Add( shape );
 			}
-			return result;
 		}
 	}
 }

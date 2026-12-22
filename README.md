@@ -118,6 +118,7 @@ What the features above are built on:
 | `.htre` / `.tre2` | Ground | ❌ | ❔ | Heights, weights and materials of Camp Omega's 25 tiles and the coarse ground round them (`TerrainFile`). The Phantom Pain's have the same layout. |
 | `.geom` | Collision | ❌ | ❔ | Both meshes of every model on Camp Omega (`GeomFile`). The level's invisible walls are left out. |
 | `.grxla` | Light list | ❌ | ❔ | Camp Omega's point and spot lights (`LightArrayFile`), used by the night map. |
+| `.fdes` | Pieces a thing falls into | ❌ | ❔ | The wooden guard tower's 41 pieces and where each sits (`FragmentFile`). |
 | `.lba`, `.obr`, `.frt` | Placed fixtures, plants, routes | ❌ | ❌ | Worked out in `docs/STAGE4_MAPS_RESEARCH.md`, not read yet. |
 | `.veh` / `.vdp` | Vehicle setup | ❔ | ❌ | TPP: the 10 vehicle bodies' `.veh` (wheels, suspension, grip, drive split, torque curve) and `.ph` (mass, centre of mass, body boxes) are read (`VehicleCatalog`, probe `VEHICLES=1`); `.vdp` is not. |
 | `.vfx` | Particle effect | ❔ | ❌ | Survive only. Every effect parses offline (Survive 1068, TPP 1217) and plays headless; 13 are drawn on Survive's creatures with s&box particles. See "Particle effects" and `docs/SURVIVE_EFFECTS.md`. |
@@ -908,10 +909,19 @@ Stage 4, started 2026-12-22; checked offline only, not yet seen in s&box. See `d
 - **Collision** (`GeomFile`): the game's own movement meshes, with footsteps and bullet marks by the game's surface names
   (`MapSurfaces`). Shots go through chain link and wire (tag "playerclip"); signs, lamps and litter stop shots but not
   people ("noclip"). Shots hit the movement mesh elsewhere, which is simpler than what is drawn.
+- **What breaks** (`MapFixtures`, `MapFixtureModel`, `MgsvMapFixture`): 273 things stand as objects of their own, with the
+  game's life points, broken look, broken collision and effect. Lamps and searchlights break from a hit and their
+  lights go out; oil drums and hydrant tanks blow up and set off what is near; anti-aircraft guns and forklifts end up
+  as smoking wrecks; wooden boxes break from explosions or a vehicle; the five wooden guard towers fall apart into the
+  game's 41 pieces from explosions, taking the searchlight on top with them. How far the blasts reach (5 to 9 m) is ours:
+  the files only name them. The effects are The Phantom Pain's, so without it things break without one (Ground
+  Zeroes' own `.vfx` have another layout). The guns can't be used and the searchlights stay off, as nobody mans them yet.
+- **The power switch**: press Use on the generator's switch to turn 28 lamps, and by night their 39 lights, off and on.
+- In a session the host decides what breaks and `MgsvMapState` tells everyone, also those who join later. Loose pieces
+  fall on each machine by itself and go after about 12 seconds.
 - **Sun, sky, haze and sea** (`MapScene`, `MgsvMapEnvironment`): the sun where it stood at that hour, the game's cloud
   picture, its haze, and the engine's sea at the game's height. The overall brightness is picked by hand.
-- **Missing so far:** the breakable things (wooden guard towers, searchlights, boxes, hydrants ... aren't standing yet, and
-  lamps don't break; listed in the research doc), doors and other fixtures that work, soldiers, vehicles, sound, effects,
+- **Missing so far:** doors and other fixtures that work, barricades, cones and signs, soldiers, vehicles, sound, effects,
   rain, decals, grass and bushes, and the invisible walls: you can leave the camp and walk off the edge.
 
 ### Metal Gear Survive
@@ -1461,7 +1471,8 @@ weapon and body part.
   and each effect the mount uses listed with its length, particle count, extent and what it leaves out;
   `VFX_SHAPES=1` adds each shape's emitter, life, cells and material, `VFX_SIM=dir` writes per-frame particle CSVs);
   for maps `MAP=1` (`GAME=gz`: every model, texture and collision found and read, the ground without cracks, the start on
-  solid ground, the night's lights sound and at their lamps; with `FMDL_OUT=dir` the level drawn from above; `MAP_EXTRACT=package MAP_OUT=dir` unpacks a package);
+  solid ground, the night's lights sound and at their lamps, everything breakable with its looks, collision, effect and pieces, the
+  switch's lamps; with `FMDL_OUT=dir` the level drawn from above; `MAP_EXTRACT=package MAP_OUT=dir` unpacks a package);
   for weapons `WEAPONS=1` (the tables read, the catalogue and every weapon assembled: problems, muzzles, effects;
   `WEAPONS_LIST=text`, `WEAPONS_SHOW=text` for one weapon's parts and points, `WEAPONS_RENDER=a,b WEAPONS_OUT=dir`
   exports renders with `WEAPONS_PAINT=n`, `WEAPONS_HIDDEN=1` lists the parts' hidden mesh groups, `WEAPONS_PHYSICS=1` each one's collision, `WEAPONS_STATS=<id>` a gun's stat rows, `WEAPONS_ARMS=<family>|1` the first-person arms: clips picked, where the gun rests, an OBJ from the eye with `WEAPONS_ARMS_OUT` (the gun posed by its own clip, `WEAPONS_ARMS_GUNSPACE=1` in the gun's space, `WEAPONS_ARMS_MAGAZINE=1` the magazine's path), `WEAPONS_ARMSEVENTS=<family>` the clips' motion events; `WEAPONS_GUNBONES=<family>` each part's bones and the gun clips' curves; `WEAPONS_GUNMOTION=<family>|1` the moving parts: rig, receiver moves, clips matched, OBJs posed at `WEAPONS_GUNMOTION_FRAMES` with `WEAPONS_GUNMOTION_OUT`).
@@ -1505,7 +1516,8 @@ backup exists, so mods don't leak into the mount. See `docs/STAGE0_RESEARCH.md`.
 3. Animation (`.mtar`/`.gani`), then NPCs.
 4. Maps (see `docs/STAGE4_MAPS_RESEARCH.md`): all of Ground Zeroes first, then The Phantom Pain with block streaming.
    - Camp Omega's ground and standing things (built), by day and at midnight (built);
-   - its fixtures, soldiers (with a console switch) on the game's routes, vehicles and guns, sound and effects;
+   - what breaks, and the power switch (built);
+   - its doors, soldiers (with a console switch) on the game's routes, vehicles and guns, sound and effects;
    - its other hours, then the short Mother Base scene (`ombs`).
 5. Weapons (see `docs/STAGE5_WEAPONS_RESEARCH.md`):
    - 5a: assembled weapon models with points and paints (built);

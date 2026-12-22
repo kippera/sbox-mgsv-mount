@@ -6,13 +6,17 @@ namespace FoxEngine;
 
 /// <summary>
 /// The parts of a level's surroundings that can't be saved in its scene, made when it starts: the sky, from the game's own
-/// sky picture, and cameras that see as far as the level goes. Also dims or brightens a night's lamps (mgsv_map_lamps).
+/// sky picture, and cameras that see as far as the level goes. Also dims or brightens a night's lamps (mgsv_map_lamps),
+/// puts out the lights of broken or switched-off ones, and has the host keep track of what is broken (<see cref="MgsvMapState"/>).
 /// </summary>
 [Title( "MGSV Map Environment" ), Category( "Metal Gear Solid V" ), Icon( "wb_cloudy" )]
 public sealed class MgsvMapEnvironment : Component
 {
 	/// <summary>The mount the level is from ("mgsvgz").</summary>
 	[Property] public string Mount { get; set; }
+
+	/// <summary>The level's id ("camp_omega").</summary>
+	[Property] public string Map { get; set; }
 
 	/// <summary>The sky's cube map in the game's files (.ftex).</summary>
 	[Property] public string Sky { get; set; }
@@ -29,7 +33,15 @@ public sealed class MgsvMapEnvironment : Component
 	[ConVar( "mgsv_map_lamps", Help = "How bright the lamps of MGSV maps are at night: 1 as worked out from the game's files, 0 dark" )]
 	public static float LampBrightness { get; set; } = 1;
 
-	readonly List<(Light Light, float Intensity)> lights = new();
+	/// <summary>A light: its full strength, and how much of it still burns (1 all, 0 none).</summary>
+	sealed class Lamp
+	{
+		public Light Light;
+		public float Intensity, Share = 1;
+	}
+
+	Dictionary<GameObject, Lamp> lights;
+	MgsvMapState state;
 	float brightness = 1;
 	TimeUntil nextCameraCheck;
 	Texture cube;
@@ -37,8 +49,7 @@ public sealed class MgsvMapEnvironment : Component
 	protected override void OnStart()
 	{
 		RaiseFarClip();
-		if ( Lamps.IsValid() )
-			foreach ( var light in Lamps.GetComponentsInChildren<Light>( true ) ) lights.Add( (light, light.Intensity) );
+		FindLights();
 		if ( Application.IsDedicatedServer || string.IsNullOrEmpty( Sky ) ) return;
 		if ( Sandbox.Mounting.Directory.Get( Mount ) is not FoxMount { Files: { } files } ) return;
 		try
@@ -51,6 +62,31 @@ public sealed class MgsvMapEnvironment : Component
 		{
 			Log.Warning( e, $"Couldn't make the sky from {Sky}" );
 		}
+	}
+
+	/// <summary>Once, before any is changed.</summary>
+	void FindLights()
+	{
+		if ( lights is not null ) return;
+		lights = new();
+		if ( !Lamps.IsValid() ) return;
+		foreach ( var light in Lamps.GetComponentsInChildren<Light>( true ) ) lights[light.GameObject] = new Lamp { Light = light, Intensity = light.Intensity };
+	}
+
+	/// <summary>Gives a light back, or takes away, one lamp's part of it.</summary>
+	internal void Share( GameObject light, float change )
+	{
+		FindLights();
+		if ( light is null || !lights.TryGetValue( light, out var lamp ) ) return;
+		lamp.Share += change;
+		Set( lamp );
+	}
+
+	void Set( Lamp lamp )
+	{
+		if ( !lamp.Light.IsValid() ) return;
+		lamp.Light.Enabled = lamp.Share > 0.01f;
+		lamp.Light.Intensity = lamp.Intensity * brightness * Math.Clamp( lamp.Share, 0, 1 );
 	}
 
 	void AddSky()
@@ -96,12 +132,14 @@ public sealed class MgsvMapEnvironment : Component
 		if ( brightness != LampBrightness )
 		{
 			brightness = LampBrightness;
-			foreach ( var (light, intensity) in lights )
-				if ( light.IsValid() ) light.Intensity = intensity * brightness;
+			FindLights();
+			foreach ( var lamp in lights.Values ) Set( lamp );
 		}
 		if ( !nextCameraCheck ) return;
 		nextCameraCheck = 0.5f;
 		RaiseFarClip();
+		// Here rather than at the start: a new host makes sure of it too
+		if ( Networking.IsHost && !state.IsValid() ) state = Scene.GetAllComponents<MgsvMapState>().FirstOrDefault( s => s.Map == Map ) ?? MgsvMapState.Create( Map );
 	}
 
 	/// <summary>Cameras come and go (players join), so every one is checked now and then.</summary>
@@ -113,6 +151,7 @@ public sealed class MgsvMapEnvironment : Component
 
 	protected override void OnDestroy()
 	{
+		if ( Networking.IsHost && state.IsValid() ) state.GameObject.Destroy();
 		cube?.Dispose();
 		cube = null;
 	}
