@@ -64,6 +64,12 @@ namespace FoxEngine.Formats
 		/// <summary>A lamp: small, and in nobody's way.</summary>
 		public bool Lamp;
 
+		/// <summary>
+		/// It turns: its first bone's children yaw, theirs pitch, and each part is a model of its own
+		/// (<see cref="MapFixtureModel.Joints"/>).
+		/// </summary>
+		public bool Turns;
+
 		/// <summary>The model comes with the pieces it falls into (<see cref="FragmentFile"/>).</summary>
 		public bool Fragments;
 
@@ -154,6 +160,34 @@ namespace FoxEngine.Formats
 	}
 
 	/// <summary>
+	/// A searchlight: how far it turns either way and down or up from straight ahead (degrees), and how well whoever is in
+	/// its beam is seen. The beam is a cone whose tip lies some way behind the lamp.
+	/// </summary>
+	public sealed class MapSearchlight
+	{
+		public float Yaw, Up, Down;
+
+		/// <summary>Metres from the lamp and half angles (degrees) within which one is seen at once, and seen dimly.</summary>
+		public float SureRange, SureAngle, DimRange, DimAngle;
+
+		/// <summary>Metres from the lamp back to the tip of the cones.</summary>
+		public float Behind;
+	}
+
+	/// <summary>A vehicle or a manned gun a mission puts in a level (s&amp;box space).</summary>
+	public sealed class MapVehicle
+	{
+		/// <summary>The Phantom Pain's vehicle of the same model ("west_lv"), which stands in for it.</summary>
+		public string Id;
+
+		public Vector3 Position;
+		public Quaternion Rotation = Quaternion.Identity;
+
+		/// <summary>For a gun: the fixture that stands there where The Phantom Pain isn't installed; else null.</summary>
+		public MapFixture Fixture;
+	}
+
+	/// <summary>
 	/// A thing in a level with a state of its own: a lamp, a crate, a guard tower. It can be broken, opened, or switched on and off,
 	/// or several of these, so it is an object of its own rather than part of the scenery.
 	/// </summary>
@@ -191,6 +225,9 @@ namespace FoxEngine.Formats
 
 		/// <summary>For a door; else null.</summary>
 		public MapDoor Door;
+
+		/// <summary>For a searchlight; else null.</summary>
+		public MapSearchlight Searchlight;
 	}
 
 	/// <summary>

@@ -164,6 +164,10 @@ internal sealed class VehicleLoader( VehicleDef def ) : ResourceLoader<FoxMount>
 			}
 		}
 		var meshMaterials = new Material[geometry.Batches.Count];
+		var kept = def.KeepUnder is not null ? PieceHulls.Kept( def, geometry ) : null;
+		var solidPoints = geometry.SolidPoints;
+		var solidIndices = geometry.SolidIndices;
+		if ( kept is not null ) (solidPoints, solidIndices) = (new(), new());
 		for ( int b = 0; b < geometry.Batches.Count; b++ )
 		{
 			var batch = geometry.Batches[b];
@@ -183,8 +187,14 @@ internal sealed class VehicleLoader( VehicleDef def ) : ResourceLoader<FoxMount>
 				};
 				(vertices[i].Bones, vertices[i].Weights) = Pack( batch, i, map );
 			}
-			var indices = def.Keep.Count > 0 ? Kept( batch, geometry, def.Keep ) : source.Indices;
+			var indices = kept is not null ? Kept( batch, kept ) : def.Keep.Count > 0 ? Kept( batch, geometry, def.Keep ) : source.Indices;
 			if ( indices.Count == 0 ) continue;
+			if ( kept is not null )
+			{
+				int first = solidPoints.Count;
+				solidPoints.AddRange( source.Positions );
+				foreach ( int index in indices ) solidIndices.Add( first + index );
+			}
 			meshMaterials[b] = Host.GetMaterial( source.Surface, batch.Package, problems );
 			var mesh = new Mesh( meshMaterials[b] );
 			mesh.CreateVertexBuffer<Vertex>( vertices.Length, vertices );
@@ -246,7 +256,7 @@ internal sealed class VehicleLoader( VehicleDef def ) : ResourceLoader<FoxMount>
 			builder.AddCollisionHull( hull.Points.Select( ToEngine ).ToList() );
 			rig.Boxes.Add( Around( geometry.SolidPoints.Select( ToEngine ), 1f ) );
 		}
-		if ( geometry.SolidIndices.Count > 0 ) builder.AddTraceMesh( geometry.SolidPoints.Select( ToEngine ).ToList(), geometry.SolidIndices );
+		if ( solidIndices.Count > 0 ) builder.AddTraceMesh( solidPoints.Select( ToEngine ).ToList(), solidIndices );
 		// Wheeled and tracked bodies, helicopters and fitted turrets: their pieces' hulls, for the collision model
 		if ( def.GameRig is null )
 		{
@@ -255,8 +265,8 @@ internal sealed class VehicleLoader( VehicleDef def ) : ResourceLoader<FoxMount>
 				foreach ( var piece in PieceHulls.ForVehicle( def, geometry ) ) rig.Hulls.Add( piece.Select( ToEngine ).ToList() );
 			}
 			catch ( Exception e ) { Log.Warning( e, $"{Host.LogName}: vehicle {def.Id}: couldn't cut its collision into pieces; it collides as boxes" ); }
-			rig.TracePoints = geometry.SolidPoints.Select( ToEngine ).ToList();
-			rig.TraceIndices = geometry.SolidIndices.ToList();
+			rig.TracePoints = solidPoints.Select( ToEngine ).ToList();
+			rig.TraceIndices = solidIndices.ToList();
 		}
 
 		lock ( rigs ) rigs[Path] = rig;
@@ -328,6 +338,23 @@ internal sealed class VehicleLoader( VehicleDef def ) : ResourceLoader<FoxMount>
 	{
 		if ( Host.Packages is { } packages && packages.TryGet( path, out var packaged ) ) return packages.Read( packaged );
 		return Host.Files is { } files && files.TryGet( path, out var location ) ? location.Read() : null;
+	}
+
+	/// <summary>The triangles whose every corner is moved most by one of the bones marked.</summary>
+	static List<int> Kept( CharacterBatch batch, bool[] bones )
+	{
+		bool Holds( int vertex )
+		{
+			int heaviest = 0;
+			for ( int k = 1; k < 4; k++ ) if ( batch.Weights[vertex * 4 + k] > batch.Weights[vertex * 4 + heaviest] ) heaviest = k;
+			int bone = batch.Bones[vertex * 4 + heaviest];
+			return bone >= 0 && bone < bones.Length && bones[bone];
+		}
+		var indices = new List<int>();
+		var source = batch.Mesh.Indices;
+		for ( int i = 0; i + 2 < source.Count; i += 3 )
+			if ( Holds( source[i] ) && Holds( source[i + 1] ) && Holds( source[i + 2] ) ) indices.AddRange( new[] { source[i], source[i + 1], source[i + 2] } );
+		return indices;
 	}
 
 	/// <summary>A cut model's triangles of one batch: those whose corners are each mostly a kept bone's, inside its box.</summary>

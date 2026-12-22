@@ -31,6 +31,17 @@ public sealed class MgsvMapState : Component
 	/// <summary>The level's soldiers are out (<see cref="MgsvMapSoldiers"/>), so a new host doesn't send them again.</summary>
 	[Sync( SyncFlags.FromHost )] public bool SoldiersOut { get; set; }
 
+	/// <summary>The same of its vehicles and guns (<see cref="MgsvMapVehicles"/>).</summary>
+	[Sync( SyncFlags.FromHost )] public bool VehiclesOut { get; set; }
+
+	/// <summary>The fixtures that aren't there because a real one stands in their place: the anti-aircraft guns.</summary>
+	[Sync( SyncFlags.FromHost )] public NetList<int> Replaced { get; set; } = new();
+
+	/// <summary>The searchlights at work, by <see cref="MgsvMapFixture.Index"/>: the point each is turned to and how fast it turns, degrees a second.</summary>
+	[Sync( SyncFlags.FromHost )] public NetDictionary<int, Vector4> Beams { get; set; } = new();
+
+	readonly HashSet<int> hidden = new();
+
 	readonly Dictionary<int, MgsvMapDoor> doors = new();
 
 	/// <summary>Host: doors a soldier opened, and since when nobody has been in them.</summary>
@@ -149,8 +160,8 @@ public sealed class MgsvMapState : Component
 			foreach ( var door in Scene.GetAllComponents<MgsvMapDoor>() ) doors[door.Index] = door;
 			first = true;
 			sounds = doors.Values.Select( d => d.Sound ).Distinct().SelectMany( MapSounds.Of )
-				.Concat( new[] { MapSounds.Picking, MapSounds.Unlock, MapSounds.Switch, MapSounds.PowerOn, MapSounds.PowerOff } ).ToList();
-			Effects.MgsvEffects.Preload( fixtures.Values.SelectMany( f => new[] { f.Effect, f.Smoke } ).Where( e => e is not null ).Distinct().ToList() );
+				.Concat( new[] { MapSounds.Picking, MapSounds.Unlock, MapSounds.Switch, MapSounds.PowerOn, MapSounds.PowerOff, MapSounds.SearchlightOn, MapSounds.SearchlightHum, MapSounds.SearchlightOff } ).ToList();
+			Effects.MgsvEffects.Preload( fixtures.Values.SelectMany( f => new[] { f.Effect, f.Smoke, f.Parts.Count > 0 ? MgsvMapSearchlight.Beam : null } ).Where( e => e is not null ).Distinct().ToList() );
 		}
 
 		if ( sounds is not null && MgsvMapSounds.Prepare( MgsvMapSounds.GameOf( Scene ), sounds ) ) sounds = null;
@@ -164,6 +175,16 @@ public sealed class MgsvMapState : Component
 			{
 				shown.Remove( index );
 				SetPower( index, true, first );
+			}
+
+		if ( hidden.Count != Replaced.Count )
+			foreach ( var (index, fixture) in fixtures )
+			{
+				bool hide = Replaced.Contains( index );
+				if ( hide == hidden.Contains( index ) || !fixture.IsValid() ) continue;
+				if ( hide ) hidden.Add( index );
+				else hidden.Remove( index );
+				fixture.GameObject.Enabled = !hide;
 			}
 
 		// One thing's blast may break the next, which then waits for the next frame

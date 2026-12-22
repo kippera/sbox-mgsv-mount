@@ -61,7 +61,11 @@ public sealed class MgsvVehicle : Component, Component.IDamageable
 	/// </summary>
 	[Property, Group( "MGSV" )] public bool Crewed { get; set; }
 
-	public const string Explosion = MgsvEffects.UavExplosion;
+	/// <summary>Which of a level's vehicles it is (<see cref="MgsvMapVehicles"/>); -1 for any other. A level's come empty.</summary>
+	[Property, Group( "MGSV" )] public int MapPlace { get; set; } = -1;
+
+	/// <summary>The effect it blows up in.</summary>
+	[Property, Group( "MGSV Effects" )] public string Explosion { get; set; } = MgsvEffects.UavExplosion;
 
 	/// <summary>Wrecked, it blows up and burns out (a machine); off, it just goes down (D-Horse).</summary>
 	[Property, Group( "MGSV" )] public bool Explodes { get; set; } = true;
@@ -164,6 +168,7 @@ public sealed class MgsvVehicle : Component, Component.IDamageable
 
 	void Crew()
 	{
+		if ( MapPlace >= 0 ) boarded = true;
 		if ( !boarded && sinceSpawned > 0.5f )
 		{
 			boarded = true;

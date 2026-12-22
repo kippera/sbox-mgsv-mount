@@ -26,6 +26,10 @@ public sealed class SoldierRouteStop
 
 	/// <summary>The way he faces, degrees.</summary>
 	public float Yaw { get; set; }
+
+	/// <summary>By night he works the searchlight he stands at, over these places (null: straight ahead).</summary>
+	public bool Searchlight { get; set; }
+	public List<SoldierSweepPoint> Sweep { get; set; }
 }
 
 public sealed partial class MgsvSoldier
@@ -55,6 +59,12 @@ public sealed class SoldierRouteSchedule : BaseSchedule
 		AddTask( new SoldierRouteTask { Last = stop } );
 		foreach ( var what in route[stop].Stops )
 		{
+			if ( what.Searchlight && SoldierSettings.Night )
+			{
+				AddTask( new SoldierSearchlightTask { Stop = what } );
+				if ( what.Forever ) return;
+				continue;
+			}
 			AddTask( new SoldierFaceTask { Direction = Rotation.FromYaw( what.Yaw ).Forward } );
 			// For good is five seconds at a time
 			AddTask( new WaitTask( what.Forever ? 5f : what.Seconds ) );

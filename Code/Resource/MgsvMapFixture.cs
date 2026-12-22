@@ -27,6 +27,9 @@ public sealed class MgsvMapFixture : Component, Component.IDamageable, Component
 	[Property, Group( "Look" )] public Model Wreck { get; set; }
 	[Property, Group( "Look" )] public Model WreckGlass { get; set; }
 
+	/// <summary>For what turns: its parts, drawn instead of <see cref="Body"/> and <see cref="Glass"/>.</summary>
+	[Property, Group( "Look" )] public List<MgsvMapPart> Parts { get; set; } = new();
+
 	/// <summary>Solid while whole.</summary>
 	[Property, Group( "Collision" )] public Collider Solid { get; set; }
 
@@ -226,10 +229,19 @@ public sealed class MgsvMapFixture : Component, Component.IDamageable, Component
 		foreach ( var lamp in Switches ) if ( lamp.IsValid() ) lamp.SetPower( on );
 	}
 
+	/// <summary>Every machine: lit or not, for what is lit by whoever works it.</summary>
+	internal void SetLit( bool lit )
+	{
+		if ( Lit == lit ) return;
+		Lit = lit;
+		Show();
+	}
+
 	/// <summary>Draws the state it is in, and lights or puts out its share of the lights.</summary>
 	void Show()
 	{
 		bool on = Lit && Powered && ( On is not null || OnGlass is not null );
+		foreach ( var part in Parts ) if ( part.IsValid() ) part.Show( fallen ? null : Broken ? MapLook.Broken : on ? MapLook.On : MapLook.Off );
 		Set( Body, fallen ? null : Broken ? Wreck : on ? On : Off );
 		Set( Glass, fallen ? null : Broken ? WreckGlass : on ? OnGlass : OffGlass );
 

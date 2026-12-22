@@ -43,6 +43,11 @@ namespace FoxEngine.Formats
 		/// </summary>
 		public static List<Vector3[]> ForVehicle( VehicleDef def, CharacterGeometry geometry )
 		{
+			if ( def.KeepUnder != null )
+			{
+				var kept = Kept( def, geometry );
+				return Build( geometry, b => !kept[b], below: false );
+			}
 			var names = def.Wheels.Select( w => w.Bone ).Concat( def.Rotors )
 				.Concat( def.Weapons.Concat( def.Attachments.SelectMany( a => a.Weapons ) ).Select( w => w.BarrelBone ) )
 				.Where( n => !string.IsNullOrEmpty( n ) ).Select( n => FmdlNames.Hash( n ) & 0xFFFFFFFFFFFFUL ).ToHashSet();
@@ -56,18 +61,35 @@ namespace FoxEngine.Formats
 			return Build( geometry, b => names.Contains( geometry.Bones[b].NameHash & 0xFFFFFFFFFFFFUL ), floor );
 		}
 
+		/// <summary>Which of the model's bones carry what is built (<see cref="VehicleDef.KeepUnder"/>).</summary>
+		public static bool[] Kept( VehicleDef def, CharacterGeometry geometry )
+		{
+			ulong Hash( string name ) => FmdlNames.Hash( name ) & 0xFFFFFFFFFFFFUL;
+			ulong top = Hash( def.KeepUnder );
+			var not = def.KeepNot.Select( Hash ).ToHashSet();
+			var kept = new bool[geometry.Bones.Count];
+			for ( int b = 0; b < kept.Length; b++ )
+			{
+				ulong name = geometry.Bones[b].NameHash & 0xFFFFFFFFFFFFUL;
+				int up = geometry.Bones[b].Parent;
+				kept[b] = !not.Contains( name ) && (name == top || up >= 0 && up < b && kept[up]);
+			}
+			return kept;
+		}
+
 		/// <summary>
 		/// A built vehicle's hulls (s&amp;box space): its drawn meshes, leaving out what moves on its own (each vertex goes
 		/// with its heaviest bone; <paramref name="moving"/> says which bones move: wheels, rotors, barrels, and every bone
 		/// under one) and anything below <paramref name="floor"/> (the axles: what the wheels hold up mustn't touch the ground).
+		/// Without <paramref name="below"/> the bones under a moving one aren't taken to move too.
 		/// </summary>
-		public static List<Vector3[]> Build( CharacterGeometry geometry, Func<int, bool> moving, float floor = float.MinValue )
+		public static List<Vector3[]> Build( CharacterGeometry geometry, Func<int, bool> moving, float floor = float.MinValue, bool below = true )
 		{
 			var carried = new bool[geometry.Bones.Count];
 			for ( int b = 0; b < carried.Length; b++ )
 			{
 				int up = geometry.Bones[b].Parent;
-				carried[b] = moving( b ) || up >= 0 && up < b && carried[up];
+				carried[b] = moving( b ) || below && up >= 0 && up < b && carried[up];
 			}
 			var meshes = new List<Mesh>();
 			foreach ( var batch in geometry.Batches )

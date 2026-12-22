@@ -111,6 +111,13 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 	[Property, Group( "Steering" )] public string SteeringWheel { get; set; }
 	[Property, Group( "Steering" )] public Vector3 SteeringAxis { get; set; } = new Vector3( 0.8f, 0f, -0.6f );
 
+	/// <summary>A gun that stands where it is (an anti-aircraft gun): it has a seat and a gun, and goes nowhere.</summary>
+	[Property] public bool Fixed { get; set; }
+
+	/// <summary>Host: who is on his way to an empty gun, so that nobody else runs to it too, and until when.</summary>
+	internal MgsvSoldier Coming { get; set; }
+	internal TimeUntil ComingUntil { get; set; }
+
 	/// <summary>A gunner's seat: a soldier sitting in it mans the guns while no player drives.</summary>
 	[Property] public BaseChair GunnerSeat { get; set; }
 	/// <summary>The sight seen through in first person (a gun's scope layout, UI_wpscope_vehicle_*), on the primary gun.</summary>
@@ -251,6 +258,11 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 
 	protected override void OnFixedUpdate()
 	{
+		if ( Fixed )
+		{
+			if ( Networking.IsHost ) CrewAim();
+			return;
+		}
 		if ( !Networking.IsHost || !body.IsValid() || body.PhysicsBody is not { } physics || Wheels.Count == 0 && flight is null && walker is null && horse is null && gear is null ) return;
 		float dt = Time.Delta;
 		if ( dt <= 0f ) return;
@@ -709,7 +721,15 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 	{
 		crewAiming = false;
 		if ( Driver.IsValid() || Disabled || !GunnerSeat.IsValid() || GunnerSeat.GetOccupant<MgsvSoldier>() is not { } gunner ) return;
-		if ( gunner.Awareness != SoldierAwareness.Spotted || !gunner.SpottedTarget.IsValid() ) return;
+		if ( gunner.Awareness != SoldierAwareness.Spotted || !gunner.SpottedTarget.IsValid() )
+		{
+			// At a gun of its own he has nothing else to look along: it stays on where he last knew them to be
+			if ( !Fixed || gunner.LastKnown is not { } last ) return;
+			crewAiming = true;
+			AimPoint = last + Vector3.Up * 40f;
+			triggers = 0;
+			return;
+		}
 		crewAiming = true;
 		AimPoint = gunner.TargetPoint;
 		// Bursts: about two seconds on, one off, while he can see them
@@ -790,7 +810,7 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 			{
 				if ( !eyeActive ) { eyeLook = view.Rotation.Angles().WithRoll( 0f ); eyeActive = true; }
 				var turn = Input.AnalogLook;
-				eyeLook = new Angles( ( eyeLook.pitch + turn.pitch ).Clamp( -70f, 80f ), MathX.DeltaDegrees( 0f, eyeLook.yaw + turn.yaw ), 0f );
+				eyeLook = new Angles( ( eyeLook.pitch + turn.pitch ).Clamp( Fixed ? -85f : -70f, 80f ), MathX.DeltaDegrees( 0f, eyeLook.yaw + turn.yaw ), 0f );
 				view.Rotation = eyeLook.ToRotation();
 				// The seated facing kept to the view (it's taken from the chair, which turned): where his head looks to others,
 				// and the way out he's facing
@@ -802,6 +822,13 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 			else if ( driver.IsValid() && !driver.IsProxy && Armed && ( Sighted ?? Primary ) is { } gun )
 			{
 				view.Position = gun.SightPosition();
+				if ( Fixed )
+				{
+					// Over its iron sight, not through a scope
+					view.FieldOfView *= 0.8f;
+					DrawGunHud( camera );
+					return;
+				}
 				view.FieldOfView *= 0.55f;
 				using var painter = camera.BeginHud();
 				var centre = Screen.Size * 0.5f;
@@ -821,7 +848,7 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 		camPitch = free ? 0f : MathX.Lerp( camPitch, angles.pitch.Clamp( -30f, 30f ) * 0.5f, MathF.Min( 1f, dt * 6f ) );
 		var input = Input.AnalogLook;
 		look.yaw = MathX.DeltaDegrees( 0f, look.yaw + input.yaw );
-		look.pitch = ( look.pitch + input.pitch ).Clamp( free ? -60f : -40f, 70f );
+		look.pitch = ( look.pitch + input.pitch ).Clamp( Fixed ? -85f : free ? -60f : -40f, 70f );
 		var orbit = Rotation.From( camPitch + look.pitch, camYaw + look.yaw, 0f );
 		var pivot = WorldPosition + Vector3.Up * CameraHeight * 0.6f;
 		var wanted = pivot + orbit.Backward * CameraDistance + Vector3.Up * CameraHeight * 0.4f;

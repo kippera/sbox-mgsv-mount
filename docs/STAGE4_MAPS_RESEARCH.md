@@ -152,6 +152,16 @@ breakable generator, but nothing in this level uses them; generators that break 
   node close to where he stands.
 - Mission packages repeat a few fixtures of the common map in the same place (searchlights): draw one of them.
 
+Vehicles, guns and searchlights (each checked by the probe):
+
+- The vehicles are in the mission's `*_vehicle_locator_gntn.fox2` (`TppVehicleLocatorParameter`), many of them switched off: 6 are on
+  by day, 4 by night. `vehicleType` 2 is the jeep, 3 the truck, 5 the STOUT with a machine gun (**[L]**, by the model named beside it).
+- A searchlight turns on two bones: its fork (yaw, up to 60 degrees either way) and its head (pitch, up to 45). Its
+  parameters give how far and wide the beam gives someone away, measured from some metres behind the lamp.
+- A soldier works one by an event on his route (hash `0x6e1ad487`). What he shines it on is another route, whose points he
+  sweeps, each with its time. One names a route that isn't in the file. Five soldiers do so at midnight, none by day.
+- Seated at the anti-aircraft gun: the clip `*nad_s_sit_idl` in both games. For a searchlight no clip was found.
+
 ## The s&box side
 
 - `context.Add( ResourceType.Scene, "maps/<id>", loader )` with a `SceneLoader<T>` puts a map on the menu's list by its `Title`.

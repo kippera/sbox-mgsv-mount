@@ -63,6 +63,8 @@ internal sealed class MapScene( MapEntry map ) : SceneLoader<FoxMount>
 		root.Scene.NavMesh.Bounds = new BBox( land.Mins.WithZ( low - 40 ), land.Maxs.WithZ( land.Maxs.z + 1200 ) );
 		if ( world.Soldiers.Count > 0 ) environment.GameObject.AddComponent<MgsvMapSoldiers>().Set( Host.Ident, root.Scene.NavMesh.Bounds, map.Lighting.Night, world.Soldiers );
 
+		if ( world.Vehicles.Count > 0 ) environment.GameObject.AddComponent<MgsvMapVehicles>().Set( world.Vehicles );
+
 		var start = FmdlCoordinates.Position( map.Start );
 		var spawn = Child( root, "Start" );
 		spawn.WorldPosition = new Vector3( start.X, start.Y, start.Z + 4 );

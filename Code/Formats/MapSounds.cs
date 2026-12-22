@@ -10,7 +10,8 @@ namespace FoxEngine.Formats
 	public static class MapSounds
 	{
 		public const string Picking = "sfx_m_key_picking", Unlock = "sfx_m_key_unlock", Switch = "sfx_m_light_switch",
-			PowerOn = "sfx_m_gntn_power_on", PowerOff = "sfx_m_gntn_power_off";
+			PowerOn = "sfx_m_gntn_power_on", PowerOff = "sfx_m_gntn_power_off",
+			SearchlightOn = "sfx_s_searchlight_noise_on", SearchlightHum = "sfx_s_searchlight_noise_lp", SearchlightOff = "sfx_s_searchlight_noise_off";
 
 		/// <summary>
 		/// What a door's events start with, by the kind of door its level says it is ("JailDoor"): they go on with "open_start",

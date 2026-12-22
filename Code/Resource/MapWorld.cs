@@ -90,6 +90,9 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 	/// <summary>The soldiers of the level's mission.</summary>
 	public List<MapSoldier> Soldiers { get; private set; } = new();
 
+	/// <summary>The vehicles and guns of the level's mission, a gun with its fixture's number, a vehicle with -1.</summary>
+	public List<(MapVehicle Vehicle, int Fixture)> Vehicles { get; private set; } = new();
+
 	/// <summary>The land walked on: everywhere its fine ground is.</summary>
 	public BBox Bounds { get; private set; }
 
@@ -108,6 +111,7 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 		SeaLevel = placements.SeaLevel;
 		Lights = placements.Lights;
 		Soldiers = placements.Soldiers;
+		Vehicles = placements.Vehicles.Select( v => (v, v.Fixture is null ? -1 : placements.Fixtures.IndexOf( v.Fixture )) ).ToList();
 
 		// Everything is set up while off and switched on at the end, so nothing is built twice
 		var world = new GameObject( false, "World" ) { Parent = root, NetworkMode = NetworkMode.Never, IsStatic = true };
@@ -288,6 +292,9 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 		public readonly Model[] Shadowed = new Model[3], Clear = new Model[3];
 		public PhysicsGroupDescription Solid, Wreck;
 		public readonly List<Model> Pieces = new();
+
+		/// <summary>For what turns: each part's looks.</summary>
+		public readonly List<(Model[] Shadowed, Model[] Clear)> Joints = new();
 	}
 
 	void AddFixtures( GameObject parent, MapPlacements placements )
@@ -345,6 +352,17 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 			builder.WithSurface( "wood" ).WithMass( piece.Mass );
 			if ( SafeHulls.Accepted( piece.Hull.Select( ToEngine ).ToList(), out _ ) is { } hull ) builder.AddCollisionHull( hull );
 			parts.Pieces.Add( Keep( builder ) );
+		}
+		foreach ( var joint in source.Joints )
+		{
+			var (shadowed, clear) = (new Model[3], new Model[3]);
+			for ( int look = 0; look < 3; look++ )
+			{
+				var all = joint.Looks[look].Select( p => (Part: (p.Batch, source.Package), Shadow: p.Shadow && p.Batch.Surface.Blend is not (PropBlend.Translucent or PropBlend.Additive)) ).ToList();
+				shadowed[look] = LookModel( all.Where( p => p.Shadow ).Select( p => p.Part ) );
+				clear[look] = LookModel( all.Where( p => !p.Shadow ).Select( p => p.Part ) );
+			}
+			parts.Joints.Add( (shadowed, clear) );
 		}
 		return parts;
 	}
@@ -446,8 +464,12 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 		component.Wreck = parts.Shadowed[2];
 		component.WreckGlass = parts.Clear[2];
 		bool on = fixture.Lit && source.Looks[1] is not null;
-		component.Body = AddLook( go, parts.Shadowed, on, ModelRenderer.ShadowRenderType.On );
-		component.Glass = AddLook( go, parts.Clear, on, ModelRenderer.ShadowRenderType.Off );
+		if ( parts.Joints.Count > 0 && fixture.Searchlight is { } beam ) AddSearchlight( go, component, parts, beam );
+		else
+		{
+			component.Body = AddLook( go, parts.Shadowed, on, ModelRenderer.ShadowRenderType.On );
+			component.Glass = AddLook( go, parts.Clear, on, ModelRenderer.ShadowRenderType.Off );
+		}
 		component.Solid = AddSolid( go, parts.Solid, true );
 		component.WreckSolid = AddSolid( go, parts.Wreck, false );
 		component.KeepsSolid = Stays( source );
@@ -470,6 +492,55 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 		triangles += source.Looks[on ? 1 : 0].Sum( l => l.TriangleCount );
 		go.Enabled = true;
 		return component;
+	}
+
+	/// <summary>A searchlight: its foot, its fork turning on that, its head tilting in the fork, and the light in the head.</summary>
+	void AddSearchlight( GameObject go, MgsvMapFixture fixture, FixtureParts parts, MapSearchlight beam )
+	{
+		var searchlight = go.AddComponent<MgsvMapSearchlight>();
+		var parent = go;
+		var at = Vector3.Zero;
+		for ( int i = 0; i < parts.Joints.Count; i++ )
+		{
+			var place = ToEngine( parts.Source.Joints[i].Position );
+			var turning = MapScene.Child( parent, i switch { 0 => "Foot", 1 => "Fork", _ => "Head" } );
+			turning.LocalTransform = new Transform( place - at );
+			var part = turning.AddComponent<MgsvMapPart>();
+			var (shadowed, clear) = parts.Joints[i];
+			part.Shadowed = shadowed.ToList();
+			part.Clear = clear.ToList();
+			part.Body = AddLook( turning, shadowed, false, ModelRenderer.ShadowRenderType.On );
+			part.Glass = AddLook( turning, clear, false, ModelRenderer.ShadowRenderType.Off );
+			fixture.Parts.Add( part );
+			if ( i == 1 ) searchlight.Fork = turning;
+			else if ( i == 2 ) searchlight.Head = turning;
+			parent = turning;
+			at = place;
+		}
+
+		var lamp = new GameObject( searchlight.Head, false, "Light" ) { NetworkMode = NetworkMode.Never };
+		lamp.LocalTransform = new Transform( ToEngine( parts.Source.Front ) );
+		var light = lamp.AddComponent<SpotLight>();
+		// The game's own effect has it as a light of 20 degrees and 30,000 lumens reaching 80 m; the rest as for the level's lamps
+		const float falloff = 10f;
+		light.Radius = 80f * FmdlCoordinates.Scale;
+		light.Attenuation = falloff;
+		light.ConeOuter = 10f;
+		light.ConeInner = 6f;
+		light.LightColor = new Color( 1f, 1f, 0.55f );
+		light.Intensity = 30000f / (4f * MathF.PI) / MathF.PI * MathF.Max( map.Lighting.LampExposure, 0.05f ) * falloff / 6.4516f;
+		light.Shadows = true;
+		light.FogMode = Light.FogInfluence.Disabled;
+		searchlight.Lamp = lamp;
+		searchlight.Fixture = fixture;
+		searchlight.Yaw = beam.Yaw;
+		searchlight.Up = beam.Up;
+		searchlight.Down = beam.Down;
+		searchlight.SureMetres = beam.SureRange;
+		searchlight.SureAngle = beam.SureAngle;
+		searchlight.DimMetres = beam.DimRange;
+		searchlight.DimAngle = beam.DimAngle;
+		searchlight.BehindMetres = beam.Behind;
 	}
 
 	static ModelRenderer AddLook( GameObject go, Model[] looks, bool on, ModelRenderer.ShadowRenderType shadow )

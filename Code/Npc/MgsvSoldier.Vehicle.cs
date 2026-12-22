@@ -18,6 +18,7 @@ public sealed partial class MgsvSoldier
 		Look( MathF.Min( dt, 0.5f ) );
 		Listen();
 		UpdatePhase();
+		MindGun();
 	}
 
 	/// <summary>Eyes over the seat, sitting (units).</summary>

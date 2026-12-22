@@ -84,6 +84,9 @@ namespace FoxEngine.Formats
 		public readonly List<MapSoldier> Soldiers = new List<MapSoldier>();
 		public readonly Dictionary<string, List<string>> RouteSets = new Dictionary<string, List<string>>();
 
+		/// <summary>The vehicles and manned guns the mission starts with. A gun is among <see cref="Fixtures"/> too.</summary>
+		public readonly List<MapVehicle> Vehicles = new List<MapVehicle>();
+
 		public readonly List<MapTerrainTile> Terrain = new List<MapTerrainTile>();
 
 		/// <summary>The ground materials by the index terrain files use; null where a slot is unused.</summary>
@@ -198,6 +201,9 @@ namespace FoxEngine.Formats
 				case "TppHumanEnemyLocatorParameter":
 					AddSoldier( entity, settings );
 					return;
+				case "TppVehicleLocatorParameter":
+					AddVehicle( entity, settings );
+					return;
 				case "TppDoorLocatorParameter":
 				case "TppBreakableObjectLocatorParameter":
 				case "TppSearchLightObjectLocatorParameter":
@@ -233,9 +239,10 @@ namespace FoxEngine.Formats
 			// What a damage set lets through goes before the type's name, which says too little
 			string hurtBy = settings.GetString( "damageSetType" ) ?? "", rules = File( "damageSet" );
 			bool blastsOnly = rules != null && rules.EndsWith( "gadget_exp_dmgset.fdmg", StringComparison.Ordinal );
-			AddFixture( new MapFixture
+			var kind = Parts( parts );
+			var fixture = new MapFixture
 			{
-				Name = entity.Name, Kind = Parts( parts ),
+				Name = entity.Name, Kind = kind,
 				// Alarms have no life of their own: they go like lamps
 				Life = MathF.Max( settings.GetValue( "life", 1 ), 1 ),
 				ExplosionsOnly = blastsOnly || rules == null && hurtBy.Contains( "EXPLOSION" ),
@@ -244,7 +251,41 @@ namespace FoxEngine.Formats
 				Switches = Links( settings, "relatedObjects" ),
 				SwitchId = settings.ClassName == "TppSwitchGadgetLocatorParameter" ? id : null,
 				Lit = settings.ClassName == "TppSwitchGadgetLocatorParameter" && settings.GetValue( "initialOn", false ),
-			}, entity );
+			};
+			if ( settings.ClassName == "TppSearchLightObjectLocatorParameter" )
+			{
+				kind.Turns = true;
+				float Half( string key ) => settings.GetValue( key, 0f ) * 180 / MathF.PI;
+				fixture.Searchlight = new MapSearchlight
+				{
+					// Turning towards +X is down in Fox space
+					Yaw = settings.GetValue( "maxYAxisAngle", 60f ), Down = settings.GetValue( "maxXAxisAngle", 45f ), Up = -settings.GetValue( "minXAxisAngle", -45f ),
+					SureRange = settings.GetValue( "rangeDiscovery", 0f ), SureAngle = Half( "angleLeftRightDiscovery" ),
+					DimRange = settings.GetValue( "rangeDim", 0f ), DimAngle = Half( "angleLeftRightDim" ),
+					Behind = settings.GetValue( "headBackDistanceDim", 0f ),
+				};
+			}
+			if ( AddFixture( fixture, entity ) && settings.ClassName == "TppAttackEmplacementLocatorParameter" && Path.GetFileNameWithoutExtension( parts ) == "nad0_main0_def" )
+				Vehicles.Add( new MapVehicle { Id = AntiAirGun, Position = fixture.Position, Rotation = fixture.Rotation, Fixture = fixture } );
+		}
+
+		/// <summary>The mount's name for the M276 anti-aircraft gun.</summary>
+		public const string AntiAirGun = "m276_aa_gun";
+
+		/// <summary>The kinds of vehicle a level names by number, as The Phantom Pain's vehicles: the jeep, the truck and the APC of the Marines.</summary>
+		static string VehicleOf( uint type ) => type switch { 2 => "west_lv", 3 => "west_trc", 5 => "west_wav_machinegun", _ => null };
+
+		void AddVehicle( FoxDataEntity entity, FoxDataEntity settings )
+		{
+			uint type = settings.GetValue( "vehicleType", 0u );
+			if ( VehicleOf( type ) is not { } id )
+			{
+				Problems.Add( $"vehicle {entity.Name} is of an unknown kind {type}" );
+				return;
+			}
+			var place = World( entity );
+			if ( !Matrix4x4.Decompose( place, out _, out var turn, out var at ) ) return;
+			Vehicles.Add( new MapVehicle { Id = id, Position = FmdlCoordinates.Position( at ), Rotation = new Quaternion( turn.Z, turn.X, turn.Y, turn.W ) } );
 		}
 
 		void AddSoldier( FoxDataEntity entity, FoxDataEntity settings )
@@ -267,11 +308,13 @@ namespace FoxEngine.Formats
 			return names;
 		}
 
-		void AddFixture( MapFixture fixture, FoxDataEntity entity )
+		bool AddFixture( MapFixture fixture, FoxDataEntity entity )
 		{
 			fixture.Model = fixture.Kind.Model;
 			fixture.Geom = fixture.Kind.Geom;
-			if ( Locate( fixture, World( entity ), entity ) ) Fixtures.Add( fixture );
+			if ( !Locate( fixture, World( entity ), entity ) ) return false;
+			Fixtures.Add( fixture );
+			return true;
 		}
 
 		/// <summary>

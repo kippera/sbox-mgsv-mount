@@ -17,6 +17,20 @@ namespace FoxEngine.Formats
 
 		/// <summary>The way he faces, in s&amp;box degrees (0 is +X, 90 is +Y).</summary>
 		public float Yaw;
+
+		/// <summary>He works the searchlight he stands at.</summary>
+		public bool Searchlight;
+
+		/// <summary>What he shines it on, one after the other, round and round, and how long on each; null when it only points his way.</summary>
+		public List<MapSweepPoint> Sweep;
+	}
+
+	/// <summary>A place a searchlight dwells on as it sweeps.</summary>
+	public struct MapSweepPoint
+	{
+		/// <summary>In s&amp;box space, about a foot above the ground.</summary>
+		public Vector3 Position;
+		public float Seconds;
 	}
 
 	/// <summary>One point of a route.</summary>
@@ -40,12 +54,22 @@ namespace FoxEngine.Formats
 	/// start, and the file's size. A route is 16 bytes: where its points, event table and events are, from itself, and how
 	/// many. A point is x, y, z in 22, 20 and 22 bits, in 1/1024 m from the origin. Its table entry says how many events it
 	/// has and which is first. An event is 48 bytes: its kind (StrCode32), whether it is a node's, what it aims at, whether it
-	/// goes on for ever, its length in 60ths of a second and the way he faces.
+	/// goes on for ever, its length in 60ths of a second and the way he faces; at 16, for one that aims along a route, that
+	/// route's id.
 	/// </para>
 	/// </summary>
 	public static class RouteFile
 	{
 		const int Head = 0x38, RouteSize = 16, EventSize = 48;
+
+		/// <summary>
+		/// Working a searchlight. Its name isn't known, but everyone with it stands at one, aiming along a route of a few
+		/// points on the ground its light can reach.
+		/// </summary>
+		const uint WorksSearchlight = 0x6e1ad487;
+
+		/// <summary>What an event aims at: another route.</summary>
+		const byte AimsAtRoute = 3;
 
 		static readonly HashSet<uint> Running = new HashSet<uint> { Id( "StandDash" ), Id( "RouteMoveRun" ), Id( "CautionStandRunAim" ) };
 
@@ -62,6 +86,7 @@ namespace FoxEngine.Formats
 			if ( ids + count * 4L > data.Length || routes + count * (long)RouteSize > data.Length ) throw new InvalidDataException( $"{count} routes don't fit the file" );
 
 			var result = new Dictionary<uint, List<MapRouteNode>>();
+			var sweeps = new List<(List<MapRouteStop> Stops, int Stop, uint Along)>();
 			for ( int r = 0; r < count; r++ )
 			{
 				long at = routes + r * RouteSize;
@@ -84,12 +109,28 @@ namespace FoxEngine.Formats
 							node.Run = Running.Contains( U32( record, 0 ) );
 							continue;
 						}
+						bool searchlight = U32( record, 0 ) == WorksSearchlight;
+						if ( searchlight && record[5] == AimsAtRoute ) sweeps.Add( (node.Stops, node.Stops.Count, U32( record, 16 )) );
 						// Fox turns from +Z towards +X, which are s&box's +X and +Y
-						node.Stops.Add( new MapRouteStop { Seconds = (U16( record, 8 ) + 1) / 59.94f, Forever = record[7] != 0, Yaw = BinaryPrimitives.ReadInt16LittleEndian( record.Slice( 10 ) ) * 180f / 32768 } );
+						node.Stops.Add( new MapRouteStop { Searchlight = searchlight, Seconds = (U16( record, 8 ) + 1) / 59.94f, Forever = record[7] != 0, Yaw = BinaryPrimitives.ReadInt16LittleEndian( record.Slice( 10 ) ) * 180f / 32768 } );
 					}
 					route.Add( node );
 				}
 				result[U32( data, (int)ids + r * 4 )] = route;
+			}
+			foreach ( var (stops, at, along) in sweeps )
+			{
+				// One names a route the file hasn't got
+				if ( !result.TryGetValue( along, out var way ) || way.Count == 0 ) continue;
+				var stop = stops[at];
+				stop.Sweep = new List<MapSweepPoint>();
+				foreach ( var point in way )
+				{
+					float seconds = 0;
+					foreach ( var pause in point.Stops ) seconds += pause.Seconds;
+					stop.Sweep.Add( new MapSweepPoint { Position = point.Position, Seconds = seconds } );
+				}
+				stops[at] = stop;
 			}
 			return result;
 		}

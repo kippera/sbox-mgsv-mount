@@ -61,7 +61,7 @@ namespace FoxEngine.Formats
 		/// <summary>The model has meshes for being broken.</summary>
 		public bool CanLookBroken;
 
-		public static MapModel Read( string path, string geomPath, MapLook look, PackageIndex packages, FmdlNames names )
+		public static MapModel Read( string path, string geomPath, MapLook look, PackageIndex packages, FmdlNames names, bool withBones = false )
 		{
 			if ( !packages.TryGet( path, out var file ) ) throw new FileNotFoundException( $"{path} isn't in the archives" );
 			var data = packages.ReadMemory( file );
@@ -80,7 +80,7 @@ namespace FoxEngine.Formats
 			if ( look == MapLook.Broken && !result.CanLookBroken ) foreach ( var group in model.MeshGroups ) shown.Add( group.NameHash & 0xffffffffffffUL );
 			foreach ( bool shadow in new[] { true, false } )
 			{
-				var geometry = PropBuilder.Build( model, shown, false, mesh => !IsDrawn( model, mesh.MeshGroup, look ) || mesh.Has( FmdlMeshFlags.NoShadow ) == shadow );
+				var geometry = PropBuilder.Build( model, shown, withBones, mesh => !IsDrawn( model, mesh.MeshGroup, look ) || mesh.Has( FmdlMeshFlags.NoShadow ) == shadow );
 				if ( geometry.Batches.Count == 0 ) continue;
 				foreach ( var batch in geometry.Batches ) result.Parts.Add( new Part { Batch = batch, Shadow = shadow } );
 				result.Min = Vector3.Min( result.Min, geometry.Min );

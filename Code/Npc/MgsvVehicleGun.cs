@@ -33,12 +33,14 @@ public sealed class MgsvVehicleGun : Component
 	[Property] public Rotation MountTurn { get; set; } = Rotation.Identity;
 	/// <summary>
 	/// <see cref="Mounted"/>'s own rig, when it has one: its <see cref="MuzzlePoint"/> is the muzzle, and a rotary gun's
-	/// barrels (<see cref="SpinBone"/>) spin on it, up to <see cref="SpinRate"/> degrees a second while it fires and
+	/// barrels (<see cref="SpinBone"/>, else one of <see cref="Pose"/>'s) spin on it, up to <see cref="SpinRate"/> degrees a second while it fires and
 	/// running down after.
 	/// </summary>
 	[Property] public MgsvVehiclePose MountedPose { get; set; }
 	[Property] public string SpinBone { get; set; }
 	[Property] public float SpinRate { get; set; } = 1800f;
+	/// <summary>The connection point its gunner looks from in first person, a little ahead of it (an iron sight); null: CNP_FPSV or above the barrel.</summary>
+	[Property] public string SightPoint { get; set; }
 	/// <summary>The muzzle: a connection point of <see cref="Pose"/>'s model (CNP_mzf_cann), else this far along the barrel.</summary>
 	[Property] public string MuzzlePoint { get; set; }
 	[Property] public float MuzzleLength { get; set; } = 40f;
@@ -293,12 +295,12 @@ public sealed class MgsvVehicleGun : Component
 	/// <summary>Every machine: a rotary gun's barrels spinning up while shots come, running down after.</summary>
 	void Spin()
 	{
-		if ( !MountedPose.IsValid() || string.IsNullOrEmpty( SpinBone ) ) return;
+		if ( string.IsNullOrEmpty( SpinBone ) || ( MountedPose.IsValid() ? MountedPose : Pose ) is not { } on ) return;
 		bool shooting = sinceShot < Interval + 0.15f;
 		spinSpeed = MathX.Approach( spinSpeed, shooting ? SpinRate : 0f, SpinRate * Time.Delta * ( shooting ? 3f : 0.8f ) );
 		if ( spinSpeed <= 0f ) return;
 		spin = ( spin + spinSpeed * Time.Delta ) % 360f;
-		MountedPose.Turn( SpinBone, Rotation.FromRoll( spin ) );
+		on.Turn( SpinBone, Rotation.FromRoll( spin ) );
 	}
 
 	protected override void OnFixedUpdate()
@@ -407,6 +409,7 @@ public sealed class MgsvVehicleGun : Component
 	/// <summary>Where the gunner's sight looks from: the model's CNP_FPSV, else just above the barrel's pivot.</summary>
 	public Vector3 SightPosition()
 	{
+		if ( Pose.Point( SightPoint ) is { } iron ) return iron + Pose.World( BarrelBone ).Rotation.Forward * 6f;
 		if ( Pose.Point( "CNP_FPSV" ) is { } sight ) return sight;
 		if ( Mounted.IsValid() ) return Mounted.WorldPosition + Mounted.WorldRotation.Up * 12f - Mounted.WorldRotation.Forward * 10f;
 		var barrel = Pose.World( !string.IsNullOrEmpty( BarrelBone ) && Pose.HasBone( BarrelBone ) ? BarrelBone : TurretBone );

@@ -98,12 +98,13 @@ namespace FoxEngine.Formats
 		{
 			Id = id, Title = title, Location = "gntn", GroundFolder = "/Assets/tpp/common_source/fmtr/terrain/guantanamo",
 			Packages = new[] { "/Assets/tpp/pack/location/gntn/gntn.fpkd", "/Assets/tpp/pack/location/gntn/pack_common/gntn_common.fpkd" },
-			// Where the oil drums and the soldiers stand, and which routes these walk, is each mission's own affair
+			// Where the oil drums, the vehicles and the soldiers stand, and which routes these walk, is each mission's own affair
 			MissionSets = Array.ConvertAll( new[]
 			{
 				"/Assets/tpp/level/location/gntn/block_mission/gntn_common_drum.fox2",
 				$"/Assets/tpp/level/mission/extra/{mission}/{mission}_area01_enemy.fox2",
 				$"/Assets/tpp/level/mission/extra/{mission}/{routes}.fox2",
+				$"/Assets/tpp/level/mission/extra/{mission}/{mission}_vehicle_locator_gntn.fox2",
 			}, file => ($"/Assets/tpp/pack/mission/extra/{mission}/{area}.fpkd", file) ),
 			Routes = $"/tpp/convert/pack/mission/extra/{mission}/#steam/{area}.frt", RouteSet = routeSet,
 			// The first checkpoint of Ground Zeroes' main mission, on the cliffs

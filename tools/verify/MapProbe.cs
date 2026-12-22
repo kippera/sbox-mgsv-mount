@@ -161,6 +161,8 @@ static class MapProbe
 		CheckDoors( placements, loaded, Expect );
 		CheckDoorSounds( placements, Expect );
 		CheckSoldiers( placements, loaded, MapCatalog.ReadTerrain( placements, packages ), Expect );
+		CheckVehicles( placements, loaded, MapCatalog.ReadTerrain( placements, packages ), Expect );
+		CheckSearchlights( packages, map, placements, loaded, Expect );
 		failures += CheckGround( game, map, packages, placements, textures, loaded, out var patches, out var surroundings );
 		Console.WriteLine( $"     read and checked in {timer.ElapsedMilliseconds} ms" );
 		if ( Env( "FMDL_OUT" ) is { } folder ) Draw( Path.Combine( folder, $"map_{map.Id}.ppm" ), map.Lighting, placements, loaded, patches, surroundings );
@@ -621,6 +623,77 @@ static class MapProbe
 		}
 		int on = placements.Soldiers.Count( s => s.Route != null );
 		expect( placements.Soldiers.Count > 0 && on * 10 >= placements.Soldiers.Count * 9 && floating * 50 < points, $"{placements.Soldiers.Count} soldiers, {on} on a route; {points} points, {floating} without a floor; {blocked} of {legs} legs not straight ahead; through the doors {string.Join( ", ", used )}" );
+	}
+
+	/// <summary>The mission's vehicles stand on something, and its guns are fixtures too.</summary>
+	static void CheckVehicles( MapPlacements placements, Dictionary<string, Loaded> loaded, TerrainMesh ground, Action<bool, string> expect )
+	{
+		int floating = 0;
+		foreach ( var vehicle in placements.Vehicles )
+		{
+			var near = Around( placements, loaded, vehicle.Position, 100 );
+			float floor = float.MaxValue;
+			for ( int t = 0; t < near.Length; t += 3 ) floor = MathF.Min( floor, HitAt( vehicle.Position + Vector3.UnitZ * 40, -Vector3.UnitZ, near[t], near[t + 1], near[t + 2] ) );
+			if ( ground.HeightAt( vehicle.Position.Y / FmdlCoordinates.Scale, vehicle.Position.X / FmdlCoordinates.Scale ) is { } height ) floor = MathF.Min( floor, vehicle.Position.Z + 40 - height * FmdlCoordinates.Scale );
+			bool gun = vehicle.Fixture != null;
+			if ( !gun && (floor < 5 || floor > 100) ) floating++;
+			var up = Vector3.Transform( Vector3.UnitZ, vehicle.Rotation );
+			Console.WriteLine( $"     {vehicle.Id} at {vehicle.Position / FmdlCoordinates.Scale:0.0}, {floor - 40:0} in above what's under it, upright {up.Z:0.00}{( gun ? $", scale {vehicle.Fixture.Scale:0.00}" : "" )}" );
+		}
+		int guns = placements.Vehicles.Count( v => v.Fixture != null );
+		expect( guns > 0 && placements.Vehicles.Count > guns && floating == 0 && placements.Vehicles.All( v => v.Fixture == null || placements.Fixtures.Contains( v.Fixture ) && Vector3.Distance( v.Fixture.Scale, Vector3.One ) < 0.01f ),
+			$"{placements.Vehicles.Count - guns} vehicles, {floating} without a floor, and {guns} guns" );
+	}
+
+	/// <summary>Searchlights fall into their three parts with nothing lost, and those who work them can turn them to where they are to.</summary>
+	static void CheckSearchlights( PackageIndex packages, MapEntry map, MapPlacements placements, Dictionary<string, Loaded> loaded, Action<bool, string> expect )
+	{
+		var lights = placements.Fixtures.Where( f => f.Searchlight != null ).ToList();
+		var models = new Dictionary<MapFixtureKind, MapFixtureModel>();
+		int lost = 0;
+		foreach ( var kind in lights.Select( l => l.Kind ).Distinct() )
+		{
+			var model = models[kind] = MapFixtureModel.Read( kind, packages, FoxMountNames );
+			for ( int look = 0; look < 3; look++ )
+			{
+				int whole = MapModel.Read( kind.Model, null, (MapLook)look, packages, FoxMountNames ).TriangleCount, parts = model.Joints.Sum( j => j.Looks[look].Sum( p => p.Batch.Indices.Count / 3 ) );
+				if ( whole != parts || look < 2 && model.Joints.Any( j => j.Looks[look].Count == 0 ) ) lost++;
+				Console.WriteLine( $"     {Path.GetFileNameWithoutExtension( kind.Model )} {(MapLook)look}: {whole} triangles, in parts {string.Join( " + ", model.Joints.Select( j => j.Looks[look].Sum( p => p.Batch.Indices.Count / 3 ) ) )}" );
+			}
+			Console.WriteLine( $"     joints at {string.Join( " ", model.Joints.Select( j => $"{j.Position:0.0}" ) )}, light {model.Front:0.0} from the last" );
+		}
+		foreach ( var light in lights )
+		{
+			var s = light.Searchlight;
+			Console.WriteLine( $"     {light.Name} at {light.Position / FmdlCoordinates.Scale:0.0}: turns {s.Yaw}, up {s.Up}, down {s.Down}; sure {s.SureRange} m {s.SureAngle:0.0}, dim {s.DimRange} m {s.DimAngle:0.0}, from {s.Behind} m behind" );
+		}
+		int stops = 0, without = 0, places = 0, unreached = 0, hidden = 0;
+		foreach ( var soldier in placements.Soldiers )
+			foreach ( var node in soldier.Route ?? new List<MapRouteNode>() )
+				foreach ( var stop in node.Stops.Where( t => t.Searchlight ) )
+				{
+					stops++;
+					Vector3 Head( MapFixture l ) => l.Position + Vector3.Transform( models[l.Kind].Joints[2].Position, l.Rotation );
+					var light = lights.OrderBy( l => Vector3.Distance( Head( l ), node.Position ) ).FirstOrDefault();
+					float off = light == null ? float.MaxValue : Vector3.Distance( Head( light ), node.Position + Vector3.UnitZ * 40 ) / FmdlCoordinates.Scale;
+					if ( off > 2.5f ) without++;
+					string line = $"     {soldier.Name} works {light?.Name} {off:0.0} m off, {( stop.Forever ? "for good" : $"{stop.Seconds:0.0} s" )}:";
+					foreach ( var point in stop.Sweep ?? new List<MapSweepPoint>() )
+					{
+						places++;
+						var way = point.Position - Head( light );
+						var local = Vector3.Transform( way, Quaternion.Conjugate( light.Rotation ) );
+						float yaw = MathF.Atan2( local.Y, local.X ) * 180 / MathF.PI, pitch = MathF.Atan2( local.Z, new Vector2( local.X, local.Y ).Length() ) * 180 / MathF.PI;
+						bool reached = MathF.Abs( yaw ) <= light.Searchlight.Yaw + 4 && pitch <= light.Searchlight.Up + 4 && pitch >= -light.Searchlight.Down - 4;
+						if ( !reached ) unreached++;
+						var near = Around( placements, loaded, Head( light ), way.Length() );
+						bool clear = Clear( near, flat, Head( light ) + Vector3.Normalize( way ) * 30, Head( light ) + way * 0.95f );
+						if ( !clear ) hidden++;
+						line += $" ({yaw:0}, {pitch:0}, {way.Length() / FmdlCoordinates.Scale:0} m, {point.Seconds:0.0} s{( reached ? "" : ", out of reach" )}{( clear ? "" : ", hidden" )})";
+					}
+					Console.WriteLine( line );
+				}
+		expect( lights.Count > 0 && lost == 0 && without == 0 && unreached == 0 && (stops > 0 || !map.Lighting.Night), $"{lights.Count} searchlights, {lost} looks not whole in parts; {stops} soldiers' stops at one, {without} too far from it; {places} places to shine on, {unreached} it can't turn to, {hidden} behind something" );
 	}
 
 	static readonly MapPlacement flat = new MapPlacement();

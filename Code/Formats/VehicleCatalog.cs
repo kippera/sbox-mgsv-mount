@@ -118,6 +118,13 @@ namespace FoxEngine.Formats
 		public readonly List<VehicleKeep> Keep = new List<VehicleKeep>();
 
 		/// <summary>
+		/// Only what this bone and those below it carry is built, but for <see cref="KeepNot"/> and those below them: a part of a
+		/// gun that turns on its own. Null: everything.
+		/// </summary>
+		public string KeepUnder;
+		public readonly List<string> KeepNot = new List<string>();
+
+		/// <summary>
 		/// A helicopter's rotor bones (main first): they spin, and no collision is built from what they carry (the body
 		/// collides as convex pieces of the rest, cut along its length).
 		/// </summary>
@@ -435,6 +442,27 @@ namespace FoxEngine.Formats
 		}
 
 		/// <summary>Every bone name a vehicle's files mention.</summary>
+		/// <summary>The M276, the anti-aircraft gun of the bases and of Camp Omega: its turret, the cradle its seat and gun sit in, and its barrels.</summary>
+		public const string GunTurret = "SKL_001_TURRET", GunCradle = "SKL_004_SEAT", GunBarrels = "SKL_005_GGUN";
+
+		/// <summary>
+		/// The M276 as a vehicle that stands still. <paramref name="part"/>: null for all of it, or what only turns as one
+		/// ("base", "turret", "cradle"), for collision that turns with it. The barrels are in none: they'd push people about.
+		/// </summary>
+		public static VehicleDef AntiAirGun( string part = null )
+		{
+			const string model = "/Assets/tpp/mecha/nad/Scenes/nad0_main0_def";
+			var def = new VehicleDef { Id = MapPlacements.AntiAirGun + ( part == null ? "" : "_" + part ), Code = "nad", ModelFile = model + ".fmdl", ConnectFile = model + ".fcnp", Mass = 1500f };
+			def.Bones.AddRange( new[] { GunTurret, GunCradle, GunBarrels } );
+			switch ( part )
+			{
+				case "base": def.KeepUnder = "SKL_000_ROOT"; def.KeepNot.Add( GunTurret ); break;
+				case "turret": def.KeepUnder = GunTurret; def.KeepNot.Add( GunCradle ); break;
+				case "cradle": def.KeepUnder = GunCradle; def.KeepNot.Add( GunBarrels ); break;
+			}
+			return def;
+		}
+
 		public static IEnumerable<string> BoneNames( VehicleDef def )
 		{
 			foreach ( var bone in def.Bones ) yield return bone;

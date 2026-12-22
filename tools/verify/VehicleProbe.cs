@@ -130,6 +130,32 @@ public static class VehicleProbe
 			}
 		}
 
+		// The anti-aircraft gun: its bones and points, its rows, and each part's hulls, which together cover all but the barrels
+		{
+			var def = VehicleCatalog.AntiAirGun();
+			var model = Read( def.ModelFile ) is { } bytes ? FmdlFile.Read( bytes, fmdlNames ) : null;
+			if ( model == null ) Fail( $"{def.Id}: model {def.ModelFile} not found" );
+			else
+			{
+				var named = VehicleCatalog.NameBones( model, VehicleCatalog.BoneNames( def ) );
+				foreach ( var bone in def.Bones ) if ( !named.ContainsValue( bone ) ) Fail( $"{def.Id}: bone {bone} isn't in {def.ModelFile}" );
+				var points = Read( def.ConnectFile ) is { } cnp ? ConnectPointFile.Read( cnp ) : null;
+				foreach ( var name in new[] { "CNP_ppos_a", "CNP_mzf_20mm", "CNP_REAR_SIGHT", "CNP_dmg_large0" } ) if ( points?.Points.Any( p => p.Name == name ) != true ) Fail( $"{def.Id}: no {name}" );
+				if ( tables.Row( "bullet", "BL_Nad0" ) is null || !tables.Damage.ContainsKey( "ATK_Nad0" ) ) Fail( $"{def.Id}: no bullet or attack row" );
+				var builder = new CharacterBuilder( packages, new FormVariationLibrary( index, packages ), FmdlNames.CreateDefault() );
+				foreach ( var part in new[] { "base", "turret", "cradle" } )
+				{
+					var recipe = new CharacterRecipe { Id = def.Id, Group = "Vehicles", Source = def.ModelFile };
+					recipe.Models.Add( def.ModelFile );
+					var hulls = PieceHulls.ForVehicle( VehicleCatalog.AntiAirGun( part ), builder.Build( recipe ) );
+					var all = hulls.SelectMany( h => h ).DefaultIfEmpty().ToList();
+					var (min, max) = (all.Aggregate( System.Numerics.Vector3.Min ), all.Aggregate( System.Numerics.Vector3.Max ));
+					Console.WriteLine( $"{game}: vehicles: {def.Id} {part}: {hulls.Count} hulls, {min:0} to {max:0}" );
+					if ( hulls.Count == 0 ) Fail( $"{def.Id}: nothing solid in its {part}" );
+				}
+			}
+		}
+
 		// The helicopters (no .veh): their .parts, bones the flight and guns turn, the points the prefab needs, the
 		// Blackfoot's pieces, the weapon rows and the sound events
 		var helis = VehicleCatalog.Helicopters( Read );

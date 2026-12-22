@@ -107,6 +107,21 @@ public sealed partial class MgsvSoldier : BaseNpc
 		Goal = null;
 		// Hit, or down: nothing else till he is back on his feet
 		if ( Reacting ) return GetSchedule<SoldierReactSchedule>();
+		// At a searchlight he keeps it on them
+		if ( KeepsSearchlight() )
+		{
+			var keep = GetSchedule<SoldierSearchlightSchedule>();
+			keep.Startle = CheckStartle ? CheckPoint : null;
+			CheckStartle = false;
+			return keep;
+		}
+		// An anti-aircraft gun nobody is at
+		if ( GunToMan() is { } empty )
+		{
+			var man = GetSchedule<SoldierManGunSchedule>();
+			man.Gun = empty;
+			return man;
+		}
 		// In a squad, the squad's orders come first; with none, he fights, hunts and searches on his own as before
 		if ( Squad is not null && SquadSchedules.Select( this ) is { } squad ) return squad;
 		if ( Awareness == SoldierAwareness.Spotted && SpottedTarget.IsValid() )
@@ -154,7 +169,7 @@ public sealed partial class MgsvSoldier : BaseNpc
 			CheckStartle = startle;
 		}
 		// Re-plan when the spot moves, but not on every glimpse: re-routing every scan left him standing still
-		if ( Awareness == SoldierAwareness.Suspicious && ( ActiveSchedule is not SoldierCheckSchedule || moved && sinceReplan > 2f ) )
+		if ( Awareness == SoldierAwareness.Suspicious && ( ActiveSchedule is not (SoldierCheckSchedule or SoldierSearchlightSchedule) || moved && sinceReplan > 2f ) )
 		{
 			sinceReplan = 0;
 			EndCurrentSchedule();

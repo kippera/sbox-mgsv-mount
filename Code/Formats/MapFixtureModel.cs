@@ -42,6 +42,19 @@ namespace FoxEngine.Formats
 
 		public readonly List<Piece> Pieces = new List<Piece>();
 
+		/// <summary>One part of something that turns: where its joint is while it points straight ahead, and its looks, drawn round the joint.</summary>
+		public sealed class Joint
+		{
+			public Vector3 Position;
+			public readonly List<MapModel.Part>[] Looks = { new List<MapModel.Part>(), new List<MapModel.Part>(), new List<MapModel.Part>() };
+		}
+
+		/// <summary>For what turns (<see cref="MapFixtureKind.Turns"/>): what stands still, what yaws on it and what pitches on that. Otherwise empty.</summary>
+		public readonly List<Joint> Joints = new List<Joint>();
+
+		/// <summary>The middle of the front of what pitches, from its joint: where a searchlight's light comes from.</summary>
+		public Vector3 Front;
+
 		/// <summary>The package the pieces' textures are looked up beside.</summary>
 		public PackageInfo Package;
 
@@ -99,7 +112,71 @@ namespace FoxEngine.Formats
 				if ( kind.Fragments ) result.AddPieces( kind, model, packages );
 			}
 			if ( result.EffectPoints.Count == 0 ) result.EffectPoints.Add( Vector3.Zero );
+			if ( kind.Turns ) result.AddJoints( kind, packages, names );
 			return result;
+		}
+
+		void AddJoints( MapFixtureKind kind, PackageIndex packages, FmdlNames names )
+		{
+			packages.TryGet( kind.Model, out var file );
+			var model = FmdlFile.Read( packages.ReadMemory( file ).Span, names );
+			// How deep a bone is says which part it moves
+			int Part( int bone )
+			{
+				int depth = 0;
+				while ( depth < 2 && bone >= 0 && bone < model.Bones.Count && model.Bones[bone].Parent >= 0 )
+				{
+					bone = model.Bones[bone].Parent;
+					depth++;
+				}
+				return depth;
+			}
+			for ( int part = 0; part < 3; part++ )
+			{
+				int bone = model.Bones.FindIndex( b => Part( model.Bones.IndexOf( b ) ) == part );
+				if ( bone < 0 ) throw new InvalidDataException( $"{kind.Model} has no bone to turn part {part}" );
+				var at = model.Bones[bone].WorldPosition;
+				Joints.Add( new Joint { Position = part == 0 ? Vector3.Zero : FmdlCoordinates.Position( new Vector3( at.X, at.Y, at.Z ) ) } );
+			}
+			foreach ( MapLook look in Enum.GetValues( typeof( MapLook ) ) )
+				foreach ( var whole in MapModel.Read( kind.Model, null, look, packages, names, withBones: true ).Parts )
+					for ( int part = 0; part < 3; part++ )
+						if ( Cut( whole.Batch, bone => Part( bone ) == part, Joints[part].Position ) is { } piece ) Joints[part].Looks[(int)look].Add( new MapModel.Part { Batch = piece, Shadow = whole.Shadow } );
+			var min = new Vector3( float.MaxValue );
+			var max = new Vector3( float.MinValue );
+			foreach ( var part in Joints[2].Looks[0] )
+				foreach ( var p in part.Batch.Positions )
+				{
+					min = Vector3.Min( min, p );
+					max = Vector3.Max( max, p );
+				}
+			Front = new Vector3( max.X, (min.Y + max.Y) / 2, (min.Z + max.Z) / 2 );
+		}
+
+		/// <summary>The triangles of a batch moved by the bones wanted, drawn round a point; null when there are none.</summary>
+		static PropBatch Cut( PropBatch whole, Predicate<int> wanted, Vector3 origin )
+		{
+			var result = new PropBatch { Surface = whole.Surface };
+			var moved = new Dictionary<int, int>();
+			for ( int i = 0; i + 2 < whole.Indices.Count; i += 3 )
+			{
+				if ( !wanted( whole.Bones[whole.Indices[i]] ) ) continue;
+				for ( int k = i; k < i + 3; k++ )
+				{
+					int from = whole.Indices[k];
+					if ( !moved.TryGetValue( from, out int to ) )
+					{
+						moved[from] = to = result.Positions.Count;
+						result.Positions.Add( whole.Positions[from] - origin );
+						result.Normals.Add( whole.Normals[from] );
+						result.Tangents.Add( whole.Tangents[from] );
+						result.Uvs.Add( whole.Uvs[from] );
+						if ( from < whole.Uvs2.Count ) result.Uvs2.Add( whole.Uvs2[from] );
+					}
+					result.Indices.Add( to );
+				}
+			}
+			return result.Indices.Count > 0 ? result : null;
 		}
 
 		static bool SameLook( MapModel a, MapModel b )

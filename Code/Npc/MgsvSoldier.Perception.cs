@@ -82,6 +82,9 @@ public sealed partial class MgsvSoldier
 
 		GameObject best = null;
 		SightBand bestBand = SightBand.Far;
+		// By night, who stands in a searchlight's beam is seen as by day, and best by the one behind it
+		bool night = SoldierSettings.Night && !fighting && !IsSeated;
+		var searchlight = SoldierSettings.Night ? Searchlight : null;
 		Vector3 bestPoint = default;
 		float bestVisibility = 0;
 
@@ -90,7 +93,15 @@ public sealed partial class MgsvSoldier
 			{
 				var target = player.GameObject;
 				if ( !target.IsValid() || !IsLiveTarget( target ) || GetDisposition( target ) != Disposition.Hostile ) continue;
-				if ( !InSight( set, distanceRate, angleRate, target, out var band, out var point ) ) continue;
+				var chest = CalculateAimPoint( target );
+				bool seen = InSight( night && MgsvMapSearchlight.IsLit( Scene, chest, target ) ? senses.SightFor( "base" ) : set, distanceRate, angleRate, target, out var band, out var point );
+				if ( searchlight.IsValid() && searchlight.Shows( chest, target ) is { } lit && ( !seen || lit < band ) )
+				{
+					seen = true;
+					band = lit;
+					point = chest;
+				}
+				if ( !seen ) continue;
 				if ( best is not null && band >= bestBand ) continue;
 				best = target;
 				bestBand = band;

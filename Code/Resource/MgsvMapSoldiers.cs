@@ -60,7 +60,8 @@ public sealed class MgsvMapSoldiers : Component
 			Route = ( s.Route ?? new List<MapRouteNode>() ).Select( n => new SoldierRoutePoint
 			{
 				Position = At( n.Position ), Run = n.Run,
-				Stops = n.Stops.Select( t => new SoldierRouteStop { Seconds = t.Seconds, Forever = t.Forever, Yaw = t.Yaw } ).ToList(),
+				Stops = n.Stops.Select( t => new SoldierRouteStop { Seconds = t.Seconds, Forever = t.Forever, Yaw = t.Yaw, Searchlight = t.Searchlight,
+					Sweep = t.Sweep?.Select( s => new SoldierSweepPoint { Position = At( s.Position ), Seconds = s.Seconds } ).ToList() } ).ToList(),
 			} ).ToList(),
 		} ).ToList() );
 	}

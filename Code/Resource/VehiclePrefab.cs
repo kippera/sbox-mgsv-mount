@@ -84,7 +84,7 @@ internal sealed class VehiclePrefab( VehicleDef def, string modelPath ) : Resour
 			count++;
 		}
 		return count + HeliPrefab.Register( mount, context, taken ) + WalkerPrefab.Register( mount, context, taken ) + HorsePrefab.Register( mount, context, taken )
-			+ BattleGearPrefab.Register( mount, context, taken );
+			+ BattleGearPrefab.Register( mount, context, taken ) + EmplacementPrefab.Register( mount, context, taken );
 	}
 
 	/// <summary>
