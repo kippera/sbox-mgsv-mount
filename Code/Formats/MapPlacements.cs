@@ -224,6 +224,7 @@ namespace FoxEngine.Formats
 				{
 					Id = id, Slides = settings.GetValue( "isSlideDoor", false ), Seconds = settings.GetValue( "timeToOpen", 0f ),
 					Locked = settings.GetValue( "isLocked", false ), Pickable = settings.GetValue( "enablePicking", false ),
+					Sound = MapSounds.Door( settings.GetString( "soundType" ) ),
 				};
 				AddFixture( new MapFixture { Name = entity.Name, Kind = Parts( parts ), Door = door }, entity );
 				return;

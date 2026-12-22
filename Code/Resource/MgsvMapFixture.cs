@@ -1,3 +1,5 @@
+using FoxEngine.Resource;
+using FoxEngine.Formats;
 using FoxEngine.Effects;
 using FoxEngine.Npc;
 
@@ -215,11 +217,12 @@ public sealed class MgsvMapFixture : Component, Component.IDamageable, Component
 
 	// ---- Power ----
 
-	/// <summary>Every machine: power on or off. A switch also does it to its lamps.</summary>
-	public void SetPower( bool on )
+	/// <summary>Every machine: power on or off. A switch also does it to its lamps. <paramref name="quiet"/> for how it was before this player came.</summary>
+	public void SetPower( bool on, bool quiet = false )
 	{
 		Powered = on;
 		Show();
+		if ( Switches.Count > 0 && !quiet ) MgsvMapSounds.Play( MgsvMapSounds.GameOf( Scene ), on ? MapSounds.PowerOn : MapSounds.PowerOff, WorldTransform.PointToWorld( Bounds.Center ), 50f );
 		foreach ( var lamp in Switches ) if ( lamp.IsValid() ) lamp.SetPower( on );
 	}
 
@@ -249,6 +252,7 @@ public sealed class MgsvMapFixture : Component, Component.IDamageable, Component
 	bool IPressable.Press( IPressable.Event e )
 	{
 		if ( !IsSwitch || Broken || MgsvMapState.Of( Scene ) is not { } state ) return false;
+		MgsvMapSounds.Play( MgsvMapSounds.GameOf( Scene ), MapSounds.Switch, WorldTransform.PointToWorld( Bounds.Center ), 15f );
 		state.Press( Index );
 		return true;
 	}

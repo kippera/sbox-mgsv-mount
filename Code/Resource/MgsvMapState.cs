@@ -1,3 +1,5 @@
+using FoxEngine.Resource;
+using FoxEngine.Formats;
 using Sandbox.Npcs;
 
 namespace FoxEngine;
@@ -34,6 +36,9 @@ public sealed class MgsvMapState : Component
 	/// <summary>Host: doors a soldier opened, and since when nobody has been in them.</summary>
 	readonly Dictionary<int, TimeSince> passing = new();
 	TimeUntil nextDoorCheck;
+
+	/// <summary>The sound events to get ready, until they are being decoded.</summary>
+	List<string> sounds;
 
 	/// <summary>A soldier's door falls shut this long after he is through, seconds.</summary>
 	const float ShutAfter = 1.2f;
@@ -143,18 +148,22 @@ public sealed class MgsvMapState : Component
 			if ( fixtures.Count == 0 ) return;
 			foreach ( var door in Scene.GetAllComponents<MgsvMapDoor>() ) doors[door.Index] = door;
 			first = true;
+			sounds = doors.Values.Select( d => d.Sound ).Distinct().SelectMany( MapSounds.Of )
+				.Concat( new[] { MapSounds.Picking, MapSounds.Unlock, MapSounds.Switch, MapSounds.PowerOn, MapSounds.PowerOff } ).ToList();
 			Effects.MgsvEffects.Preload( fixtures.Values.SelectMany( f => new[] { f.Effect, f.Smoke } ).Where( e => e is not null ).Distinct().ToList() );
 		}
+
+		if ( sounds is not null && MgsvMapSounds.Prepare( MgsvMapSounds.GameOf( Scene ), sounds ) ) sounds = null;
 
 		foreach ( var (index, door) in doors )
 			if ( door.IsValid() ) door.Move( Open.Contains( index + 1 ) ? 1 : Open.Contains( -index - 1 ) ? -1 : 0, first );
 
-		foreach ( int index in Thrown ) if ( shown.Add( index ) ) SetPower( index, false );
+		foreach ( int index in Thrown ) if ( shown.Add( index ) ) SetPower( index, false, first );
 		if ( shown.Count > Thrown.Count )
 			foreach ( int index in shown.Where( i => !Thrown.Contains( i ) ).ToArray() )
 			{
 				shown.Remove( index );
-				SetPower( index, true );
+				SetPower( index, true, first );
 			}
 
 		// One thing's blast may break the next, which then waits for the next frame
@@ -162,8 +171,8 @@ public sealed class MgsvMapState : Component
 			if ( fixtures.TryGetValue( Broken[done], out var fixture ) && fixture.IsValid() ) fixture.Break( first );
 	}
 
-	void SetPower( int index, bool on )
+	void SetPower( int index, bool on, bool quiet )
 	{
-		if ( fixtures.TryGetValue( index, out var fixture ) && fixture.IsValid() ) fixture.SetPower( on );
+		if ( fixtures.TryGetValue( index, out var fixture ) && fixture.IsValid() ) fixture.SetPower( on, quiet );
 	}
 }

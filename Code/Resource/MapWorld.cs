@@ -422,6 +422,7 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 		door.Remote = fixture.Door.Remote;
 		door.Leaf = leaf;
 		door.Solid = solid;
+		door.Sound = fixture.Door.Sound;
 		doorCount++;
 		triangles += source.Looks[0].Sum( l => l.TriangleCount );
 		go.Enabled = true;

@@ -30,12 +30,12 @@ public static class TppSoundsProbe
 
 	public static int Run( string game, FileIndex index, NameDictionary names )
 	{
-		if ( Env( "TPP_SOUNDS" ) != "1" || game != "tpp" ) return 0;
+		if ( Env( "TPP_SOUNDS" ) != "1" || game != "tpp" && game != "gz" ) return 0;
 		int failures = 0;
 		var watch = Stopwatch.StartNew();
 
 		WwiseCodebooks books = null;
-		string exe = Path.Combine( Program.GameDir( game ), VoiceLines.Executable( false ) );
+		string exe = Path.Combine( Program.GameDir( game ), VoiceLines.Executable( game == "gz" ) );
 		try
 		{
 			using var stream = File.OpenRead( exe );

@@ -123,7 +123,7 @@ What the features above are built on:
 | `.lba`, `.obr`, `.frt` | Placed fixtures, plants, routes | ❌ | ❌ | Worked out in `docs/STAGE4_MAPS_RESEARCH.md`, not read yet. |
 | `.veh` / `.vdp` | Vehicle setup | ❔ | ❌ | TPP: the 10 vehicle bodies' `.veh` (wheels, suspension, grip, drive split, torque curve) and `.ph` (mass, centre of mass, body boxes) are read (`VehicleCatalog`, probe `VEHICLES=1`); `.vdp` is not. |
 | `.vfx` | Particle effect | ❔ | ❌ | Survive only. Every effect parses offline (Survive 1068, TPP 1217) and plays headless; 13 are drawn on Survive's creatures with s&box particles. See "Particle effects" and `docs/SURVIVE_EFFECTS.md`. |
-| `.sbp` / `.wem` / `.bnk` | Sound | ⚠️ | ⚠️ | MGSV: TPP's v88 banks: the soldiers' voice banks, their animations' sound events and the effects' sounds (84 packages indexed). Survive: its creature banks (v118, 147 of its 227 packages: the rest are voice, music and stubs), read a slice at a time; PCM, IMA ADPCM and Vorbis decoded (offline: all 492 sounds its creatures' clips can play). See "Creature sounds". |
+| `.sbp` / `.wem` / `.bnk` | Sound | ⚠️ | ⚠️ | MGSV: TPP's v88 banks: the soldiers' voice banks, their animations' sound events and the effects' sounds (84 packages indexed); Ground Zeroes' (also v88, 37 packages) for its doors and switches. Survive: its creature banks (v118, 147 of its 227 packages: the rest are voice, music and stubs), read a slice at a time; PCM, IMA ADPCM and Vorbis decoded (offline: all 492 sounds its creatures' clips can play). See "Creature sounds". |
 
 In s&box a mount is indexed the first time something uses it: expand the game under **Games** on the spawn menu's
 Props page, or pick it on the menu's maps page. The log (`logs/sbox.log`) then shows `MGSV TPP mount: …` /
@@ -920,8 +920,10 @@ Stage 4, started 2026-12-22; checked offline only, not yet seen in s&box. See `d
 - **The power switch**: press Use on the generator's switch to turn 28 lamps, and by night their 39 lights, off and on.
 - **Doors** (`MapDoor`, `MgsvMapDoor`): all 40 of the game's, with its locks. Use opens a door away from you, or shuts it.
   23 are locked: hold Use for 3 seconds to pick one (that time is ours). Soldiers open any door in their way and shut it
-  behind them. The big gate slides open from its switch only. The game's door sounds aren't found by name in The Phantom
-  Pain's banks and Ground Zeroes' banks aren't read, so doors sound as s&box's own metal does when struck.
+  behind them. The big gate slides open from its switch only.
+- **Door and switch sounds** (`MapSounds`, `MgsvMapSounds`) are the game's own, from Ground Zeroes' banks: metal, jail and
+  fence doors each opening and shutting, the lock being picked and giving, the gate's rumble for as long as it moves, the
+  click of a switch, and the generator winding up or down. `mgsv_effects_volume` sets how loud.
 - **Soldiers** (`MapRoutes`, `MgsvMapSoldiers`, `SoldierRouteSchedule`): 40 by day and 40 by night, at the places the
   game's missions give them, on the game's routes: they walk its points, stop as long and face the way it says. Who takes
   which route is worked out by the nearest one, not read from the missions' scripts. Alerted, they behave as every MGSV

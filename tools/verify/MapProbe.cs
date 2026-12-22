@@ -11,10 +11,10 @@ using FoxEngine.Formats;
 ///                without cracks and the right way up, things standing on it, collision agreeing with what is drawn;
 ///                with FMDL_OUT set, also draws it from above (map_&lt;id&gt;.ppm)
 /// Research helpers:
-///   MAP_EXTRACT=package[,package]  write every file inside a package (path, or the end of one) below MAP_OUT, by inner path,
+///   MAP_EXTRACT=package[,package]  write every file inside a package (path, or the end of one), or a file on its own, below MAP_OUT, by inner path,
 ///                                  and every .fox2/.parts in it as text next to it (".txt"); MAP_OUT is required and
 ///                                  must be outside the project
-///   MAP_EVENTS=file                which of the sound event names in a text file (one a line) the game's banks have
+///   MAP_EVENTS=file                which of the sound event names in a text file (one a line) the game's banks have (GAME=gz or tpp)
 /// </summary>
 static class MapProbe
 {
@@ -25,11 +25,13 @@ static class MapProbe
 		if ( Env( "MAP_EVENTS" ) is { } guesses )
 		{
 			var library = SoundLibrary.Build( TppSounds.Sources( index ) );
+			Console.WriteLine( $"{game}: map: {library.PackageCount} sound packages, {library.EventCount} events, {library.Problems.Count} problems {string.Join( "; ", library.Problems.Take( 3 ) )}" );
 			foreach ( var name in File.ReadLines( guesses ) ) if ( library.HasEvent( WwiseBank.Fnv1Lower( name ) ) ) Console.WriteLine( $"     event {name}" );
 		}
 		bool check = Env( "MAP" ) != null;
 		var wanted = Env( "MAP_EXTRACT" );
 		if ( !check && wanted == null ) return 0;
+		current = index;
 		var packages = PackageScanner.Build( index, names, out _ );
 		int failures = check && game == "gz" ? CheckAll( game, index, packages ) : 0;
 		if ( wanted == null ) return failures;
@@ -157,6 +159,7 @@ static class MapProbe
 
 		CheckFixtures( packages, placements, textures, loaded, Expect );
 		CheckDoors( placements, loaded, Expect );
+		CheckDoorSounds( placements, Expect );
 		CheckSoldiers( placements, loaded, MapCatalog.ReadTerrain( placements, packages ), Expect );
 		failures += CheckGround( game, map, packages, placements, textures, loaded, out var patches, out var surroundings );
 		Console.WriteLine( $"     read and checked in {timer.ElapsedMilliseconds} ms" );
@@ -516,6 +519,29 @@ static class MapProbe
 		}
 	}
 
+	/// <summary>Every event the doors and switches post is in the game's banks and decodes; what goes on till told to end is only the gate's rumble and the generator's hum.</summary>
+	static void CheckDoorSounds( MapPlacements placements, Action<bool, string> expect )
+	{
+		var library = SoundLibrary.Build( TppSounds.Sources( current ) );
+		var player = new WwiseEventPlayer( library );
+		using var stream = File.OpenRead( Path.Combine( Program.GameDir( "gz" ), VoiceLines.Executable( true ) ) );
+		var books = new WwiseCodebooks( WwiseCodebooks.Find( stream, out _ ) );
+		int events = 0, silent = 0, undecoded = 0;
+		var kinds = placements.Fixtures.Where( f => f.Door != null ).GroupBy( f => f.Door.Sound ).ToList();
+		foreach ( var name in kinds.SelectMany( k => MapSounds.Of( k.Key ) ).Concat( new[] { MapSounds.Picking, MapSounds.Unlock, MapSounds.Switch, MapSounds.PowerOn, MapSounds.PowerOff } ).Distinct() )
+		{
+			uint id = WwiseBank.Fnv1Lower( name );
+			var plays = player.All( id );
+			events++;
+			if ( plays.Count == 0 ) silent++;
+			foreach ( var wem in plays.Select( p => p.Wem ).Distinct() )
+				if ( library.ReadWem( wem ) is not { } bytes || WwiseAudio.Decode( bytes, name, books, 1, out _ ) == null ) undecoded++;
+			var endless = MapSounds.Endless( library, id, plays );
+			if ( endless.Count > 0 ) Console.WriteLine( $"     {name}: {string.Join( ", ", plays.Where( p => endless.Contains( p.Sound ) ).Select( p => $"{p.Wem} goes on{( MapSounds.Envelope( library, id, p.Sound ) is { StopAt: >= 0 } e ? $" until {e.StopAt} s" : "" )}" ) )}" );
+		}
+		expect( silent == 0 && undecoded == 0, $"door sounds {string.Join( ", ", kinds.Select( k => $"{k.Key} {k.Count()}" ) )}: {events} events, {silent} silent, {undecoded} sounds not decoded" );
+	}
+
 	/// <summary>Doors: a flat leaf from its hinge along +Y, with room to swing (or along -Y, to slide).</summary>
 	static void CheckDoors( MapPlacements placements, Dictionary<string, Loaded> loaded, Action<bool, string> expect )
 	{
@@ -625,6 +651,15 @@ static class MapProbe
 	{
 		var root = Env( "MAP_OUT" ) ?? throw new Exception( "MAP_OUT is needed" );
 		if ( Path.GetFullPath( root ).StartsWith( Path.GetFullPath( Program.ProjectDir ), StringComparison.Ordinal ) ) throw new Exception( "MAP_OUT must be outside the project" );
+		// Files on their own in the archives
+		foreach ( var (path, location) in current.Named )
+			if ( wanted.Contains( '.' ) && !wanted.EndsWith( "fpk" ) && !wanted.EndsWith( "fpkd" ) && path.EndsWith( wanted, StringComparison.OrdinalIgnoreCase ) )
+			{
+				var alone = Path.Combine( root, path.TrimStart( '/' ) );
+				Directory.CreateDirectory( Path.GetDirectoryName( alone ) );
+				File.WriteAllBytes( alone, location.Read() );
+				Console.WriteLine( $"{game}: map: {path} to {root}" );
+			}
 		foreach ( var package in packages.Packages )
 		{
 			if ( package.Path == null || !package.Path.EndsWith( wanted, StringComparison.OrdinalIgnoreCase ) ) continue;

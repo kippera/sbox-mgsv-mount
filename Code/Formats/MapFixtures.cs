@@ -146,6 +146,9 @@ namespace FoxEngine.Formats
 
 		public bool Locked, Pickable;
 
+		/// <summary>What its sound events start with (<see cref="MapSounds.Door"/>).</summary>
+		public string Sound;
+
 		/// <summary>It has a switch (<see cref="MapFixture.Opens"/>) and isn't opened by hand.</summary>
 		public bool Remote;
 	}

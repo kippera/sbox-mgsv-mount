@@ -121,7 +121,15 @@ Doors and soldiers (`MAP=1 GAME=gz`):
 - Soldiers get the nearest pairs of place and route first. That puts all 40 on a route on both maps. Routes that lead off
   to somewhere else (`Leaves` in `MapRouting`) count as further away, as the scripts keep those for later.
 - A route that goes there and back lists the way back itself, so it is walked round and round from last to first.
-- 116,532 guessed door event names (probe `MAP_EVENTS=file`): none is in The Phantom Pain's banks.
+- Sounds: Ground Zeroes' banks read as they are with the mount's reader (version 88; 37 packages, 2,809 events; those
+  decoded so far are PCM or ADPCM). A door's `soundType` picks its events: `sfx_m_{wood,met,jail,fence}_door_{open,close}_{start,end}`, each also
+  with `_weak` after open or close (unused here: probably for opening it gently). The Phantom Pain has them too, without `_weak`.
+  The big gate has `sfx_m_gntn_gate_{start,end}`, and `gate_up_` and `gate_down_` versions of those. Neither the program nor
+  the data spell these names out. They were found by undoing the event ids' hash from both ends of likely pairs.
+- Clips post sounds too, in Ground Zeroes within the clip itself: the player's lock picking posts `sfx_m_key_picking` and
+  `sfx_m_key_unlock`, pushing a switch `sfx_m_light_switch`.
+- For ambient sound later, in `env_gntn_common`: `sfx_m_gntn_` light, boiler, tent, flag, drain, water_tank, tree, windsock,
+  power_box, calm_sea, alert_siren and more, most of them loops. Probe `MAP_EVENTS=file` tells which names in a list exist.
 
 Cones (69), signs (22) and cable boxes (6) have a life but no broken look: they are knocked about as loose objects.
 

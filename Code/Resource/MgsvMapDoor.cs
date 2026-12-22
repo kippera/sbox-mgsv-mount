@@ -1,3 +1,6 @@
+using FoxEngine.Formats;
+using FoxEngine.Resource;
+
 namespace FoxEngine;
 
 /// <summary>
@@ -28,6 +31,12 @@ public sealed class MgsvMapDoor : Component, Component.IPressable
 	[Property] public BBox Leaf { get; set; }
 	[Property] public BoxCollider Solid { get; set; }
 
+	/// <summary>What its sound events start with (<see cref="MapSounds.Door"/>).</summary>
+	[Property] public string Sound { get; set; }
+
+	/// <summary>The rumble of a gate on its way.</summary>
+	MgsvMapSounds.Held rumble;
+
 	/// <summary>How long a lock takes to pick, seconds.</summary>
 	const float PickSeconds = 3f;
 
@@ -39,6 +48,7 @@ public sealed class MgsvMapDoor : Component, Component.IPressable
 	int swing = 1;
 	float open;
 	TimeSince picking;
+	TimeUntil nextPick;
 
 	/// <summary>Where it is when shut, in the world.</summary>
 	global::Transform Shut
@@ -71,7 +81,7 @@ public sealed class MgsvMapDoor : Component, Component.IPressable
 			open = side != 0 ? 1 : 0;
 			Place();
 		}
-		else if ( side != 0 || Slides ) Clank( 160f );
+		else Say( done: false );
 	}
 
 	protected override void OnFixedUpdate()
@@ -80,8 +90,7 @@ public sealed class MgsvMapDoor : Component, Component.IPressable
 		if ( open == goal ) return;
 		open = open.Approach( goal, Time.Delta / MathF.Max( Seconds, 0.05f ) );
 		Place();
-		// Falls shut
-		if ( open == goal && ( goal == 0f || Slides ) ) Clank( 400f );
+		if ( open == goal ) Say( done: true );
 		// Paths go round the gate while it is shut, and through once it is open
 		if ( open == goal && Remote && Networking.IsHost && Scene.NavMesh.IsEnabled ) Scene.NavMesh.RequestTilesGeneration( Leaf.Transform( Shut ).AddBBox( Leaf.Transform( WorldTransform ) ).Grow( 40f ) );
 	}
@@ -93,12 +102,16 @@ public sealed class MgsvMapDoor : Component, Component.IPressable
 		else LocalRotation = rest.Rotation * Rotation.FromYaw( 90f * swing * eased );
 	}
 
-	/// <summary>The mount has no name for the game's door sounds, so it is what such a thing sounds like when struck.</summary>
-	void Clank( float speed )
+	Vector3 Middle => WorldTransform.PointToWorld( Leaf.Center );
+
+	/// <summary>The game's sound for a door that sets off or arrives.</summary>
+	void Say( bool done )
 	{
-		if ( Application.IsDedicatedServer || !Solid.IsValid() ) return;
-		( Solid.Surface ?? Surface.FindByName( "metal" ) )?.PlayCollisionSound( WorldTransform.PointToWorld( Leaf.Center ), speed );
+		rumble?.Stop();
+		rumble = MgsvMapSounds.Play( MgsvMapSounds.GameOf( Scene ), MapSounds.Moving( Sound, Side != 0, done ), Middle, Slides ? 90f : 30f );
 	}
+
+	protected override void OnDestroy() => rumble?.Stop();
 
 	/// <summary>Host: the way to open for someone at <paramref name="from"/>: away from them, unless something is in the way there only.</summary>
 	internal int SideFor( Vector3 from )
@@ -148,6 +161,7 @@ public sealed class MgsvMapDoor : Component, Component.IPressable
 	{
 		if ( Remote || MgsvMapState.Of( Scene ) is not { } state ) return false;
 		picking = 0;
+		nextPick = 0;
 		if ( IsLocked ) return Pickable;
 		state.UseDoor( Index, e.Source.WorldPosition );
 		return true;
@@ -157,7 +171,16 @@ public sealed class MgsvMapDoor : Component, Component.IPressable
 	bool IPressable.Pressing( IPressable.Event e )
 	{
 		if ( !IsLocked || !Pickable ) return false;
-		if ( picking < PickSeconds ) return true;
+		if ( picking < PickSeconds )
+		{
+			if ( nextPick )
+			{
+				nextPick = Game.Random.Float( 0.5f, 0.8f );
+				MgsvMapSounds.Play( MgsvMapSounds.GameOf( Scene ), MapSounds.Picking, Middle, 12f );
+			}
+			return true;
+		}
+		MgsvMapSounds.Play( MgsvMapSounds.GameOf( Scene ), MapSounds.Unlock, Middle, 15f );
 		MgsvMapState.Of( Scene )?.PickLock( Index, e.Source.WorldPosition );
 		return false;
 	}
