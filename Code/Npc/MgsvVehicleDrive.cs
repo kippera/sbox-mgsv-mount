@@ -221,7 +221,12 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 		// The view as composed (the chase camera in third person moves it off the camera's own transform)
 		var view = camera.View;
 		var from = view.Position;
-		var to = from + view.Rotation.Forward * 800f * Metre;
+		var ahead = view.Rotation.Forward;
+		var to = from + ahead * 800f * Metre;
+		// In third person, from beside the vehicle on: what stands between the camera and it (sandbags round a gun) isn't
+		// what is aimed at. At a gun that stands still, from past its muzzle.
+		if ( Driver is { ThirdPerson: true } )
+			from += ahead * MathF.Max( 0f, Vector3.Dot( WorldPosition + Vector3.Up * CameraHeight * 0.6f - from, ahead ) + ( Fixed ? 2.5f * Metre : 0f ) );
 		var trace = Scene.Trace.Ray( from, to ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "playerclip", "player" ).Run();
 		return trace.Hit ? trace.HitPosition : to;
 	}
@@ -841,17 +846,28 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 		float dt = MathF.Max( Time.Delta, 1e-4f );
 		eyeActive = false;
 		var angles = WorldRotation.Angles();
-		if ( !camActive ) { camYaw = angles.yaw; camPitch = 0f; look = default; camActive = true; }
+		if ( !camActive )
+		{
+			camYaw = angles.yaw;
+			camPitch = 0f;
+			look = default;
+			camActive = true;
+			// A gun that stands still: along its barrels, not the way it was put down
+			if ( Fixed && Primary is { } standing ) look = new Angles( -standing.Elevation, standing.Yaw, 0f );
+		}
 		// Armed, the view is the guns' aim: it keeps its own heading as the hull turns under it
 		bool free = Armed || horse.IsValid();
 		if ( !free ) camYaw += MathX.DeltaDegrees( camYaw, angles.yaw ) * MathF.Min( 1f, dt * 4f );
 		camPitch = free ? 0f : MathX.Lerp( camPitch, angles.pitch.Clamp( -30f, 30f ) * 0.5f, MathF.Min( 1f, dt * 6f ) );
 		var input = Input.AnalogLook;
 		look.yaw = MathX.DeltaDegrees( 0f, look.yaw + input.yaw );
-		look.pitch = ( look.pitch + input.pitch ).Clamp( Fixed ? -85f : free ? -60f : -40f, 70f );
+		look.pitch = ( look.pitch + input.pitch ).Clamp( Fixed ? -80f : free ? -60f : -40f, Fixed ? 30f : 70f );
 		var orbit = Rotation.From( camPitch + look.pitch, camYaw + look.yaw, 0f );
 		var pivot = WorldPosition + Vector3.Up * CameraHeight * 0.6f;
-		var wanted = pivot + orbit.Backward * CameraDistance + Vector3.Up * CameraHeight * 0.4f;
+		// Looking up from a gun that stands still, only the view tips: the camera stays behind it, over its sandbags,
+		// instead of swinging down into the ground and being pushed in through the gun
+		var behind = Fixed ? Rotation.From( MathF.Max( look.pitch, -10f ), camYaw + look.yaw, 0f ) : orbit;
+		var wanted = pivot + behind.Backward * CameraDistance + Vector3.Up * CameraHeight * 0.4f;
 		var trace = Scene.Trace.Sphere( 8f, pivot, wanted ).WithTag( "world" ).IgnoreGameObjectHierarchy( GameObject ).Run();
 		var at = trace.Hit ? trace.EndPosition : wanted;
 		view.Position = at;

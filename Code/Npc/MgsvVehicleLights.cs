@@ -76,6 +76,11 @@ public sealed class MgsvVehicleLights : Component
 		glows.Clear();
 		if ( !on || string.IsNullOrEmpty( effect ) ) return;
 		foreach ( var place in at )
-			if ( place.IsValid() && MgsvEffects.Play( effect, place.WorldPosition, place.WorldRotation, looping: true, parent: place ) is { } glow ) glows.Add( glow );
+			if ( place.IsValid() && MgsvEffects.Play( effect, place.WorldPosition, place.WorldRotation, looping: true, parent: place ) is { } glow )
+			{
+				// One particle that burns as long as the lamp: it goes where the lamp goes
+				glow.FollowOrigin = true;
+				glows.Add( glow );
+			}
 	}
 }

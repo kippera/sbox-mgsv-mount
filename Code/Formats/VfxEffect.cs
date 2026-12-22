@@ -104,6 +104,12 @@ namespace FoxEngine.Formats
 		/// face the camera. Inferred: drawn as a plain plane it hung under the muzzle.
 		/// </summary>
 		public bool AlongMotion;
+		/// <summary>
+		/// Planes: turned about one of the effect's axes to face the camera (FxPlaneRotShapeNode property 1: 2 Y, 3 Z, the
+		/// forward, and so 1 X, which none has; 0 here for none): a searchlight's beam, a muzzle flash's flame.
+		/// **Inferred**: a plane's long side lies along that axis in every one that has a fixed rotation.
+		/// </summary>
+		public int FacingAxis;
 		/// <summary>Why the shape is left out or approximated, or null.</summary>
 		public string Note;
 
@@ -247,7 +253,7 @@ namespace FoxEngine.Formats
 				case "FxPlaneRotShapeNode":
 					shape.Kind = node.TypeName == "FxPlaneRotShapeNode" ? VfxShapeKind.Plane : VfxShapeKind.Sprite;
 					shape.Position = Input( i, 3 ); shape.Scale = Input( i, 4 ); shape.Rotation = Input( i, 5 ); shape.Uv = Input( i, 6 ); shape.Colour = Input( i, 7 );
-					if ( shape.Kind == VfxShapeKind.Plane ) { shape.PivotX = node.Float( 6, 0, 0.5f ); shape.PivotY = node.Float( 7, 0, 0.5f ); shape.AlongMotion = node.String( 2 ) == "Direction"; }
+					if ( shape.Kind == VfxShapeKind.Plane ) { shape.PivotX = node.Float( 6, 0, 0.5f ); shape.PivotY = node.Float( 7, 0, 0.5f ); shape.AlongMotion = node.String( 2 ) == "Direction"; if ( node.Int( 1 ) is >= 1 and <= 3 and var axis ) shape.FacingAxis = axis; }
 					break;
 				case "FxSpriteShapeNode":
 				case "FxPlaneShapeNode":

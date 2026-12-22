@@ -153,8 +153,14 @@ public static class SoldierArms
 
 	/// <summary>
 	/// The Wwise event of an enemy's shot for a sound root: "sfx_w_e_&lt;root&gt;_m_active" for the rifle family, plain
-	/// "_active" for handguns and the like (whichever the bank has); 0 when neither.
+	/// "_active" for handguns and the like (whichever the bank has); 0 when neither. A suppressed gun's root ends in
+	/// "_sup" ("sfx_w_e_ar01_sup_active"); where the banks have no such shot, the plain one.
 	/// </summary>
+	static bool IsSuppressed( string root ) => root.EndsWith( Formats.WeaponTables.SuppressedSound, StringComparison.Ordinal );
+
+	/// <summary>How far a shot carries, metres (a guess: the banks' own distances aren't read).</summary>
+	const float ShotCarries = 200f, SuppressedCarries = 60f;
+
 	static uint FireEvent( CreatureSoundLoader.Bank bank, string root, bool player = false )
 	{
 		lock ( events )
@@ -171,6 +177,7 @@ public static class SoldierArms
 				uint hash = WwiseBank.Fnv1Lower( name );
 				if ( bank.Library.HasEvent( hash ) ) { id = hash; break; }
 			}
+			if ( id == 0 && IsSuppressed( root ) ) id = FireEvent( bank, root[..^Formats.WeaponTables.SuppressedSound.Length], player );
 			events[key] = id;
 			return id;
 		}
@@ -255,8 +262,8 @@ public static class SoldierArms
 				var handle = Sound.PlayFile( file, Math.Clamp( volume, 0f, 1f ), 1f );
 				if ( handle is null || !handle.IsValid() ) return null;
 				handle.Position = position;
-				handle.Distance = 200f * SoldierSettings.Metre;
-				handle.MinDistance = 8f * SoldierSettings.Metre;
+				handle.Distance = ( IsSuppressed( root ) ? SuppressedCarries : ShotCarries ) * SoldierSettings.Metre;
+				handle.MinDistance = ( IsSuppressed( root ) ? 3f : 8f ) * SoldierSettings.Metre;
 				return handle;
 			}, envelopes.TryGetValue( play.Sound, out var envelope ) ? envelope : null, Math.Clamp( volume, 0f, 1f ), shots.Add );
 		}

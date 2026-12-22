@@ -141,7 +141,8 @@ internal sealed class EmplacementPrefab( string ident, WeaponTables tables ) : R
 			gun.MaxRange = 500f * M;
 			gun.MinElevation = -25f;
 			gun.MaxElevation = 80f;
-			gun.TurnSpeed = 90f;
+			// As fast as its gunner looks: slower, it trailed behind the view
+			gun.TurnSpeed = 270f;
 			gun.Interval = 0.06f;
 			gun.Spread = 0.6f;
 			gun.MuzzleFlash = "fx_tpp_mzfgg01_s0FG";

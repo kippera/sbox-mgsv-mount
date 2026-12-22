@@ -356,6 +356,20 @@ namespace FoxEngine.Formats
 			return sounds[index].Length > 0 ? Text( sounds[index][0] ) : null;
 		}
 
+		/// <summary>What the game adds to a sound root for a suppressed gun's shots ("sfx_w_p_ar01_sup_active").</summary>
+		public const string SuppressedSound = "_sup";
+
+		/// <summary>
+		/// Whether a weapon has a suppressor: its muzzle option's row says so (its fourth column; muzzle brakes have 0), a
+		/// suppressor built into the gun, without a part to see, included.
+		/// </summary>
+		public bool IsSuppressed( string weaponId ) =>
+			Row( "muzzleOption", Gun( weaponId )?.MuzzleOption ) is { Length: > 3 } option && LuaData.Int( option[3] ) == 1;
+
+		/// <summary><see cref="FireSoundRoot"/>, with <see cref="SuppressedSound"/> for a suppressed weapon.</summary>
+		public string FireSound( string weaponId ) =>
+			FireSoundRoot( weaponId ) is { } root ? IsSuppressed( weaponId ) ? root + SuppressedSound : root : null;
+
 		/// <summary>The gunBasic row of a weapon id, or null.</summary>
 		public GunBasicRow Gun( string weaponId ) => weaponId != null && GunBasic.TryGetValue( weaponId, out var row ) ? row : null;
 

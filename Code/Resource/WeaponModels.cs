@@ -97,7 +97,7 @@ internal static class WeaponModels
 			// The equip table's weapons and support weapons, by equip id, for the soldiers (guns, the hand grenade)
 			if ( !recipe.Customised && recipe.Source is { } equip && ( equip.StartsWith( "EQP_WP_", StringComparison.Ordinal ) || equip.StartsWith( "EQP_SWP_", StringComparison.Ordinal ) )
 				&& !equipped.ContainsKey( equip ) )
-				equipped[equip] = new Equipped( $"mount://{host.Ident}/{recipe.Id}.vmdl", tables?.FireSoundRoot( recipe.WeaponId ), recipe.Group );
+				equipped[equip] = new Equipped( $"mount://{host.Ident}/{recipe.Id}.vmdl", tables?.FireSound( recipe.WeaponId ), recipe.Group );
 		}
 		lock ( byEquip ) byEquip[host.Ident] = equipped;
 		// The player's guns (5c): each with the game's stats, on the spawn menu's Weapons page

@@ -239,7 +239,17 @@ public sealed class FoxEffect : Component
 				way = handle.Way ?? way;
 				at += way * ( ( 0.5f - shape.PivotY ) * height );
 			}
-			else at += FoxTurn( new Vector3( ( 0.5f - shape.PivotX ) * width, ( shape.PivotY - 0.5f ) * height, 0f ), p.Rotation );
+			else
+			{
+				var middle = FromFox( FoxTurn( new Vector3( ( 0.5f - shape.PivotX ) * width, ( shape.PivotY - 0.5f ) * height, 0f ), p.Rotation ) );
+				if ( shape.FacingAxis > 0 )
+				{
+					var spin = Facing( shape.FacingAxis, handle.Origin, FromFox( at ), rotation.Forward );
+					rotation = spin * rotation;
+					middle = spin * middle;
+				}
+				at += new Vector3( middle.y, middle.z, middle.x );
+			}
 		}
 		var position = handle.Origin.PointToWorld( FromFox( at ) * SoldierMetre );
 
@@ -275,7 +285,7 @@ public sealed class FoxEffect : Component
 				return;
 			case VfxShapeKind.Plane:
 				// s&box draws a particle-aligned quad facing its rotation's forward, its size's X across and Y up it
-				particle.Size = new Vector3( width, height, width ) * SoldierMetre;
+				particle.Size = new Vector3( width / Aspect( view, slot ), height, width ) * SoldierMetre;
 				if ( shape.AlongMotion )
 				{
 					// Its length along its way, its face turned about it to the camera; the texture's top back at the pivot
@@ -293,13 +303,33 @@ public sealed class FoxEffect : Component
 			{
 				float across = Math.Clamp( MathF.Abs( Finite( p.Size.X ) ), 0f, MaxSize );
 				float tall = Finite( p.Size.Y );
-				particle.Size = new Vector3( across, tall != 0 ? Math.Clamp( MathF.Abs( tall ), 0f, MaxSize ) : across, across ) * SoldierMetre;
+				particle.Size = new Vector3( across / Aspect( view, slot ), tall != 0 ? Math.Clamp( MathF.Abs( tall ), 0f, MaxSize ) : across, across ) * SoldierMetre;
 				particle.Color = colour * brightness;
 				particle.Alpha = alpha;
 				particle.Angles = new Angles( 0f, 0f, Finite( p.Rotation.X ) );
 				return;
 			}
 		}
+	}
+
+	/// <summary>s&amp;box widens a particle by its texture's width over its height; a Fox shape's size is the quad's own, whatever its texture.</summary>
+	static float Aspect( ShapeView view, int slot ) =>
+		view.Cells?.Get( slot ) is { Width: > 0, Height: > 0 } texture ? (float)texture.Width / texture.Height : 1f;
+
+	/// <summary>
+	/// The turn about an effect's axis (1 X, 2 Y, 3 Z, Fox's) that has a plane facing <paramref name="forward"/> face the
+	/// camera (in the effect's space, s&amp;box axes; <paramref name="at"/> in metres). None for a plane lying across the axis.
+	/// </summary>
+	Rotation Facing( int which, Transform origin, Vector3 at, Vector3 forward )
+	{
+		if ( Scene.Camera is not { } camera ) return Rotation.Identity;
+		var axis = FromFox( which switch { 1 => new Vector3( 1f, 0f, 0f ), 2 => new Vector3( 0f, 1f, 0f ), _ => new Vector3( 0f, 0f, 1f ) } );
+		var toCamera = origin.PointToLocal( camera.WorldPosition ) - at * SoldierMetre;
+		var from = forward - axis * Vector3.Dot( forward, axis );
+		var to = toCamera - axis * Vector3.Dot( toCamera, axis );
+		if ( from.Length < 0.5f || to.Length < 0.01f ) return Rotation.Identity;
+		float degrees = MathF.Atan2( Vector3.Dot( Vector3.Cross( from, to ), axis ), Vector3.Dot( from, to ) ) * ( 180f / MathF.PI );
+		return Rotation.FromAxis( axis, degrees );
 	}
 
 	/// <summary>Takes a particle's engine particle away until it is drawn again.</summary>
@@ -320,19 +350,19 @@ public sealed class FoxEffect : Component
 	static Vector3 FromFox( Vector3 fox ) => new( fox.z, fox.x, fox.y );
 
 	/// <summary>
-	/// <paramref name="v"/> (Fox axes) turned by a Fox rotation in degrees: about Z first, then X, then Y (roll, pitch, yaw;
-	/// right-handed, so turning +90 about X takes +Y to +Z: a sight line's plane, up its Y, then points forward).
-	/// The order is **inferred** (it puts a plane's spin about its own face).
+	/// <paramref name="v"/> (Fox axes) turned by a Fox rotation in degrees: about X first, then Y, then Z (right-handed, so
+	/// turning +90 about X takes +Y to +Z: a sight line's plane, up its Y, then points forward). The order is **inferred**:
+	/// only so does a searchlight's beam (0, 90, 90, its pivot at the end of its X) run forward, as its light does.
 	/// </summary>
 	static Vector3 FoxTurn( Vector3 v, System.Numerics.Vector4 degrees )
 	{
 		float x = Finite( degrees.X ) * ( MathF.PI / 180f ), y = Finite( degrees.Y ) * ( MathF.PI / 180f ), z = Finite( degrees.Z ) * ( MathF.PI / 180f );
-		float c = MathF.Cos( z ), s = MathF.Sin( z );
-		v = new Vector3( v.x * c - v.y * s, v.x * s + v.y * c, v.z );
-		c = MathF.Cos( x ); s = MathF.Sin( x );
+		float c = MathF.Cos( x ), s = MathF.Sin( x );
 		v = new Vector3( v.x, v.y * c - v.z * s, v.y * s + v.z * c );
 		c = MathF.Cos( y ); s = MathF.Sin( y );
-		return new Vector3( v.x * c + v.z * s, v.y, -v.x * s + v.z * c );
+		v = new Vector3( v.x * c + v.z * s, v.y, -v.x * s + v.z * c );
+		c = MathF.Cos( z ); s = MathF.Sin( z );
+		return new Vector3( v.x * c - v.y * s, v.x * s + v.y * c, v.z );
 	}
 
 	/// <summary>A Fox rotation (degrees, see <see cref="FoxTurn"/>) as an s&amp;box rotation in the effect's space.</summary>

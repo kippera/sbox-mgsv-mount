@@ -625,6 +625,7 @@ public static class WeaponProbe
 		watch.Restart();
 		WeaponCatalog catalog;
 		WeaponTables tables = null;
+		int suppressorFaults = 0;
 		if ( game == "gz" )
 		{
 			catalog = WeaponCatalog.ForGroundZeroes( packages.WithExtension( "parts" ).Select( f => f.Path ) );
@@ -696,6 +697,9 @@ public static class WeaponProbe
 			{
 				// Every gun's stats as the player's guns take them: how many have them, and the spread of each figure
 				var all = tables.GunBasic.Keys.Select( id => GunStats.For( tables, id ) ).Where( g => g != null ).ToList();
+				var suppressed = all.Where( g => tables.IsSuppressed( g.WeaponId ) ).ToList();
+				Console.WriteLine( $"{game}: weapons: suppressed {suppressed.Count}, sounding as {string.Join( " ", suppressed.Select( g => g.SoundRoot ).Distinct().OrderBy( r => r ) )}" );
+				if ( suppressed.Count == 0 || suppressed.Any( g => g.SoundRoot != null && !g.SoundRoot.EndsWith( WeaponTables.SuppressedSound ) ) ) { suppressorFaults++; Console.WriteLine( $"{game}: weapons: FAIL suppressed guns without their sound" ); }
 				Console.WriteLine( $"{game}: weapons: stats for {all.Count} of {tables.GunBasic.Count} gunBasic rows; "
 					+ $"no rate {all.Count( g => g.Rpm <= 0 )}, no clip {all.Count( g => g.Clip <= 0 )}, no damage {all.Count( g => g.Lethal <= 0 && g.Stamina <= 0 && g.Sleep <= 0 )}, "
 					+ $"non-lethal {all.Count( g => !g.IsLethal )}, no sound {all.Count( g => g.SoundRoot == null )}; triggers "
@@ -779,7 +783,7 @@ public static class WeaponProbe
 
 		if ( Env( "WEAPONS" ) != "1" && renders.Length == 0 ) return 0;
 		watch.Restart();
-		int failures = 0, problems = 0, noMuzzle = 0, painted = 0;
+		int failures = suppressorFaults, problems = 0, noMuzzle = 0, painted = 0;
 		var counts = new ConcurrentDictionary<string, int>();
 		var results = new WeaponGeometry[catalog.Recipes.Count];
 		var errors = new string[catalog.Recipes.Count];

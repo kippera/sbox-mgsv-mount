@@ -123,7 +123,12 @@ public sealed class MgsvMapSearchlight : Component
 		if ( !Fixture.Broken ) MgsvMapSounds.Play( game, on ? MapSounds.SearchlightOn : MapSounds.SearchlightOff, Lamp.WorldPosition, 25f );
 		hum?.Stop();
 		hum = on ? MgsvMapSounds.Play( game, MapSounds.SearchlightHum, Lamp.WorldPosition, 15f ) : null;
-		if ( on ) beam = MgsvEffects.Play( Beam, Lamp.WorldPosition, Lamp.WorldRotation, looping: true, parent: Lamp );
+		if ( on )
+		{
+			beam = MgsvEffects.Play( Beam, Lamp.WorldPosition, Lamp.WorldRotation, looping: true, parent: Lamp );
+			// It turns with the lamp
+			if ( beam.IsValid() ) beam.FollowOrigin = true;
+		}
 		else if ( beam.IsValid() ) beam.GameObject.Destroy();
 	}
 

@@ -94,13 +94,15 @@ Frames are taken as 60 per second (**inferred**: effect lengths and lives then m
 | FxLightInfluenceMaterialNode and others | last string | texture; drawn alpha-blended, lit |
 | FxSoundCallProgramEffectNode | 11, 12 | Wwise event to post, and one to post when stopped |
 
-Sizes are metres, the full width of the quad (s&box draws a particle sprite as wide as its size: the renderer halves
-it and the quad's corners sit at plus and minus that), rotations degrees, positions metres in effect space (Fox axes: Y
+Sizes are metres, the full width of the quad (s&box draws a particle sprite as wide as its size times its texture's width
+over its height: the renderer halves it and the quad's corners sit at plus and minus that; the player divides that
+aspect out again), rotations degrees, positions metres in effect space (Fox axes: Y
 up, +Z forward; turned into s&box's Z up, +X forward as the models are). A sprite's width is its scale's X, its height
 its Y, and its roll its rotation's X. A plane is a quad in its XY plane facing +Z: its scale's X across, its Y along
 (a sight line is 0.01 by 20 by 1, its "Range" input setting the 20), placed by its pivot and turned by its rotation's
-three angles, about Z first, then X, then Y (right-handed: +90 about X takes +Y to +Z, so the sight line, turned
-90, 0, 0, runs forward to the flare its other shape puts at 0, 0, Range). All **inferred** from typical values (a
+three angles, about X first, then Y, then Z (right-handed: +90 about X takes +Y to +Z, so the sight line, turned
+90, 0, 0, runs forward to the flare its other shape puts at 0, 0, Range; the searchlights' beams, turned 0, 90, 90 with
+their pivot at the end of X, run forward only in this order). All **inferred** from typical values (a
 muzzle flash about 1 m, a Bomber's blast up to 6 m across, a hit splash within 1-3 m) and, for planes, from the sight
 line's shapes agreeing.
 
@@ -122,6 +124,11 @@ fx_mzffls02_iy: node 79 in fx_tpp_mzfgg01_s0FG and mzfM2, 189 in mzf00, 108 in m
 particle moves: its texture's top at the pivot, its length ahead, turned about its length to face the camera
 (VfxShape.AlongMotion). Drawn as a plain plane it hung under every muzzle. **Inferred**; the other mode-7 planes
 without "Direction" stay plain planes.
+
+Property 1 = 2 or 3 turns the plane about the effect's Y or Z to face the camera (VfxShape.FacingAxis): in The Phantom
+Pain's planes with a fixed rotation and a long side, that side lies along Y in all 22 with a 2 and along Z in all 37
+with a 3 (muzzle flames and beams). 1 would be X; no plane has it. **Inferred.** 4 (64 planes, most with a named
+direction input) isn't worked out and stays a plain plane.
 
 ## Left out
 

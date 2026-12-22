@@ -500,8 +500,8 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
   dropdown (`GunChoice`: Auto for his side and role, None, or one of 21 named guns) sets it; underneath it is his
   `Gun` property, an equip id (synced; "none" leaves him unarmed); every machine builds the gun itself as a
   local object. Rounds leave from its `muzzle` point with its own MuzzleFlash effect, and its gunshot: the enemy's fire
-  event of its sound root (`sfx_w_e_<root>_m_active`, or `_active` for handguns; the root from the receiver's row in
-  `receiverParamSetsSound`, `WeaponTables.FireSoundRoot`), from TPP's banks. Killed, he drops it as a loose prop (not yet seen in s&box; the gun in the hand, its flash and
+  event of its sound root (`sfx_w_e_<root>_m_active`, or `_active` for handguns, `_sup_active` for a suppressed gun; the root from the receiver's row in
+  `receiverParamSetsSound`, `WeaponTables.FireSound`), from TPP's banks. Killed, he drops it as a loose prop (not yet seen in s&box; the gun in the hand, its flash and
   gunshot were, 2026-12-21). The inspector's "Gun" dropdown picks it. The UAV's machine gun also plays a gunshot per round (a rifle's,
   `sfx_w_e_ar00_m_active`: the game posts the UAV's own from code, under a name not known here).
   Their rounds, spread and damage stay the placeholder hitscan (5c's stats are the player's guns'). Console: `mgsv_soldier_guns 0|1`,
@@ -621,7 +621,8 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
   - **Reload:** a length per kind (the game's come from animations not played here), over its reload speed.
   The gun shows in the right hand (`hold_r`) and, in first person, in front of the camera at the hip; the secondary
   button raises it to the eye (a scoped gun zooms by its scope). Each shot plays its MuzzleFlash at its muzzle point and
-  the player's fire event (`sfx_w_p_<root>[_m]_active`, else the enemy's). Its layers play as the event's actions shape
+  the player's fire event (`sfx_w_p_<root>[_m]_active`, else the enemy's; a suppressed gun's `sfx_w_p_<root>_sup_active`,
+  heard less far, where the banks have one). Its layers play as the event's actions shape
   them (`WwiseActions`, `MgsvSoundEnvelopes`): late starts, Stop actions, and Set Volume and Set Pitch ramps (a grenade
   launcher's launch hiss starts 100 ms in and drops 40 dB within half a second; a rifle's crack is cut at 120 ms). The
   same goes for every shot and vehicle sound. At most 32 gunshot sounds play at once; past that the oldest fade out.
@@ -960,7 +961,8 @@ the power switch, the vehicles, the guns and the searchlights. See `docs/STAGE4_
   sit down at one, aim and fire as with a vehicle's gun; first person looks over its iron sight. It is also on the
   Entities page. On alert, a soldier within 25 m runs to an empty one that can reach you, and gets up when the alert
   ends, you come close or he hasn't seen you for 15 seconds. Bullet, damage, life and tilt are the game's; how fast it
-  turns and fires is a guess. Without The Phantom Pain they only stand there.
+  turns and fires is a guess. In third person the camera stays behind it as you look up. Without The Phantom Pain they
+  only stand there.
 - **Searchlights** (`MgsvMapSearchlight`, `SoldierSearchlightTask`): by night five soldiers work the ones their routes put them
   at, sweeping the places the game gives them, with the game's beam, hum and a real light. Whoever is in the beam is
   seen by the soldier behind it, by the game's distances and angles, and by the others as by day. Something noticed, he

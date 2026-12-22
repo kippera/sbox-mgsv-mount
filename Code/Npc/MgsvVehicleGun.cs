@@ -144,6 +144,8 @@ public sealed class MgsvVehicleGun : Component
 	bool aligned, outOfArc;
 	WwiseLoop turning, firing;
 	float lastYaw;
+	float shownYaw, shownElevation;
+	bool shownOnce;
 	TimeSince sinceTurned;
 	float spin, spinSpeed;
 	// Every machine: the charge's sounds
@@ -281,13 +283,18 @@ public sealed class MgsvVehicleGun : Component
 		TurnSound();
 		ChargeSound();
 		FireSound();
-		if ( !string.IsNullOrEmpty( TurretBone ) ) Pose.Turn( TurretBone, Rotation.FromYaw( Yaw ) );
-		if ( !string.IsNullOrEmpty( BarrelBone ) && Pose.HasBone( BarrelBone ) ) Pose.Turn( BarrelBone, Rotation.FromPitch( -Elevation ) );
+		// Its angles come in steps, one a physics tick (or a network one): drawn as such, it and its crosshair shook
+		float near = shownOnce ? 1f - MathF.Exp( -Time.Delta * 30f ) : 1f;
+		shownOnce = true;
+		shownYaw = Angles.NormalizeAngle( shownYaw + Angles.NormalizeAngle( Yaw - shownYaw ) * near );
+		shownElevation += ( Elevation - shownElevation ) * near;
+		if ( !string.IsNullOrEmpty( TurretBone ) ) Pose.Turn( TurretBone, Rotation.FromYaw( shownYaw ) );
+		if ( !string.IsNullOrEmpty( BarrelBone ) && Pose.HasBone( BarrelBone ) ) Pose.Turn( BarrelBone, Rotation.FromPitch( -shownElevation ) );
 		if ( Mounted.IsValid() )
 		{
 			var on = Pose.World( TurretBone );
 			Mounted.WorldPosition = on.PointToWorld( MountOffset );
-			Mounted.WorldRotation = on.Rotation * Rotation.FromPitch( -Elevation ) * MountTurn;
+			Mounted.WorldRotation = on.Rotation * Rotation.FromPitch( -shownElevation ) * MountTurn;
 		}
 		Spin();
 	}
@@ -315,6 +322,8 @@ public sealed class MgsvVehicleGun : Component
 		}
 		float dt = Time.Delta;
 		var aim = drive.AimPoint;
+		// A player swings a gun that stands still as fast as he looks; a soldier at it is slower
+		float turnSpeed = drive.Fixed && drive.CrewAiming ? MathF.Min( TurnSpeed, 90f ) : TurnSpeed;
 
 		// Turn: in the frame the turret turns in (its parent's)
 		if ( !string.IsNullOrEmpty( TurretBone ) )
@@ -326,7 +335,7 @@ public sealed class MgsvVehicleGun : Component
 			bool arc = YawRange.y - YawRange.x < 359f;
 			float held = arc ? Math.Clamp( want, YawRange.x, YawRange.y ) : want;
 			outOfArc = arc && MathF.Abs( held - want ) > 5f;
-			Yaw = arc ? Math.Clamp( Yaw + Math.Clamp( held - Yaw, -TurnSpeed * dt, TurnSpeed * dt ), YawRange.x, YawRange.y ) : Approach( Yaw, want, TurnSpeed * dt );
+			Yaw = arc ? Math.Clamp( Yaw + Math.Clamp( held - Yaw, -turnSpeed * dt, turnSpeed * dt ), YawRange.x, YawRange.y ) : Approach( Yaw, want, turnSpeed * dt );
 			aligned = MathF.Abs( Angles.NormalizeAngle( held - Yaw ) ) < 2f;
 		}
 		else aligned = true;
@@ -334,7 +343,8 @@ public sealed class MgsvVehicleGun : Component
 		// Elevate: in the turned turret's frame, lobbed for the round's fall
 		var muzzle = Muzzle( out _ );
 		var turret = string.IsNullOrEmpty( TurretBone ) ? Pose.World( Pose.ParentOf( BarrelBone ) ) : Pose.World( TurretBone );
-		var toAim = turret.Rotation.Inverse * ( aim - muzzle );
+		// From the pivot at a gun that stands still: its long barrels move the muzzle, and near things were chased up and down
+		var toAim = turret.Rotation.Inverse * ( aim - ( drive.Fixed ? Pose.World( BarrelBone ).Position : muzzle ) );
 		float flat = MathF.Max( new Vector2( toAim.x, toAim.y ).Length, 1f );
 		float elevation = MathF.Atan2( toAim.z, flat ).RadianToDegree();
 		if ( Shell && RoundGravity > 0f && RoundSpeed > 0f )
@@ -343,7 +353,7 @@ public sealed class MgsvVehicleGun : Component
 			if ( lob < 1f ) elevation += 0.5f * MathF.Asin( lob ).RadianToDegree();
 		}
 		float wantElevation = Math.Clamp( elevation, MinElevation, MaxElevation );
-		Elevation = MathX.Approach( Elevation, wantElevation, TurnSpeed * 1.5f * dt );
+		Elevation = MathX.Approach( Elevation, wantElevation, turnSpeed * 1.5f * dt );
 		aligned &= MathF.Abs( wantElevation - Elevation ) < 2f;
 		// A soldier at the guns fires only once it's on them, and within reach
 		// Stowed: its charge dies and an unfinished salvo is dropped (not fired the moment it's out again)

@@ -140,7 +140,7 @@ internal sealed class GunPrefab( WeaponRecipe recipe, GunStats stats, string mod
 	{
 		if ( PlayerArms.Family( recipe ) != "ms01" || GunStats.For( tables, "WP_Com_ms_010" ) is not { } stats ) return null;
 		stats.WeaponId = recipe.WeaponId;
-		stats.SoundRoot = tables.FireSoundRoot( recipe.WeaponId ) ?? "ms01";
+		stats.SoundRoot = tables.FireSound( recipe.WeaponId ) ?? "ms01";
 		stats.UseBullet( tables, "BL_ms01" );
 		stats.Clip = 1;
 		stats.Reserve = 8;
@@ -183,7 +183,7 @@ internal sealed class GunPrefab( WeaponRecipe recipe, GunStats stats, string mod
 	/// The gun's prefab at <paramref name="prefabPath"/> with its numbers, arms and first-person gun, shown with
 	/// <paramref name="shownModel"/> (its own model, or a Ground Zeroes gun's that borrows them).
 	/// </summary>
-	internal object Build( string prefabPath, string title, string group, string shownModel, string icon )
+	internal object Build( string prefabPath, string title, string group, string shownModel, string icon, Func<WeaponLoader.Info, bool> suppressed = null )
 	{
 		string modelPath = shownModel;
 		var builder = new PrefabBuilder().WithName( prefabPath ).WithMetadata( "Title", title )
@@ -202,6 +202,12 @@ internal sealed class GunPrefab( WeaponRecipe recipe, GunStats stats, string mod
 			gun.ArmsPath = armsPath;
 			gun.ViewModelPath = viewPath;
 			gun.SoundRoot = stats.SoundRoot;
+			if ( suppressed is not null && gun.SoundRoot is { } root )
+			{
+				// Another gun's model: suppressed or not as that one is, not as this
+				if ( root.EndsWith( WeaponTables.SuppressedSound, StringComparison.Ordinal ) ) root = root[..^WeaponTables.SuppressedSound.Length];
+				gun.SoundRoot = suppressed( info ) ? root + WeaponTables.SuppressedSound : root;
+			}
 			gun.DisplayName = title;
 			if ( icon is not null ) go.AddComponent<MgsvWeaponIcon>().Path = icon;
 			if ( info?.Points.TryGetValue( "muzzle", out var muzzle ) == true ) gun.MuzzlePoint = muzzle.Position;

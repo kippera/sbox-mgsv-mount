@@ -39,7 +39,10 @@ internal sealed class GzGunPrefab( WeaponRecipe recipe, string modelPath ) : Res
 				standIn = GunPrefab.StandIns.Where( s => s.Key.StartsWith( family[..2], StringComparison.OrdinalIgnoreCase ) ).OrderBy( s => s.Key ).Select( s => s.Value ).FirstOrDefault();
 		// Ground Zeroes' own name and icon, else the stand-in's (a mount://mgsvtpp texture: The Phantom Pain is mounted)
 		string title = recipe.DisplayName ?? standIn?.DisplayTitle ?? recipe.Title ?? recipe.Id;
-		if ( standIn is not null ) return standIn.Build( Path, title, recipe.Group, modelPath, WeaponIcons.ResourceOf( Host, recipe.Icon ) ?? standIn.IconPath );
+		if ( standIn is not null ) return standIn.Build( Path, title, recipe.Group, modelPath, WeaponIcons.ResourceOf( Host, recipe.Icon ) ?? standIn.IconPath,
+			// No table says which have a suppressor: those with a second muzzle past the first, at the end of it, and the WU
+			// Silent Pistol (hg01), which has it built in
+			info => family == "hg01" || info?.Points.ContainsKey( "muzzle_flash_2nd" ) == true );
 
 		Log.Info( $"{Host.LogName}: {recipe.Id}: no Phantom Pain {family} gun to borrow numbers from (is The Phantom Pain mounted?); it's a prop" );
 		var builder = new PrefabBuilder().WithName( Path ).WithMetadata( "Title", title )

@@ -26,7 +26,7 @@ namespace FoxEngine.Formats
 		/// <summary>"EQP_TYPE_Assault" ...</summary>
 		public string EquipType;
 
-		/// <summary>The fire sound root ("ar00", "hg08").</summary>
+		/// <summary>The fire sound root ("ar00", "hg08"; suppressed "ar00_sup").</summary>
 		public string SoundRoot;
 
 		public GunTrigger Trigger;
@@ -93,7 +93,7 @@ namespace FoxEngine.Formats
 			var gun = tables?.Gun( weaponId );
 			var receiver = tables?.Row( "receiver", gun?.Receiver );
 			if ( receiver == null || receiver.Length < 6 ) return null;
-			var stats = new GunStats { WeaponId = weaponId, SoundRoot = tables.FireSoundRoot( weaponId ) };
+			var stats = new GunStats { WeaponId = weaponId, SoundRoot = tables.FireSound( weaponId ) };
 
 			var basic = Pool( tables, "receiverParamSetsBase", receiver, 2 );
 			stats.Rpm = Number( basic, 0 );

@@ -190,6 +190,9 @@ Verified in `/Assets/tpp/sound/asset/common_bank_01.sbp` (with `TPP_SOUNDS_EVENT
 
 - `sfx_w_e_ar01_m_active` and `sfx_w_p_ar01_m_active` resolve and decode;
 - the suppressed form is `sfx_w_e_ar01_sup_active` (no `_m`);
+- a gun is suppressed when the fourth column of its muzzle option's row is 1 (`WeaponTables.IsSuppressed`; 132 guns, built-in
+  suppressors included; muzzle brakes have 0). Of their 16 roots, `sr06` has no suppressed shot (it plays the plain one) and
+  `hg12` no shot at all;
 - handguns have no `_m` (`sfx_w_e_hg00_active`);
 - `_nonact` exists for some roots (ar00, sm01, hg00), probably the distant or off-screen version.
 

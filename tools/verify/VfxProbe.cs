@@ -217,6 +217,8 @@ public static class VfxProbe
 							if ( dds == null ) { failed++; Console.WriteLine( $"{game}: vfx: ! normal map {texture}: can't be whitened" ); continue; }
 							whitened++;
 						}
+						int across = BitConverter.ToInt32( dds, 16 ) * shape.Rows, down = BitConverter.ToInt32( dds, 12 ) * shape.Columns;
+						if ( across != down ) Console.WriteLine( $"{game}: vfx:   {name} {shape.Kind} {Path.GetFileNameWithoutExtension( texture )}: cells {(float)across / down:0.##} times as wide as high" );
 						if ( shape.Columns * shape.Rows <= 1 ) { whole++; continue; }
 						var cells = DdsCells.Cut( dds, shape.Columns, shape.Rows );
 						if ( cells == null ) { failed++; Console.WriteLine( $"{game}: vfx: ! texture {texture}: can't cut {shape.Columns}x{shape.Rows}" ); continue; }
