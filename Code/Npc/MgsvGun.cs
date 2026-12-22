@@ -297,11 +297,14 @@ public sealed class MgsvGun : BaseCombatWeapon
 		}
 		if ( !IsReloading ) wasEmpty = Clip1 == 0;
 		// A reload cut short is silent from there on
-		if ( wasReloading && !IsReloading && IsReloadClip( arms.Sequence.Name ) ) clipSounds = Array.Empty<(float, uint)>();
+		if ( wasReloading && !IsReloading && IsReloadClip( armsClip ) ) clipSounds = Array.Empty<(float, uint)>();
 		wasReloading = IsReloading;
 		UpdateClipSounds();
-		if ( arms.Sequence.Name != Resource.PlayerArmsLoader.Idle && ( arms.Sequence.IsFinished || !IsReloading && IsReloadClip( arms.Sequence.Name ) ) )
+		// Hidden behind a scope the arms have no model to play on (asking if a clip has finished throws): nothing to end
+		if ( !arms.Active ) return;
+		if ( armsClip != Resource.PlayerArmsLoader.Idle && ( arms.Sequence.IsFinished || !IsReloading && IsReloadClip( armsClip ) ) )
 		{
+			armsClip = Resource.PlayerArmsLoader.Idle;
 			arms.Sequence.Name = Resource.PlayerArmsLoader.Idle;
 			arms.Sequence.Looping = true;
 			arms.PlaybackRate = 1f;
@@ -310,6 +313,9 @@ public sealed class MgsvGun : BaseCombatWeapon
 	}
 
 	bool wasEmpty;
+
+	/// <summary>The clip the arms were last told to play (kept here: the renderer's own sequence is gone while it's hidden).</summary>
+	string armsClip = Resource.PlayerArmsLoader.Idle;
 
 	static bool IsReloadClip( string clip ) => clip == Resource.PlayerArmsLoader.Reload || clip == Formats.GunMotion.ReloadEmpty;
 
@@ -359,6 +365,16 @@ public sealed class MgsvGun : BaseCombatWeapon
 	void PlayArms( string clip, float seconds )
 	{
 		if ( !arms.IsValid() || arms.Model is not { } model || !Enumerable.Range( 0, model.AnimationCount ).Any( i => model.GetAnimationName( i ) == clip ) ) return;
+		if ( !arms.Active )
+		{
+			// Through a scope (the arms and gun hidden): only the clip's handling sounds, at its own pace (a bolt worked)
+			clipSounds = Resource.PlayerArmsLoader.SoundsOf( ArmsPath, clip );
+			nextSound = 0;
+			clipStarted = Time.Now;
+			clipRate = 1f;
+			return;
+		}
+		armsClip = clip;
 		arms.Sequence.Name = clip;
 		arms.Sequence.Looping = false;
 		arms.Sequence.Time = 0f;
