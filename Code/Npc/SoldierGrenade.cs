@@ -129,7 +129,9 @@ public sealed class SoldierGrenade : Component
 		float radius = SoldierSettings.GrenadeRadius * SoldierSettings.Metre;
 		var blast = new GameObject( true, "mgsv_grenade_blast" );
 		blast.WorldPosition = WorldPosition + Vector3.Up * 4f;
-		var damage = blast.AddComponent<RadiusDamage>();
+		// Added disabled: an enabled RadiusDamage fires at once with its defaults (512 in, 100 damage) before ours are set
+		var damage = blast.AddComponent<RadiusDamage>( false );
+		damage.DamageOnEnabled = false;
 		damage.Radius = radius;
 		damage.DamageAmount = SoldierSettings.GrenadeDamage;
 		damage.Occlusion = true;
