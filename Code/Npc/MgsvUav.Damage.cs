@@ -97,7 +97,9 @@ public sealed partial class MgsvUav
 		var at = WorldPosition + Vector3.Up * 16f;
 		var blast = new GameObject( true, "mgsv_uav_blast" );
 		blast.WorldPosition = at;
-		var damage = blast.AddComponent<RadiusDamage>();
+		// Added disabled: an enabled RadiusDamage fires its defaults (512 in, 100 damage) the moment it is added
+		var damage = blast.AddComponent<RadiusDamage>( false );
+		damage.DamageOnEnabled = false;
 		damage.Radius = radius;
 		damage.DamageAmount = UavSettings.BlastDamage;
 		damage.Occlusion = true;
