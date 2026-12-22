@@ -49,6 +49,7 @@ internal sealed class MapScene( MapEntry map ) : SceneLoader<FoxMount>
 		environment.Mount = Host.Ident;
 		environment.Sky = map.Lighting.Sky;
 		environment.SkyTint = ToEngine( map.Lighting.SkyTint );
+		if ( world.Lights.Count > 0 ) environment.Lamps = AddLamps( root, world.Lights, map.Lighting.LampExposure );
 
 		var start = FmdlCoordinates.Position( map.Start );
 		var spawn = Child( root, "Start" );
@@ -92,6 +93,51 @@ internal sealed class MapScene( MapEntry map ) : SceneLoader<FoxMount>
 		fog.SunLightingEnabled = false;
 		// The sky picture has its own haze
 		fog.SkyAffect = 0;
+	}
+
+	/// <summary>
+	/// The level's lamps. Theirs is given in lumens: spread evenly all round, that is so many candela, which s&amp;box's falloff
+	/// turns into the same light at every distance past the lamp itself.
+	/// </summary>
+	static GameObject AddLamps( GameObject root, List<MapLight> lights, float exposure )
+	{
+		var lamps = Child( root, "Lamps" );
+		foreach ( var lamp in lights )
+		{
+			var go = Child( lamps, lamp.Name ?? "Lamp" );
+			var place = FmdlCoordinates.Position( lamp.Position );
+			go.WorldPosition = new Vector3( place.X, place.Y, place.Z );
+
+			// The engine's light is full strength within 2.54 m / sqrt(falloff): the lamp's own core, half a metre or more
+			float core = 2.54f / MathF.Max( lamp.InnerRange, 0.4f );
+			float falloff = lamp.Spot ? 10 : Math.Clamp( core * core, 1, 40 );
+			Light light;
+			if ( lamp.Spot )
+			{
+				var way = FmdlCoordinates.Direction( lamp.Direction );
+				go.WorldRotation = Rotation.LookAt( new Vector3( way.X, way.Y, way.Z ) );
+				var spot = go.AddComponent<SpotLight>();
+				spot.Radius = lamp.OuterRange * FmdlCoordinates.Scale;
+				spot.Attenuation = falloff;
+				// Half angles here; a shadow can't be drawn over a half circle, and past 80 it turns to mush
+				spot.ConeOuter = MathF.Min( lamp.OuterAngle / 2, lamp.CastsShadow ? 80 : 90 );
+				spot.ConeInner = MathF.Min( lamp.InnerAngle / 2, spot.ConeOuter );
+				light = spot;
+			}
+			else
+			{
+				var point = go.AddComponent<PointLight>();
+				point.Radius = lamp.OuterRange * FmdlCoordinates.Scale;
+				point.Attenuation = falloff;
+				light = point;
+			}
+			light.LightColor = ToEngine( lamp.Color );
+			light.Temperature = lamp.Temperature;
+			light.Intensity = lamp.Lumen / (4 * MathF.PI) / MathF.PI * exposure * falloff / 6.4516f;
+			light.Shadows = lamp.CastsShadow;
+			light.FogMode = Light.FogInfluence.Disabled;
+		}
+		return lamps;
 	}
 
 	static void AddSea( GameObject root, float height )

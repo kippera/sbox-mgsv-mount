@@ -81,11 +81,14 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 
 	public readonly List<string> Problems = new();
 
+	/// <summary>The lights that burn.</summary>
+	public List<MapLight> Lights { get; private set; } = new();
+
 	/// <summary>The sea's height in metres; null without one.</summary>
 	public float? SeaLevel { get; private set; }
 
 	public override string ToString() =>
-		$"{placed} things as {aggregates} groups and {single} see-through objects, {triangles} triangles drawn, {solid.Triangles} solid, {fences.Triangles} in fences, {shotsOnly.Triangles} for shots only";
+		$"{placed} things as {aggregates} groups and {single} see-through objects, {triangles} triangles drawn, {solid.Triangles} solid, {fences.Triangles} in fences, {shotsOnly.Triangles} for shots only, {Lights.Count} lights";
 
 	public void Build( GameObject root )
 	{
@@ -94,6 +97,7 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 		var placements = MapCatalog.Read( map, host.Packages, names );
 		var ground = MapCatalog.ReadTerrain( placements, host.Packages );
 		SeaLevel = placements.SeaLevel;
+		Lights = placements.Lights;
 
 		// Everything is set up while off and switched on at the end, so nothing is built twice
 		var world = new GameObject( false, "World" ) { Parent = root, NetworkMode = NetworkMode.Never, IsStatic = true };
@@ -135,13 +139,13 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 	{
 		// The same material and shadow go together, in the order first met
 		var groups = new Dictionary<(Material Material, bool Shadow), List<Piece>>();
-		foreach ( var copies in placements.Models.GroupBy( m => (Model: m.Model.ToLowerInvariant(), Geom: m.Geom?.ToLowerInvariant(), m.LitByDay, m.Distant) ) )
+		foreach ( var copies in placements.Models.GroupBy( m => (Model: m.Model.ToLowerInvariant(), Geom: m.Geom?.ToLowerInvariant(), m.Lit, m.Distant) ) )
 		{
 			MapModel model;
 			var first = copies.First();
 			try
 			{
-				model = MapModel.Read( first.Model, first.Geom, first.LitByDay, host.Packages, FoxMount.ModelNames );
+				model = MapModel.Read( first.Model, first.Geom, first.Lit, host.Packages, FoxMount.ModelNames );
 			}
 			catch ( Exception e ) when ( e is InvalidDataException or IOException or ArgumentException or IndexOutOfRangeException )
 			{

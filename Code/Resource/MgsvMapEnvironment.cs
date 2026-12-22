@@ -6,7 +6,7 @@ namespace FoxEngine;
 
 /// <summary>
 /// The parts of a level's surroundings that can't be saved in its scene, made when it starts: the sky, from the game's own
-/// sky picture, and cameras that see as far as the level goes.
+/// sky picture, and cameras that see as far as the level goes. Also dims or brightens a night's lamps (mgsv_map_lamps).
 /// </summary>
 [Title( "MGSV Map Environment" ), Category( "Metal Gear Solid V" ), Icon( "wb_cloudy" )]
 public sealed class MgsvMapEnvironment : Component
@@ -23,12 +23,22 @@ public sealed class MgsvMapEnvironment : Component
 	/// <summary>How far every camera sees, in inches: the furthest rocks of Camp Omega's horizon are 2.6 km out.</summary>
 	[Property] public float FarClip { get; set; } = 150000;
 
+	/// <summary>The object the level's lights are under; null by day.</summary>
+	[Property] public GameObject Lamps { get; set; }
+
+	[ConVar( "mgsv_map_lamps", Help = "How bright the lamps of MGSV maps are at night: 1 as worked out from the game's files, 0 dark" )]
+	public static float LampBrightness { get; set; } = 1;
+
+	readonly List<(Light Light, float Intensity)> lights = new();
+	float brightness = 1;
 	TimeUntil nextCameraCheck;
 	Texture cube;
 
 	protected override void OnStart()
 	{
 		RaiseFarClip();
+		if ( Lamps.IsValid() )
+			foreach ( var light in Lamps.GetComponentsInChildren<Light>( true ) ) lights.Add( (light, light.Intensity) );
 		if ( Application.IsDedicatedServer || string.IsNullOrEmpty( Sky ) ) return;
 		if ( Sandbox.Mounting.Directory.Get( Mount ) is not FoxMount { Files: { } files } ) return;
 		try
@@ -83,6 +93,12 @@ public sealed class MgsvMapEnvironment : Component
 
 	protected override void OnUpdate()
 	{
+		if ( brightness != LampBrightness )
+		{
+			brightness = LampBrightness;
+			foreach ( var (light, intensity) in lights )
+				if ( light.IsValid() ) light.Intensity = intensity * brightness;
+		}
 		if ( !nextCameraCheck ) return;
 		nextCameraCheck = 0.5f;
 		RaiseFarClip();

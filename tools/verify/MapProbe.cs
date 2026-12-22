@@ -91,7 +91,7 @@ static class MapProbe
 			try
 			{
 				var one = placements.Models.Where( m => string.Equals( m.Model, path, StringComparison.OrdinalIgnoreCase ) );
-				look = MapModel.Read( path, one.FirstOrDefault( m => m.Geom != null )?.Geom, one.Any( m => m.LitByDay ), packages, FoxMountNames );
+				look = MapModel.Read( path, one.FirstOrDefault( m => m.Geom != null )?.Geom, one.Any( m => m.Lit ), packages, FoxMountNames );
 			}
 			catch ( Exception e )
 			{
@@ -113,7 +113,7 @@ static class MapProbe
 				triangles += l.Look.TriangleCount;
 				if ( l.Solid != null && !m.Distant ) solidTriangles += l.Solid.Length / 3;
 			}
-		Expect( missing.Count == 0, $"{loaded.Count} models read (nothing to draw by day: {string.Join( ", ", empty )}), {geoms} of them solid, {triangles} triangles drawn and {solidTriangles} solid; {missing.Count} files missing {string.Join( ", ", missing.Take( 4 ) )}" );
+		Expect( missing.Count == 0, $"{loaded.Count} models read (nothing to draw: {string.Join( ", ", empty )}), {geoms} of them solid, {triangles} triangles drawn and {solidTriangles} solid; {missing.Count} files missing {string.Join( ", ", missing.Take( 4 ) )}" );
 		Expect( noTexture.Count == 0, $"{noTexture.Count} textures not found {string.Join( ", ", noTexture.Take( 6 ) )}" );
 
 		Expect( strange.Count == 0, $"every solid surface known; not {string.Join( ", ", strange.Take( 8 ) )}" );
@@ -145,9 +145,12 @@ static class MapProbe
 		}
 		Expect( compared > 0 && apart * 10 < compared, $"collision stays within half a metre of the drawn box on {compared - apart} of {compared} models; not on {string.Join( ", ", worst.Take( 8 ) )}" );
 
+		if ( map.Lighting.Night ) CheckLights( map, placements, loaded, Expect );
+		else Expect( placements.Lights.Count == 0, "no lamp light by day" );
+
 		failures += CheckGround( game, map, packages, placements, textures, loaded, out var patches, out var surroundings );
 		Console.WriteLine( $"     read and checked in {timer.ElapsedMilliseconds} ms" );
-		if ( Env( "FMDL_OUT" ) is { } folder ) Draw( Path.Combine( folder, $"map_{map.Id}.ppm" ), placements, loaded, patches, surroundings );
+		if ( Env( "FMDL_OUT" ) is { } folder ) Draw( Path.Combine( folder, $"map_{map.Id}.ppm" ), map.Lighting, placements, loaded, patches, surroundings );
 		return failures;
 	}
 
@@ -288,7 +291,7 @@ static class MapProbe
 	static FileIndex current;
 
 	/// <summary>The map from above, lit from the north-west: highest surface wins. North up, one pixel per 0.5 m.</summary>
-	static void Draw( string path, MapPlacements placements, Dictionary<string, Loaded> loaded, List<TerrainPatch> patches, TerrainPatch surroundings )
+	static void Draw( string path, MapLighting lighting, MapPlacements placements, Dictionary<string, Loaded> loaded, List<TerrainPatch> patches, TerrainPatch surroundings )
 	{
 		const float pixel = FmdlCoordinates.Scale / 2;
 		const int width = 1400, height = 1400;
@@ -296,6 +299,7 @@ static class MapProbe
 		var corner = new Vector2( -200, -450 ) * FmdlCoordinates.Scale;
 		var depth = new float[width * height];
 		var shade = new Vector3[width * height];
+		var facing = new Vector3[width * height];
 		Array.Fill( depth, float.MinValue );
 		var sun = Vector3.Normalize( new Vector3( -0.5f, -0.5f, 0.8f ) );
 
@@ -304,7 +308,7 @@ static class MapProbe
 			var n = Vector3.Cross( b - a, c - a );
 			if ( n.Z <= 0 ) return;
 			n = Vector3.Normalize( n );
-			var lit = colour * (0.35f + 0.65f * MathF.Max( 0, Vector3.Dot( n, sun ) ));
+			var lit = lighting.Night ? colour : colour * (0.35f + 0.65f * MathF.Max( 0, Vector3.Dot( n, sun ) ));
 			Vector2 P( Vector3 v ) => new Vector2( (v.Y - corner.Y) / pixel, (v.X - corner.X) / pixel );
 			var (p, q, r) = (P( a ), P( b ), P( c ));
 			float area = (q.X - p.X) * (r.Y - p.Y) - (q.Y - p.Y) * (r.X - p.X);
@@ -322,6 +326,7 @@ static class MapProbe
 					if ( z <= depth[at] ) continue;
 					depth[at] = z;
 					shade[at] = lit;
+					facing[at] = n;
 				}
 		}
 
@@ -339,6 +344,15 @@ static class MapProbe
 					Triangle( m.ToWorld( batch.Positions[batch.Indices[t]] ), m.ToWorld( batch.Positions[batch.Indices[t + 1]] ), m.ToWorld( batch.Positions[batch.Indices[t + 2]] ), m.Distant ? new Vector3( 0.4f, 0.5f, 0.8f ) : new Vector3( 0.9f, 0.85f, 0.75f ) );
 		}
 		float sea = (placements.SeaLevel ?? float.MinValue) * FmdlCoordinates.Scale;
+		if ( lighting.Night )
+			for ( int i = 0; i < shade.Length; i++ )
+			{
+				var light = lighting.Ambient * 2;
+				var at = new Vector3( corner.X + (i / width + 0.5f) * pixel, corner.Y + (i % width + 0.5f) * pixel, depth[i] );
+				foreach ( var lamp in placements.Lights ) light += Shine( lamp, at, facing[i] ) * lighting.LampExposure;
+				var c = shade[i] * light;
+				shade[i] = new Vector3( MathF.Pow( c.X / (1 + c.X), 0.45f ), MathF.Pow( c.Y / (1 + c.Y), 0.45f ), MathF.Pow( c.Z / (1 + c.Z), 0.45f ) );
+			}
 		var bytes = new byte[width * height * 3];
 		for ( int i = 0; i < shade.Length; i++ )
 		{
@@ -352,6 +366,46 @@ static class MapProbe
 		stream.Write( header, 0, header.Length );
 		stream.Write( bytes, 0, bytes.Length );
 		Console.WriteLine( $"     drawn to {path}" );
+	}
+
+	/// <summary>A lamp's light on a surface as the map sets it up in s&amp;box, without shadows and with its colour only roughly.</summary>
+	static Vector3 Shine( MapLight lamp, Vector3 at, Vector3 facing )
+	{
+		var to = FmdlCoordinates.Position( lamp.Position ) - at;
+		float reach = lamp.OuterRange * FmdlCoordinates.Scale, square = to.LengthSquared();
+		if ( square >= reach * reach ) return Vector3.Zero;
+		to = Vector3.Normalize( to );
+		float strength = lamp.Lumen / (4 * MathF.PI * MathF.PI) * MathF.Max( 0, Vector3.Dot( to, facing ) );
+		if ( lamp.Spot )
+		{
+			float cos = -Vector3.Dot( to, FmdlCoordinates.Direction( lamp.Direction ) );
+			float outer = MathF.Cos( lamp.OuterAngle * MathF.PI / 360 ), inner = MathF.Cos( lamp.InnerAngle * MathF.PI / 360 );
+			strength *= Math.Clamp( (cos - outer) / MathF.Max( inner - outer, 0.001f ), 0, 1 );
+		}
+		float metres = MathF.Max( square / (FmdlCoordinates.Scale * FmdlCoordinates.Scale), 0.64f );
+		strength *= 1 / metres - 1 / (lamp.OuterRange * lamp.OuterRange);
+		float warm = Math.Clamp( (6500 - lamp.Temperature) / 4500, 0, 1 );
+		return lamp.Color * MathF.Max( 0, strength ) * new Vector3( 1 + warm, 1, 1 - 0.8f * warm );
+	}
+
+	static void CheckLights( MapEntry map, MapPlacements placements, Dictionary<string, Loaded> loaded, Action<bool, string> expect )
+	{
+		var lights = placements.Lights;
+		int spots = lights.Count( l => l.Spot ), shadows = lights.Count( l => l.CastsShadow );
+		var bad = lights.Where( l => !(l.OuterRange > 0 && l.Lumen > 0 && l.Temperature >= 1000 && l.Color.Length() > 0 && float.IsFinite( l.Position.Length() ))
+			|| (l.Spot && !(l.OuterAngle > 0 && l.OuterAngle <= 180 && l.InnerAngle <= l.OuterAngle && MathF.Abs( l.Direction.Length() - 1 ) < 0.01f)) ).ToList();
+		expect( lights.Count > 0 && bad.Count == 0, $"{lights.Count} lights, {spots} of them spots, {shadows} with shadows; {bad.Count} make no sense {string.Join( ", ", bad.Take( 4 ).Select( l => l.Name ) )}" );
+		expect( !lights.Any( l => map.CutsceneLights.Any( c => l.Name.StartsWith( c, StringComparison.Ordinal ) ) ) && lights.Select( l => l.Name ).Distinct().Count() == lights.Count, "no cutscene light, none twice" );
+
+		// A burning lamp should have a light at it: within 2 m of the box of what it draws
+		var lamps = placements.Models.Where( m => m.Lit && loaded.ContainsKey( m.Model ) && loaded[m.Model].Look.Parts.Count > 0 ).ToList();
+		int alone = lamps.Count( m => !lights.Any( l =>
+		{
+			var look = loaded[m.Model].Look;
+			var local = Vector3.Transform( FmdlCoordinates.Position( l.Position ) - m.Position, Quaternion.Conjugate( m.Rotation ) ) / m.Scale;
+			return Vector3.Distance( local, Vector3.Clamp( local, look.Min, look.Max ) ) < 2 * FmdlCoordinates.Scale;
+		} ) );
+		expect( lamps.Count > 100 && alone * 10 < lamps.Count, $"{lamps.Count} lamps burn, {alone} of them without a light of their own; {spots - lights.Count( l => l.Spot && l.Direction.Y < 0 )} spots point upwards" );
 	}
 
 	static void Extract( string game, PackageIndex packages, FoxDataNames strings, string wanted )

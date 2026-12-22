@@ -19,8 +19,8 @@ namespace FoxEngine.Formats
 		/// <summary>Background far outside the play area: drawn, but neither solid nor casting shadows.</summary>
 		public bool Distant;
 
-		/// <summary>A lamp that burns by day too; the others are off until night.</summary>
-		public bool LitByDay;
+		/// <summary>A lamp that is burning: by night all but a few, by day only those indoors.</summary>
+		public bool Lit;
 
 		/// <summary>The class it was placed by ("StaticModel", "StaticModelArray", ...).</summary>
 		public string Class;
@@ -60,6 +60,12 @@ namespace FoxEngine.Formats
 		const uint Visible = 1, InheritTransform = 4;
 
 		public readonly List<MapPlacement> Models = new List<MapPlacement>();
+		/// <summary>
+		/// The lights placed one by one. Nearly all of a level's are in its light list instead (<see cref="LightArrayFile"/>),
+		/// which <see cref="MapCatalog.Read"/> adds for a level at night.
+		/// </summary>
+		public readonly List<MapLight> Lights = new List<MapLight>();
+
 		public readonly List<MapTerrainTile> Terrain = new List<MapTerrainTile>();
 
 		/// <summary>The ground materials by the index terrain files use; null where a slot is unused.</summary>
@@ -82,10 +88,14 @@ namespace FoxEngine.Formats
 		readonly Dictionary<string, (string Model, string Geom)> parts = new Dictionary<string, (string, string)>( StringComparer.OrdinalIgnoreCase );
 		readonly Func<string, FoxDataSet> open;
 
+		readonly bool night;
+
 		/// <param name="open">Reads a DataSet (.parts) by path; null when there is none.</param>
-		public MapPlacements( Func<string, FoxDataSet> open )
+		/// <param name="night">Whether the lamps that only burn at night do.</param>
+		public MapPlacements( Func<string, FoxDataSet> open, bool night )
 		{
 			this.open = open;
+			this.night = night;
 		}
 
 		/// <summary>Adds everything one .fox2 places.</summary>
@@ -126,11 +136,30 @@ namespace FoxEngine.Formats
 						if ( entity.GetString( "filePtr" ) is { } tile ) Terrain.Add( new MapTerrainTile { File = tile, Origin = new Vector2( centre.X, centre.Z ) - new Vector2( TerrainFile.TileSize / 2 ) } );
 						break;
 
+					case "SpotLight":
+						AddLight( entity );
+						break;
+
 					case "TppOcean":
 						SeaLevel = entity.GetValue( "baseHeight", 0f );
 						break;
 				}
 			}
+		}
+
+		void AddLight( FoxDataEntity entity )
+		{
+			var place = World( entity );
+			var colour = entity.GetValue( "color", Vector4.One );
+			Lights.Add( new MapLight
+			{
+				Name = entity.Name, Spot = true, Enabled = entity.GetValue( "enable", true ), CastsShadow = entity.GetValue( "castShadow", false ),
+				Position = place.Translation,
+				Direction = Vector3.Normalize( Vector3.TransformNormal( entity.GetValue( "reachPoint", -Vector3.UnitY ), place ) ),
+				OuterRange = entity.GetValue( "outerRange", 0f ), InnerRange = entity.GetValue( "innerRange", 0f ),
+				OuterAngle = entity.GetValue( "umbraAngle", 0f ), InnerAngle = entity.GetValue( "penumbraAngle", 0f ),
+				Color = new Vector3( colour.X, colour.Y, colour.Z ), Temperature = entity.GetValue( "temperature", 6500f ), Lumen = entity.GetValue( "lumen", 0f ),
+			} );
 		}
 
 		bool IsVisible( FoxDataEntity entity )
@@ -190,7 +219,7 @@ namespace FoxEngine.Formats
 			Models.Add( new MapPlacement
 			{
 				Model = model, Geom = geom, Class = entity.ClassName, Distant = distant,
-				LitByDay = entity.ClassName == "TppBreakableStreetLampModel" && !entity.GetValue( "lightOnlyNight", true ),
+				Lit = entity.ClassName == "TppBreakableStreetLampModel" && entity.GetValue( "initialOn", true ) && (night || !entity.GetValue( "lightOnlyNight", true )),
 				Position = FmdlCoordinates.Position( new Vector3( m.M41, m.M42, m.M43 ) ),
 				Rotation = new Quaternion( turn.Z, turn.X, turn.Y, turn.W ),
 				Scale = new Vector3( scale.Z, scale.X, scale.Y ),

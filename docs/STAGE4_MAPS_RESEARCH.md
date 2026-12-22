@@ -72,9 +72,37 @@ standing within 15 cm of what is under them.
 - The sun's place comes from latitude, date and hour and matches the game's own sunrise to under a degree **[C]**.
 - Sky pictures: `/Assets/tpp/effect/gr_pic/gr_gntn_cb_cldgnt{01,02,11,21}_cbm.ftex`. The cubes the settings name
   (`cm_gntn_cb_*`) are pictures taken inside the camp, for reflections. Cube 21 (18:00) has a wrong -X face as shipped.
-- **[?]** Absolute brightness. The game adapts its exposure and has further sky scales whose working isn't known, so ambient
+- Lights at night: full angles in the file, half angles in s&box; direction is the rotation's -Y. A light list sits at the
+  DataSet's path under `/tpp/release/` with `.steam.grxla` added. 346 are used: not the six switched off, two for a cutscene, one tiny.
+- **[?]** Absolute brightness; for lamps, whether a lumen spreads over the whole sphere or the cone (up to 4 times). The game adapts its exposure and has further sky scales whose working isn't known, so ambient
   and sky may be off by several times. The mount uses one exposure picked by hand.
 - Sea: `TppOcean` at 1.5 m.
+
+## What can be broken (2026-12-22)
+
+Everything breakable is a fixture of its own in `gntn_common_gimmick.fox2` and `gntn_common_gimmick_ld.fox2` most with a `life` and a
+damage set, all with a `.parts` file naming its broken look and effect. The towers, guns and boxes are not among the static
+models, so **the map doesn't show these yet** except the lamps. Marked [L]: what a damage set lets through is read from its name,
+as its rules are in the game's code. Nothing else in the level has a life or a broken look tied to it: walls, tents and fences don't break.
+
+| Thing | On the map | Life | Breaks from | Breaks into |
+| --- | --- | --- | --- | --- |
+| Wooden guard tower (`gntn_wtct001`) | 5 | 3000 | explosions and vehicles [L] | 42 loose pieces (`.fdes`/`.des`: density, friction, bounce), a stump and debris model, an effect; the fall itself does blast damage (`ATK_GuardTower`) |
+| Lamps | 134 of 154 | none given | any hit [L] | "MESH_break" and a spark effect; its lights go out (`relatedLights`). The tall floodlights (`gntn_lght002*`, 13), `gntn_lght007*` (5) and two more have no broken look |
+| Alarm lamps | 3 | none given | any hit [L] | effect |
+| Searchlight (`gntn_srlg001`) | 12: 5 on the wooden towers, 7 on iron ones | 300 | any hit [L] | "MESH_break", the lamps' effect |
+| Hydrant tank (`gntn_hydr001`) | 6 | 15000 | any hit [L] | explosion (`WP_HydrantTank`), a broken mesh and collision |
+| Forklift | 3 | 200 | explosions and vehicles [L] | explosion, smoke, a broken mesh |
+| Wooden boxes, two sizes | 66 | 200 | explosions and vehicles [L] | rubble model and an effect |
+| Anti-aircraft gun | 4 | 2400 | any hit [L] | explosion, smoke, broken collision |
+| Barricades, agaves | 97, 177 | none given | any hit [L] | broken model and an effect |
+| Oil drums | 38, from the missions' packages | 200 | not vehicles [L] | explosion (`WP_Drum`) |
+
+Cones (69), signs (22) and cable boxes (6) have a life but no broken look: they are knocked about as loose objects.
+
+**The generator doesn't break.** It is a machine with a switch (`gntn_mchn001_swtc001`, `gntn_center_SwitchLight`) that
+turns 28 lamps off and on. The iron towers (`gntn_wtct003`) are plain scenery. Ground Zeroes does carry scripts for a
+breakable generator, but nothing in this level uses them; generators that break belong to The Phantom Pain's outposts [L].
 
 ## Fixtures, people, plants (for the next rounds) **[C]** unless marked
 
