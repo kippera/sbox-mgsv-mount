@@ -5,6 +5,15 @@
 source "$(dirname "$0")/common.sh"
 command -v csc >/dev/null || { echo "csc (Mono) is needed to build the verify tool" >&2; exit 1; }
 
+# s&box has a Vector2, 3 and 4 of its own outside any namespace, which win over a "using" at the top of a file: in the
+# mount, but not here, where s&box's types are missing. Inside the namespace the "using" wins in both.
+clash="$(awk 'FNR==1 {inside=top=0} /^namespace/ {inside=1} /^using System.Numerics;/ && !inside {top=1}
+	top && /(^|[^A-Za-z0-9_.])Vector[234]([^A-Za-z0-9_]|$)/ && !seen[FILENAME]++ {print FILENAME}' "$project"/Code/Formats/*.cs)"
+if [ -n "$clash" ]; then
+	echo "FAIL \"using System.Numerics;\" must be inside the namespace in: $clash" >&2
+	exit 1
+fi
+
 [ "${SKIP_BUILD:-}" = 1 ] || build_mount "$project/build"
 work="$project/build/verify"
 mkdir -p "$work"

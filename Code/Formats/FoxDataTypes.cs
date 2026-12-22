@@ -2,10 +2,11 @@
 // FoxTool/Fox/Containers/FoxContainerType.cs and FoxTool/Fox/Types/Structs/*.cs (read side only), checked against
 // kapuragu/FoxEngineTemplates (MIT) fox2.bt and youarebritish/FoxLib (MIT) FoxLib/DataSet/DataSetFile2.fs.
 using System;
-using System.Numerics;
 
 namespace FoxEngine.Formats
 {
+	using System.Numerics;
+
 	/// <summary>The type of every value in a property (the game's fox::PropertyInfo::Type).</summary>
 	public enum FoxDataType : byte
 	{

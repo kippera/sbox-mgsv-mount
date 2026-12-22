@@ -4,11 +4,12 @@ using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
-using System.Numerics;
 using System.Text;
 
 namespace FoxEngine.Formats
 {
+	using System.Numerics;
+
 	/// <summary>
 	/// A texture swap: material instance <see cref="Material"/>'s texture slot <see cref="Role"/> gets another texture.
 	/// Names are StrCode32: the low 32 bits of the fmdl's StrCode64 (<see cref="FormVariationFile.StrCode32"/>).

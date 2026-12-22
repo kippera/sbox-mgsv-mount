@@ -6,11 +6,12 @@ using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
-using System.Numerics;
 using System.Text;
 
 namespace FoxEngine.Formats
 {
+	using System.Numerics;
+
 	/// <summary>
 	/// A binary Fox Engine DataSet file ("DataSetFile2": .fox2 scenes, .parts character setups, .fsd, .tgt, .vfxlf and other
 	/// files starting with "\xf2box"), read side. Every entity is listed with its class, address and typed properties.

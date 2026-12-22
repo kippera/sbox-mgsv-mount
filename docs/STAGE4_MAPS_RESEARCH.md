@@ -161,6 +161,10 @@ breakable generator, but nothing in this level uses them; generators that break 
 - Collision tags (Sandbox): "playerclip" stops people and props, and shots leave it out; "noclip" the reverse; "nonav" keeps
   navigation off.
 - `NetworkMode.Never`: each player builds the level from their own game.
+- s&box's own `Vector3` has no namespace, so it wins over a `using System.Numerics;` at the top of a file. `FoxDataSet` had
+  it there: in the mount every vector in a DataSet was stored as s&box's type, and readers asking for the other got their
+  fallback (zero) without an error. The offline check has no s&box types and never saw it. `tools/verify.sh` now refuses such
+  a file. The same fix gives vehicles their real centre of mass and body boxes (`VehicleCatalog`).
 - **[?]** Load time, frame rate and how long the navigation mesh takes: not measured.
 
 ## Sources

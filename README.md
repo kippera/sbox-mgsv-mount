@@ -893,7 +893,9 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
 
 ### Maps
 
-Stage 4, started 2026-12-22; checked offline only, not yet seen in s&box. See `docs/STAGE4_MAPS_RESEARCH.md`.
+Stage 4, started 2026-12-22. First seen in s&box that day with one ground tile of 25 and every tent, door, lamp and soldier
+heaped at the map's middle (positions read as zero, see the research notes); fixed since, the fix checked offline only. See
+`docs/STAGE4_MAPS_RESEARCH.md`.
 
 - **Camp Omega** (`mount://mgsvgz/maps/camp_omega.scene`) is on the maps page under Ground Zeroes: the whole camp at once,
   at two in the afternoon under cloud. You start on the cliffs where the main mission does.
