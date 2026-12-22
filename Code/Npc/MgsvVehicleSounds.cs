@@ -211,10 +211,13 @@ internal sealed class WwiseLoop( string eventName )
 		if ( clips.Any( c => c is null ) && ++tries < 300 ) return false;
 
 		var found = new List<(VoiceClip Clip, float Brightness)>();
+		// A held loop (no one-shots wanted) whose every sound fades out, as the minigun's short bursts the game repeats till
+		// its stop event, loops them all rather than playing nothing
+		bool allOnce = !oneShots && clips.Where( c => c is not null ).All( c => Shape( c ).Once );
 		foreach ( var clip in clips.Where( c => c is not null ) )
 		{
 			var (once, brightness) = Shape( clip );
-			if ( once )
+			if ( once && !allOnce )
 			{
 				if ( oneShots && CreatureSoundLoader.Sound( mount.Ident, clip ) is { } file && Sound.PlayFile( file, MgsvVehicleSounds.Volume, 1f ) is { } shot && shot.IsValid() )
 				{
