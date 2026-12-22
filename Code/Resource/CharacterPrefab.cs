@@ -153,9 +153,10 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 				parts.Add( StatuePart( segment, model, ragdoll, idle ) );
 			}
 
-		// A flyer (Aerial) is baked as stored, its body about the origin, which its flyer holds in the air
+		// A flyer (Aerial) is baked as stored, its body about the origin, which its flyer holds in the air (the prefab is
+		// built with its scene off, so its components count as inactive: looked up with includeDisabled)
 		var flyer = parts.Count == 1 ? FlyerProfiles.Find( set ) : null;
-		if ( flyer is not null ) FlyerHull( parts[0].GetComponent<BoxCollider>(), CharacterStances.Of( model ), flyer );
+		if ( flyer is not null ) FlyerHull( parts[0].GetComponent<BoxCollider>( true ), CharacterStances.Of( model ), flyer );
 
 		if ( BossProfiles.Find( set ) is null ) return;
 		// A plain component, no collider or body: the parts' own switches still drop them one by one
