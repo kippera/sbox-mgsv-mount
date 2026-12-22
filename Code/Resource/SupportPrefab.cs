@@ -40,7 +40,7 @@ internal sealed class SupportPrefab( WeaponRecipe recipe, SupportWeaponStats sta
 
 	protected override object Load()
 	{
-		string title = recipe.Title ?? recipe.Id;
+		string title = recipe.DisplayName ?? recipe.Title ?? recipe.Id;
 		var builder = new PrefabBuilder().WithName( Path ).WithMetadata( "Title", title )
 			.WithMetadata( "Group", recipe.Group ?? "Weapons" ).WithMetadata( "PreviewModel", modelPath );
 
@@ -55,6 +55,7 @@ internal sealed class SupportPrefab( WeaponRecipe recipe, SupportWeaponStats sta
 			var item = go.AddComponent<MgsvSupportWeapon>();
 			item.ModelPath = modelPath;
 			item.DisplayName = title;
+			if ( WeaponIcons.ResourceOf( Host, recipe.Icon ) is { } icon ) go.AddComponent<MgsvWeaponIcon>().Path = icon;
 			item.Use = stats.Use;
 			item.Kind = stats.Kind;
 			item.Fuse = stats.Fuse;

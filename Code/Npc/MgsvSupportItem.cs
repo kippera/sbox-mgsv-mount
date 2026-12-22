@@ -40,6 +40,9 @@ public sealed class MgsvSupportItem : Component
 	/// <summary>Who threw or placed it.</summary>
 	[Property, Sync] public GameObject Owner { get; set; }
 
+	/// <summary>The support weapon it came from (the kill feed shows its icon), or null.</summary>
+	[Property, Sync] public GameObject Weapon { get; set; }
+
 	/// <summary>Placed and fixed (not a thrown body).</summary>
 	[Property] public bool Placed { get; set; }
 
@@ -200,6 +203,7 @@ public sealed class MgsvSupportItem : Component
 		radius.Occlusion = true;
 		radius.DamageTags?.Add( stamina ? "melee" : "explosion" );
 		radius.Attacker = Owner;
+		if ( Weapon.IsValid() ) radius.Weapon = Weapon;
 		radius.Ignore = GameObject;
 		radius.Apply();
 		blast.Destroy();

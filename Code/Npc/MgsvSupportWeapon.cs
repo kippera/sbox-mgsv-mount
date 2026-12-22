@@ -177,6 +177,7 @@ public sealed class MgsvSupportWeapon : BaseCombatWeapon
 		item.LampEffect = LampEffect;
 		item.LampPoint = LampPoint;
 		item.Owner = Attacker;
+		item.Weapon = GameObject;
 		item.Placed = placed;
 		return go;
 	}

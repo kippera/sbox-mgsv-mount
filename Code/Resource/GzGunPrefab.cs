@@ -31,14 +31,15 @@ internal sealed class GzGunPrefab( WeaponRecipe recipe, string modelPath ) : Res
 
 	protected override object Load()
 	{
-		string title = recipe.Title ?? recipe.Id;
 		string family = PlayerArms.Family( recipe );
 		GunPrefab standIn = null;
 		lock ( GunPrefab.StandIns ) if ( family is not null ) GunPrefab.StandIns.TryGetValue( family, out standIn );
 		if ( standIn is null && family is { Length: 4 } )
 			lock ( GunPrefab.StandIns )
 				standIn = GunPrefab.StandIns.Where( s => s.Key.StartsWith( family[..2], StringComparison.OrdinalIgnoreCase ) ).OrderBy( s => s.Key ).Select( s => s.Value ).FirstOrDefault();
-		if ( standIn is not null ) return standIn.Build( Path, title, recipe.Group, modelPath );
+		// Ground Zeroes' own name and icon, else the stand-in's (a mount://mgsvtpp texture: The Phantom Pain is mounted)
+		string title = recipe.DisplayName ?? standIn?.DisplayTitle ?? recipe.Title ?? recipe.Id;
+		if ( standIn is not null ) return standIn.Build( Path, title, recipe.Group, modelPath, WeaponIcons.ResourceOf( Host, recipe.Icon ) ?? standIn.IconPath );
 
 		Log.Info( $"{Host.LogName}: {recipe.Id}: no Phantom Pain {family} gun to borrow numbers from (is The Phantom Pain mounted?); it's a prop" );
 		var builder = new PrefabBuilder().WithName( Path ).WithMetadata( "Title", title )

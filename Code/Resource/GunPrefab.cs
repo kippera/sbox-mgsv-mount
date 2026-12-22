@@ -78,7 +78,7 @@ internal sealed class GunPrefab( WeaponRecipe recipe, GunStats stats, string mod
 			var loader = new GunPrefab( recipe, stats, $"mount://{host.Ident}/{recipe.Id}.vmdl", ammoPath,
 				family is not null && arms.TryGetValue( family, out var armsPath ) ? armsPath : null, viewPath,
 				stats.Round == GunRound.Shell && RoundName( recipe, family ) is { } round && roundModels.TryGetValue( round, out var roundPath ) ? roundPath : null,
-				stats.ScopeZoom > 1f || stats.DotSight ? ScopeLayout( host, recipe, packagesByPath ) ?? ( stats.DotSight ? "UI_wpscope_st02" : null ) : null );
+				stats.ScopeZoom > 1f || stats.DotSight ? ScopeLayout( host, recipe, packagesByPath ) ?? ( stats.DotSight ? "UI_wpscope_st02" : null ) : null ) { Mount = host };
 			loader.Tags.Add( "weapon" );
 			context.Add( ResourceType.PrefabFile, path, loader );
 			if ( family is not null && !recipe.Customised && host.Game == FoxGame.Tpp )
@@ -162,7 +162,16 @@ internal sealed class GunPrefab( WeaponRecipe recipe, GunStats stats, string mod
 		return $"MGSV {name} rounds";
 	}
 
-	protected override object Load() => Build( Path, recipe.Title ?? recipe.Id, recipe.Group, modelPath );
+	protected override object Load() => Build( Path, DisplayTitle, recipe.Group, modelPath, IconPath );
+
+	/// <summary>The name it's shown by: the game's (<see cref="WeaponRecipe.DisplayName"/>), else its title.</summary>
+	internal string DisplayTitle => recipe.DisplayName ?? recipe.Title ?? recipe.Id;
+
+	/// <summary>Its menu icon's texture resource, or null (a Ground Zeroes gun without its own borrows it).</summary>
+	internal string IconPath => WeaponIcons.ResourceOf( Mount ?? Host, recipe.Icon );
+
+	/// <summary>The mount it was registered by (a stand-in is asked before it has loaded itself).</summary>
+	internal FoxMount Mount { get; init; }
 
 	/// <summary>
 	/// Per gun family ("ar00", "hg01"), the Phantom Pain's first ready-made gun of it: the numbers, arms and first-person
@@ -174,7 +183,7 @@ internal sealed class GunPrefab( WeaponRecipe recipe, GunStats stats, string mod
 	/// The gun's prefab at <paramref name="prefabPath"/> with its numbers, arms and first-person gun, shown with
 	/// <paramref name="shownModel"/> (its own model, or a Ground Zeroes gun's that borrows them).
 	/// </summary>
-	internal object Build( string prefabPath, string title, string group, string shownModel )
+	internal object Build( string prefabPath, string title, string group, string shownModel, string icon )
 	{
 		string modelPath = shownModel;
 		var builder = new PrefabBuilder().WithName( prefabPath ).WithMetadata( "Title", title )
@@ -194,6 +203,7 @@ internal sealed class GunPrefab( WeaponRecipe recipe, GunStats stats, string mod
 			gun.ViewModelPath = viewPath;
 			gun.SoundRoot = stats.SoundRoot;
 			gun.DisplayName = title;
+			if ( icon is not null ) go.AddComponent<MgsvWeaponIcon>().Path = icon;
 			if ( info?.Points.TryGetValue( "muzzle", out var muzzle ) == true ) gun.MuzzlePoint = muzzle.Position;
 			var flash = info?.Effects.FirstOrDefault( e => e.Name == "MuzzleFlash" ) ?? info?.Effects.FirstOrDefault( e => e.Name.StartsWith( "MuzzleFlash", StringComparison.Ordinal ) );
 			gun.Flash = flash?.Effect is { } effect ? System.IO.Path.GetFileNameWithoutExtension( effect ) : Effects.MgsvEffects.RifleFlash;

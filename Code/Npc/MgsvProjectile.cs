@@ -54,6 +54,9 @@ public sealed class MgsvProjectile : Component
 	/// <summary>Who fired it: never hit by it in its first instant, and the blast's attacker.</summary>
 	[Property] public GameObject Attacker { get; set; }
 
+	/// <summary>The weapon that fired it (the kill feed shows its icon), or null.</summary>
+	[Property] public GameObject Weapon { get; set; }
+
 	/// <summary>Turn rate of a guided missile once its motor is lit, degrees a second.</summary>
 	const float TurnRate = 140f;
 
@@ -150,6 +153,7 @@ public sealed class MgsvProjectile : Component
 			// Vehicles took theirs above
 			if ( vehicleRound ) damage.DamageTags?.Add( MgsvVehicle.VehicleRoundTag );
 			damage.Attacker = Attacker;
+			if ( Weapon.IsValid() ) damage.Weapon = Weapon;
 			damage.Ignore = GameObject;
 			damage.Apply();
 			blast.Destroy();
@@ -224,6 +228,7 @@ public sealed class MgsvProjectile : Component
 		round.BlastEffect = gun.RoundBlast;
 		round.TrailEffect = gun.RoundTrail;
 		round.Attacker = gun.Shooter;
+		round.Weapon = gun.GameObject;
 		go.NetworkSpawn();
 		return round;
 	}

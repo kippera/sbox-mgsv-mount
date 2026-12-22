@@ -44,6 +44,19 @@ internal static class WeaponModels
 			if ( host.Game == FoxGame.Gz )
 			{
 				catalog = WeaponCatalog.ForGroundZeroes( host.Packages.WithExtension( "parts" ).Select( f => f.Path ) );
+				// Their names (its weapon lang file) and icons, by the collectible table's weapon ids (without them: by file)
+				try
+				{
+					var gzLang = Read( host, GzNamesPath ) is { } gzNames ? LangFile.Read( gzNames ) : null;
+					var gzIcons = host.Files.InPriorityOrder.Where( f => f.Entry.Extension == "ftex" && f.Entry.Name is { } n && n.StartsWith( GzIconFolder, StringComparison.OrdinalIgnoreCase ) )
+						.Select( f => f.Entry.Name ).Distinct( StringComparer.OrdinalIgnoreCase ).ToList();
+					if ( Read( host, GzCollectiblesPath ) is { } collectibles )
+						WeaponCatalog.NameGroundZeroes( catalog, System.Text.Encoding.UTF8.GetString( collectibles ), gzLang, id => GzIcon( gzIcons, id ) );
+				}
+				catch ( Exception e ) when ( e is InvalidDataException or ArgumentException or IndexOutOfRangeException )
+				{
+					Log.Warning( e, $"{host.LogName}: couldn't read the weapons' names; they keep their file names" );
+				}
 				var files = host.Files;
 				var packages = host.Packages;
 				partsNames = new Lazy<FoxDataNames>( () =>
@@ -62,6 +75,8 @@ internal static class WeaponModels
 				if ( Read( host, WeaponCatalog.NamesPath ) is { } lang ) names = LangFile.Read( lang );
 				catalog = WeaponCatalog.ForPhantomPain( tables, id => names?.Get( id ), path => host.Packages.TryGet( path, out _ ) );
 				var items = Read( host, WeaponCatalog.ItemNamesPath ) is { } itemLang ? LangFile.Read( itemLang ) : null;
+				// The names the game shows and the menu icons (Quiet's rifles are named among the items)
+				catalog.NameAndIcon( tables, id => names?.Get( id ) ?? items?.Get( id ), path => host.Files.TryGet( path, out _ ) || host.Packages.TryGet( path, out _ ) );
 				paints = WeaponCatalog.PaintChoices( tables, PaintCount, id => items?.Get( id ) );
 			}
 			else return 0;
@@ -95,6 +110,26 @@ internal static class WeaponModels
 		Log.Info( $"{host.LogName}: registered {count} weapons ({catalog.Recipes.Count( r => r.Customised )} built from parts, {guns} as player guns, {support} as support weapons, {shields} as shields) in {timer.ElapsedMilliseconds} ms" );
 		foreach ( var problem in catalog.Problems.Take( 5 ) ) Log.Info( $"{host.LogName}: weapons: {problem}" );
 		return count;
+	}
+
+	/// <summary>Ground Zeroes' weapon names, its collectible table (weapon ids by .parts) and where its icons are.</summary>
+	const string GzNamesPath = "/Assets/tpp/lang/ui/gz/gz_weapon.lng#eng", GzCollectiblesPath = "/Tpp/Scripts/NewCollectibles/CollectibleIdTable.lua",
+		GzIconFolder = "/Assets/tpp/ui/texture/EquipIcon/ui_wp_";
+
+	/// <summary>
+	/// A Ground Zeroes weapon id's icon ("WP_sr01_v00" → ui_wp_sr01_v00_alp.ftex): the exact one, else the shortest
+	/// named after it, else the id with its trailing letters cut ("v03b" → "v03"); null without one.
+	/// </summary>
+	static string GzIcon( List<string> icons, string id )
+	{
+		if ( id is null || id.Length < 4 ) return null;
+		foreach ( var stem in new[] { id.Substring( 3 ), id.Substring( 3 ).TrimEnd( 'a', 'b', 'c', 'd' ) } )
+		{
+			string start = GzIconFolder + stem.ToLowerInvariant();
+			if ( icons.FirstOrDefault( p => p.Equals( start + "_alp.ftex", StringComparison.OrdinalIgnoreCase ) ) is { } exact ) return exact;
+			if ( icons.Where( p => p.StartsWith( start + "_", StringComparison.OrdinalIgnoreCase ) ).OrderBy( p => p.Length ).FirstOrDefault() is { } like ) return like;
+		}
+		return null;
 	}
 
 	static byte[] Read( FoxMount host, string path )

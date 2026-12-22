@@ -30,7 +30,7 @@ internal sealed class ShieldPrefab( WeaponRecipe recipe, float bashStamina, stri
 
 	protected override object Load()
 	{
-		string title = recipe.Title ?? recipe.Id;
+		string title = recipe.DisplayName ?? recipe.Title ?? recipe.Id;
 		var builder = new PrefabBuilder().WithName( Path ).WithMetadata( "Title", title )
 			.WithMetadata( "Group", recipe.Group ?? "Weapons" ).WithMetadata( "PreviewModel", modelPath );
 
@@ -44,6 +44,7 @@ internal sealed class ShieldPrefab( WeaponRecipe recipe, float bashStamina, stri
 			var shield = go.AddComponent<MgsvShield>();
 			shield.ModelPath = modelPath;
 			shield.DisplayName = title;
+			if ( WeaponIcons.ResourceOf( Host, recipe.Icon ) is { } icon ) go.AddComponent<MgsvWeaponIcon>().Path = icon;
 			shield.BashDamage = bashStamina / MathF.Max( SoldierSettings.MeleeStamina, 1f );
 			shield.GameBashStamina = bashStamina;
 			shield.HoldType = "pistol";

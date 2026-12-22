@@ -79,6 +79,15 @@ namespace FoxEngine.Formats
 		/// <summary>The R&amp;D grade (1-15) of a customised weapon; 0 otherwise.</summary>
 		public int Grade;
 
+		/// <summary>
+		/// The name the game shows for it ("AM D114"; "M2000-D grade 3" where R&amp;D grades share a name), from
+		/// <see cref="WeaponCatalog.NameAndIcon"/>; null to show <see cref="Title"/> (which also keeps the ids apart).
+		/// </summary>
+		public string DisplayName;
+
+		/// <summary>The game path of its menu icon (".../EquipIcon/weapon/ui_wp_sr01_00_20_alp.ftex"), or null.</summary>
+		public string Icon;
+
 		public readonly List<WeaponPartRef> Parts = new List<WeaponPartRef>();
 
 		public override string ToString() => $"{Id} \"{Title}\" ({Group}, {Source}, {Parts.Count} parts)";
@@ -218,6 +227,130 @@ namespace FoxEngine.Formats
 
 			catalog.AssignIds( taken );
 			return catalog;
+		}
+
+		/// <summary>
+		/// Each weapon's name as the game shows it and its menu icon (<see cref="WeaponRecipe.DisplayName"/>,
+		/// <see cref="WeaponRecipe.Icon"/>), from the R&amp;D table's rows (its name id and icon texture). A weapon without a
+		/// row of its own (an enemy's or a placed variant) takes the name and icon of the first row found among: rows of
+		/// equips firing the same gunBasic row; rows whose gun has the same receiver (the same faction first, then in R&amp;D
+		/// order; Quiet's left out); a row whose equip id begins its own (the Molotov for the placed one). Still without an
+		/// icon, it takes the first of its model family's ("sr02"). <paramref name="names"/> turns a lang id into text,
+		/// <paramref name="exists"/> says whether a game file is there. Ids and titles stay as they were.
+		/// </summary>
+		public void NameAndIcon( WeaponTables tables, Func<string, string> names, Func<string, bool> exists )
+		{
+			int ownName = 0, borrowedName = 0, ownIcon = 0, borrowedIcon = 0;
+			// Each R&D row's receiver, once (the row's equip's gun, else the gun named like the row)
+			var equipWeapons = new Dictionary<string, string>( StringComparer.Ordinal );
+			foreach ( var equip in tables.Equips )
+				if ( equip.EquipId != null && !equipWeapons.ContainsKey( equip.EquipId ) ) equipWeapons[equip.EquipId] = equip.WeaponId;
+			var rowReceivers = new Dictionary<WeaponDevelopRow, string>();
+			foreach ( var row in tables.DevelopOrder )
+			{
+				string weaponId = equipWeapons.TryGetValue( row.EquipId, out var w ) && w != null ? w : row.EquipId.Length > 4 ? row.EquipId.Substring( 4 ) : row.EquipId;
+				rowReceivers[row] = tables.Gun( weaponId )?.Receiver;
+			}
+			string Faction( string equipId )
+			{
+				if ( equipId == null || !equipId.StartsWith( "EQP_WP_", StringComparison.Ordinal ) ) return null;
+				string rest = equipId.Substring( "EQP_WP_".Length );
+				int cut = rest.IndexOf( '_' );
+				return cut > 0 ? rest.Substring( 0, cut ) : null;
+			}
+			string IconFile( string icon )
+			{
+				if ( string.IsNullOrEmpty( icon ) ) return null;
+				string path = System.IO.Path.ChangeExtension( icon, null ) + ".ftex";
+				return exists == null || exists( path ) ? path : null;
+			}
+			var names_ = new Dictionary<WeaponRecipe, string>();
+			foreach ( var recipe in Recipes )
+			{
+				var rows = new List<WeaponDevelopRow>();
+				WeaponDevelopRow mine = null;
+				bool own = recipe.Source != null && tables.Develop.TryGetValue( recipe.Source, out mine );
+				if ( own ) rows.Add( mine );
+				if ( recipe.WeaponId != null )
+					foreach ( var equip in tables.Equips.Where( e => e.WeaponId == recipe.WeaponId && e.EquipId != recipe.Source ) )
+						if ( tables.Develop.TryGetValue( equip.EquipId, out var same ) ) rows.Add( same );
+				string receiver = tables.Gun( recipe.WeaponId )?.Receiver;
+				if ( receiver != null )
+				{
+					string faction = Faction( recipe.Source );
+					rows.AddRange( tables.DevelopOrder
+						.Where( r => !r.EquipId.StartsWith( "EQP_WP_Quiet", StringComparison.Ordinal ) && rowReceivers[r] == receiver )
+						.Select( ( r, i ) => (Row: r, Same: faction != null && Faction( r.EquipId ) == faction, Order: i) )
+						.OrderBy( x => x.Same ? 0 : 1 ).ThenBy( x => x.Order ).Select( x => x.Row ) );
+				}
+				if ( recipe.Source != null )
+					rows.AddRange( tables.DevelopOrder.Where( r => r.EquipId.Length < recipe.Source.Length && recipe.Source.StartsWith( r.EquipId, StringComparison.Ordinal ) ) );
+
+				string name = null;
+				for ( int i = 0; i < rows.Count && name == null; i++ )
+					if ( names?.Invoke( rows[i].NameId )?.Trim() is { Length: > 0 } text )
+					{
+						name = text;
+						if ( own && i == 0 ) ownName++; else borrowedName++;
+					}
+				for ( int i = 0; i < rows.Count && recipe.Icon == null; i++ )
+					if ( IconFile( rows[i].Icon ) is { } icon )
+					{
+						recipe.Icon = icon;
+						if ( own && i == 0 ) ownIcon++; else borrowedIcon++;
+					}
+				if ( name != null ) names_[recipe] = name;
+			}
+			// Still without an icon: its model family's (the first gun of it that has one, Quiet's left out)
+			foreach ( var recipe in Recipes.Where( r => r.Icon == null && r.Parts.Count > 0 ) )
+			{
+				string family = ModelName( recipe.Parts[0].Parts );
+				if ( family.Length < 4 ) continue;
+				family = family.Substring( 0, 4 );
+				var like = Recipes.FirstOrDefault( r => r.Icon != null && r.Parts.Count > 0 && r.Source?.StartsWith( "EQP_WP_Quiet", StringComparison.Ordinal ) != true
+					&& ModelName( r.Parts[0].Parts ).StartsWith( family, StringComparison.OrdinalIgnoreCase ) );
+				if ( like != null ) { recipe.Icon = like.Icon; borrowedIcon++; }
+			}
+			// The name shown: R&D grades that share a name keep their grade apart
+			foreach ( var pair in names_ )
+			{
+				var recipe = pair.Key;
+				bool shared = recipe.Customised && recipe.Grade > 0
+					&& names_.Any( other => other.Key != recipe && string.Equals( other.Value, pair.Value, StringComparison.OrdinalIgnoreCase ) );
+				recipe.DisplayName = shared ? $"{pair.Value} grade {recipe.Grade}" : pair.Value;
+			}
+			Problems.Add( $"names: game {ownName}, borrowed {borrowedName}, none {Recipes.Count - names_.Count}; "
+				+ $"icons: own {ownIcon}, borrowed {borrowedIcon}, none {Recipes.Count( r => r.Icon == null )}" );
+		}
+
+		/// <summary>
+		/// Ground Zeroes' names and icons, from its collectible table (<paramref name="collectibleTable"/>, the text of
+		/// CollectibleIdTable.lua: each weapon id with its .parts) and its weapon names (<paramref name="lang"/>,
+		/// name_weapon_&lt;id&gt;); <paramref name="iconFor"/> finds a weapon id's icon file (or null).
+		/// </summary>
+		public static void NameGroundZeroes( WeaponCatalog catalog, string collectibleTable, LangFile lang, Func<string, string> iconFor )
+		{
+			if ( catalog == null || string.IsNullOrEmpty( collectibleTable ) ) return;
+			var byParts = new Dictionary<string, List<string>>( StringComparer.OrdinalIgnoreCase );
+			foreach ( System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches( collectibleTable,
+				"AddTable\\(\\s*\"(WP_[A-Za-z0-9_]+)\"\\s*,[^,]*,\\s*\"([^\"]+\\.parts)\"" ) )
+			{
+				// By file name: the table gives them from a folder of its own ("snr/sr01_main0_aw1_v00.parts")
+				string parts = System.IO.Path.GetFileName( match.Groups[2].Value );
+				if ( !byParts.TryGetValue( parts, out var ids ) ) byParts[parts] = ids = new List<string>();
+				ids.Add( match.Groups[1].Value );
+			}
+			int named = 0, iconned = 0;
+			foreach ( var recipe in catalog.Recipes )
+			{
+				if ( recipe.Source == null || !byParts.TryGetValue( System.IO.Path.GetFileName( recipe.Source ), out var ids ) ) continue;
+				// One named in the lang file, where the table gives several
+				string id = ids.FirstOrDefault( i => lang?.Get( "name_weapon_" + i ) is { Length: > 0 } ) ?? ids[0];
+				if ( lang?.Get( "name_weapon_" + id )?.Trim() is { Length: > 0 } name ) { recipe.DisplayName = name; named++; }
+				foreach ( var each in new[] { id }.Concat( ids ) )
+					if ( recipe.Icon == null && iconFor?.Invoke( each ) is { } icon ) { recipe.Icon = icon; iconned++; }
+			}
+			catalog.Problems.Add( $"names: game {named}, none {catalog.Recipes.Count - named}; icons {iconned}, none {catalog.Recipes.Count - iconned}" );
 		}
 
 		/// <summary>

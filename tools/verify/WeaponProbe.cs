@@ -12,7 +12,8 @@ using FoxEngine.Formats;
 ///   WEAPONS=1             read the weapon tables (WeaponTables), build the spawnable list (WeaponCatalog) and every
 ///                         weapon in it (WeaponAssembly): counts per group, failures, parts not found, muzzles found
 ///   WEAPONS_FIND=text     list package inner paths containing text (any type), with their package, and stop
-///   WEAPONS_LIST=text     one line per catalogue weapon whose id, title or source contains text ("/" lists all)
+///   WEAPONS_LIST=text     one line per catalogue weapon whose id, title or source contains text ("/" lists all), with its name and icon
+///   WEAPONS_ICONS=1       decode every weapon's menu icon; list the weapons without a name or icon
 ///   WEAPONS_SHOW=text     the first catalogue weapon matching text: every part, where it is hung, its connection points
 ///                         and the resulting attachments
 ///   WEAPONS_GUNS=text     the gunBasic rows whose id contains text ("/" for all), each part with its .parts file
@@ -541,7 +542,7 @@ public static class WeaponProbe
 	public static int Run( string game, FileIndex index, NameDictionary names )
 	{
 		if ( Env( "WEAPONS" ) != "1" && Env( "WEAPONS_FIND" ) == null && Env( "WEAPONS_LIST" ) == null && Env( "WEAPONS_SHOW" ) == null
-			&& Env( "WEAPONS_RENDER" ) == null && Env( "WEAPONS_GUNS" ) == null && Env( "WEAPONS_STATS" ) == null && Env( "WEAPONS_ARMS" ) == null && Env( "WEAPONS_GUNBONES" ) == null && Env( "WEAPONS_GUNMOTION" ) == null && Env( "WEAPONS_ARMSEVENTS" ) == null && Env( "WEAPONS_BELT" ) == null && Env( "WEAPONS_ARMSCLIPS" ) == null && Env( "WEAPONS_UIF" ) == null && Env( "WEAPONS_LANG" ) == null ) return 0;
+			&& Env( "WEAPONS_RENDER" ) == null && Env( "WEAPONS_GUNS" ) == null && Env( "WEAPONS_STATS" ) == null && Env( "WEAPONS_ARMS" ) == null && Env( "WEAPONS_GUNBONES" ) == null && Env( "WEAPONS_GUNMOTION" ) == null && Env( "WEAPONS_ARMSEVENTS" ) == null && Env( "WEAPONS_BELT" ) == null && Env( "WEAPONS_ARMSCLIPS" ) == null && Env( "WEAPONS_UIF" ) == null && Env( "WEAPONS_LANG" ) == null && Env( "WEAPONS_ICONS" ) == null ) return 0;
 		paints = null;
 		var watch = Stopwatch.StartNew();
 		var packages = PackageScanner.Build( index, game == "gz" ? names : null, out _, ( n, body ) => Parallel.For( 0, n, body ) );
@@ -627,6 +628,29 @@ public static class WeaponProbe
 		if ( game == "gz" )
 		{
 			catalog = WeaponCatalog.ForGroundZeroes( packages.WithExtension( "parts" ).Select( f => f.Path ) );
+			// Names and icons as WeaponModels gives them (the lang file, the collectible table, the EquipIcon folder)
+			const string iconFolder = "/Assets/tpp/ui/texture/EquipIcon/ui_wp_";
+			var gzLangData = Read( "/Assets/tpp/lang/ui/gz/gz_weapon.lng#eng" );
+			var gzLang = gzLangData != null ? LangFile.Read( gzLangData ) : null;
+			var collectibles = Read( "/Tpp/Scripts/NewCollectibles/CollectibleIdTable.lua" );
+			var gzIcons = index.InPriorityOrder.Where( f => f.Entry.Extension == "ftex" && f.Entry.Name != null && f.Entry.Name.StartsWith( iconFolder, StringComparison.OrdinalIgnoreCase ) )
+				.Select( f => f.Entry.Name ).Distinct( StringComparer.OrdinalIgnoreCase ).ToList();
+			Console.WriteLine( $"{game}: weapons: names: {( gzLang == null ? "not found" : gzLang.Count + " entries" )}, collectible table {( collectibles == null ? "not found" : collectibles.Length + " bytes" )}, {gzIcons.Count} icons" );
+			string GzIcon( string id )
+			{
+				if ( id == null || id.Length < 4 ) return null;
+				foreach ( var stem in new[] { id.Substring( 3 ), id.Substring( 3 ).TrimEnd( 'a', 'b', 'c', 'd' ) } )
+				{
+					string start = iconFolder + stem.ToLowerInvariant();
+					var exact = gzIcons.FirstOrDefault( p => p.Equals( start + "_alp.ftex", StringComparison.OrdinalIgnoreCase ) );
+					if ( exact != null ) return exact;
+					var like = gzIcons.Where( p => p.StartsWith( start + "_", StringComparison.OrdinalIgnoreCase ) ).OrderBy( p => p.Length ).FirstOrDefault();
+					if ( like != null ) return like;
+				}
+				return null;
+			}
+			if ( Env( "WEAPONS_ICONS" ) == "1" ) Console.WriteLine( $"{game}: weapons: icon files: {string.Join( " ", gzIcons.Select( Path.GetFileNameWithoutExtension ) )}" );
+			if ( collectibles != null ) WeaponCatalog.NameGroundZeroes( catalog, System.Text.Encoding.UTF8.GetString( collectibles ), gzLang, GzIcon );
 		}
 		else
 		{
@@ -687,6 +711,7 @@ public static class WeaponProbe
 			catalog = WeaponCatalog.ForPhantomPain( tables, id => lang?.Get( id ), path => packages.TryGet( path, out _ ) );
 			var itemData = Read( WeaponCatalog.ItemNamesPath );
 			var items = itemData != null ? LangFile.Read( itemData ) : null;
+			catalog.NameAndIcon( tables, id => lang?.Get( id ) ?? items?.Get( id ), path => index.TryGet( path, out _ ) || packages.TryGet( path, out _ ) );
 			paints = WeaponCatalog.PaintChoices( tables, int.TryParse( Env( "WEAPONS_PAINTS" ), out int count ) ? count : 12, id => items?.Get( id ) );
 			Console.WriteLine( $"{game}: weapons: paints offered: {string.Join( ", ", paints.Select( p => p.Name ) )}" );
 		}
@@ -701,7 +726,34 @@ public static class WeaponProbe
 			foreach ( var recipe in catalog.Recipes.Where( r => Matches( r, list ) ) )
 				Console.WriteLine( $"{game}: weapons: {recipe.Id}  \"{recipe.Title}\"  {recipe.Source} {recipe.WeaponId}: "
 					+ string.Join( " + ", recipe.Parts.Select( p => Path.GetFileNameWithoutExtension( p.Parts ) ) )
-					+ $"  sound {tables?.FireSoundRoot( recipe.WeaponId ) ?? "-"}" );
+					+ $"  sound {tables?.FireSoundRoot( recipe.WeaponId ) ?? "-"}  name \"{recipe.DisplayName ?? "-"}\" icon {recipe.Icon ?? "-"}" );
+
+		// WEAPONS_ICONS=1: every menu icon decoded (as the mount's texture loader does), its sizes, and the weapons without a name or icon
+		if ( Env( "WEAPONS_ICONS" ) == "1" )
+		{
+			var iconLibrary = new TextureLibrary( index, packages );
+			var sizes = new Dictionary<string, int>();
+			var failed = new List<string>();
+			int decoded = 0;
+			foreach ( var icon in catalog.Recipes.Select( r => r.Icon ).Where( i => i != null ).Distinct( StringComparer.OrdinalIgnoreCase ) )
+			{
+				try
+				{
+					FtexSource source = index.TryGet( icon, out var location ) ? TextureLibrary.FromArchive( location )
+						: packages.TryGet( icon, out var packaged ) ? TextureLibrary.FromPackage( packaged ) : null;
+					if ( source == null ) { failed.Add( icon + " (no file)" ); continue; }
+					var dds = iconLibrary.ToDds( source, 0, out var ftex );
+					if ( dds == null ) { failed.Add( icon + " (no dds)" ); continue; }
+					string size = $"{ftex.Width}x{ftex.Height}";
+					sizes[size] = sizes.TryGetValue( size, out int had ) ? had + 1 : 1;
+					decoded++;
+				}
+				catch ( Exception e ) { failed.Add( $"{icon} ({e.Message})" ); }
+			}
+			Console.WriteLine( $"{game}: weapons: icons: {decoded} decoded, sizes {{{string.Join( ", ", sizes.Select( s => $"{s.Key}: {s.Value}" ) )}}}, failed: {( failed.Count == 0 ? "none" : string.Join( "; ", failed ) )}" );
+			foreach ( var recipe in catalog.Recipes.Where( r => r.Icon == null || r.DisplayName == null ) )
+				Console.WriteLine( $"{game}: weapons: without {( recipe.Icon == null ? recipe.DisplayName == null ? "name or icon" : "icon" : "name" )}: {recipe.Id} {recipe.Source}" );
+		}
 
 		FormVariationLibrary variations = game == "tpp" ? new FormVariationLibrary( index, packages ) : null;
 		if ( Env( "WEAPONS_ARMS" ) is { } armsOf && game == "tpp" ) return Arms( game, catalog, tables, packages, variations, Read, armsOf );

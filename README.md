@@ -437,7 +437,22 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
   rifles, machine guns, grenade launchers, missiles).
 - **Names:** the game's own names (`tpp_weapon.eng.lng2`). A name the game gives several looks gets the R&D grade
   ("SVG-76 grade 3") or the model ("SVG-76 (ar01_main1_aw0)"). Guns the game never names are named from their equip
-  id. GZ's are named by file.
+  id. GZ's are named by file. These titles name the resources and never change, so saved spawns keep working.
+- **Names shown and icons** (`WeaponCatalog.NameAndIcon`): a player weapon is shown by the name the game shows
+  (hotbar, pickup line, kill feed, the inspector, and the spawn menu tile once built). Its icon is the game's R&D menu
+  drawing (`EquipIcon/...ui_wp_*.ftex`, 256x128), read from the game files when first drawn (`MgsvWeaponIcon`).
+  - A weapon with an R&D row takes that row's name and icon. R&D grades that share a name keep their grade
+    ("M2000-D grade 3"). Ready-made guns drop the model ("AM D114"), so a few enemy variants share a name; their
+    icons differ.
+  - A weapon without its own row (enemy and FOB variants, the placed petrol bomb) takes the name and icon of the R&D
+    row firing the same gun, else built on the same receiver (its faction first), else whose equip id begins its own.
+    Quiet's rifles are named among the items (`tpp_item`).
+  - Counts: 340 of 345 named; 344 with an icon. Without a name: the four Pr_*_010 guns and the walker gatling, which
+    also has no icon.
+  - Ground Zeroes: the GZ names ("S1000 SHOTGUN", `gz_weapon.lng`, a string-keyed lang file) and icons, matched to each
+    .parts by `CollectibleIdTable.lua`. 9 of 10 are named and 8 have their own icon. The rest take their Phantom
+    Pain stand-in's.
+  - A launcher's rounds credit the launcher, so its icon shows on a blast kill too.
 - **Assembly** (`WeaponAssembly`): each part's `.parts` names its model and connection points. The receiver sits at the
   origin (the grip, where the right hand holds it). Each other part hangs by its origin on a point of a part before
   it:
