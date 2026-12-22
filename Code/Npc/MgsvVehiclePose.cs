@@ -27,7 +27,11 @@ public sealed class MgsvVehiclePose : Component
 			if ( Riders[i].IsValid() ) Riders[i].LocalTransform = ModelSpace( RiderBones[i] ).ToWorld( RiderPlaces[i] );
 	}
 
-	public SkinnedModelRenderer Renderer => GetComponent<SkinnedModelRenderer>();
+	/// <summary>
+	/// Its model's renderer, found while inactive too: prefabs are built in a disabled scene, where an enabled-only lookup
+	/// finds nothing (Rig was null there, and no vehicle's gun was ever fitted).
+	/// </summary>
+	public SkinnedModelRenderer Renderer => GetComponent<SkinnedModelRenderer>( true );
 
 	internal VehicleLoader.Rig Rig => rig ??= VehicleLoader.RigOf( Renderer?.Model );
 

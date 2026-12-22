@@ -256,7 +256,8 @@ internal sealed class HeliPrefab( VehicleDef def, string modelPath ) : ResourceL
 			if ( uth ) BlackfootGuns( go, guns, pods );
 			else KrokodilGuns( go, pose );
 		}
-		var primary = go.Components.GetAll<MgsvVehicleGun>().OrderBy( g => g.Slot ).FirstOrDefault();
+		// (inactive ones too: the prefab is built in a disabled scene)
+		var primary = go.Components.GetAll<MgsvVehicleGun>( FindMode.EverythingInSelf ).OrderBy( g => g.Slot ).FirstOrDefault();
 		if ( primary is not null && drive.Seat is { } pilot ) pilot.YawRange = new Vector2( -180f, 180f );
 
 		var sounds = go.AddComponent<MgsvVehicleSounds>();

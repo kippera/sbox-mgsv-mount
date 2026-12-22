@@ -285,7 +285,7 @@ internal sealed class WalkerPrefab( VehicleDef def, string modelPath ) : Resourc
 				var gun = go.AddComponent<MgsvVehicleGun>();
 				gun.Title = Buddy ? "ATK_WalkerGear_MiniGun" : "ATK_mgm0_mgun0";
 				gun.Slot = 0;
-				go.GetComponent<MgsvWalker>().Gatling = gun;
+				go.GetComponent<MgsvWalker>( true ).Gatling = gun;
 				gun.Pose = gatling.Go.AddComponent<MgsvVehiclePose>();
 				gun.Mounted = gatlingLook.Go;
 				gun.MountOffset = -Vector3.Up * ( gatling.Rig?.GroundOffset ?? 0f );
@@ -315,7 +315,7 @@ internal sealed class WalkerPrefab( VehicleDef def, string modelPath ) : Resourc
 				gun.Title = Buddy ? "ATK_WalkerGear_Missile" : "ATK_mgm0_ammo0";
 				// On the same post as the gatling, carried instead of it: the primary trigger too
 				gun.Slot = 0;
-				go.GetComponent<MgsvWalker>().Missiles = gun;
+				go.GetComponent<MgsvWalker>( true ).Missiles = gun;
 				gun.Pose = pod.Go.AddComponent<MgsvVehiclePose>();
 				gun.Mounted = podLook.Go;
 				gun.MountOffset = -Vector3.Up * ( pod.Rig?.GroundOffset ?? 0f );

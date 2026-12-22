@@ -260,14 +260,17 @@ internal sealed class VehiclePrefab( VehicleDef def, string modelPath ) : Resour
 		}
 		Guns( go, poses );
 		// The gunner sits nearest the primary gun's turret
-		if ( go.Components.GetAll<MgsvVehicleGun>().OrderBy( g => g.Slot ).FirstOrDefault() is { } primary && chairs.Count > 0 )
+		// (inactive ones too: the prefab is built in a disabled scene, where the default lookup finds nothing)
+		var guns = go.Components.GetAll<MgsvVehicleGun>( FindMode.EverythingInSelf ).ToList();
+		Log.Info( $"{Host.LogName}: {def.Id}: {guns.Count} guns ({string.Join( ", ", guns.Select( g => g.Title ) )})" );
+		if ( guns.OrderBy( g => g.Slot ).FirstOrDefault() is { } primary && chairs.Count > 0 )
 		{
 			var pivot = primary.Pose.Rig is { } gunRig && ( primary.TurretBone ?? primary.BarrelBone ) is { } pivotBone && gunRig.Bones.TryGetValue( pivotBone, out var pv )
 				? primary.Pose.GameObject.LocalTransform.PointToWorld( pv ) : bounds.Center;
 			drive.GunnerSeat = chairs.MinBy( c => ( c.SeatPosition ?? c.GameObject ).LocalPosition.Distance( pivot ) );
 		}
 		// Armed, the driver looks all round through the gun's sight
-		if ( go.Components.GetAll<MgsvVehicleGun>().Any() && drive.Seat is { } driverChair ) driverChair.YawRange = new Vector2( -180f, 180f );
+		if ( guns.Count > 0 && drive.Seat is { } driverChair ) driverChair.YawRange = new Vector2( -180f, 180f );
 		Sounds( go, model );
 		Lights( go, rig, bounds );
 
