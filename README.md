@@ -628,8 +628,8 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
   Console: `mgsv_gun_volume`. Ground Zeroes'
   ten ready-made guns (`GzGunPrefab`) are player guns too: Ground Zeroes has no weapon tables, so each borrows the
   numbers, Snake's arms and the first-person gun of The Phantom Pain's first ready-made gun of its family (ar00 the AM
-  MRS-4, hg00 the AM D114, sm00 the Sz.-336, sg01 the S1000 ...), shown with its own model; without The Phantom Pain
-  mounted they are props.
+  MRS-4, hg00 the AM D114, sm00 the Sz.-336, sg01 the S1000 ...), shown with its own model; the Ground Zeroes mount
+  loads The Phantom Pain first for that, and without it they are props.
 - **Support weapons** (`SupportPrefab`, `MgsvSupportWeapon`, `MgsvSupportItem`, `SupportWeaponStats`; built 2026-12-21,
   not yet seen in s&box): the equip table's throwables and placed weapons are usable from the Weapons page too, each
   with the game's numbers from `EquipParameterTables.lua` (SupportWeaponParameter: how many are carried and the fuse or
@@ -894,8 +894,8 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
 ### Maps
 
 Stage 4, started 2026-12-22. First seen in s&box that day with one ground tile of 25 and every tent, door, lamp and soldier
-heaped at the map's middle (positions read as zero, see the research notes); fixed since, the fix checked offline only. See
-`docs/STAGE4_MAPS_RESEARCH.md`.
+heaped at the map's middle (positions read as zero, see the research notes); fixed since. Then with things breaking without
+effects, the gate silent until it had shut and no soldiers; those fixes are checked offline only. See `docs/STAGE4_MAPS_RESEARCH.md`.
 
 - **Camp Omega** (`mount://mgsvgz/maps/camp_omega.scene`) is on the maps page under Ground Zeroes: the whole camp at once,
   at two in the afternoon under cloud. You start on the cliffs where the main mission does.
@@ -917,15 +917,16 @@ heaped at the map's middle (positions read as zero, see the research notes); fix
   lights go out; oil drums and hydrant tanks blow up and set off what is near; anti-aircraft guns and forklifts end up
   as smoking wrecks; wooden boxes break from explosions or a vehicle; the five wooden guard towers fall apart into the
   game's 41 pieces from explosions, taking the searchlight on top with them. How far the blasts reach (5 to 9 m) is ours:
-  the files only name them. The effects are The Phantom Pain's, so without it things break without one (Ground
-  Zeroes' own `.vfx` have another layout). The guns can't be used and the searchlights stay off, as nobody mans them yet.
+  the files only name them. The effects are The Phantom Pain's, which the Ground Zeroes mount therefore
+  loads first; without it things break without one (Ground Zeroes' own `.vfx` have another layout). Splinters, glass and
+  dents flying off boxes, lamps and drums are part of the effect; only the towers have pieces of their own. The guns can't be used and the searchlights stay off, as nobody mans them yet.
 - **The power switch**: press Use on the generator's switch to turn 28 lamps, and by night their 39 lights, off and on.
 - **Doors** (`MapDoor`, `MgsvMapDoor`): all 40 of the game's, with its locks. Use opens a door away from you, or shuts it.
   23 are locked: hold Use for 3 seconds to pick one (that time is ours). Soldiers open any door in their way and shut it
   behind them. The big gate slides open from its switch only.
 - **Door and switch sounds** (`MapSounds`, `MgsvMapSounds`) are the game's own, from Ground Zeroes' banks: metal, jail and
-  fence doors each opening and shutting, the lock being picked and giving, the gate's rumble for as long as it moves, the
-  click of a switch, and the generator winding up or down. `mgsv_effects_volume` sets how loud.
+  fence doors each opening and shutting, the lock being picked and giving, the gate's motor and bell for as long as it moves (from
+  the doorway, and through walls: the open leaf is behind some), the click of a switch, and the generator winding up or down. `mgsv_effects_volume` sets how loud.
 - **Soldiers** (`MapRoutes`, `MgsvMapSoldiers`, `SoldierRouteSchedule`): 40 by day and 40 by night, at the places the
   game's missions give them, on the game's routes: they walk its points, stop as long and face the way it says. Who takes
   which route is worked out by the nearest one, not read from the missions' scripts. Alerted, they behave as every MGSV

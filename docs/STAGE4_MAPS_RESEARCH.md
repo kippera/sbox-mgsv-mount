@@ -126,6 +126,12 @@ Doors and soldiers (`MAP=1 GAME=gz`):
   with `_weak` after open or close (unused here: probably for opening it gently). The Phantom Pain has them too, without `_weak`.
   The big gate has `sfx_m_gntn_gate_{start,end}`, and `gate_up_` and `gate_down_` versions of those. Neither the program nor
   the data spell these names out. They were found by undoing the event ids' hash from both ends of likely pairs.
+- The gate: `start` plays a clunk, a motor that loops (0.15 s in, fading in over 1 s) and a bell of 2.1 s again and again
+  (0.3 s in); `end` a clunk, the motor fading out over 0.4 s, and the bell left to finish the ring it is in. It takes 5 s.
+- s&box muffles a sound by the solids between it and the listener, up to three, then to nothing. The open gate's middle has
+  at least that many on the road's side, so sounds of doors come from the doorway.
+- s&box indexes a mount when something of it is first asked for (the spawn menu's games page asks for all), not at start.
+  A mount that needs another's files has to ask for it: `Directory.Get( ident ).PrepareAsync()`, done at once inside `Mount`.
 - Clips post sounds too, in Ground Zeroes within the clip itself: the player's lock picking posts `sfx_m_key_picking` and
   `sfx_m_key_unlock`, pushing a switch `sfx_m_light_switch`.
 - For ambient sound later, in `env_gntn_common`: `sfx_m_gntn_` light, boiler, tent, flag, drain, water_tank, tree, windsock,
@@ -161,6 +167,8 @@ breakable generator, but nothing in this level uses them; generators that break 
 - Collision tags (Sandbox): "playerclip" stops people and props, and shots leave it out; "noclip" the reverse; "nonav" keeps
   navigation off.
 - `NetworkMode.Never`: each player builds the level from their own game.
+- `GameObject.Clone( path )` only finds a prefab that is loaded already and gives null, without a word, for one that isn't;
+  `PrefabFile.Load( path )` builds a mounted one. No soldier came out until one had been spawned from the menu.
 - s&box's own `Vector3` has no namespace, so it wins over a `using System.Numerics;` at the top of a file. `FoxDataSet` had
   it there: in the mount every vector in a DataSet was stored as s&box's type, and readers asking for the other got their
   fallback (zero) without an error. The offline check has no s&box types and never saw it. `tools/verify.sh` now refuses such

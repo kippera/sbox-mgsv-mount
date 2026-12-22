@@ -52,6 +52,7 @@ public sealed class GzMount : FoxMount
 	protected override Task Mount( MountContext context )
 	{
 		Shutdown();
+		PreparePhantomPain();
 		var timer = System.Diagnostics.Stopwatch.StartNew();
 
 		var paths = GameLayout.GzArchives( fileSystem.FileExists ).Where( IsArchive ).ToList();
@@ -114,6 +115,19 @@ public sealed class GzMount : FoxMount
 			+ ( saved >= 0 ? $", {saved / 1024} KB saved" : ", not saved" ) + $"): {Files.Archives.Count} archives, {Files.Count} files, "
 			+ $"{Files.Named.Count} named; {Packages.Packages.Count} packages ({errors.Count} skipped), {Packages.TotalFiles} files inside "
 			+ $"({Packages.Count} distinct paths, {Packages.Unnamed} unnamed); {lines.Count} dictionary lines" );
+	}
+
+	/// <summary>
+	/// The Phantom Pain's index first, when it is installed and enabled: these guns borrow its guns' numbers, and what
+	/// breaks, the muzzle flashes and the blasts are its effects. s&amp;box indexes a mount when something of it is first
+	/// asked for, so without this they were missing until the spawn menu's games had been opened. Asked for from within a
+	/// mount, the index is built before the call returns.
+	/// </summary>
+	void PreparePhantomPain()
+	{
+		if ( Sandbox.Mounting.Directory.Get( "mgsvtpp" ) is { IsInstalled: true, IsMounted: true } tpp
+			&& tpp.PrepareAsync() is { IsCompletedSuccessfully: true, Result: true } ) return;
+		Log.Warning( "MGSV GZ mount: The Phantom Pain isn't mounted: Ground Zeroes' guns are props, and nothing has particle effects" );
 	}
 
 	/// <summary>True for a real g0s archive (data_00.g0s is a video).</summary>

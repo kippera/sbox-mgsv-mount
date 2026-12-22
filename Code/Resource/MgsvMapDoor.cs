@@ -104,11 +104,14 @@ public sealed class MgsvMapDoor : Component, Component.IPressable
 
 	Vector3 Middle => WorldTransform.PointToWorld( Leaf.Center );
 
-	/// <summary>The game's sound for a door that sets off or arrives.</summary>
+	/// <summary>
+	/// The game's sound for a door that sets off or arrives. From the doorway, not the leaf: the open gate's is behind walls
+	/// on every side, which s&amp;box muffles to nothing. The gate is also heard from its gatehouse, by the switch.
+	/// </summary>
 	void Say( bool done )
 	{
 		rumble?.Stop();
-		rumble = MgsvMapSounds.Play( MgsvMapSounds.GameOf( Scene ), MapSounds.Moving( Sound, Side != 0, done ), Middle, Slides ? 90f : 30f );
+		rumble = MgsvMapSounds.Play( MgsvMapSounds.GameOf( Scene ), MapSounds.Moving( Sound, Side != 0, done ), Shut.PointToWorld( Leaf.Center ), Slides ? 90f : 30f, muffled: !Slides );
 	}
 
 	protected override void OnDestroy() => rumble?.Stop();

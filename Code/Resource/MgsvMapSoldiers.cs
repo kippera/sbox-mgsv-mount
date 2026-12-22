@@ -129,7 +129,9 @@ public sealed class MgsvMapSoldiers : Component
 			sent = posts.Count;
 			next = 5f;
 		}
-		if ( ++sent >= posts.Count ) state.SoldiersOut = true;
+		if ( ++sent < posts.Count ) return;
+		state.SoldiersOut = true;
+		Log.Info( $"MGSV map: {Out().Count()} of {posts.Count} soldiers out" );
 	}
 
 	/// <summary>Whether there are paths by most of the soldiers; sees to it that there soon are.</summary>
@@ -168,7 +170,7 @@ public sealed class MgsvMapSoldiers : Component
 		var post = posts[index];
 		if ( Prefab() is not { } prefab )
 		{
-			Log.Warning( "MGSV map: Ground Zeroes' soldiers aren't mounted; the map stays empty" );
+			Log.Warning( $"MGSV map: no soldier {Body} in {Mount}; the map stays without soldiers" );
 			return false;
 		}
 		var place = Ground( post.Position ) ?? Ground( post.Route.ElementAtOrDefault( post.Start )?.Position ?? post.Position ) ?? post.Position;
@@ -181,6 +183,7 @@ public sealed class MgsvMapSoldiers : Component
 		}
 		if ( go?.GetComponent<MgsvSoldier>() is not { } soldier )
 		{
+			Log.Warning( "MGSV map: a soldier's prefab made no soldier; the map stays without them" );
 			go?.Destroy();
 			return false;
 		}
@@ -194,10 +197,13 @@ public sealed class MgsvMapSoldiers : Component
 		return true;
 	}
 
-	string Prefab()
+	/// <summary>The soldier, built if he hasn't been yet: cloning by path only finds one that somebody has spawned before.</summary>
+	PrefabFile Prefab()
 	{
 		if ( Sandbox.Mounting.Directory.Get( Mount ) is not FoxMount mount ) return null;
-		lock ( mount.SoldierPrefabs ) return mount.SoldierPrefabs.Where( p => p.Id.EndsWith( Body, StringComparison.OrdinalIgnoreCase ) ).Select( p => p.Prefab ).FirstOrDefault();
+		string path;
+		lock ( mount.SoldierPrefabs ) path = mount.SoldierPrefabs.Where( p => p.Id.EndsWith( Body, StringComparison.OrdinalIgnoreCase ) ).Select( p => p.Prefab ).FirstOrDefault();
+		return path is null ? null : PrefabFile.Load( path );
 	}
 
 	/// <summary>The floor under a point, which the game has up to a foot or so above it.</summary>

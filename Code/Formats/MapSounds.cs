@@ -67,7 +67,7 @@ namespace FoxEngine.Formats
 		/// override, u8 count, then u8 and 7 bytes each when there are any), bus and parent (u32 each), two bytes of
 		/// priority, then u8 count, the property ids (u8) and their values (u32; a loop count of 0 is for ever).
 		/// </summary>
-		static bool Repeats( SoundLibrary library, uint soundId )
+		public static bool Repeats( SoundLibrary library, uint soundId )
 		{
 			if ( !library.TryGetObject( soundId, out var bank, out var sound ) || sound.Type != WwiseBank.SoundType || bank.Version >= WwiseBank.ShortStreamTypeVersion ) return false;
 			var d = bank.Data;

@@ -19,20 +19,22 @@ internal static class MgsvMapSounds
 	/// <summary>The sounds of an event that go on until it is told to end.</summary>
 	internal sealed class Held
 	{
-		readonly List<SoundHandle> handles = new();
+		readonly List<(SoundHandle Handle, float Round, RealTimeSince Since)> handles = new();
 		bool over;
 
-		internal void Add( SoundHandle handle )
+		/// <summary><paramref name="round"/>: seconds of one go of a sound that is let finish the go it is in (the gate's bell); 0 for one that just fades.</summary>
+		internal void Add( SoundHandle handle, float round )
 		{
 			// One that starts late may come after the end
 			if ( over ) handle.Stop( 0.1f );
-			else handles.Add( handle );
+			else handles.Add( (handle, round, 0) );
 		}
 
 		public void Stop()
 		{
 			over = true;
-			foreach ( var handle in handles ) if ( handle.IsValid() ) handle.Stop( 0.2f );
+			foreach ( var (handle, round, since) in handles )
+				if ( handle.IsValid() ) handle.Stop( round > 0f ? MathF.Max( round - since % round, 0.2f ) : 0.4f );
 			handles.Clear();
 		}
 	}
@@ -91,8 +93,11 @@ internal static class MgsvMapSounds
 		return true;
 	}
 
-	/// <summary>Plays an event at a point, heard as far as <paramref name="metres"/>. What it leaves going on is returned, to be stopped; null when nothing is.</summary>
-	internal static Held Play( string ident, string name, Vector3 position, float metres )
+	/// <summary>
+	/// Plays an event at a point, heard as far as <paramref name="metres"/>; through walls as well when <paramref name="muffled"/>
+	/// is off. What it leaves going on is returned, to be stopped; null when nothing is.
+	/// </summary>
+	internal static Held Play( string ident, string name, Vector3 position, float metres, bool muffled = true )
 	{
 		float volume = Math.Clamp( MgsvEffects.Volume, 0f, 1f );
 		if ( volume <= 0f || MountOf( ident ) is not { } mount || BankFor( mount ) is not { } bank ) return null;
@@ -116,15 +121,17 @@ internal static class MgsvMapSounds
 			// One the event itself ends later needs nobody to stop it
 			if ( loops && !( envelope?.StopAt >= 0f ) ) held ??= new();
 			var keeper = loops ? held : null;
+			float round = loops && clip.Pcm && !MapSounds.Repeats( bank.Library, play.Sound ) ? clip.Data.Length / (float)Math.Max( clip.Rate * clip.Channels * clip.Bits / 8, 1 ) : 0f;
 			MgsvSoundEnvelopes.Post( () =>
 			{
 				var handle = Sound.PlayFile( file, volume, 1f );
 				if ( handle is null || !handle.IsValid() ) return null;
 				handle.Position = position;
+				handle.OcclusionEnabled = muffled;
 				handle.Distance = metres * SoldierSettings.Metre;
 				handle.MinDistance = MathF.Max( metres * 0.05f, 1f ) * SoldierSettings.Metre;
 				return handle;
-			}, envelope, volume, handle => keeper?.Add( handle ) );
+			}, envelope, volume, handle => keeper?.Add( handle, round ) );
 		}
 		return held;
 	}
