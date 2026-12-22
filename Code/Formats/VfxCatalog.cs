@@ -80,7 +80,12 @@ namespace FoxEngine.Formats
 			{
 				var map = new Dictionary<ulong, PackagedFile>();
 				foreach ( var file in packages.WithExtension( "fmdl" ) )
-					if ( file.Path != null ) map.TryAdd( Hashing.HashFileNameWithExtension( file.Path ), file );
+				{
+					if ( file.Path == null ) continue;
+					map.TryAdd( Hashing.HashFileNameWithExtension( file.Path ), file );
+					// Ground Zeroes' effects have the older hash, of the path with its extension
+					map.TryAdd( Hashing.HashFileNameLegacy( file.Path, false ), file );
+				}
 				lock ( byName ) models ??= map;
 			}
 			return models.TryGetValue( hash, out var found ) ? found : null;
@@ -90,6 +95,7 @@ namespace FoxEngine.Formats
 		public static FtexSource FindTexture( FileIndex index, PackageIndex packages, string path )
 		{
 			if ( string.IsNullOrEmpty( path ) ) return null;
+			if ( ScrambledPath.TryRead( path, out var hash ) ) return index != null && index.TryGet( hash, out var scrambled ) ? TextureLibrary.FromArchive( scrambled ) : null;
 			if ( index != null && ( index.TryGet( path, out var location ) || index.TryGet( Hashing.HashFileNameWithExtension( path ), out location ) ) )
 				return TextureLibrary.FromArchive( location );
 			if ( packages != null && packages.TryGet( path, out var packaged ) ) return TextureLibrary.FromPackage( packaged );

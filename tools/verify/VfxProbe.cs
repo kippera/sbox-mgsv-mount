@@ -309,7 +309,7 @@ public static class VfxProbe
 	static float Median( List<float> sorted ) => sorted.Count == 0 ? 0 : sorted[sorted.Count / 2];
 
 	static bool TextureExists( FileIndex index, PackageIndex packages, string path ) =>
-		index.TryGet( path, out _ ) || packages.TryGet( path, out _ ) || index.TryGet( Hashing.HashFileNameWithExtension( path ), out _ );
+		VfxCatalog.FindTexture( index, packages, path ) != null;
 
 	/// <summary>Prints every node of <paramref name="file"/> with its properties and the links into it.</summary>
 	static void DumpNodes( string game, VfxFile file )

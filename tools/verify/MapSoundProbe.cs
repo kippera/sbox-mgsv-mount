@@ -1,0 +1,159 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Numerics;
+using FoxEngine.Formats;
+
+/// <summary>
+/// Part of MAP=1: a level's background sounds (every event in the banks, all of it read, decoded and heard where it
+/// should be) and its effects (every one there and playing). MAP_HEAR="x,y,z;..." lists what is heard at places (Fox metres).
+/// </summary>
+static class MapSoundProbe
+{
+	static string Env( string name ) => Environment.GetEnvironmentVariable( name ) is { Length: > 0 } value ? value : null;
+
+	static SoundLibrary library;
+
+	public static void Check( MapEntry map, FileIndex index, PackageIndex packages, FoxDataNames names, Action<bool, string> expect )
+	{
+		CheckSounds( map, index, packages, names, expect );
+		CheckEffects( map, index, packages, names, expect );
+	}
+
+	static void CheckSounds( MapEntry map, FileIndex index, PackageIndex packages, FoxDataNames names, Action<bool, string> expect )
+	{
+		var ambience = MapAmbience.Read( map, packages, names );
+		if ( ambience == null ) return;
+		library ??= SoundLibrary.Build( TppSounds.Sources( index ) );
+		var nodes = new WwiseNodes( library );
+		var events = ambience.Events().ToDictionary( e => e, e => AmbientEvent.Read( library, nodes, e ) );
+		expect( ambience.Problems.Count == 0 && ambience.Cells > 0 && ambience.Areas.Count > 0 && ambience.Sources.Count > 0 && ambience.Situation != null,
+			$"sounds: {ambience.Situation}, {ambience.Ground.Count( g => g != null )} kinds of ground on {ambience.Cells} cells, {ambience.Areas.Count} areas, {ambience.Sources.Count} sources at {ambience.Sources.Sum( s => s.Shapes.Count )} places; {string.Join( "; ", ambience.Problems )}" );
+		var none = events.Where( e => e.Value == null ).Select( e => e.Key ).ToList();
+		using var stream = File.OpenRead( Path.Combine( Program.GameDir( "gz" ), VoiceLines.Executable( true ) ) );
+		var books = new WwiseCodebooks( WwiseCodebooks.Find( stream, out _ ) );
+		var bad = new List<string>();
+		var wems = new HashSet<(uint, int)>();
+		long bytes = 0;
+		int packed = 0, made = 0;
+		var lengths = new Dictionary<uint, float>();
+		float Length( uint wem ) => lengths.TryGetValue( wem, out float seconds ) ? seconds : 1;
+		var random = new Random( 1 );
+		foreach ( var (name, ev) in events )
+			foreach ( var part in ev?.Parts ?? new List<AmbientPart>() )
+			{
+				if ( part.Target.Type == WwiseBank.RandomSequenceType && !part.Repeats ) Console.WriteLine( $"     {name}: {part.Target.Id} plays once ({part.Target.Rounds} rounds, continuous {part.Target.Continuous})" );
+				bool played = false;
+				if ( part.Target.Type == WwiseBank.SoundType && part.Target.Wem == 0 ) made++;
+				for ( int i = 0; i < 60; i++ )
+				{
+					var shots = part.Choose( nodes, random, Length, out _ );
+					if ( shots.Count == 0 && part.Target.Type != WwiseBank.SoundType && i == 59 && !played ) { bad.Add( $"{name}: {part.Target.Id} plays nothing" ); break; }
+					played |= shots.Count > 0;
+					foreach ( var shot in shots )
+					{
+						if ( !wems.Add( (shot.Wem, (int)shot.LowPass) ) ) continue;
+						string problem = "not in the archives";
+						var clip = library.ReadWem( shot.Wem ) is { } data ? WwiseAudio.Decode( data, name, books, 2, out problem ) : null;
+						if ( clip == null ) { bad.Add( $"{name}: {shot.Wem} doesn't decode: {problem}" ); continue; }
+						bytes += clip.Data.Length;
+						lengths[shot.Wem] = clip.Seconds;
+						if ( !clip.Pcm ) packed++;
+						if ( clip.Pcm && clip.Bits == 16 && shot.LowPass > 0 )
+						{
+							float Loud( byte[] pcm ) { double sum = 0; for ( int k = 0; k + 1 < pcm.Length; k += 2 ) sum += Math.Pow( BitConverter.ToInt16( pcm, k ), 2 ); return (float)Math.Sqrt( sum / Math.Max( pcm.Length / 2, 1 ) ); }
+							float was = Loud( clip.Data ), now = Loud( AmbientFilter.LowPass( clip.Data, clip.Channels, clip.Rate, shot.LowPass ) );
+							if ( !(now <= was * 1.02f) ) bad.Add( $"{name}: {shot.Wem} filtered got louder ({was} to {now})" );
+						}
+					}
+				}
+			}
+		expect( none.Count == 0 && bad.Count == 0, $"sounds: {events.Count} events, {wems.Count} recordings of {bytes / 1048576f:0.0} MB decoded, {packed} not plain, {made} made by Wwise left out; without: {string.Join( ", ", none )}; {string.Join( "; ", bad.Take( 6 ) )}" );
+
+		// What one hears: by the first checkpoint's cliffs, in the open middle, inside the boiler room
+		var values = new AmbientValues();
+		values.Set( MapAmbience.Rain, map.Lighting.Night ? 100 : 0 );
+		values.Set( MapAmbience.Wind, map.Lighting.Night ? 10 : 5 );
+		var places = new List<Vector3> { map.Start, new Vector3( -60, 30, 100 ), new Vector3( -136.5f, 24, -18 ) };
+		if ( Env( "MAP_HEAR" ) is { } more ) places.AddRange( more.Split( ';' ).Select( p => p.Split( ',' ).Select( float.Parse ).ToArray() ).Select( p => new Vector3( p[0], p[1], p[2] ) ) );
+		foreach ( var place in places )
+		{
+			var area = ambience.AreaAt( place );
+			var (first, second, share) = ambience.GroundAt( place );
+			values.Set( MapAmbience.Height, place.Y );
+			float ground = ambience.GroundInOut[first] * (1 - share) + ambience.GroundInOut[second] * share;
+			var heard = new List<(float, string)>();
+			void Hear( string name, float loud, float inOut, float metres )
+			{
+				if ( name == null || events[name] is not { } ev ) return;
+				values.Set( MapAmbience.InOut, inOut );
+				foreach ( var part in ev.Parts )
+				{
+					var (gain, _, dull) = values.Of( part.Chain );
+					if ( metres >= 0 ) gain *= part.Fading != null ? 1 + part.Fading.At( metres ) : 1;
+					var shot = part.Choose( nodes, random, Length, out _ ).FirstOrDefault();
+					if ( shot == null ) continue;
+					gain *= loud * values.Of( shot.Chain ).Gain;
+					if ( gain > 0.02f ) heard.Add( (gain, $"{name}/{shot.Wem} {gain:0.00}{( dull > 1 ? $" dull {dull:0}" : "" )}{( metres >= 0 ? $" at {metres:0} m" : "" )}" ) );
+				}
+			}
+			float inOut = area?.ObjectInOut ?? ground;
+			Hear( ambience.Situation, 1, inOut, -1 );
+			Hear( ambience.Ground[first], MathF.Sqrt( 1 - share ), inOut, -1 );
+			if ( share > 0 ) Hear( ambience.Ground[second], MathF.Sqrt( share ), inOut, -1 );
+			if ( area != null ) Hear( area.Event, 1, area.AmbientInOut, -1 );
+			foreach ( var source in ambience.Sources )
+			{
+				float metres = source.Shapes.Min( s => Vector3.Distance( s.Nearest( place ), place ) );
+				if ( metres < source.Range ) Hear( source.Event, 1, inOut, metres );
+			}
+			expect( heard.Count > 0, $"heard at {place} ({area?.Name ?? $"open, ground {first}/{second} {share:0.0}"}, in_out {inOut:0}): {string.Join( ", ", heard.OrderByDescending( h => h.Item1 ).Take( 14 ).Select( h => h.Item2 ) )}" );
+		}
+	}
+
+	static void Describe( FileIndex index, PackageIndex packages, string of, string texture )
+	{
+		var dds = new TextureLibrary( index, packages ).ToDds( VfxCatalog.FindTexture( index, packages, texture ), 1024, out _ );
+		var rgba = DdsDecoder.Decode( dds, out int width, out int height );
+		string Channel( int c ) { double sum = 0; int most = 0; for ( int i = c; i < rgba.Length; i += 4 ) { sum += rgba[i]; most = Math.Max( most, rgba[i] ); } return $"{sum * 4 / rgba.Length:0}/{most}"; }
+		Console.WriteLine( $"     {of} texture {width}x{height}: mean/most r {Channel( 0 )} g {Channel( 1 )} b {Channel( 2 )} a {Channel( 3 )}" );
+		if ( Env( "FMDL_OUT" ) is { } folder ) File.WriteAllBytes( Path.Combine( folder, $"{of}_{width}x{height}_{texture.GetHashCode():x}.rgba" ), rgba );
+	}
+
+	static void CheckEffects( MapEntry map, FileIndex index, PackageIndex packages, FoxDataNames names, Action<bool, string> expect )
+	{
+		var effects = MapEffects.Read( map, packages, names );
+		if ( effects == null ) return;
+		var catalog = new VfxCatalog( packages );
+		var wrong = new List<string>( effects.Problems );
+		var kinds = effects.Placed.GroupBy( e => e.Name ).ToDictionary( g => g.Key, g => g.Count() );
+		foreach ( var extra in new[] { effects.Rain, effects.Splash, effects.Spray } ) if ( extra != null ) kinds.TryAdd( extra, 0 );
+		foreach ( var name in kinds.Keys )
+		{
+			try
+			{
+				if ( catalog.Load( name ) is not { } effect ) { wrong.Add( $"no {name}" ); continue; }
+				if ( effect.Sounds.Count > 0 ) Console.WriteLine( $"     {name}: {effect.Seconds:0.0} s, sounds {string.Join( ", ", effect.Sounds.Select( s => $"{s.Event}{( library.HasEvent( WwiseBank.Fnv1Lower( s.Event ?? "" ) ) ? "" : " (none)" )} (to end: {s.StopEvent})" ) )}" );
+				if ( Env( "MAP_FX" ) != null )
+					foreach ( var shape in effect.Shapes )
+					{
+						Console.WriteLine( $"     {name}: {shape} {shape.Material?.Type} add {shape.Material?.Additive} lit {shape.Material?.Lit} normal {shape.Material?.NormalMap} {shape.Columns}x{shape.Rows} {shape.CellMode} {shape.Note}" );
+						if ( shape.Material?.Texture is { } used && VfxCatalog.FindTexture( index, packages, used ) != null ) Describe( index, packages, name, used );
+					}
+				foreach ( var shape in effect.Shapes )
+					if ( shape.Kind is VfxShapeKind.Sprite or VfxShapeKind.Plane && VfxCatalog.FindTexture( index, packages, shape.Material?.Texture ) == null ) wrong.Add( $"{name}: a texture is missing" );
+			}
+			catch ( InvalidDataException e ) { wrong.Add( $"{name}: {e.Message}" ); }
+		}
+		expect( wrong.Count == 0 && effects.Placed.Count > 0, $"effects: {effects.Placed.Count} of {kinds.Count( k => k.Value > 0 )} kinds, {effects.Placed.Count( e => e.Glare )} glares: {string.Join( ", ", kinds.OrderByDescending( k => k.Value ).Select( k => $"{k.Key} {k.Value}" ) )}; {string.Join( "; ", wrong.Take( 5 ) )}" );
+		if ( effects.Rain == null ) { expect( !map.Lighting.Night, "no rain" ); return; }
+		var layers = RainLayer.From( catalog.Load( effects.Rain ) );
+		foreach ( var texture in layers.Select( l => l.Shape.Material.Texture ).Distinct() )
+		{
+			Describe( index, packages, "rain", texture );
+		}
+		foreach ( var l in layers ) Console.WriteLine( $"     rain: {l.Count} streaks {l.SizeFrom}-{l.SizeTo} m, box {l.Half} at {l.Centre}, {l.SpeedFrom.Y:0} to {l.SpeedTo.Y:0} m/s, {l.Shape.Columns}x{l.Shape.Rows} cells" );
+		expect( layers.Count == 6 && layers.All( l => l.Count > 0 && l.SpeedTo.Y < 0 && l.SizeFrom.X > 0 ), $"rain of {layers.Sum( l => l.Count )} streaks in {layers.Count} layers" );
+	}
+}

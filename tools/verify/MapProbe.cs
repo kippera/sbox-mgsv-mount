@@ -165,6 +165,7 @@ static class MapProbe
 		CheckSearchlights( packages, map, placements, loaded, Expect );
 		failures += CheckGround( game, map, packages, placements, textures, loaded, out var patches, out var surroundings );
 		Console.WriteLine( $"     read and checked in {timer.ElapsedMilliseconds} ms" );
+		MapSoundProbe.Check( map, current, packages, strings, Expect );
 		if ( Env( "FMDL_OUT" ) is { } folder ) Draw( Path.Combine( folder, $"map_{map.Id}.ppm" ), map.Lighting, placements, loaded, patches, surroundings );
 		return failures;
 	}

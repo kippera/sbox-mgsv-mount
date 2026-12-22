@@ -37,6 +37,9 @@ public sealed class MgsvMapSoldiers : Component
 	/// <summary>Night: soldiers see less.</summary>
 	[Property] public bool Night { get; set; }
 
+	/// <summary>Rain: soldiers hear less, unless mgsv_ai_weather already says otherwise.</summary>
+	[Property] public bool Rainy { get; set; }
+
 	/// <summary>Who stands where, as JSON.</summary>
 	[Property, Hide] public string Posts { get; set; }
 
@@ -46,13 +49,15 @@ public sealed class MgsvMapSoldiers : Component
 	List<Post> posts;
 	TimeUntil next, patience = 8f;
 	int sent = -1;
-	bool started, wasNight, building, warned;
+	string wasWeather;
+	bool started, wasNight, setWeather, building, warned;
 
-	internal void Set( string mount, BBox paths, bool night, List<MapSoldier> soldiers )
+	internal void Set( string mount, BBox paths, bool night, bool rainy, List<MapSoldier> soldiers )
 	{
 		Mount = mount;
 		Paths = paths;
 		Night = night;
+		Rainy = rainy;
 		static Vector3 At( System.Numerics.Vector3 v ) => new( v.X, v.Y, v.Z );
 		Posts = Json.Serialize( soldiers.Select( s => new Post
 		{
@@ -80,6 +85,12 @@ public sealed class MgsvMapSoldiers : Component
 		patience = 8f;
 		wasNight = SoldierSettings.Night;
 		SoldierSettings.Night = Night;
+		if ( Rainy && SoldierSettings.HearingWeather == "normal" && SoldierSettings.SightWeather is null )
+		{
+			wasWeather = SoldierSettings.Weather;
+			SoldierSettings.Weather = "rain";
+			setWeather = true;
+		}
 	}
 
 	protected override void OnDestroy()
@@ -87,6 +98,7 @@ public sealed class MgsvMapSoldiers : Component
 		// Not when the scene was only being made
 		if ( !started ) return;
 		SoldierSettings.Night = wasNight;
+		if ( setWeather ) SoldierSettings.Weather = wasWeather;
 		if ( Networking.IsHost ) Remove();
 	}
 

@@ -52,6 +52,13 @@ namespace FoxEngine.Formats
 		/// <summary>The folder of the ground's textures: "name/sourceimages/name_bsm.ftex" for each material.</summary>
 		public string GroundFolder;
 
+		/// <summary>The DataSets that place its sounds and its effects, as (package, file); the grid of what its open ground sounds like (.adm).</summary>
+		public (string Package, string File)[] SoundSets = Array.Empty<(string, string)>(), EffectSets = Array.Empty<(string, string)>();
+		public string SoundGrid;
+
+		/// <summary>It rains there at that hour.</summary>
+		public bool Rainy;
+
 		public MapLighting Lighting;
 
 		/// <summary>Models left out, as something of s&amp;box's stands in for them (path beginnings).</summary>
@@ -94,6 +101,11 @@ namespace FoxEngine.Formats
 			} ),
 		};
 
+		const string Common = "/Assets/tpp/pack/location/gntn/pack_common/gntn_common.fpkd", Block = "/Assets/tpp/level/location/gntn/block_common/";
+
+		static (string, string) Mission( string mission, string area, string set )
+			=> ($"/Assets/tpp/pack/mission/extra/{mission}/{area}.fpkd", $"/Assets/tpp/level/mission/extra/{mission}/{mission}_{set}.fox2");
+
 		static MapEntry CampOmega( string id, string title, string mission, string area, string routes, string routeSet, MapLighting lighting ) => new MapEntry
 		{
 			Id = id, Title = title, Location = "gntn", GroundFolder = "/Assets/tpp/common_source/fmtr/terrain/guantanamo",
@@ -106,6 +118,10 @@ namespace FoxEngine.Formats
 				$"/Assets/tpp/level/mission/extra/{mission}/{routes}.fox2",
 				$"/Assets/tpp/level/mission/extra/{mission}/{mission}_vehicle_locator_gntn.fox2",
 			}, file => ($"/Assets/tpp/pack/mission/extra/{mission}/{area}.fpkd", file) ),
+			SoundSets = new[] { (Common, $"{Block}gntn_common_sound_se.fox2"), Mission( mission, area, "sound_se" ) },
+			EffectSets = new[] { (Common, $"{Block}gntn_common_effect.fox2"), Mission( mission, area, "effect" ) },
+			Rainy = lighting.Night,
+			SoundGrid = "/Assets/tpp/sound/ambient/gntn/gntn.adm",
 			Routes = $"/tpp/convert/pack/mission/extra/{mission}/#steam/{area}.frt", RouteSet = routeSet,
 			// The first checkpoint of Ground Zeroes' main mission, on the cliffs
 			Start = new System.Numerics.Vector3( -218.99f, 38.64f, 297.92f ), StartYaw = 133,

@@ -163,6 +163,37 @@ Vehicles, guns and searchlights (each checked by the probe):
   sweeps, each with its time. One names a route that isn't in the file. Five soldiers do so at midnight, none by day.
 - Seated at the anti-aircraft gun: the clip `*nad_s_sit_idl` in both games. For a searchlight no clip was found.
 
+## Background sound **[C]** unless marked
+
+- **Where:** `gntn_common_sound_se.fox2` in the common package and `{mission}_sound_se.fox2` in the mission's area package.
+  `TppSoundWorld`: `situationEvent` always plays (the whole level's wind and rain); `ambientParameter` lists up to 8 kinds of
+  ground, each an event and a value. `SoundAreaGroup`: a priority, an event, two values, and members with box shapes (full
+  sizes in the scale). `SoundSource`: an event, shapes (points or boxes), `playRange`. Empty events are played by the game's code (sirens).
+- **`.adm`**: "ADML", s16 cell (8 m), s16 across, down (129), s16 x, z of the first (-512), s16 0, then a u16 a cell, rows along x:
+  bits 0-2 a kind, 3-5 another, 6-9 how much of the other of 15 (**[I]**: the blend is smoother over the map that way round).
+- **What drives it:** the game parameter `in_out`, 0 deep inside to 25 outdoors. The ground's sounds always play and are muffled by the
+  area's value (`objectRtpcValue`); the area's own event gets `ambientRtpcValue`. Others: `rain_volume` 0-100, `wind_volume`,
+  `height` (the player's, metres), `wind_direction`, `ambient_volume` (1). Five are known by hash only (`AmbientValues`).
+- **Wwise bank version 88**, all little-endian. A sound: u32 plugin, u32 stream type, u32 wem, 12 bytes, u8; plugins ending in 2 make the
+  sound themselves (0x650002 a pause, 0x770002 wind), their settings being object type 19 with the wem's number. Then the common part:
+  u8, u8 effects (then u8 + 7 each), u32 bus, u32 parent, 2 bytes; a list of properties (u8 count, ids, 32-bit values: 0 dB, 2 cents,
+  3 low-pass, 7 loops with 0 for ever); a list of ranges (ids, then pairs); u8 positioned: u8, u8 3D, else u8; 3D: u32 kind, u32 attenuation,
+  u8, then kind 0: 10 bytes, u32 n x 16, u32 n x 16, other kinds u8; 3 bytes, u8 (then 16); 13 bytes; u32 state groups (u32, u8, u16 n x 8);
+  u16 curves (u32 parameter, u32 what it sets, u32 id, u8 scaling, u16 n x (f32, f32, u32 shape)); u32. Scaling 2 means gain = 1 + value.
+  A random or sequence container goes on: u16 rounds, 4 bytes, f32 ms between and its range, u16, u8 how (3 after the end, 5 from the start),
+  u8, u8 sequence, 3 bytes, u8 continuous, u8, children. Attenuation (type 14): u8 cone (then 20 bytes), 5 x s8 which curve (first: volume),
+  u8 curves (u8 scaling, u16 n, points). `WwiseNodes` reads all this.
+
+## Effects and rain **[C]** unless marked
+
+- `FxLocatorData` in `gntn_common_effect.fox2` (103) and `{mission}_effect.fox2` (232 by night) place looping effects. Those in
+  `/rain/` belong to the rain, those in `/flare/` to the lamps **[I]**.
+- `TppWeatherRainData` names the falling rain and the spray, `TppFloorRainSplashData` the splash. The rain effect has six layers of
+  100 streaks: `FxCameraFollowVectorNode` gives the box's place before the camera, `Unnamed_6120291d1c21` half its size (each streak comes
+  back at the other side), then speed (40-50 m/s down) and size. Its texture is a map of slopes, not a picture: the game bends the
+  background by it; here the slope is how clear the streak is. `WindParameter` has the wind (8.2, 0, 5.7 m/s).
+- `TppRainFilter` (wet surfaces) and `TppWaterDropsOnCameraLens` are not used. Traps stop rain and thunder under tarps; here a look upwards does.
+
 ## The s&box side
 
 - `context.Add( ResourceType.Scene, "maps/<id>", loader )` with a `SceneLoader<T>` puts a map on the menu's list by its `Title`.

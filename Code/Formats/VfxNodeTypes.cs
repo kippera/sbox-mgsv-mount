@@ -38,11 +38,17 @@ namespace FoxEngine.Formats
 
 		public VfxNodeRole Role;
 
+		/// <summary>
+		/// The properties a version 0 file (Ground Zeroes') stores, in its order: index in <see cref="Layout"/> and element
+		/// size there. Null when it stores them all as <see cref="Layout"/> says.
+		/// </summary>
+		public (int Property, int Size)[] Older;
+
 		public override string ToString() => Name;
 	}
 
 	/// <summary>
-	/// The node classes found in Metal Gear Survive's and The Phantom Pain's .vfx files and their property layouts. The
+	/// The node classes found in the games' .vfx files and their property layouts. The
 	/// files store no layout and no property names: each property is a count byte followed by that many values of a fixed
 	/// size per class. The sizes below were worked out from the data alone (every file of both games parses to its end
 	/// with them, see docs/SURVIVE_EFFECTS.md); the names are the classes' own, found by matching their StrCode64 hashes.
@@ -84,7 +90,53 @@ namespace FoxEngine.Formats
 				byHash[hash] = type;
 				byName[name] = type;
 			}
+			foreach ( var (name, order) in OlderTable )
+			{
+				var type = byName[name];
+				var older = new List<(int, int)>();
+				if ( order.StartsWith( "-", StringComparison.Ordinal ) )
+				{
+					var missing = Array.ConvertAll( order.Substring( 1 ).Split( ',' ), int.Parse );
+					for ( int i = 0; i < type.Layout.Length; i++ )
+						if ( Array.IndexOf( missing, i ) < 0 ) older.Add( (i, type.Layout[i]) );
+				}
+				else
+					foreach ( var part in order.Split( ',' ) )
+					{
+						var pair = part.Split( ':' );
+						int property = int.Parse( pair[0] );
+						older.Add( (property, pair.Length > 1 ? int.Parse( pair[1] ) : type.Layout[property]) );
+					}
+				type.Older = older.ToArray();
+			}
 		}
+
+		/// <summary>
+		/// How version 0 files (all of Ground Zeroes') differ: "-6" lacks property 6; "1,2,0:1" stores 1, 2 and 0 in that
+		/// order, 0 as one byte. Worked out by lining up the 279 effects both games have; where neighbours of one size are
+		/// always equal, which of them is missing is a guess. FxBulletLineProgramEffectNode differs too (5 effects, not worked out).
+		/// </summary>
+		static readonly (string, string)[] OlderTable =
+		{
+			( "FxModuleGraph", "-6" ),
+			( "FxInfinityLifeNode", "-0" ),
+			( "FxIntervalProbabilityEmitNode", "-2" ),
+			( "FxNumLodEmitNode", "-6" ),
+			( "FxCompositionVectorNode", "1,2,3,4,0" ),
+			( "FxDragTimeVectorNode", "0,1:1,2" ),
+			( "FxUVAnimeIntervalVectorNode", "-4,5" ),
+			( "FxPoolVectorNode", "-1" ),
+			( "FxReceiveVectorNode", "-8" ),
+			( "FxSpotLightShapeNode", "-6,10" ),
+			( "FxSoundCallProgramEffectNode", "-0,7,9" ),
+			( "TppCameraShakeProgramEffectNode", "-3" ),
+			( "TppLensFlareProgramEffectNode", "-2" ),
+			( "TppLightProbeProgramEffectNode", "-1,2,9" ),
+			( "Unnamed_f4f176d36f96", "-1" ),
+			( "Unnamed_240246d32803", "1,2,3,4,0" ),
+			( "FxScrollAnimationMaterialNode", "-6,7,8,9,11,12" ),
+			( "TppLiquidMaterial2Node", "-4,6,7,11,13,14,17,18,19,20,22" ),
+		};
 
 		// (hash, name, element sizes with "s" for a string)
 		static readonly (ulong, string, string)[] Table =
@@ -168,11 +220,15 @@ namespace FoxEngine.Formats
 			( 0x244cd42b24a3, "TppLensFlareShapeNode", "16,4,4,1,8,s,1,16,16,8,1,4" ),
 			( 0x1349fdee048d, "TppLightProbeProgramEffectNode", "16,4,1,4,4,4,4,4,4,1,4,4,4" ),
 			( 0x10c82e60bf85, "TppLiquidMaterial2Node", "4,4,4,4,8,4,s,1,4,1,4,4,4,4,4,4,4,4,4,4,4,4,4,1,4,4,4,4,1,1,s,4" ),
+			// These three only Ground Zeroes has: an older liquid, a smoke, and what its windows break into
+			( 0x6e140f8a4aa5, "TppLiquidMaterialNode", "16,4,4,4,4,4,4,4,4,4,1,1,1,4,4,4,4,4,4,1,s" ),
+			( 0x1dd3880501ec, "Unnamed_1dd3880501ec", "4,16,4,4,4,16,4,1,4,s" ),
+			( 0x82d37eddb6be, "Unnamed_82d37eddb6be", "1,1,1,8,4,s,s,s" ),
 			( 0x1b666a7d5efa, "TppRainMaterialNode", "1,16,1,4,s,1,16,16,s,1,4,4,4" ),
 			( 0x0e034b0843a9, "TppScatteringMaterialNode", "4,4,4,1,4,s" ),
 			( 0xadf72425439a, "TppSmokeMaterialNode", "4,4,4,4,8,1,4,1,4,s" ),
 			( 0xc45fcd162397, "TppSpecularLightInfluenceMaterialNode", "4,4,4,4,4,s,1,4,4,1,4,s" ),
-			( 0xfa23bd2fd379, "TppWeatherScrollAnimationMaterialNode", "12,1,1,4,4,s,4,4,4" ),
+			( 0xfa23bd2fd379, "TppWeatherScrollAnimationMaterialNode", "4,4,4,4,4,4,4,4,4,4,s,4,4,4,s,4,4,4" ),
 			( 0x1a6d8b82f4f5, "Unnamed_1a6d8b82f4f5", "16,1,s,4" ),
 			( 0x1fc548590023, "Unnamed_1fc548590023", "1,1,1,1,16,16,16,16,s" ),
 			( 0x240246d32803, "Unnamed_240246d32803", "4,1,1,1,1" ),

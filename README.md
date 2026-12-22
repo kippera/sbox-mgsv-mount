@@ -117,13 +117,14 @@ What the features above are built on:
 | `.fox2` (levels) | What stands where | ❌ | ❔ | Camp Omega: models, arrays of models, lamps, tents, doors, soldiers and vehicles, the ground's tiles and materials, the sea (`MapPlacements`, probe `MAP=1`). Decals aren't drawn yet. |
 | `.htre` / `.tre2` | Ground | ❌ | ❔ | Heights, weights and materials of Camp Omega's 25 tiles and the coarse ground round them (`TerrainFile`). The Phantom Pain's have the same layout. |
 | `.geom` | Collision | ❌ | ❔ | Both meshes of every model on Camp Omega (`GeomFile`). The level's invisible walls are left out. |
+| `.adm` | Ground's sounds | ❌ | ❔ | A grid of which ground sounds how (`MapAmbience`). |
 | `.grxla` | Light list | ❌ | ❔ | Camp Omega's point and spot lights (`LightArrayFile`), used by the night map. |
 | `.frt` | Soldiers' routes | ❌ | ❔ | Camp Omega's: points, stops, how long and which way he faces, where he runs (`RouteFile`). Ground Zeroes' layout only; and the searchlights he works; what else he does at a stop is left out. |
 | `.fdes` | Pieces a thing falls into | ❌ | ❔ | The wooden guard tower's 41 pieces and where each sits (`FragmentFile`). |
 | `.lba`, `.obr`, `.frt` | Placed fixtures, plants, routes | ❌ | ❌ | Worked out in `docs/STAGE4_MAPS_RESEARCH.md`, not read yet. |
 | `.veh` / `.vdp` | Vehicle setup | ❔ | ❌ | TPP: the 10 vehicle bodies' `.veh` (wheels, suspension, grip, drive split, torque curve) and `.ph` (mass, centre of mass, body boxes) are read (`VehicleCatalog`, probe `VEHICLES=1`); `.vdp` is not. |
-| `.vfx` | Particle effect | ❔ | ❌ | Survive only. Every effect parses offline (Survive 1068, TPP 1217) and plays headless; 13 are drawn on Survive's creatures with s&box particles. See "Particle effects" and `docs/SURVIVE_EFFECTS.md`. |
-| `.sbp` / `.wem` / `.bnk` | Sound | ⚠️ | ⚠️ | MGSV: TPP's v88 banks: the soldiers' voice banks, their animations' sound events and the effects' sounds (84 packages indexed); Ground Zeroes' (also v88, 37 packages) for its doors and switches. Survive: its creature banks (v118, 147 of its 227 packages: the rest are voice, music and stubs), read a slice at a time; PCM, IMA ADPCM and Vorbis decoded (offline: all 492 sounds its creatures' clips can play). See "Creature sounds". |
+| `.vfx` | Particle effect | ❔ | ❔ | Every effect parses offline (Survive 1068, TPP 1217; Ground Zeroes 441 of 447) and plays headless; 13 are drawn on Survive's creatures with s&box particles. See "Particle effects" and `docs/SURVIVE_EFFECTS.md`. |
+| `.sbp` / `.wem` / `.bnk` | Sound | ⚠️ | ⚠️ | MGSV: TPP's v88 banks: the soldiers' voice banks, their animations' sound events and the effects' sounds (84 packages indexed); Ground Zeroes' (also v88, 37 packages) for its doors, switches and background sound. Survive: its creature banks (v118, 147 of its 227 packages: the rest are voice, music and stubs), read a slice at a time; PCM, IMA ADPCM and Vorbis decoded (offline: all 492 sounds its creatures' clips can play). See "Creature sounds". |
 
 In s&box a mount is indexed the first time something uses it: expand the game under **Games** on the spawn menu's
 Props page, or pick it on the menu's maps page. The log (`logs/sbox.log`) then shows `MGSV TPP mount: …` /
@@ -916,11 +917,11 @@ Stage 4, started 2026-12-22. First seen in s&box that day with one ground tile o
 heaped at the map's middle (positions read as zero, see the research notes); fixed since. Then with things breaking without
 effects, the gate silent until it had shut and no soldiers. Since then seen working there: the soldiers appear, the lamps are on
 at night, locks can be picked and soldiers open doors. Checked offline only: effects and pieces of what breaks, the gate's sound,
-the power switch, the vehicles, the guns and the searchlights. See `docs/STAGE4_MAPS_RESEARCH.md`.
+the power switch, the vehicles, the guns, the searchlights, the background sound, the placed effects and the rain. See `docs/STAGE4_MAPS_RESEARCH.md`.
 
 - **Camp Omega** (`mount://mgsvgz/maps/camp_omega.scene`) is on the maps page under Ground Zeroes: the whole camp at once,
   at two in the afternoon under cloud. You start on the cliffs where the main mission does.
-- **Camp Omega (Night)** (`maps/camp_omega_night.scene`): the same camp at midnight, the main mission's hour, without its
+- **Camp Omega (Night)** (`maps/camp_omega_night.scene`): the same camp at midnight, the main mission's hour, in its
   rain. The lamps burn, and the level's own light list (`LightArrayFile`, 346 lights, 130 of them with shadows) lights the
   camp. How a lumen compares to s&box's units is a guess: `mgsv_map_lamps 2` doubles the lamps while you play, 0 turns
   their light off. The afternoon's cloud picture stands in for the game's moving night cloud.
@@ -939,7 +940,7 @@ the power switch, the vehicles, the guns and the searchlights. See `docs/STAGE4_
   as smoking wrecks; wooden boxes break from explosions or a vehicle; the five wooden guard towers fall apart into the
   game's 41 pieces from explosions, taking the searchlight on top with them. How far the blasts reach (5 to 9 m) is ours:
   the files only name them. The effects are The Phantom Pain's, which the Ground Zeroes mount therefore
-  loads first; without it things break without one (Ground Zeroes' own `.vfx` have another layout). Splinters, glass and
+  loads first; without it things break without one. Splinters, glass and
   dents flying off boxes, lamps and drums are part of the effect; only the towers have pieces of their own.
 - **The power switch**: press Use on the generator's switch to turn 28 lamps, and by night their 39 lights, off and on.
 - **Doors** (`MapDoor`, `MgsvMapDoor`): all 40 of the game's, with its locks. Use opens a door away from you, or shuts it.
@@ -968,11 +969,22 @@ the power switch, the vehicles, the guns and the searchlights. See `docs/STAGE4_
   seen by the soldier behind it, by the game's distances and angles, and by the others as by day. Something noticed, he
   turns it there; on alert he keeps it on you. Shoot the lamp or its soldier to be rid of it. No clip of a soldier
   working one was found, so he only stands behind it. The other seven stay dark, and players can't use them.
+- **Background sound** (`MapAmbience`, `AmbientEvent`, `WwiseNodes`, `MgsvMapAmbience`): the level's wind and sea, by night its rain,
+  the ground one stands on (mud, concrete, tents, by the game's 8 m grid), the 48 indoor areas, and what hums, drips and flaps at
+  121 places by day and 218 by night, from Ground Zeroes' banks with their volumes, pitches, distances and pauses. Indoors the
+  outside grows quieter and duller. How the wind changes is ours; 13 layers of wind noise that Wwise makes itself, lightning
+  and echoes are left out. `mgsv_map_ambience` sets how loud (0 none, saved).
+- **Effects and rain** (`MapEffects`, `RainLayer`, `MgsvMapEffects`): the camp's own, from Ground Zeroes: smoke and splashing water by
+  day, and by night water running off roofs, sparks and the glare of lamps, which goes out with the lamp. The nearest 24 within
+  40 m play. The night's rain is the game's 600 streaks in six boxes ahead of the camera, with its splashes and spray; it falls only
+  where nothing is overhead (looked for every half metre). How clear a streak is is ours: `mgsv_map_rain` sets it (0 none), and
+  `mgsv_map_effects 0` turns the placed effects off (both saved). In it soldiers hear and see as with `mgsv_ai_weather rain`.
+  Left out: haze hundreds of metres wide, wet surfaces and drops on the lens.
 - In a session the host decides what breaks, which doors are open and what the soldiers do; `MgsvMapState` tells everyone, also those who join later. Loose pieces
   fall on each machine by itself and go after about 12 seconds.
 - **Sun, sky, haze and sea** (`MapScene`, `MgsvMapEnvironment`): the sun where it stood at that hour, the game's cloud
   picture, its haze, and the engine's sea at the game's height. The overall brightness is picked by hand.
-- **Missing so far:** barricades, cones and signs, the camp's background sound and effects, rain,
+- **Missing so far:** barricades, cones and signs, lightning, wet surfaces,
   decals, grass and bushes, and the invisible walls: you can leave the camp and walk off the edge.
 
 ### Metal Gear Survive
@@ -1564,7 +1576,7 @@ backup exists, so mods don't leak into the mount. See `docs/STAGE0_RESEARCH.md`.
    - what breaks, and the power switch (built);
    - its doors, and soldiers (with a console switch) on the game's routes (built);
    - its vehicles, anti-aircraft guns and searchlights (built);
-   - its background sound and effects;
+   - its background sound, effects and rain (built);
    - its other hours, then the short Mother Base scene (`ombs`).
 5. Weapons (see `docs/STAGE5_WEAPONS_RESEARCH.md`):
    - 5a: assembled weapon models with points and paints (built);

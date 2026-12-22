@@ -40,7 +40,7 @@ internal static class MgsvMapSounds
 	}
 
 	/// <summary>The indexed banks, or null while they load (the load starts here) or when they can't.</summary>
-	static CreatureSoundLoader.Bank BankFor( FoxMount mount )
+	internal static CreatureSoundLoader.Bank BankFor( FoxMount mount )
 	{
 		if ( mount is null || !mount.IsMounted || mount.Files is null ) return null;
 		if ( !mount.GroundZeroes ) return TppSoundLoader.BankFor( mount );

@@ -388,7 +388,7 @@ namespace FoxEngine.Formats
 		}
 
 		/// <summary>An entity's place in the world as a matrix for row vectors: scale, turn, move, then the parent's.</summary>
-		static Matrix4x4 World( FoxDataEntity entity, int depth = 0 )
+		internal static Matrix4x4 World( FoxDataEntity entity, int depth = 0 )
 		{
 			var matrix = Matrix4x4.Identity;
 			if ( entity.GetEntity( "transform" ) is { } t )

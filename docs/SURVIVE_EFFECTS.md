@@ -29,7 +29,7 @@ Little-endian.
 | Offset | Size | |
 | --- | --- | --- |
 | 0 | 3 | "vfx" |
-| 3 | u16 | version (2) |
+| 3 | u16 | version (2; Ground Zeroes 0) |
 | 5 | u16 | node count |
 | 7 | u16 | edge count |
 | 9 | u16 | variation count |
@@ -47,6 +47,13 @@ Little-endian.
   from-port, to-port type, to-port (a byte each; the port types are always 2). An edge feeds the to-node's input
   `to-port`.
 - **Variation**: u32 name hash, u32 pair count, pairs of u16 (not interpreted).
+
+**Version 0** (Ground Zeroes) is the same but that 18 classes lack some properties or have them in another order
+(`VfxNodeTypes.OlderTable`; the reader puts them where version 2 has them) and three classes are its own. 441 of its 447
+effects read to the last byte; the other 6 (five bullet lines, one cigarette) don't yet, so `VFX=1 GAME=gz` fails on them. Its
+texture paths are scrambled: `/as/<22 characters><filler>.ftex` is base64 (a vertical tab for A, a tab for K, `-` for 63, `_`
+for 62) of the archive's 64-bit hash, then the older 48-bit hash of the whole path (`ScrambledPath`). Models are named by that older
+hash too. All 140 named textures and 15 models are found that way. Form variations (.fv2) hold such paths as well.
 
 Node 0 is normally the `FxModuleGraph`; its inputs are the effect's shapes and program effects.
 

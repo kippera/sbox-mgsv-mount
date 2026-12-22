@@ -61,7 +61,10 @@ internal sealed class MapScene( MapEntry map ) : SceneLoader<FoxMount>
 		float low = world.SeaLevel is { } shore ? shore * FmdlCoordinates.Scale : land.Mins.z;
 		root.Scene.NavMesh.CustomBounds = true;
 		root.Scene.NavMesh.Bounds = new BBox( land.Mins.WithZ( low - 40 ), land.Maxs.WithZ( land.Maxs.z + 1200 ) );
-		if ( world.Soldiers.Count > 0 ) environment.GameObject.AddComponent<MgsvMapSoldiers>().Set( Host.Ident, root.Scene.NavMesh.Bounds, map.Lighting.Night, world.Soldiers );
+		if ( world.Soldiers.Count > 0 ) environment.GameObject.AddComponent<MgsvMapSoldiers>().Set( Host.Ident, root.Scene.NavMesh.Bounds, map.Lighting.Night, map.Rainy, world.Soldiers );
+
+		if ( map.SoundSets.Length > 0 ) environment.GameObject.AddComponent<MgsvMapAmbience>().Rainy = map.Rainy;
+		if ( map.EffectSets.Length > 0 ) environment.GameObject.AddComponent<MgsvMapEffects>();
 
 		if ( world.Vehicles.Count > 0 ) environment.GameObject.AddComponent<MgsvMapVehicles>().Set( world.Vehicles );
 

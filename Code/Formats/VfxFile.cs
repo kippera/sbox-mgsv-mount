@@ -118,7 +118,7 @@ namespace FoxEngine.Formats
 	/// <summary>
 	/// A Fox Engine particle effect (.vfx): a graph of nodes. Little-endian:
 	/// <list type="bullet">
-	/// <item>"vfx", u16 version (2), u16 node count, u16 edge count, u16 variation count, u32 (unknown), then:</item>
+	/// <item>"vfx", u16 version (2; Ground Zeroes' are 0, see <see cref="VfxNodeType.Older"/>), u16 node count, u16 edge count, u16 variation count, u32 (unknown), then:</item>
 	/// <item>each node: u64 class hash (low 48 bits of the class name's StrCode64), then its properties in the class's
 	/// fixed order, each a u8 count and that many values of the class's size for it; a string is u16 length, the bytes and
 	/// a 0 (see <see cref="VfxNodeTypes"/>)</item>
@@ -162,10 +162,14 @@ namespace FoxEngine.Formats
 					var type = VfxNodeTypes.Find( hash & 0xFFFFFFFFFFFFUL );
 					if ( type == null ) throw new InvalidDataException( $"node {i}: unknown class 0x{hash:x12} at 0x{o - 8:x}" );
 					var node = new VfxNode { Index = i, TypeHash = hash, Type = type, Properties = new VfxProperty[type.Layout.Length] };
-					for ( int p = 0; p < type.Layout.Length; p++ )
+					var older = file.Version == 0 ? type.Older : null;
+					if ( older != null )
+						for ( int p = 0; p < type.Layout.Length; p++ ) node.Properties[p] = new VfxProperty { ElementSize = type.Layout[p] };
+					for ( int k0 = 0; k0 < ( older?.Length ?? type.Layout.Length ); k0++ )
 					{
+						int p = older != null ? older[k0].Property : k0;
 						int count = data[o++];
-						int size = type.Layout[p];
+						int size = older != null ? older[k0].Size : type.Layout[p];
 						var property = new VfxProperty { ElementSize = size };
 						if ( size == 0 )
 						{

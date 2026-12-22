@@ -344,7 +344,15 @@ namespace FoxEngine.Formats
 			}
 		}
 
-		static VfxMaterial BuildMaterial( VfxNode node )
+		VfxMaterial BuildMaterial( VfxNode node )
+		{
+			var m = Material( node );
+			// Ground Zeroes' play all over a level by night: water and smoke of their own brightness would glow in the dark
+			if ( File.Version == 0 && !m.Additive && ( m.NormalMap || node.TypeName is "FxDynamicLuminanceMaterialNode" or "FxScrollAnimationMaterialNode" ) ) m.Lit = true;
+			return m;
+		}
+
+		static VfxMaterial Material( VfxNode node )
 		{
 			var m = new VfxMaterial { Type = node.TypeName };
 			foreach ( var s in node.AllStrings() )
@@ -359,6 +367,7 @@ namespace FoxEngine.Formats
 					m.AnimationRate = node.Float( 12 );
 					break;
 				case "TppLiquidMaterial2Node":
+				case "TppLiquidMaterialNode":
 					m.NormalMap = true;
 					break;
 				case "FxDistortionMaterialNode":
@@ -367,6 +376,8 @@ namespace FoxEngine.Formats
 				case "FxLightInfluenceMaterialNode":
 				case "TppSpecularLightInfluenceMaterialNode":
 				case "TppSmokeMaterialNode":
+				case "Unnamed_1dd3880501ec":
+				case "TppRainMaterialNode":
 					m.Lit = true;
 					break;
 			}
