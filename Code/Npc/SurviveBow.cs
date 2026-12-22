@@ -39,6 +39,8 @@ public sealed class SurviveBow : SurviveHeldWeapon
 	bool armsRelease;
 
 	bool drawing, drawnFull;
+	// With arms: where the left hand holds the bow (its space)
+	Vector3 gripInBow;
 	TimeSince drawTime;
 	float draw, loosed;
 
@@ -179,6 +181,7 @@ public sealed class SurviveBow : SurviveHeldWeapon
 	{
 		left = true;
 		var point = Resource.WeaponLoader.InfoOf( model )?.Points.TryGetValue( "left_hand", out var p ) == true ? p.Position : GripPoint;
+		gripInBow = point;
 		inHand = info.BowGrip.ToWorld( new global::Transform( -point ) );
 		return true;
 	}
@@ -239,18 +242,25 @@ public sealed class SurviveBow : SurviveHeldWeapon
 	protected override void OnWeaponPlaced()
 	{
 		var nock = StringPoint;
+		bool onString = true;
 		if ( TryGetArmsBone( PlayerArms.RightHand, out var hand ) && armsInfo is not null )
 		{
 			// The right hand's point in the bow's own space
 			var grip = hand.ToWorld( armsInfo.RightPoint ).Position;
 			var inBow = Inverse( viewWeapon.LocalTransform ).PointToWorld( grip );
-			var at = SurviveArms.Nock( new System.Numerics.Vector3( StringPoint.x, StringPoint.y, StringPoint.z ), new System.Numerics.Vector3( inBow.x, inBow.y, inBow.z ), MostDraw, StringReach );
+			var rest = new System.Numerics.Vector3( StringPoint.x, StringPoint.y, StringPoint.z );
+			var held = new System.Numerics.Vector3( inBow.x, inBow.y, inBow.z );
+			var at = SurviveArms.Nock( rest, held, MostDraw, StringReach );
 			nock = new Vector3( at.X, at.Y, at.Z );
+			onString = SurviveArms.OnString( rest, held, MostDraw, StringReach );
 		}
 		if ( viewArrow.IsValid() )
 		{
-			viewArrow.Enabled = drawing || ArmsClip == SurviveArms.Names.BowHold;
+			// The arrow nocked once the hand is on the string (not before it gets there)
+			viewArrow.Enabled = ( drawing || ArmsClip == SurviveArms.Names.BowHold ) && onString;
 			viewArrow.LocalPosition = nock;
+			// Past the riser's right side
+			viewArrow.LocalRotation = armsInfo is not null ? Rotation.FromYaw( SurviveArms.ArrowYaw( new System.Numerics.Vector3( nock.x, nock.y, nock.z ), new System.Numerics.Vector3( gripInBow.x, gripInBow.y, gripInBow.z ) ) ) : Rotation.Identity;
 		}
 		if ( stringRenderer.IsValid() && stringBone is not null && TryGetModelSpace( stringRenderer, stringBone.Name, out var place ) )
 			stringRenderer.SetBoneTransform( stringBone, place.WithPosition( nock ) );

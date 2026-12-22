@@ -222,5 +222,30 @@ namespace FoxEngine.Formats
 			float off = new Vector2( hand.Y - stringRest.Y, hand.Z - stringRest.Z ).Length();
 			return back <= 0f || off >= reach + back * 0.25f ? stringRest : new Vector3( stringRest.X - back, stringRest.Y, stringRest.Z );
 		}
+
+		/// <summary>How far to the right of the bow's middle (inches, its space) the arrow passes the riser.</summary>
+		public const float ArrowSide = 2.4f;
+
+		/// <summary>
+		/// The arrow's turn about the bow's up axis (degrees, its space): from the nock to its rest on the riser's right
+		/// side at the grip, <see cref="ArrowSide"/> off the bow's middle (the string, and so the nock, in the middle).
+		/// </summary>
+		public static float ArrowYaw( Vector3 nock, Vector3 grip )
+		{
+			var to = new Vector3( grip.X, grip.Y - ArrowSide, 0f ) - new Vector3( nock.X, nock.Y, 0f );
+			return to.X < 1f ? 0f : MathF.Atan2( to.Y, to.X ) * 180f / MathF.PI;
+		}
+
+		/// <summary>
+		/// Whether the drawing hand at <paramref name="hand"/> (the bow's space) is on the string: within
+		/// <paramref name="reach"/> of the arrow's line (a quarter more for each inch drawn), from just ahead of the string's
+		/// rest to <paramref name="most"/> behind it. The arrow is on the string (shown) only then.
+		/// </summary>
+		public static bool OnString( Vector3 stringRest, Vector3 hand, float most, float reach )
+		{
+			float back = stringRest.X - hand.X;
+			float off = new Vector2( hand.Y - stringRest.Y, hand.Z - stringRest.Z ).Length();
+			return back > -reach && back < most + reach && off < reach + Math.Max( back, 0f ) * 0.25f;
+		}
 	}
 }

@@ -349,39 +349,105 @@ Survive has no first-person clips: its player is a third-person avatar. The moun
     upright and lean forward, and (hammers) how far the left hand has slid up the handle. Between keys a cubic
     (Hermite) with eased ends and smooth tangents through the strike, directions blended as vectors. The idle
     breathes (a slow lift), the held charge and full draw tremble. Each clip keeps the game's name and length (the
-    draws as cut before: one-handed 16 frames, two-handed 34, hammer 36, the bow's ready 14), so `SurviveMelee` and
-    `SurviveBow` play them unchanged. A blow: wound up from the ready pose, cocked just before the hit window,
-    crossing the middle of the view at the window's start plus 3 frames (or its middle, if sooner), through by the
-    window's end, settled and back to ready by the end plus 20 frames (the weapon goes back to its idle at the end
-    plus 0.3 s, blended).
+    draws as the weapons play them: one-handed 14 frames, two-handed 16, hammer 24, spear 35, the bow's 18), so
+    `SurviveMelee` and `SurviveBow` play them unchanged. A blow: wound up from the ready pose, cocked 3 frames before
+    the hit window, crossing the middle of the view at the window's start plus 3 frames (or its middle, if sooner),
+    through by the window's end plus 2 (the hammer 5 frames after crossing, settled 7 after that), settled and back
+    to ready by the end plus 20 frames at the latest (the weapon goes back to its idle at the end plus 0.3 s,
+    blended). Without poses keyed for the way back it passes halfway between the settled and ready poses, dropped 2.5
+    in (one-handed) or 4 in (two-handed) and tipped forward with it, so a blade or bat brought back from the left
+    passes under the crosshair, not across it. A draw or holster passes through a lift pose with the hands already
+    in view (one-handed, two-handed, hammer, spear and bow) so the weapon never shows without them. A spear thrust (`Lunge`) is
+    drawn back over the frames before it (the anticipation: from 28, 14, 48 and 24 frames into combo1-3 and the
+    charged strike), cocked 3 frames, driven out over 4 frames centred on the window's start, held
+    at full reach for 5 frames, eased back over 12 to a settled pose and back to ready; the point moves 16-30 in at
+    up to 3.6-5 in a frame (its fastest 8.4-16 m/s) and stays out 10-12 frames. The spear's charge is wound up and let
+    down by way of a pose out at the right (`Lowered`), as is an overhand blow's wind-up, so the butt (10 in behind
+    the rear hand) passes clear of the face.
+  - *The spear's blows* (reposed 2026-12-22): a guard with the rear hand low at the right at (15, -5.6, -6.4),
+    aiming at (66, -2, -16); combo1 a low jab from the hip straight at the crosshair; combo2 an overhand stab, wound
+    up by way of the right (so the butt passes clear of the face) to the rear hand raised by the ear (palm about
+    (10.8, -7, 1.7), above the eyes' height) and the point angled down, then driven forward and down with the rear
+    palm kept near the eye line (3° below it at the hit's end, the probe allows 5°), the point from (64.5, 0.5, -9.4)
+    to (74.8, 0.2, -22.3), angled 8° further down; combo3 a rising thrust from low at the hip, the longest (28-30 in);
+    the held charge raised overhand with both hands in view and the charged strike a bigger overhand lunge: the body
+    leaning in 12 in, the point driven further (to (74.7, 1.2, -25.7), 9° down) and faster (9.5 against 8.4 m/s),
+    the rear palm 4° below the eye line at the end. An overhand blow lands 12-14° below the middle of the view (a
+    stab down at the chest from above; intended, within the probe's 20°), the thrusts 1-3°. Its point is driven down
+    to the left of the fists (5° left of the middle, the fists 7° right of it), so the head shows beside the right
+    forearm, not behind it.
+  - *Hands apart*: a left hand sliding along a handle stops 4 in short of the right (`HandsApart`, eased into the stop
+    over about an inch), so the two fists never pass into each other on the hammer's hits or the spear's overhand blows
+    (they came to 2.4-2.9 in apart, less than a fist's width).
   - *Grip*: the game's swings lead with the weapon's -Y in every hit window (measured on the classes' clips), while
     the edge of every blade and the face of every hammer is its -Z, so held by the points unturned every blow would
     land with the flat. The grip turns the weapon 90° about its line in the hand (`SurviveFirstPerson.RightGrip`: the
     right_hand point then -90° about +X; the left hand +90°), the edge leading as the knuckles do. The spear's rear
-    hand is turned the other way (+90°, palm up under the haft), and its haft's -Z faces right, so the front hand
-    closes over the haft with its forearm in from the lower left and the rear forearm comes from the right (with
-    both knuckles down the front hand showed only its back, a lump on the haft). The bow's grip
-    puts its riser along the left thumb and the arrow along the knuckles. `SurviveArmsLoader.Info.RightPoint` and
-    `LeftPoint` are these for melee and the bow (the guns keep the game's points).
-  - *Arms*: two-bone IK on the body's own bone lengths (upper arm 11.2 in, forearm 10.0 for the man). The shoulders
-    sit 7 in below the eyes, 3 in behind and 7.4 to each side (the bind's, moved up and forward 2 and 1.5 in, our
-    choice), turned and leaned by the pose; a hand out of reach draws its shoulder up to 5 in toward it. The elbow is
-    swung about the shoulder-wrist line to where the wrist bends and twists least, near out-and-down and near the
-    last frame's, and away from the eyes (no bone line within 8 in). The same hands can leave an elbow settled two
-    ways, so a clip solved only forward could end with its elbow up to 15 in from where the next clip starts it (a
-    pop on every return to the idle): each clip is solved forward from the elbows the clip before leaves it and back
-    from those the next one starts with, crossing over (eased over 16 frames) where the two agree, by the time the
-    hands come to rest; loops go round twice. The elbows' swings are then eased frame to frame (the search is 5°
-    apart, an inch of jerk at the elbow). The forearm's two twist bones take a share of
-    the hand's twist and the elbow helper half the bend (all are heavily skinned); the fingers are the game's grip,
-    from the class's idle (the bow's hold). The right hand holds the grip; the left a two-handed weapon's own
-    `left_hand` point (two-handed 5.5 in down the handle, hammer 23.6 less its slide, spear 19.7 ahead), or rests low
-    at the left for one-handed; the bow's grip is in the left hand and the right is on the string.
-  - *Values* (inches, view space, chosen by eye from offline renders, inferred): one-handed ready (15, -8, -7.5),
-    the blade up and forward; two-handed (15, -7, -8); hammer (14, -6, -5) with the head up at the right; spear's rear
-    hand (-4, -12, -13) aiming at (52, -2.5, -3), the body turned 25° side-on; the bow at rest (16, 9, -9), at full
-    draw the nock at (4, 0.5, -7.5) under the chin and the arrow aimed at (90, 0, 0), the bow 22 in ahead canted about
-    40° to the left, its upper limb clear of the crosshair.
+    hand is turned -45° instead (`SpearRoll`, an eighth of a turn round from the front hand; searched offline: at the
+    front hand's turn or square to it one wrist or the other bent 60-90° across the guard, thrusts and overhand blows).
+    The handle goes through the closed fist (`SurviveGrip`, rebuilt 2026-12-22): the game's hand points lay a handle on
+    the knuckle joints, inside the fingers' roots, so each melee hand point (and the bow's riser hand) is moved into
+    the channel the closed fingers make (`SurviveGrip.Channel`: the palm's surface found from the hand's own vertices,
+    the handle's line set a radius and 0.1 in off it, from the index finger's root to the heel of the hand: turned 24°
+    from square across the hand, about 17° across the knuckles' line, as a fist closes on a handle);
+    the fingers are then curled about lines parallel to the handle until the middle of each bone lies on its surface
+    (`SurviveGrip.Wrap`, the thumb closed over them), so they wrap the handle without passing through it. A handle
+    never slants across the palm to spare a wrist (the first build slanted them 20-110°, which left the handle out
+    of the fist): wrists are eased by the roll about the handle, where the hand holds along it, the shoulders and
+    elbows. One handle radius per class (the arms are one model per class): one-handed 0.7 in, two-handed 0.85,
+    spear 0.62, hammer 0.85, bow riser 0.9 (the bow's riser lies 0.5 in behind its `left_hand` point, measured from
+    the meshes, so the bow is set that much forward of the fist).
+    The hammer's right hand holds 25 in down from its `right_hand` point, by the butt
+    (`SurviveFirstPerson.HandDown`), so the left can slide from near the head down to it through a blow; at rest the
+    left is 5 in up the handle. `SurviveArmsLoader.Info.RightPoint` and `LeftPoint` are these for melee and the bow
+    (the guns keep the game's points).
+  - *Arms*: two-bone IK on the body's own bone lengths (upper arm 11.2 in, forearm 10.0, the same for the man and the
+    woman). The shoulders sit 7 in below the eyes, 3 in behind and 7.4 to each side (the man's bind, moved up and
+    forward 2 and 1.5 in, our choice), turned and leaned by the pose; the woman's sit there too (hers are 1.6 in
+    narrower and 0.8 in higher, and at her own the poses bent her wrist past 85° through two fast blows as the elbow
+    went round the other way; only the arms are drawn, so the move doesn't show); a hand out of reach draws its
+    shoulder up to 5 in toward it. The elbow is swung about the shoulder-wrist line to where the wrist bends and twists least, near out-and-down and near the
+    last frame's, and away from the eyes (no bone line within 8 in). The swing's cost weighs the wrist's bend 8 times
+    its other terms; the forearm's twist (supination from the bind's palm down) costs nothing from -60° to 140° and
+    half as much as a bend beyond, and steeply past -85° or 165° (what a forearm turns at all); an elbow in the view
+    costs smoothly from 3° outside its edges in (a step cost let the elbow jump between two swings from one frame to
+    the next), as does one above its wrist: the bare forearm ends at the elbow, and that cut end showed as a lump in
+    front of the eyes. Before the solve each pose's edge is rolled about the weapon's line (`Relieve`, rebuilt
+    2026-12-22): each frame's rolls (every 5° round) are costed by how far they turn the edge from the way it should
+    face (out of the hit window the authored edge, 90° of roll costing as a 60° bend; in the window, eased in and out
+    over 6 frames, free within 60° of the way the weapon moves and soft beyond, 40° more costing as a 60° bend, so the
+    edge or face leads at the hit) and by the arms' own solve of the rolled hands (bend, twist, elbow), never rolled
+    past 110° but for the spear; then the rolls through the whole clip are chosen together (the least cost with each
+    20° turn between frames costing half a 60° bend), from the roll the clip before leaves and to the one the next
+    starts with. Chosen frame by frame, two rolls costing about the same swapped between frames and turned the hands
+    over. The elbows' swings are chosen the same way (`Path`): each frame's 72 swings costed by the solve, the clip's
+    path the least cost with each 25° turn between frames costing half a 60° bend, from the elbows the clip before
+    leaves to those the next one starts with (held from where the hands come to rest); a greedy frame-by-frame solve
+    followed whichever way the elbow went first and could carry it round the wrong side through a fast blow,
+    corkscrewing the forearm. The swings are then eased frame to frame (the search is 5° apart, an inch of jerk at
+    the elbow), but no frame is eased onto a swing costing much more than its own: an arm reaching straight out turns
+    its forearm fast as the swing goes round (the elbow hardly moving), and easing there left a frame turned palm out
+    past what a forearm turns. The forearm's two twist bones take a share of the hand's twist and the elbow helper half the bend (all are heavily skinned); a hand on a handle
+    has its fingers curled round it (`SurviveGrip.Wrap`), the others the game's grip from the class's idle (the
+    bow's string hand its hold). The right hand holds the grip; the left a two-handed
+    weapon's own `left_hand` point (two-handed 5.5 in down the handle, hammer 23.6 less its slide, spear 19.7
+    ahead), or rests low at the left for one-handed; the bow's grip is in the left hand and the right is on the
+    string.
+  - *Values* (inches, view space, chosen by eye from offline renders, the one-handed, two-handed and hammer keys then
+    refined by an offline search against the probe's checks, inferred): one-handed ready (15, -8, -6.3), the
+    blade up and forward, combo3 a chop from above at the right down across to the left, combo1 brought back with
+    the blade turned down ahead, under the crosshair, and up at the right; two-handed (19, -6.5,
+    -1.5), the bat or axe upright at the right with both hands in view (its head above the view at rest); hammer's
+    right hand (18, -1, -8) by the butt, the left 5 in up the handle, the head in view at the upper right at rest
+    (about 28° right, 25° up, 60 in out), on every wind-up and through the held charge, combo1 cocked high at the
+    right and brought down through the middle, combo2 a flat sweep across the middle, combo3 the other diagonal
+    (right-high to lower-left) and lifted back up it, slower (swung back along the bottom, the hands dropped out of
+    the view); spear's rear hand (15, -5.6, -6.4) aiming at (66, -2, -16), the front 8 in up the haft, both in view.
+    The bow at rest (16, 9, -9) upright at the left; at full draw the nock under the chin at (5.5, -0.5, -5) with
+    the string hand on it, the bow's middle at the arrow's height 25 in out at (25, 2.4, -3.7), canted 25° (its top
+    leaning left), the arrow from the nock past the riser's right side (2.4 in off the bow's middle) with its head
+    1.4° from the crosshair. On the release the string hand springs open out through the lower right of the view
+    and drops, the bow kicks and settles below the crosshair, the string straight again.
 - **Tuning pass for guns (2026-12-21, all values tuned by eye from offline renders, inferred)**:
   - *Guns*: each reload moved back toward where the gun rests by 85% of the gun's travel from it (keep 0.15; the
     revolver hg06 as it is: held up, its left arm crossed the eyes); a handgun's shot held back past 2 in by 70% (hg02's
@@ -393,8 +459,12 @@ Survive has no first-person clips: its player is a third-person avatar. The moun
 - **Bow**: its model stands upright with the arrow along +X (`ammo` -8.8 in behind the grip, `muzzle` ahead), so the
   game's hand rule with the point's stored turn would lay it on its side: the bow is turned to the arrow's line
   instead (inferred). Its string's nock is the bone `SKL_002_STRING_B` (at `ammo`); the nock and the arrow follow the
-  right hand's point back along the arrow (up to 26 in, while the hand is within 6 in of the line; our choice). At
-  full draw the nock is 13 in back; on the release the hand leaves the line, so the string snaps back.
+  right hand's point back along the arrow (up to 26 in, while the hand is within 6 in of the line; our choice), and
+  the arrow shows only while that hand is on the string (`SurviveArms.OnString`), so it no longer appears beside
+  the bow before the hand reaches it. With arms the arrow is turned on the nock to pass the riser's right side,
+  2.4 in off the bow's middle at the grip (`SurviveArms.ArrowYaw`; the risers reach 1.4-2.5 in to that side by the
+  rest, so through the middle the arrow's head was hidden behind the riser). At full draw the nock is 11 in back;
+  on the release the hand leaves the line, so the string snaps back.
 - **Guns**: Survive ships The Phantom Pain's player gun archives at the same paths (`pl_rcvr_<family>.mtar`) and the
   slingshot's own (`/Assets/ssd/motion/mtar/player/equip/receiver/pl_rcvr_hg20.mtar`, whose clips carry hg01's names);
   they go through `PlayerArms` unchanged with the survivor's body. A gun's family is its sound code (the receiver's
@@ -405,12 +475,58 @@ Survive has no first-person clips: its player is a third-person avatar. The moun
 Melee and bow: every clip the weapons play is there with the game's name and length; each hand reaches its target
 (within 1 in); the clips meet where one hands over to the next (the hands within 0.75 in, the elbows within 1.25);
 no arm or weapon vertex comes within 4 in of the eyes; the left hand stays on a two-handed weapon's handle; each
-weapon is in view on every idle frame and
-not over the crosshair; each blow is fastest inside its hit window (and no faster on the way back), comes within 20°
-of the middle of the view there, and shows the weapon or its hand at the hit; the held charge and full draw show it
-on every frame; the arrow points ahead with its head near the crosshair and the nock is drawn at full draw only.
+weapon is in view on every idle frame and not over the crosshair; each blow is fastest inside its hit window (and
+no faster on the way back), comes within 20° of the middle of the view there (25° for one- and two-handed swings,
+whose wrists bent past 70° to point the head straight ahead), and shows the weapon or its hand at the hit; the held
+charge and full draw show it on every frame; the arrow points ahead with its head near the crosshair and the nock
+is drawn at full draw only. Since the second tuning pass (2026-12-21) also: no wrist in view (its palm 3° inside
+the edges) bends more than 70° from its forearm on any frame; a two-handed weapon (bat, axe, hammer, spear) shows
+both palms on every idle frame and on some frame of each blow's hit window; and, from the bow's own model at full
+draw (its string vertices moved with the nock bone as `SurviveBow` moves it, the nocked arrow from the ammo's shell
+parts), the string drawn at least 6 in, the nock under the cheek within 3 in of the string hand, the arrow's head
+within 6° of the crosshair and the arrow within 10° of the line of sight. Since the third pass (2026-12-22): no
+forearm in view twisted outside -90° to 170° (palm out to palm up); no elbow 3° inside the view's edges (in view
+just inside the edge is reported), and no elbow moving 2 in more than its hand in a frame while that hand is in view
+outside the strike (from 3 frames before the hit window to its end the elbow leads the whip); the hammer's and
+spear's head (not only a fist) in view at rest and through the held charge, and the hammer's on every wind-up
+(the spear's reported); the head (not the handle) crossing within 20° of the middle at the hit; at the hit the
+edge or face within 80° of the way the weapon moves; nothing floating: the weapon never in view with neither palm
+in view or within 5° of an edge; a hammer's or spear's way back at most half as fast as the blow; a spear thrust's
+point reaching at least 7 m/s and 16 in in its window, never more than half of it in one frame, and held out at
+full reach at least 3 frames; the spear's combo2 and charged strike overhand (the rear palm above the
+eyes' height at the right, the haft pointing down, the point driven forward and down) and the charge held raised;
+the bow's riser 24-28 in out at full draw, canted 15-25°, crossing the crosshair's height at least 5° left of it,
+the arrow's head not hidden behind the bow and the arrow shown over at least 8°, the arrow on the string only from
+the draw's 10th frame (when the hand gets there) and on every frame of the hold, and on the release the string hand
+seen in frames 1-10 and the bow off the crosshair from frame 8. Since the fourth pass (2026-12-22) also: every hand
+on a handle closed on it on every frame of every clip, for every weapon of the class (the right hand of every melee
+class, the left on a two-handed weapon, the bow's riser hand): the handle's line through the fist, the palm's skin
+within 0.6 in of the handle's surface, the middles of the index, middle and ring fingers' middle bones within 0.6 in
+of it and none inside it, the thumb on the other side of the handle from the palm, the handle at most 20° off the
+knuckles' line and the fingers wrapping at least 100° round it from the palm (the handle's line, centre and radius
+measured from each weapon's own mesh about where the hand holds it); and an overhand spear blow's rear palm at most
+5° below the eye line at the hit's end (it drives the point down from above rather than ending as an underarm
+thrust), its point angled at least 6° further down through the blow and its head at least 6° left of both fists
+through the hit window (seen beside the right forearm); and two hands on one handle at least 3.8 in apart, palm to
+palm, on every frame either is near the view. Measured (man / woman, the same now the woman's shoulders sit at the man's): wrists in view at most 60° (one-handed),
+62° (two-handed), 64° (hammer), 32° (spear), 68° (bow); forearms in view twisted -83° to 168°; no hammer or spear elbow 3° inside the
+view (one-handed 3 frames of combo3, reported); the most an elbow moves beyond its hand 1.7 in; the arms at nearest 4.9/5.0 in from the eyes
+(the bow's string hand under the chin; melee 5.5/5.9 in, the spear's charged lunge); heads at the hit 2-20° from the
+middle (one-handed), 4-20° (two-handed), 4-9° (hammer), 1-14° (spear); edges at the hit 14-72°, 13-55° and 5-62° off
+the way the weapon moves; every blow at least 1.1 times faster than its way back (hammers 2.1, spears 3.3); spear
+thrusts 16-30 in, fastest 8.4-16 m/s, held out 10-12 frames; the spear's weapon at nearest 8.2 in from the eyes
+(combo3); the bow's riser 27 in out, canted 24°, its axis 9.4° left of the crosshair at the crosshair's height,
+the arrow's head 1.4° from the crosshair (2.4° for the cross-line bow), 7.0° off the line of sight, the arrow nocked
+from frame 12-13 of the draw. Grips, over every frame of every clip and every weapon of the class (the right hand,
+then the left): the palm's skin off the handle's surface at median/worst 0.07/0.29 in (one-handed), 0.20/0.34 and
+0.19/0.31 (two-handed), 0.19/0.34 and 0.22/0.36 (hammer), 0.20/0.32 and 0.17/0.29 (spear), 0.04/0.18 (the bow's
+riser hand); the finger middles at worst 0.52-0.59 in off it, none inside it; the handle at most 15-17° off the
+knuckles' line; the fingers wrapping at least 110-150° round it; out of the fist on no frame. The one-handed and two-handed weapons' heads at rest are reported, not failed (a bat
+or axe rests upright at the right, its head above the view; tilted in, it stood across the crosshair), and so are
+the clips' joins as chained in play (combo into combo; the weapon's own blend covers them).
 Guns: every gun clip keeps the barrel along the view and every reload keeps some of the gun in view (launchers and
-the revolver reported) (0 failures). `SURVIVE_ARMS_OUT` writes frames as OBJs for checking by eye (melee and bow:
+the revolver reported) (0 failures). `SURVIVE_ARMS_OUT` writes frames as OBJs for checking by eye (the bow with its
+string drawn and the arrow nocked; each file's first line notes the frame's wrist bends; melee and bow:
 the idle, each blow's hit and the holds, or `SURVIVE_ARMS_FRAMES` as `clip:frame` or `clip:first-last/step`; gun
 families: the aim, a shot frame and the middle of the reload); `SURVIVE_ARMS_TRACK=clip/step,...` prints the weapon's
 and hands' paths, `SURVIVE_ARMS_LAUNCHER` and `SURVIVE_ARMS_RELOAD_KEEP` try other gun values.

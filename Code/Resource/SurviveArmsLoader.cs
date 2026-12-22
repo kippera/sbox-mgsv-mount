@@ -140,8 +140,8 @@ internal sealed class SurviveArmsLoader( SurviveArmsKind kind, string family, bo
 			}
 			var (right, left) = SurviveArms.HandPoints( Read );
 			bool gun = kind == SurviveArmsKind.Gun;
-			info.RightPoint = AnimationBaker.ToEngine( gun ? right : SurviveFirstPerson.RightGrip( right, kind ) );
-			info.LeftPoint = AnimationBaker.ToEngine( gun ? left : SurviveFirstPerson.LeftGrip( left ) );
+			info.RightPoint = AnimationBaker.ToEngine( gun ? right : SurviveFirstPerson.RightGrip( right, kind, geometry ) );
+			info.LeftPoint = AnimationBaker.ToEngine( gun ? left : SurviveFirstPerson.LeftGrip( left, kind, geometry ) );
 			if ( gun ) PlanGun( geometry, info, baked, problems );
 			else PlanClips( geometry, right, left, info, baked, problems );
 		}
@@ -218,7 +218,7 @@ internal sealed class SurviveArmsLoader( SurviveArmsKind kind, string family, bo
 		}
 		catch ( Exception e ) when ( e is System.IO.InvalidDataException or InvalidOperationException ) { problems.Add( $"the fingers' clips: {e.Message}" ); }
 		if ( rightFingers is null || leftFingers is null ) problems.Add( "the fingers' clips not found; the hands open" );
-		if ( kind == SurviveArmsKind.Bow ) info.BowGrip = AnimationBaker.ToEngine( SurviveFirstPerson.BowGrip( leftPoint ) );
+		if ( kind == SurviveArmsKind.Bow ) info.BowGrip = AnimationBaker.ToEngine( SurviveFirstPerson.BowGrip( leftPoint, geometry ) );
 		foreach ( var clip in SurviveFirstPerson.Bake( kind, geometry, rightPoint, leftPoint, rightFingers, leftFingers ) )
 		{
 			var locals = clip.Locals;

@@ -1301,25 +1301,38 @@ when the mount loads (86 named; the rest, mostly the launchers and submachine gu
   and net mine, and the decoys.
 - **Damage**: the game's numbers over `survive_damage_taken`, which Survive's creatures multiply back, so a blow takes
   the game's life points off a wanderer (before weak points and defence).
-- **First person** (`SurviveArmsLoader`, `SurviveArms`, `SurviveFirstPerson`; built 2026-12-21, melee and bow rebuilt
-  the same day, not yet seen in s&box): the survivor's own arms hold the weapon: the avatar's base body, bare arm and
+- **First person** (`SurviveArmsLoader`, `SurviveArms`, `SurviveFirstPerson`, `SurviveGrip`; built 2026-12-21, melee and bow rebuilt
+  the same day, grips and blows reworked 2026-12-22, not yet seen in s&box): the survivor's own arms hold the weapon: the avatar's base body, bare arm and
   first outfit's sleeve, cut down to the arms as Snake's are (`survive_arms` picks male, the default, female, or none
   for the weapon alone). The melee classes and the bow are animated in code for a first-person view (the game's own
   clips are third-person, made for a camera behind the body): each clip is keyframes of the weapon's grip in view,
   eased between, with the arms reaching it by two-bone IK (the right hand on the grip, the left on a two-handed
   weapon's own `left_hand` point or the bow's grip, the elbows out and down, the wrists bent and twisted least, each
-  elbow carried smoothly into the next clip, the fingers as the game's idle grips). Every clip keeps the game's name
-  and length, so the weapons drive them as before. One-handed: ready low at the right with the blade up and forward; a
-  forehand cut from the upper right to the lower left, a backhand back across, an overhead chop. Two-handed: a flat
-  swing to the left, a diagonal back down to the right, a cut from over the right shoulder. Hammer: slow wind-ups, an
-  overhead smash through the middle, a sweep to the left and one back to the right, the left hand sliding up the
-  handle. Spear: the haft in from the lower right with the point by the crosshair, the front hand over it with its
-  forearm in from the lower left, both hands driving thrusts along it. Each blow crosses the middle of the view early
-  in the game's hit window; the charge cocks the weapon high at the right edge and trembles, and the charged strike is
-  the biggest blow. The bow stands upright in the left hand at the left; drawing raises it canted in front with the
-  arrow along the crosshair while the right hand pulls the string to under the chin; the release snaps the hand off
-  the string with a small kick of the bow. The nocked arrow and the string's nock (its bone, the bow's model built
-  with its bones) follow the right hand back.
+  elbow carried smoothly into the next clip, the elbows kept out of the view, the weapon's edge rolled to ease the
+  wrists, the rolls and elbow swings chosen over each whole clip so the hands never flip between frames). Every hand
+  that holds a handle closes a fist round it: the handle through the fist across the palm, as a hand grips (no more
+  than about 17° off the knuckles' line), the fingers curled until they lie on it without passing into it, the thumb
+  over them; one handle size per class, the bow's riser through the left fist. Every
+  clip keeps the game's name and length, so the weapons drive them as before. One-handed: ready low at the right with
+  the blade up and forward; a forehand cut from the upper right down to the left, a backhand back across, a chop from
+  above at the right down across to the left. Two-handed: both hands on the handle in view at the right, the bat or
+  axe upright; a flat swing to the left, a diagonal back down to the right, a cut from over the right shoulder; the
+  way back from a blow passes low, under the crosshair. Hammer: the right hand by the butt, the left up the handle,
+  the head in view at the upper right at rest, through every wind-up and while the charge is held; slow wind-ups
+  cocked high at the right, the left hand sliding down to the right hand as the head comes down through the middle:
+  a smash from the upper right, a flat sweep across the middle and one down the other diagonal (lifted back up it),
+  each with an unhurried way back. Spear: a guard with both hands in view, the rear low at the right and the front ahead of it; each thrust
+  drawn back over several frames, driven out over four, held a moment at full reach and drawn back in: a low jab
+  from the hip, an overhand stab (the rear hand raised by the ear, the point angled down, driven forward and down), a
+  long rising thrust; the charge is held raised overhand and released as a big overhand lunge, leaning in, the rear
+  hand kept at the eyes' height as the point is driven down. Each blow crosses the
+  middle of the view early in the game's hit window and follows through to an edge of the view; the charge cocks the
+  weapon and trembles, and the charged strike is the biggest blow. The bow stands upright in the left hand at the
+  left; drawing raises it at arm's length (about 27 in out), canted with its top to the left so the riser stays left
+  of the crosshair, while the right hand takes the string (the arrow appears on it then) and pulls it to under the
+  chin; the arrow runs past the riser's right side to its head by the crosshair. The release springs the hand open
+  off the string, out through the lower right, with a small kick of the bow. The nocked arrow and the string's nock
+  (its bone, the bow's model built with its bones) follow the right hand back.
   Guns play the player gun clips Survive ships again from The Phantom Pain (the slingshot its own) through Snake's
   arms pipeline: the aim, the shot and the reload fitted to the reload time, raised to the eye by moving the arms.
   A reload keeps the gun in view (the arms follow 15% of the gun's drop to the chest; the revolver's as it is), a
@@ -1329,8 +1342,8 @@ when the mount loads (86 named; the rest, mostly the launchers and submachine gu
   shows alone, swung, drawn and kicked by its own procedural motion timed from the game's clips. A light sway either way.
 
 Known gaps (player weapons): first person: the guns' moving parts and magazines stay still, the holster clip isn't
-played (switching is instant), the two-handed and one-handed charge holds carry the weapon behind the head (a forearm
-or nothing shows), a hammer's low blows leave the view as they land, the Jet Axe's left hand is 20 in from its grip,
+played (switching is instant), the Jet Axe's left hand is 20 in from its grip, a two-handed weapon's head rests
+above the view, the arrow passes every bow's riser the same 2.4 in off its middle (a gap beside the slimmer risers),
 throwables show no arms, and only the first outfit's sleeve is worn; no third-person swing clips (the body's hold is
 the sandbox's nearest); one combo and the charged strike (no dash, step, roll or
 falling attacks, no element switch in the swing sound); weapon durability and level are in the table but not used;
