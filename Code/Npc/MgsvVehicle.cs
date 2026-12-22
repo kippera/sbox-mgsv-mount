@@ -115,7 +115,9 @@ public sealed class MgsvVehicle : Component, Component.IDamageable
 		if ( !Explodes ) return;
 		var blast = new GameObject( true, "mgsv_vehicle_blast" );
 		blast.WorldPosition = centre;
-		var radius = blast.AddComponent<RadiusDamage>();
+		// Added disabled: enabled, it would blast at once with its defaults (13 m, 100 damage) before these are set
+		var radius = blast.AddComponent<RadiusDamage>( false );
+		radius.DamageOnEnabled = false;
 		radius.Radius = BlastMetres * SoldierSettings.Metre;
 		radius.DamageAmount = GameDamage.Sandbox( BlastGameDamage, GameDamageScale.Soldier );
 		radius.Occlusion = false;

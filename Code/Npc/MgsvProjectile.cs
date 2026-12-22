@@ -145,7 +145,9 @@ public sealed class MgsvProjectile : Component
 		{
 			var blast = new GameObject( true, "mgsv_round_blast" );
 			blast.WorldPosition = at;
-			var damage = blast.AddComponent<RadiusDamage>();
+			// Added disabled: enabled, it would blast at once with its defaults (13 m, 100 damage) before these are set
+			var damage = blast.AddComponent<RadiusDamage>( false );
+			damage.DamageOnEnabled = false;
 			damage.Radius = BlastRadius;
 			damage.DamageAmount = BlastDamage;
 			damage.Occlusion = true;
