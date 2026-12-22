@@ -1,0 +1,108 @@
+using FoxEngine.Formats;
+using FoxEngine.Mounts;
+
+namespace FoxEngine.Resource;
+
+/// <summary>
+/// One of the game's levels as an s&amp;box map: <c>mount://&lt;ident&gt;/maps/&lt;id&gt;.scene</c>, listed on the game's page of
+/// the map list. Its ground, everything standing on it, what is solid (<see cref="MapWorld"/>), the sun, the haze and the
+/// sea. The sky and the cameras' reach are set when the scene starts (<see cref="MgsvMapEnvironment"/>).
+/// <para>
+/// The engine builds the scene once, writes it down and loads that: models and collision come back by name, for as long as
+/// this loader holds them. Every player builds the level from their own game, so none of it goes over the network.
+/// </para>
+/// </summary>
+internal sealed class MapScene( MapEntry map ) : SceneLoader<FoxMount>
+{
+	public override string Title => map.Title;
+
+	MapWorld world;
+
+	/// <summary>Registers the levels this game has; returns how many.</summary>
+	public static int Register( FoxMount mount, MountContext context, HashSet<string> taken )
+	{
+		if ( mount.Game != FoxGame.Gz ) return 0;
+		int count = 0;
+		foreach ( var map in MapCatalog.Available( MapCatalog.GroundZeroes, mount.Packages ) )
+		{
+			var path = "maps/" + map.Id;
+			if ( !taken.Add( path + ".scene" ) ) continue;
+			context.Add( ResourceType.Scene, path, new MapScene( map ) );
+			count++;
+		}
+		return count;
+	}
+
+	protected override void OnSceneUnloaded() => world = null;
+
+	protected override void BuildScene()
+	{
+		var timer = System.Diagnostics.Stopwatch.StartNew();
+		var root = new GameObject( true, map.Title ) { NetworkMode = NetworkMode.Never };
+
+		world = new MapWorld( Host, map, Path );
+		world.Build( root );
+		AddLight( root, map.Lighting );
+		if ( world.SeaLevel is { } sea ) AddSea( root, sea );
+
+		var environment = Child( root, "Environment" ).AddComponent<MgsvMapEnvironment>();
+		environment.Mount = Host.Ident;
+		environment.Sky = map.Lighting.Sky;
+		environment.SkyTint = ToEngine( map.Lighting.SkyTint );
+
+		var start = FmdlCoordinates.Position( map.Start );
+		var spawn = Child( root, "Start" );
+		spawn.WorldPosition = new Vector3( start.X, start.Y, start.Z + 4 );
+		// Fox turns from +Z towards +X, which are s&box's +X and +Y
+		spawn.WorldRotation = Rotation.FromYaw( map.StartYaw );
+		spawn.AddComponent<SpawnPoint>();
+
+		// Where the engine looks from for the map's picture
+		var preview = Child( root, "Preview" );
+		preview.Tags.Add( "map_preview" );
+		preview.WorldPosition = spawn.WorldPosition + Vector3.Up * 400;
+		preview.WorldRotation = Rotation.From( 12, map.StartYaw, 0 );
+
+		Log.Info( $"{Host.LogName}: built {map.Title} in {timer.ElapsedMilliseconds} ms: {world}" );
+		foreach ( var problem in world.Problems.Distinct().Take( 12 ) ) Log.Warning( $"{Host.LogName}: {map.Title}: {problem}" );
+	}
+
+	internal static GameObject Child( GameObject parent, string name ) => new( true, name ) { Parent = parent, NetworkMode = NetworkMode.Never };
+
+	static Color ToEngine( System.Numerics.Vector3 v ) => new( v.X, v.Y, v.Z );
+
+	static void AddLight( GameObject root, MapLighting light )
+	{
+		var sunObject = Child( root, "Sun" );
+		sunObject.WorldRotation = Rotation.From( light.SunPitch, light.SunYaw, 0 );
+		var sun = sunObject.AddComponent<DirectionalLight>();
+		sun.LightColor = ToEngine( light.Sun );
+		sun.Shadows = true;
+		sun.ShadowCascadeCount = 4;
+		// The haze already stands for light scattered on the way
+		sun.FogMode = Light.FogInfluence.Disabled;
+
+		// Alpha 1: this colour from all round, instead of light worked out from the sky picture
+		Child( root, "Ambient" ).AddComponent<AmbientLight>().Color = ToEngine( light.Ambient );
+
+		var fog = Child( root, "Haze" ).AddComponent<Fog>();
+		fog.Mode = Sandbox.Rendering.FogMode.Exponential;
+		fog.AttenuationDistance = light.FogDistance * FmdlCoordinates.Scale;
+		fog.ColorSource = FogColorSource.SceneSky;
+		fog.SunLightingEnabled = false;
+		// The sky picture has its own haze
+		fog.SkyAffect = 0;
+	}
+
+	static void AddSea( GameObject root, float height )
+	{
+		// Built when enabled, so set up first
+		var go = new GameObject( false, "Sea" ) { Parent = root, NetworkMode = NetworkMode.Never };
+		go.WorldPosition = Vector3.Up * height * FmdlCoordinates.Scale;
+		var water = go.AddComponent<WaterBody>();
+		water.Ocean = true;
+		water.Depth = 2000;
+		water.Reflections = WaterBody.ReflectionType.ScreenSpace;
+		go.Enabled = true;
+	}
+}

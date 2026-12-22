@@ -36,7 +36,10 @@ build_mount() {
 	find "$project/Assets" -name '*_c' -delete
 	(cd "$sbox" && sbox_dotnet bin/managed/ShaderCompiler.dll -slang -assets "$project/Assets") 2>&1 \
 		| grep -v -E "NullStaticReferences|Source2Shutdown|ShutdownSource2Logging" || true
-	[ -f "$project/Assets/shaders/fox.shader_c" ] || { echo "Shader build failed" >&2; exit 1; }
+	local shader
+	for shader in fox fox_ground; do
+		[ -f "$project/Assets/shaders/$shader.shader_c" ] || { echo "Shader build failed ($shader)" >&2; exit 1; }
+	done
 	rm -rf "$out/Assets"
 	cp -r "$project/Assets" "$out/Assets"
 	find "$out/Assets" -name '*.shader' -delete

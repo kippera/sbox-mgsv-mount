@@ -165,6 +165,9 @@ public abstract class FoxMount : BaseGameMount
 		// The vehicles (stage 6): the game's bodies, drivable, on the Entities page
 		int vehicles = Game == FoxGame.Tpp ? VehiclePrefab.Register( this, context, taken ) : 0;
 		if ( vehicles > 0 ) Log.Info( $"{LogName}: registered {vehicles} vehicles" );
+		// The levels (stage 4)
+		int maps = MapScene.Register( this, context, taken );
+		if ( maps > 0 ) Log.Info( $"{LogName}: registered {maps} maps" );
 		var iconTimer = System.Diagnostics.Stopwatch.StartNew();
 		int icons = CachePrefabIcons();
 		if ( icons > 0 ) Log.Info( $"{LogName}: cached {icons} NPC icons from their models' thumbnails in {iconTimer.ElapsedMilliseconds} ms" );

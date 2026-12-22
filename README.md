@@ -12,7 +12,7 @@ Only what has been checked in s&box counts as supported; offline checks alone ar
 | Game | Ident | Maps | NPCs | Weapons | Vehicles | Models | Anims | Sounds | Materials |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | [Metal Gear Solid V: The Phantom Pain](https://store.steampowered.com/app/287700) | `mgsvtpp` | ❌ | ⚠️ | ⚠️ | ⚠️ | ✅ | ✅ | ❌ | ⚠️ |
-| [Metal Gear Solid V: Ground Zeroes](https://store.steampowered.com/app/311340) | `mgsvgz` | ❌ | ⚠️ | ❔ | ❌ | ✅ | ✅ | ❌ | ⚠️ |
+| [Metal Gear Solid V: Ground Zeroes](https://store.steampowered.com/app/311340) | `mgsvgz` | ❔ | ⚠️ | ❔ | ❌ | ✅ | ✅ | ❌ | ⚠️ |
 | [Metal Gear Survive](https://store.steampowered.com/app/543900) | `mgsurvive` | ❌ | ❔ | ❌ | ❌ | ❔ | ❔ | ❔ | ❔ |
 
 Metal Gear Survive (stages S0 to S3c, 2026-12-20, not yet seen in s&box; see "How it works" and
@@ -114,7 +114,10 @@ What the features above are built on:
 | `.gani` | Animation clip | ❔ | ❔ | Every clip's curves decode offline (TPP 8,074, GZ 3,904): 12-, 13- and 15-bit quaternions, 16- and 32-bit vectors, and their delta forms. Played at 60 fps (the files don't store a rate; walk and run pace fit 60). Root travel is removed so loops play in place. Motion points, events and face shader tracks are skipped. |
 | Weapon tables (`.lua`) | Weapons, their parts and stats | ❔ | ➖ | `EquipIdTable.lua`, `EquipParameters.lua` (the level_asset copy), `ChimeraPartsPackageTable.lua` and `EquipDevelopConstSetting.lua`, run by the data-only Lua reader (`WeaponTables`): 178 equip weapons, 499 gunBasic rows, 587 part files, 120 paints, 439 R&D weapons. GZ keeps its weapons in code. |
 | `.lng2` | Display text | ❔ | ➖ | `LangFile`: the weapons' names (`tpp_weapon.eng.lng2`, 678 entries). |
-| `.fox2`, `.lba`, `.htre`, `.tre2` | Map data | ❌ | ❌ | Stage 4 |
+| `.fox2` (levels) | What stands where | ❌ | ❔ | Camp Omega: models, arrays of models, lamps and tents, the ground's tiles and materials, the sea (`MapPlacements`, probe `MAP=1`). Decals aren't drawn yet. |
+| `.htre` / `.tre2` | Ground | ❌ | ❔ | Heights, weights and materials of Camp Omega's 25 tiles and the coarse ground round them (`TerrainFile`). The Phantom Pain's have the same layout. |
+| `.geom` | Collision | ❌ | ❔ | Both meshes of every model on Camp Omega (`GeomFile`). The level's invisible walls are left out. |
+| `.lba`, `.obr`, `.frt`, `.grxla` | Placed fixtures, plants, routes, lights | ❌ | ❌ | Worked out in `docs/STAGE4_MAPS_RESEARCH.md`, not read yet. |
 | `.veh` / `.vdp` | Vehicle setup | ❔ | ❌ | TPP: the 10 vehicle bodies' `.veh` (wheels, suspension, grip, drive split, torque curve) and `.ph` (mass, centre of mass, body boxes) are read (`VehicleCatalog`, probe `VEHICLES=1`); `.vdp` is not. |
 | `.vfx` | Particle effect | ❔ | ❌ | Survive only. Every effect parses offline (Survive 1068, TPP 1217) and plays headless; 13 are drawn on Survive's creatures with s&box particles. See "Particle effects" and `docs/SURVIVE_EFFECTS.md`. |
 | `.sbp` / `.wem` / `.bnk` | Sound | ⚠️ | ⚠️ | MGSV: TPP's v88 banks: the soldiers' voice banks, their animations' sound events and the effects' sounds (84 packages indexed). Survive: its creature banks (v118, 147 of its 227 packages: the rest are voice, music and stubs), read a slice at a time; PCM, IMA ADPCM and Vorbis decoded (offline: all 492 sounds its creatures' clips can play). See "Creature sounds". |
@@ -885,6 +888,26 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
     rises to that with its speed. The mount plays each sound file whole, so looping the spin-up would replay its rise.
   - Life 12000, resistance 4000, 9 t (ours). Not built: the POWER-ARM and the P-WAVE shield.
 
+### Maps
+
+Stage 4, started 2026-12-22; checked offline only, not yet seen in s&box. See `docs/STAGE4_MAPS_RESEARCH.md`.
+
+- **Camp Omega** (`mount://mgsvgz/maps/camp_omega.scene`) is on the maps page under Ground Zeroes: the whole camp at once,
+  at two in the afternoon under cloud. You start on the cliffs where the main mission does.
+- **Things** (`MapCatalog`, `MapPlacements`, `MapModel`): 7,590 of 337 models, placed by the level's DataSets. Copies that
+  share a material are one `AggregateRenderer` (`MapWorld`); see-through ones are objects of their own. Lamps are off, as by
+  day, but for the few that always burn. Everything is drawn at full detail.
+- **Ground** (`TerrainFile`, `TerrainMesh`, `Assets/shaders/fox_ground.shader`): the tiles joined into one mesh without cracks,
+  up to eight of the game's ground materials mixed by the painted weights. Beyond them the coarse ground, in the level's
+  picture from above.
+- **Collision** (`GeomFile`): the game's own movement meshes, with footsteps and bullet marks by the game's surface names
+  (`MapSurfaces`). Shots go through chain link and wire (tag "playerclip"); signs, lamps and litter stop shots but not
+  people ("noclip"). Shots hit the movement mesh elsewhere, which is simpler than what is drawn.
+- **Sun, sky, haze and sea** (`MapScene`, `MgsvMapEnvironment`): the sun where it stood at that hour, the game's cloud
+  picture, its haze, and the engine's sea at the game's height. The overall brightness is picked by hand.
+- **Missing so far:** night, lamp light, doors and other fixtures that work, soldiers, vehicles, sound, effects, decals,
+  grass and bushes, and the invisible walls: you can leave the camp and walk off the edge.
+
 ### Metal Gear Survive
 
 Survive props (stage S1, built 2026-12-19, offline only), on top of the S0 mount:
@@ -1431,6 +1454,8 @@ weapon and body part.
   for effects `VFX=1` (every .vfx read and played headless, the node classes, textures, models and sound events found,
   and each effect the mount uses listed with its length, particle count, extent and what it leaves out;
   `VFX_SHAPES=1` adds each shape's emitter, life, cells and material, `VFX_SIM=dir` writes per-frame particle CSVs);
+  for maps `MAP=1` (`GAME=gz`: every model, texture and collision found and read, the ground without cracks, the start on
+  solid ground; with `FMDL_OUT=dir` the level drawn from above; `MAP_EXTRACT=package MAP_OUT=dir` unpacks a package);
   for weapons `WEAPONS=1` (the tables read, the catalogue and every weapon assembled: problems, muzzles, effects;
   `WEAPONS_LIST=text`, `WEAPONS_SHOW=text` for one weapon's parts and points, `WEAPONS_RENDER=a,b WEAPONS_OUT=dir`
   exports renders with `WEAPONS_PAINT=n`, `WEAPONS_HIDDEN=1` lists the parts' hidden mesh groups, `WEAPONS_PHYSICS=1` each one's collision, `WEAPONS_STATS=<id>` a gun's stat rows, `WEAPONS_ARMS=<family>|1` the first-person arms: clips picked, where the gun rests, an OBJ from the eye with `WEAPONS_ARMS_OUT` (the gun posed by its own clip, `WEAPONS_ARMS_GUNSPACE=1` in the gun's space, `WEAPONS_ARMS_MAGAZINE=1` the magazine's path), `WEAPONS_ARMSEVENTS=<family>` the clips' motion events; `WEAPONS_GUNBONES=<family>` each part's bones and the gun clips' curves; `WEAPONS_GUNMOTION=<family>|1` the moving parts: rig, receiver moves, clips matched, OBJs posed at `WEAPONS_GUNMOTION_FRAMES` with `WEAPONS_GUNMOTION_OUT`).
@@ -1451,10 +1476,10 @@ C# 9 with no s&box types: the same files compile in both places.
 - `Code/Npc/` holds the NPCs: the MGSV soldier (`MgsvSoldier`), Survive's wanderers (`SurviveWanderer`), their
   schedules and the looking and listening they share (`FoxPerception`).
 - `Code/Resource/` holds the s&box loaders: models (`PropLoader`), people (`CharacterLoader`, `CharacterPrefab`,
-  `CharacterRagdollSwitch`), animation baking (`AnimationBaker`), textures (`FtexLoader`), materials, the soldiers'
+  `CharacterRagdollSwitch`), maps (`MapScene`, `MapWorld`), animation baking (`AnimationBaker`), textures (`FtexLoader`), materials, the soldiers'
   voices (`VoiceLoader`), Survive's creature sounds (`CreatureSoundLoader`) and the weapons (`WeaponModels`,
   `WeaponLoader`).
-- `Assets/shaders/fox.shader` is the prop shader.
+- `Assets/shaders/fox.shader` is the prop shader, `fox_ground.shader` the maps' ground.
 - `Code/Mounts/Tpp`, `Code/Mounts/Gz`, `Code/Mounts/Survive` hold one `BaseGameMount` per game, as in Facepunch's SourceEngine mount project.
 - `Assets/dictionary/` holds community path dictionaries. The archives name files by hash only; see
   `Assets/dictionary/SOURCES.md` for where each came from and its licence status.
@@ -1472,7 +1497,10 @@ backup exists, so mods don't leak into the mount. See `docs/STAGE0_RESEARCH.md`.
 1. Props: `.fmdl` models and `.ftex`/`.ftexs` textures as spawnable models.
 2. Characters in their bind pose: skeletons, parts and form variations, bone-merged; ragdolls.
 3. Animation (`.mtar`/`.gani`), then NPCs.
-4. Maps: Ground Zeroes' Camp Omega first, then Mother Base, then the open world with block streaming.
+4. Maps (see `docs/STAGE4_MAPS_RESEARCH.md`): all of Ground Zeroes first, then The Phantom Pain with block streaming.
+   - Camp Omega's ground and standing things (built);
+   - its fixtures, soldiers (with a console switch) on the game's routes, vehicles and guns, sound and effects;
+   - its day and night versions, then the short Mother Base scene (`ombs`).
 5. Weapons (see `docs/STAGE5_WEAPONS_RESEARCH.md`):
    - 5a: assembled weapon models with points and paints (built);
    - 5b: soldiers hold their real gun, with its muzzle flash and the game's gunshots (built);

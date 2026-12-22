@@ -69,6 +69,8 @@ using FoxEngine.Formats;
 ///                     birds on rigs made from their clips), their paces and root travel, its foot, rattle and clips' own sound
 ///                     events resolved in the game's banks, the hit effects (ANIMALS_FOX2=1, ANIMALS_UNITS=set research)
 ///   VEHICLES=1        VehicleProbe (GAME=tpp): every drivable vehicle's body, wheels, engine, weapons and model bones [VEHICLES_ONLY=text]
+///   MAP=1             MapProbe (GAME=gz): the maps: every placed model, its collision and textures, the ground, the sky, the
+///                     start (FMDL_OUT=dir draws each from above; MAP_EXTRACT=package + MAP_OUT=dir unpacks a package)
 ///   UAV=1             UavProbe (GAME=tpp): the enemy UAV built as the mount builds it: bones, weapon choices, colours,
 ///                     hit volumes, its idle decoded on its own rig with the side legs folded (UAV_DUMP=1, UAV_EVENTS=1,
 ///                     UAV_FX=text for the .parts effect census)
@@ -283,6 +285,7 @@ static class Program
 		failures += VitalsProbe.Run( game, index, names );
 		failures += SurviveWeaponsProbe.Run( game, index, names );
 		failures += SurviveArmsProbe.Run( game, index, names );
+		failures += MapProbe.Run( game, index, names );
 		if ( Env( "READALL" ) == "1" ) failures += ReadAll( game, index, names );
 		return failures;
 	}
