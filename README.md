@@ -770,11 +770,12 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
     play through an animation graph built from the same clips (`VehicleGraphLoader`), fading 0.3 s from gait to
     gait.
   - Put together from the pieces its level files list: the Walker Gear with its front and side shields
-    (`mgm1_shed0`, `mgm0_sids0/1`), the D-Walker with its head (`mgm1_head0`) and third arm (`mgm1_rarm0`). The
-    Walker Gear carries the gatling (`mgm0_mgun0`) in its right hand and the missile pod (`mgm0_towm0`) in its left
-    (`CNP_awp_r`/`_l`). The D-Walker carries one weapon, as the game's `TppWalkerGear2` hangs it: a weapon post
-    (`mgm0_attc0`) on its left hip (`CNP_HP_L_A`) and the gatling on the post's `CNP_WP`, 0.18-0.66 m out to its left.
-    Each piece rides its bone as the clips move it.
+    (`mgm1_shed0`, `mgm0_sids0/1`), the D-Walker with its head (`mgm1_head0`) and third arm (`mgm1_rarm0`). Each
+    carries one weapon, as the game's walker code hangs it: a weapon post (`mgm0_attc0`, in both level files) on its
+    left hip (`CNP_HP_L_A`), with the gatling (`mgm0_mgun0`, 0.18-0.66 m out to its left) or the missile pod
+    (`mgm0_towm0`, 0.26-0.72 m) at the post's `CNP_WP`. Which one is picked at random when it's spawned, or set by
+    `MgsvWalker.Loadout` in the inspector (Random, Gatling, Missiles; it can be changed while it plays). Either fires
+    on the primary trigger; the other is stowed and hidden. Each piece rides its bone as the clips move it.
   - Walking is ours (the game's is in the executable), paced by the clips' own root travel: it jogs at 5.7 m/s,
     steps at 1.8 m/s and rolls flat out at 16.8 m/s. Its legs are a stiff spring that holds its feet on the ground, so
     it steps up kerbs and climbs slopes. Its body collides as a box round what is above its knees, kept upright. It is
@@ -782,11 +783,11 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
     driven against its way, and its turns build up and die away. Every machine
     plays the clip for the gait the host picks, at the rate that keeps its feet with the ground.
   - Controls: it faces where the pilot looks and moves on the stick from there (forward, back, sideways). Duck
-    steps slowly, Run drops it onto its wheels and rolls it ahead, turning less sharply. Primary fires the gatling
-    and secondary a salvo of four missiles. The flashlight key switches its headlights.
+    steps slowly, Run drops it onto its wheels and rolls it ahead, turning less sharply. Primary fires the weapon it
+    carries: the gatling, or a salvo of four missiles. The flashlight key switches its headlights.
   - The guns, from the game's rows: the gatling `BL_mgm0_mgun0` with `ATK_mgm0_mgun0` (the enemy's) or
     `ATK_WalkerGear_MiniGun` (the D-Walker's), and the missiles `BL_mgm0_ammo0` with `ATK_mgm0_ammo0` or
-    `ATK_WalkerGear_Missile` and their 7.5 m blast. Each pitches on its hand; the walker turns to aim.
+    `ATK_WalkerGear_Missile` and their 7.5 m blast. It pitches on its post; the walker turns to aim.
   - Life 6000, as the game's missions set it (s10070's `WALKERGEAR_LIFE`); the resistance (2500) is ours. Wrecked,
     its legs give and it falls over. The enemy's comes with a Soviet pilot (`mgsv_vehicle_crew`), who faces whom he's
     spotted, closes to 25 m and fires; the D-Walker comes empty.

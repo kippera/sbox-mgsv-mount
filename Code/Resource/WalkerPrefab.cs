@@ -11,13 +11,13 @@ namespace FoxEngine.Resource;
 /// <list type="bullet">
 /// <item>Put together from the pieces their level files list (walkergear_main_enemy.fox2, buddy_wg2_00.fox2): the
 /// Walker Gear with its front and side shields (mgm1_shed0, mgm0_sids0/1), the D-Walker with its head (mgm1_head0) and
-/// its third arm (mgm1_rarm0). The Walker Gear carries the gatling (mgm0_mgun0) in its right hand and the missile pod
-/// (mgm0_towm0) in its left (CNP_awp_r / _l); the D-Walker its gatling on a weapon post (mgm0_attc0) on its left hip
-/// (CNP_HP_L_A, the gun at the post's CNP_WP), as the game's TppWalkerGear2 hangs it. Every piece rides its bone as the
-/// clips move it.</item>
+/// its third arm (mgm1_rarm0). Each carries one weapon, as the game's walker code hangs it: on a weapon post
+/// (mgm0_attc0) on its left hip (CNP_HP_L_A), the gatling (mgm0_mgun0) or the missile pod (mgm0_towm0) at the post's
+/// CNP_WP, picked at random or as <see cref="MgsvWalker.Loadout"/> says. Every piece rides its bone as the clips move
+/// it.</item>
 /// <item>The guns are the game's rows: the gatling BL_mgm0_mgun0 with ATK_mgm0_mgun0 (the enemy's) or
-/// ATK_WalkerGear_MiniGun (the D-Walker's), and the Walker Gear's missiles BL_mgm0_ammo0 with ATK_mgm0_ammo0 and their
-/// 7.5 m blast. Their sounds are the walker bank's (se_b_mgm): sfx_w_wkrg_mg_lp and its
+/// ATK_WalkerGear_MiniGun (the D-Walker's), and the missiles BL_mgm0_ammo0 with ATK_mgm0_ammo0 or
+/// ATK_WalkerGear_Missile and their 7.5 m blast. Their sounds are the walker bank's (se_b_mgm): sfx_w_wkrg_mg_lp and its
 /// stop.</item>
 /// <item>Life 6000, as the game's missions set it (s10070's WALKERGEAR_LIFE); the resistance is ours.</item>
 /// </list>
@@ -40,17 +40,21 @@ internal sealed class WalkerPrefab( VehicleDef def, string modelPath ) : Resourc
 			("shield", "mgm1_shed0_def", false, "CNP_SHLD_F"),
 			("side_l", "mgm0_sids0_def", false, "CNP_SHLD_L"),
 			("side_r", "mgm0_sids1_def", false, "CNP_SHLD_R"),
-			("gatling", "mgm0_mgun0_def", true, "CNP_awp_r"),
-			("missiles", "mgm0_towm0_def", true, "CNP_awp_l"),
+			// One weapon on a post on its left hip, as the game's walker code hangs it (walkergear_main_enemy.fox2 lists the
+			// post, mgm0_attc0): the gatling or the missile pod, on the post's CNP_WP (MgsvWalker.Loadout picks)
+			("post", "mgm0_attc0_def", true, "CNP_HP_L_A"),
+			("gatling", "mgm0_mgun0_def", true, "post:CNP_WP"),
+			("missiles", "mgm0_towm0_def", true, "post:CNP_WP"),
 		},
 		["d_walker"] = new[]
 		{
 			("head", "mgm1_head0_def", false, "CNP_HEAD"),
 			("arm", "mgm1_rarm0_def", false, "CNP_HP_R_A"),
-			// As the game's TppWalkerGear2 hangs it: a weapon post (mgm0_attc0) on its left hip, the gun on the post's
-			// CNP_WP. It carries the one weapon (the enemy's front hands, CNP_awp_r / _l, put it across its middle)
+			// As the game's TppWalkerGear2 hangs it: a weapon post (mgm0_attc0) on its left hip, the gatling or the missile
+			// pod on the post's CNP_WP (MgsvWalker.Loadout picks; the front hands, CNP_awp_r / _l, put it across its middle)
 			("post", "mgm0_attc0_def", true, "CNP_HP_L_A"),
 			("gatling", "mgm0_mgun0_def", true, "post:CNP_WP"),
+			("missiles", "mgm0_towm0_def", true, "post:CNP_WP"),
 		},
 	};
 
@@ -270,10 +274,7 @@ internal sealed class WalkerPrefab( VehicleDef def, string modelPath ) : Resourc
 		drive.GunnerSeat = chair;
 	}
 
-	/// <summary>
-	/// The gatling (primary) and, on the Walker Gear, the missile pod (secondary): in its right and left hands, or on the
-	/// D-Walker's hip post; each pitching where it hangs.
-	/// </summary>
+	/// <summary>The gatling and the missile pod, both on the hip post, both on the primary trigger: the walker carries one (<see cref="MgsvWalker.Loadout"/>).</summary>
 	void Guns( GameObject go, Dictionary<string, (GameObject Go, VehicleLoader.Rig Rig, Model Model)> mounts )
 	{
 		if ( mounts.TryGetValue( "gatling", out var gatling ) && mounts.TryGetValue( "gatling model", out var gatlingLook ) )
@@ -284,6 +285,7 @@ internal sealed class WalkerPrefab( VehicleDef def, string modelPath ) : Resourc
 				var gun = go.AddComponent<MgsvVehicleGun>();
 				gun.Title = Buddy ? "ATK_WalkerGear_MiniGun" : "ATK_mgm0_mgun0";
 				gun.Slot = 0;
+				go.GetComponent<MgsvWalker>().Gatling = gun;
 				gun.Pose = gatling.Go.AddComponent<MgsvVehiclePose>();
 				gun.Mounted = gatlingLook.Go;
 				gun.MountOffset = -Vector3.Up * ( gatling.Rig?.GroundOffset ?? 0f );
@@ -311,7 +313,9 @@ internal sealed class WalkerPrefab( VehicleDef def, string modelPath ) : Resourc
 			{
 				var gun = go.AddComponent<MgsvVehicleGun>();
 				gun.Title = Buddy ? "ATK_WalkerGear_Missile" : "ATK_mgm0_ammo0";
-				gun.Slot = 1;
+				// On the same post as the gatling, carried instead of it: the primary trigger too
+				gun.Slot = 0;
+				go.GetComponent<MgsvWalker>().Missiles = gun;
 				gun.Pose = pod.Go.AddComponent<MgsvVehiclePose>();
 				gun.Mounted = podLook.Go;
 				gun.MountOffset = -Vector3.Up * ( pod.Rig?.GroundOffset ?? 0f );

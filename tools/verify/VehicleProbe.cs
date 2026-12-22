@@ -375,8 +375,8 @@ public static class VehicleProbe
 			string file = "/Assets/tpp/mecha/mgm/Scenes/" + piece;
 			if ( Read( file + ".fmdl" ) is null ) Fail( $"walkers: piece {piece} not found" );
 		}
-		// The D-Walker's gatling as WalkerPrefab hangs it: on the weapon post's CNP_WP, the post on the body's CNP_HP_L_A.
-		// It must lie wholly on the walker's left (Fox +x), clear of its middle
+		// The walkers' weapons as WalkerPrefab hangs them: on the weapon post's CNP_WP, the post on the body's CNP_HP_L_A.
+		// Each must lie wholly on the walker's left (Fox +x), clear of its middle
 		{
 			const string mgm = "/Assets/tpp/mecha/mgm/Scenes/";
 			System.Numerics.Vector3? Place( string model, string point )
@@ -393,15 +393,15 @@ public static class VehicleProbe
 			}
 			var hip = Place( "mgm1_main0_def", "CNP_HP_L_A" );
 			var wp = Place( "mgm0_attc0_def", "CNP_WP" );
-			var gunData = Read( mgm + "mgm0_mgun0_def.fmdl" );
-			var gunBox = gunData is null ? null : FmdlFile.Read( gunData, FmdlNames.CreateDefault() ).Bounds;
-			if ( hip is null || wp is null || gunBox is null ) Fail( $"d-walker: not found:{( hip is null ? " hip point" : "" )}{( wp is null ? " post point" : "" )}{( gunBox is null ? " gun bounds" : "" )}" );
-			else
+			foreach ( var weapon in new[] { "mgm0_mgun0_def", "mgm0_towm0_def" } )
 			{
+				var gunData = Read( mgm + weapon + ".fmdl" );
+				var gunBox = gunData is null ? null : FmdlFile.Read( gunData, FmdlNames.CreateDefault() ).Bounds;
+				if ( hip is null || wp is null || gunBox is null ) { Fail( $"walkers: not found:{( hip is null ? " hip point" : "" )}{( wp is null ? " post point" : "" )}{( gunBox is null ? " " + weapon + " bounds" : "" )}" ); continue; }
 				var at = hip.Value + wp.Value;
 				float from = at.X + gunBox.Min.X, to = at.X + gunBox.Max.X;
-				Console.WriteLine( $"{game}: vehicles: d-walker gatling at {at} (Fox m), across {from:0.00} .. {to:0.00} m (left +)" );
-				if ( from < 0.05f ) Fail( $"d-walker: the gatling reaches {from:0.00} m across, into the walker's middle" );
+				Console.WriteLine( $"{game}: vehicles: walkers' post: {weapon} at {at} (Fox m), across {from:0.00} .. {to:0.00} m (left +), up {at.Y + gunBox.Min.Y:0.00} .. {at.Y + gunBox.Max.Y:0.00}, ahead {at.Z + gunBox.Min.Z:0.00} .. {at.Z + gunBox.Max.Z:0.00}" );
+				if ( from < 0.05f ) Fail( $"walkers: {weapon} on the post reaches {from:0.00} m across, into the walker's middle" );
 			}
 		}
 		foreach ( var row in new[] { "BL_mgm0_mgun0", "BL_mgm0_ammo0" } ) if ( tables.Row( "bullet", row ) is null ) Fail( $"walkers: no bullet row {row}" );

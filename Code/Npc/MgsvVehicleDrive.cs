@@ -740,7 +740,7 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 
 	const string CommonSight = "UI_wpscope_vehicle_common";
 
-	MgsvVehicleGun Primary => Components.GetAll<MgsvVehicleGun>().OrderBy( g => g.Slot ).FirstOrDefault();
+	MgsvVehicleGun Primary => Components.GetAll<MgsvVehicleGun>().OrderBy( g => g.Stowed ).ThenBy( g => g.Slot ).FirstOrDefault();
 
 	/// <summary>This machine: the trigger last pulled (0 primary, 1 secondary); first person looks through that gun's sight.</summary>
 	int sightSlot;

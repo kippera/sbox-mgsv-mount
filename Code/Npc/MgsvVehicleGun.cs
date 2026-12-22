@@ -344,7 +344,8 @@ public sealed class MgsvVehicleGun : Component
 		Elevation = MathX.Approach( Elevation, wantElevation, TurnSpeed * 1.5f * dt );
 		aligned &= MathF.Abs( wantElevation - Elevation ) < 2f;
 		// A soldier at the guns fires only once it's on them, and within reach
-		if ( Stowed ) { charging = 0f; Charge = 0; }
+		// Stowed: its charge dies and an unfinished salvo is dropped (not fired the moment it's out again)
+		if ( Stowed ) { charging = 0f; Charge = 0; salvoLeft = 0; }
 		if ( ChargeLevels > 0 && Charge > 0 && !drive.TriggerDown( Slot ) && !Stowed )
 		{
 			// Let go: the pilot fires at the level reached; a soldier crewing it (who lost sight of his target) lets it die,

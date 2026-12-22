@@ -188,7 +188,8 @@ public sealed class MgsvVehicle : Component, Component.IDamageable
 		if ( Wrecked && !shownWrecked && Explodes )
 		{
 			shownWrecked = true;
-			foreach ( var renderer in GetComponentsInChildren<ModelRenderer>() ) renderer.Tint = new Color( 0.22f, 0.2f, 0.19f );
+			// Hidden ones too (a walker's stowed weapon), so they're burnt when shown
+			foreach ( var renderer in GetComponentsInChildren<ModelRenderer>( true ) ) renderer.Tint = new Color( 0.22f, 0.2f, 0.19f );
 		}
 	}
 

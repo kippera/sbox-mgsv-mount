@@ -52,6 +52,17 @@ public sealed class MgsvWalker : Component
 	[Property, Group( "Sounds" )] public string SoundType { get; set; } = "mgm";
 	[Property, Group( "Sounds" )] public string LandEvent { get; set; } = "sfx_e_wkrg_landing";
 
+	/// <summary>Which weapon a walker carries on its hip post: the game gives each one gun or the missile pod.</summary>
+	public enum WalkerLoadout { Random, Gatling, Missiles }
+
+	/// <summary>The weapon on its post: picked at random when it's spawned, or the one chosen here (changeable while it plays).</summary>
+	[Property, Group( "Weapons" )] public WalkerLoadout Loadout { get; set; } = WalkerLoadout.Random;
+	[Property, Group( "Weapons" )] public MgsvVehicleGun Gatling { get; set; }
+	[Property, Group( "Weapons" )] public MgsvVehicleGun Missiles { get; set; }
+
+	/// <summary>The weapon it carries (Gatling or Missiles; Random until the host has picked).</summary>
+	[Sync( SyncFlags.FromHost )] public WalkerLoadout Carried { get; private set; } = WalkerLoadout.Random;
+
 	/// <summary>The gait the host picked (a clip name, <see cref="WalkerRoles"/>), and the rate it plays at.</summary>
 	[Sync( SyncFlags.FromHost )] public string Gait { get; private set; } = WalkerRoles.Idle;
 	[Sync( SyncFlags.FromHost )] public float GaitRate { get; private set; } = 1f;
@@ -74,6 +85,33 @@ public sealed class MgsvWalker : Component
 		renderer = GetComponent<SkinnedModelRenderer>();
 		rig = VehicleLoader.RigOf( renderer?.Model );
 		MgsvVehicleSounds.Prepare( new[] { LandEvent } );
+		Arm();
+	}
+
+	/// <summary>
+	/// The weapon on its post out, the other stowed and hidden (the host picks; every machine shows its pick). A walker built
+	/// with only one of them carries that one.
+	/// </summary>
+	void Arm()
+	{
+		if ( Networking.IsHost )
+		{
+			var wanted = Loadout != WalkerLoadout.Random ? Loadout : Carried != WalkerLoadout.Random ? Carried
+				: Game.Random.Int( 0, 1 ) == 0 ? WalkerLoadout.Gatling : WalkerLoadout.Missiles;
+			if ( wanted == WalkerLoadout.Gatling && !Gatling.IsValid() ) wanted = WalkerLoadout.Missiles;
+			if ( wanted == WalkerLoadout.Missiles && !Missiles.IsValid() ) wanted = WalkerLoadout.Gatling;
+			if ( Carried != wanted ) Carried = wanted;
+			if ( Gatling.IsValid() && Gatling.Stowed != ( wanted != WalkerLoadout.Gatling ) ) Gatling.Stowed = wanted != WalkerLoadout.Gatling;
+			if ( Missiles.IsValid() && Missiles.Stowed != ( wanted != WalkerLoadout.Missiles ) ) Missiles.Stowed = wanted != WalkerLoadout.Missiles;
+		}
+		if ( Carried == WalkerLoadout.Random ) return;
+		Show( Gatling, Carried == WalkerLoadout.Gatling );
+		Show( Missiles, Carried == WalkerLoadout.Missiles );
+	}
+
+	static void Show( MgsvVehicleGun gun, bool shown )
+	{
+		if ( gun.IsValid() && gun.Mounted.IsValid() && gun.Mounted.Enabled != shown ) gun.Mounted.Enabled = shown;
 	}
 
 	/// <summary>The rest height of the body's collision above its feet's ground: its origin stands on it.</summary>
@@ -217,6 +255,7 @@ public sealed class MgsvWalker : Component
 
 	protected override void OnUpdate()
 	{
+		Arm();
 		if ( !renderer.IsValid() ) return;
 		// The clip for the gait, at its rate
 		if ( shownGait != Gait )
