@@ -146,11 +146,21 @@ public sealed partial class MgsvSoldier : Component.IDamageable
 	/// <summary>Hit by <paramref name="attacker"/> from <paramref name="origin"/>: alert, and on them if they are an enemy.</summary>
 	internal void Attacked( GameObject attacker, Vector3 origin )
 	{
-		var root = attacker.IsValid() ? attacker.Root : null;
-		if ( root.IsValid() && root != GameObject && IsLiveTarget( root ) && GetDisposition( root ) == Disposition.Hostile )
-			Spot( root );
-		else
+		var who = Culprit( attacker );
+		if ( who.IsValid() && who != GameObject && IsLiveTarget( who ) && GetDisposition( who ) == Disposition.Hostile )
+			Spot( who );
+		// A friend's stray round is no reason to raise the alarm
+		else if ( Faction != Factions.Ally || !who.IsValid() || GetDisposition( who ) != Disposition.Friendly )
 			RaisePhase( SoldierPhase.Alert, origin, radio: true );
+	}
+
+	/// <summary>The person behind an attack: whoever is at a vehicle's guns, or at its wheel, when it was the vehicle.</summary>
+	static GameObject Culprit( GameObject attacker )
+	{
+		if ( !attacker.IsValid() ) return null;
+		if ( attacker.GetComponentInParent<PlayerController>() is { } player ) return player.GameObject;
+		if ( attacker.GetComponentInParent<BaseNpc>() is { } npc ) return npc.GameObject;
+		return attacker.Root.GetComponent<MgsvVehicleDrive>()?.Shooter ?? attacker.Root;
 	}
 
 	void Grunt( bool hard )

@@ -69,7 +69,7 @@ internal static class SquadFire
 	}
 
 	/// <summary>
-	/// True when a friendly NPC stands in the line of fire from <paramref name="from"/> to <paramref name="to"/>: in front
+	/// True when a friendly NPC (or, for a friendly soldier, a player) stands in the line of fire from <paramref name="from"/> to <paramref name="to"/>: in front
 	/// of the muzzle, closer than the target, and within 30" plus the spread cone of the line (tested at his waist and chest).
 	/// </summary>
 	internal static bool FriendInLine( MgsvSoldier soldier, Vector3 from, Vector3 to, float spreadDegrees )
@@ -80,21 +80,33 @@ internal static class SquadFire
 		var direction = line / length;
 		float reach = length + 2f * SoldierSettings.Metre;
 		float widen = MathF.Tan( spreadDegrees.DegreeToRadian() );
+		var vehicle = soldier.IsSeated ? soldier.GameObject.Root : null;
 		foreach ( var npc in soldier.Scene.GetAllComponents<BaseNpc>() )
 		{
 			if ( npc == soldier || !npc.IsValid() || npc.Health <= 0 ) continue;
 			if ( soldier.GetDisposition( npc.GameObject ) != Disposition.Friendly ) continue;
-			if ( npc.WorldPosition.Distance( from ) > reach + 60f ) continue;
+			if ( InLine( npc.GameObject, 60f ) ) return true;
+		}
+		// Players are a friendly soldier's friends
+		if ( soldier.Faction == Factions.Ally )
+			foreach ( var player in soldier.Scene.GetAllComponents<PlayerController>() )
+				if ( player.IsValid() && InLine( player.GameObject, player.IsDucking ? 42f : 60f ) ) return true;
+		return false;
+
+		bool InLine( GameObject friend, float chest )
+		{
+			// Those in the same vehicle his rounds pass by
+			if ( vehicle.IsValid() && friend.Root == vehicle ) return false;
+			if ( friend.WorldPosition.Distance( from ) > reach + 60f ) return false;
 			for ( int i = 0; i < 2; i++ )
 			{
-				var point = npc.WorldPosition + Vector3.Up * ( i == 0 ? 30f : 60f );
-				var offset = point - from;
+				var offset = friend.WorldPosition + Vector3.Up * ( i == 0 ? 30f : chest ) - from;
 				float t = Vector3.Dot( offset, direction );
 				if ( t <= 0 || t > reach ) continue;
 				float lateral = ( offset - direction * t ).Length;
 				if ( lateral < 30f + widen * t ) return true;
 			}
+			return false;
 		}
-		return false;
 	}
 }

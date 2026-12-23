@@ -26,10 +26,26 @@ public sealed class MgsvVehicleSeats : Component, Component.IPressable
 		return best;
 	}
 
-	bool IPressable.CanPress( IPressable.Event e ) => Pick( e ) is not null;
+	/// <summary>A friendly soldier in one of them whom the look is on: his own prompt (to follow, or stop) goes before the seats'.</summary>
+	IPressable Rider( IPressable.Event e )
+	{
+		if ( e.Source is not PlayerController player || GetComponent<MgsvVehicle>() is { HidesCrew: true } ) return null;
+		var ray = e.Ray ?? player.EyeTransform.ForwardRay;
+		foreach ( var chair in Seats )
+		{
+			if ( !chair.IsValid() || chair.GetOccupant<MgsvSoldier>() is not { CanFollow: true } soldier ) continue;
+			var chest = soldier.EyePosition - Vector3.Up * 8f;
+			var along = MathF.Max( 0f, ( chest - ray.Position ).Dot( ray.Forward ) );
+			if ( ( chest - ( ray.Position + ray.Forward * along ) ).Length < 16f ) return soldier;
+		}
+		return null;
+	}
 
-	bool IPressable.Press( IPressable.Event e ) => Pick( e ) is { } chair && chair.Press( e );
+	bool IPressable.CanPress( IPressable.Event e ) => Rider( e ) is not null || Pick( e ) is not null;
+
+	bool IPressable.Press( IPressable.Event e ) => Rider( e ) is { } rider ? rider.Press( e ) : Pick( e ) is { } chair && chair.Press( e );
 
 	IPressable.Tooltip? IPressable.GetTooltip( IPressable.Event e )
-		=> Pick( e ) is { } chair ? new IPressable.Tooltip( chair.TooltipTitle, chair.TooltipIcon, chair.TooltipDescription ) : null;
+		=> Rider( e ) is { } rider ? rider.GetTooltip( e )
+		: Pick( e ) is { } chair ? new IPressable.Tooltip( chair.TooltipTitle, chair.TooltipIcon, chair.TooltipDescription ) : null;
 }

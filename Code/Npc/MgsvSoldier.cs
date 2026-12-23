@@ -82,11 +82,12 @@ public sealed partial class MgsvSoldier : BaseNpc
 
 	protected override void SetupRelationships()
 	{
-		// Diamond Dogs side with the player (they never notice him: perception only looks for hostiles)
+		// Diamond Dogs side with the player (they never notice them: perception only looks for hostiles)
 		bool diamondDogs = Faction == Factions.Ally;
 		SetRelationship( Factions.Player, diamondDogs ? Disposition.Friendly : Disposition.Hostile );
 		SetRelationship( Factions.Ally, diamondDogs ? Disposition.Friendly : Disposition.Hostile );
 		SetRelationship( Factions.Enemy, diamondDogs ? Disposition.Hostile : Disposition.Friendly );
+		if ( diamondDogs ) SetRelationship( Factions.Monster, Disposition.Hostile );
 	}
 
 	protected override void OnStart()
@@ -107,6 +108,8 @@ public sealed partial class MgsvSoldier : BaseNpc
 		Goal = null;
 		// Hit, or down: nothing else till he is back on his feet
 		if ( Reacting ) return GetSchedule<SoldierReactSchedule>();
+		// With somebody: what they do comes before all else
+		if ( SelectFollowing() is { } along ) return along;
 		// At a searchlight he keeps it on them
 		if ( KeepsSearchlight() )
 		{
@@ -153,7 +156,8 @@ public sealed partial class MgsvSoldier : BaseNpc
 
 	internal void Suspect( Vector3 point, bool urgent, bool startle )
 	{
-		if ( KnockedOut ) return;
+		// Following somebody he doesn't wander off to look at things
+		if ( KnockedOut || Following ) return;
 		if ( Phase >= SoldierPhase.Evasion )
 		{
 			if ( Phase == SoldierPhase.Evasion ) Squad?.Heard( this, point );
@@ -196,7 +200,7 @@ public sealed partial class MgsvSoldier : BaseNpc
 	internal void LoseSight( Vector3 lastSeen )
 	{
 		SpottedTarget = null;
-		Awareness = SoldierAwareness.Suspicious;
+		Awareness = Following ? SoldierAwareness.Relaxed : SoldierAwareness.Suspicious;
 		CheckStartle = false;
 		SquadFire.Release( this );
 		SquadCallouts.Say( this, Callouts.LostSight );
@@ -305,6 +309,7 @@ public sealed partial class MgsvSoldier : BaseNpc
 	protected override void OnUpdate()
 	{
 		base.OnUpdate();
+		UpdateSeatedAim();
 		UpdateCrouch();
 		UpdateOutfit();
 		UpdateGun();

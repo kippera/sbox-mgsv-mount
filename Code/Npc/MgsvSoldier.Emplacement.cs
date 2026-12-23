@@ -28,13 +28,19 @@ public sealed partial class MgsvSoldier
 	{
 		if ( Phase != SoldierPhase.Alert || !gunRest || Threat is not { } threat ) return null;
 		float metre = SoldierSettings.Metre;
-		return Scene.GetAllComponents<MgsvVehicleDrive>().Where( g => IsFree( g ) && ( !g.Coming.IsValid() || g.Coming == this || g.ComingUntil )
-			&& g.WorldPosition.Distance( WorldPosition ) < GunReach * metre
+		return Scene.GetAllComponents<MgsvVehicleDrive>().Where( g => g.WorldPosition.Distance( WorldPosition ) < GunReach * metre
+			&& IsFree( g, Faction == Factions.Ally ) && ( !g.Coming.IsValid() || g.Coming == this || g.ComingUntil )
+			&& ( !Following || Leader.WorldPosition.Distance( g.WorldPosition ) < Leash * metre )
 			&& threat.Distance( g.WorldPosition ) is var far && far > GunNearest * metre && far < GunFarthest * metre && Reaches( g, threat ) )
 			.MinBy( g => g.WorldPosition.Distance( WorldPosition ) );
 	}
 
-	internal static bool IsFree( MgsvVehicleDrive gun ) => gun.IsValid() && gun.Fixed && !gun.Disabled && gun.GunnerSeat.IsValid() && !gun.GunnerSeat.IsOccupied;
+	/// <summary>
+	/// A gun nobody is at: one that stands still, or (<paramref name="parked"/>, for the friendly ones: a level's own
+	/// soldiers leave its vehicles be) a parked vehicle's, where the gunner's seat isn't the driver's.
+	/// </summary>
+	internal static bool IsFree( MgsvVehicleDrive gun, bool parked ) => gun.IsValid() && !gun.Disabled && gun.GunnerSeat.IsValid() && !gun.GunnerSeat.IsOccupied
+		&& ( gun.Fixed || parked && gun.Wheels.Count > 0 && gun.GunnerSeat != gun.Seat && !( gun.Seat.IsValid() && gun.Seat.IsOccupied ) && Slow( gun.GameObject ) && gun.Armed );
 
 	/// <summary>Nothing of the level stands between the gun and there.</summary>
 	bool Reaches( MgsvVehicleDrive gun, Vector3 threat )
@@ -56,7 +62,7 @@ public sealed partial class MgsvSoldier
 	/// <summary>Host, sitting at such a gun: gets up when there is nothing more to do there.</summary>
 	void MindGun()
 	{
-		if ( GetComponentInParent<MgsvVehicleDrive>() is not { Fixed: true } gun ) return;
+		if ( GetComponentInParent<MgsvVehicleDrive>() is not { } gun || !gun.Fixed && !MansAlone ) return;
 		if ( SeesTarget ) sinceGunTarget = 0;
 		if ( Threat is not { } threat || threat.Distance( gun.WorldPosition ) > GunNearest * 0.6f * SoldierSettings.Metre ) sinceCrowded = 0;
 		if ( Phase == SoldierPhase.Alert && sinceCrowded < 1.5f && sinceGunTarget < GunPatience ) return;
@@ -83,13 +89,17 @@ public sealed class SoldierManGunSchedule : BaseSchedule
 		AddTask( new SoldierGunTask { Schedule = this } );
 	}
 
-	protected override bool ShouldCancel() => !MgsvSoldier.IsFree( Gun );
+	bool Free => MgsvSoldier.IsFree( Gun, Npc is MgsvSoldier { Faction: Factions.Ally } );
+
+	protected override bool ShouldCancel() => !Free;
 
 	protected override void OnEnd()
 	{
 		if ( Npc is not MgsvSoldier { IsSeated: false } soldier ) return;
 		if ( Gun.IsValid() && Gun.Coming == soldier ) Gun.Coming = null;
-		if ( There && MgsvSoldier.IsFree( Gun ) && !soldier.EnterSeat( Gun.GunnerSeat ) ) soldier.GiveUpGun();
+		if ( !There || !Free ) return;
+		if ( soldier.EnterSeat( Gun.GunnerSeat ) ) soldier.MansAlone = true;
+		else soldier.GiveUpGun();
 	}
 }
 

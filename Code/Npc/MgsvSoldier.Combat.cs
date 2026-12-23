@@ -19,20 +19,27 @@ public sealed partial class MgsvSoldier
 	TimeUntil nextRound;
 	int roundsLeft;
 
+	/// <summary>What his rounds pass by: himself, and what he sits in.</summary>
+	GameObject Own => IsSeated ? GameObject.Root : GameObject;
+
+	/// <summary>Since nobody of his own stood in his line of fire (following somebody, he steps aside).</summary>
+	internal TimeSince SinceLineClear { get; set; }
+
 	/// <summary>
 	/// Fires at <paramref name="target"/> when it's his turn: bursts of 3-6, a pause of 0.6-1.4 s between. False when he
 	/// can't (out of range, out of view, a friend in the way); true while firing or between bursts.
 	/// </summary>
 	internal bool FireAt( GameObject target )
 	{
-		if ( !SoldierSettings.Shoot || !target.IsValid() || ActionPlaying ) return false;
+		if ( !SoldierSettings.Shoot || !target.IsValid() || ActionPlaying || HoldsFire ) return false;
 		var muzzle = Muzzle();
 		var aim = CalculateAimPoint( target );
 		if ( muzzle.Distance( aim ) > FireRange * SoldierSettings.Metre ) return false;
 
 		// Fire discipline: not through a friend, and not at what he can't see
 		if ( SquadFire.FriendInLine( this, muzzle, aim, Spread( muzzle.Distance( aim ), 1f ) ) ) return false;
-		var check = Scene.Trace.Ray( muzzle, aim ).IgnoreGameObjectHierarchy( GameObject ).Run();
+		SinceLineClear = 0;
+		var check = Scene.Trace.Ray( muzzle, aim ).IgnoreGameObjectHierarchy( Own ).Run();
 		if ( check.Hit && ( !check.GameObject.IsValid() || check.GameObject.Root != target.Root ) ) { SquadFire.Release( this ); return false; }
 		// ... and only two at a time on one target
 		if ( !SquadFire.TryTakeToken( this, target ) ) return false;
@@ -51,7 +58,7 @@ public sealed partial class MgsvSoldier
 		var aim = point + Vector3.Up * 40f;
 		float distance = muzzle.Distance( aim );
 		if ( distance > FireRange * SoldierSettings.Metre ) return false;
-		var check = Scene.Trace.Ray( muzzle, aim ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "npc", "ragdoll", "trigger", "debris" ).Run();
+		var check = Scene.Trace.Ray( muzzle, aim ).IgnoreGameObjectHierarchy( Own ).WithoutTags( "npc", "ragdoll", "trigger", "debris" ).Run();
 		if ( check.Hit && check.Distance < distance * 0.7f ) return false;
 		if ( SquadFire.FriendInLine( this, muzzle, aim, Spread( distance, 2f ) ) ) return false;
 		if ( !target.IsValid() || !SquadFire.TryTakeToken( this, target ) ) return false;
@@ -73,6 +80,8 @@ public sealed partial class MgsvSoldier
 		{
 			roundsLeft = 0;
 			StartReload();
+			// Seated, his reload isn't played: he pauses as long
+			if ( IsSeated ) nextRound = ActionLength( FoxEngine.Formats.MotionRoles.Reload );
 		}
 		return true;
 	}
@@ -95,7 +104,7 @@ public sealed partial class MgsvSoldier
 		var end = muzzle + direction * FireRange * SoldierSettings.Metre * 1.2f;
 
 		// As the sandbox's guns trace: past movement hulls, onto hitboxes (where a body was hit, flesh or armour)
-		var trace = Scene.Trace.Ray( muzzle, end ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "playercontroller", "trigger", "playerclip" ).UseHitboxes().Run();
+		var trace = Scene.Trace.Ray( muzzle, end ).IgnoreGameObjectHierarchy( Own ).WithoutTags( "playercontroller", "trigger", "playerclip" ).UseHitboxes().Run();
 		if ( trace.Hit ) end = trace.HitPosition;
 		DebugOverlay.Line( muzzle, end, new Color( 1f, 0.85f, 0.4f, 0.9f ), 0.05f, default, false );
 		// His gun's own flash and gunshot where the round leaves, and a ricochet off metal

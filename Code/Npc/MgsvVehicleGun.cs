@@ -480,7 +480,8 @@ public sealed class MgsvVehicleGun : Component
 		var muzzle = Muzzle( out var direction );
 		if ( Spread > 0f ) direction = ( Rotation.LookAt( direction ) * Rotation.From( Game.Random.Float( -Spread, Spread ), Game.Random.Float( -Spread, Spread ), 0f ) ).Forward;
 		// Heard by soldiers near and far when a player fires it (a crew's fight is on the radio already)
-		if ( drive.Driver is { } player && player.IsValid() ) FoxPerception.Gunshot( Scene, muzzle, player.GameObject, suppressed: false );
+		var shooter = drive.Shooter;
+		if ( drive.Driver.IsValid() || shooter.GetComponent<MgsvSoldier>() is { Faction: Sandbox.Npcs.Factions.Ally } ) FoxPerception.Gunshot( Scene, muzzle, shooter, suppressed: false );
 		if ( !string.IsNullOrEmpty( MuzzleFlash ) ) MgsvEffects.Broadcast( MuzzleFlash, muzzle, Rotation.LookAt( direction ) );
 		bool levelled = level > 0 && ChargeShotEvents.Count > 0;
 		if ( level > 0 ) ChargeShot( muzzle, level );
@@ -530,7 +531,7 @@ public sealed class MgsvVehicleGun : Component
 		DebugOverlay.Line( muzzle, end, new Color( 1f, 0.85f, 0.4f, 0.9f ), 0.05f, default, false );
 		MgsvEffects.RicochetIfMetal( trace );
 		if ( !trace.Hit || !trace.GameObject.IsValid() ) return;
-		var shooter = drive.Seat?.GetOccupant()?.GameObject ?? GameObject.Root;
+		var shooter = drive.Shooter;
 		if ( trace.GameObject.GetComponentInParent<MgsvVehicle>() is { } vehicle )
 		{
 			vehicle.GetComponent<MgsvVehicleDrive>()?.ShotAt( trace.HitPosition, VehicleDamage, VehicleImpact );

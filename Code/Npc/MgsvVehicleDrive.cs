@@ -170,13 +170,22 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 	public bool Disabled => GetComponent<MgsvVehicle>() is { Wrecked: true };
 
 	/// <summary>Host: where the driver is aiming (the world point under their view), and which guns' triggers are down (bit per slot).</summary>
-	public Vector3 AimPoint { get; private set; }
+	public Vector3 AimPoint => crewAiming ? crewPoint : driverPoint;
+	Vector3 driverPoint, crewPoint;
 	public bool Aiming => ( Driver.IsValid() && sinceInput < 0.5f || crewAiming ) && !Disabled;
-	/// <summary>Host: a soldier in the gunner's seat is aiming (no player driving): guns fire only once they're on target.</summary>
+	/// <summary>Host: a soldier in the gunner's seat is aiming, not the player at the wheel: guns fire only once they're on target.</summary>
 	public bool CrewAiming => crewAiming && !Disabled;
 	bool crewAiming;
-	public bool TriggerDown( int slot ) => Aiming && ( triggers & ( 1 << slot ) ) != 0;
-	int triggers;
+	public bool TriggerDown( int slot ) => Aiming && ( ( crewAiming ? crewTriggers : triggers ) & ( 1 << slot ) ) != 0;
+	int triggers, crewTriggers;
+	/// <summary>Host: since the driver last fired: the guns are theirs a while longer.</summary>
+	TimeSince sinceDriverFired = 100f;
+
+	/// <summary>Host: who is at the guns now: the soldier aiming them, else the driver, else the vehicle itself.</summary>
+	internal GameObject Shooter => crewAiming && GunnerSeat.IsValid() && GunnerSeat.GetOccupant<MgsvSoldier>() is { } gunner ? gunner.GameObject
+		: Driver is { } driver && driver.IsValid() ? driver.GameObject
+		: GunnerSeat.IsValid() && GunnerSeat.GetOccupant<MgsvSoldier>() is { } idle ? idle.GameObject
+		: Seat.IsValid() && Seat.GetOccupant<MgsvSoldier>() is { } pilot ? pilot.GameObject : GameObject.Root;
 
 	/// <summary>The vehicle's guns (turrets, cannons, machine guns): the camera aims them freely.</summary>
 	public bool Armed => Components.GetAll<MgsvVehicleGun>().Any();
@@ -256,8 +265,9 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 		inSteer = Math.Clamp( steer, -1f, 1f );
 		inHandbrake = handbrake;
 		inBoost = boost;
-		AimPoint = aim;
+		driverPoint = aim;
 		triggers = fire;
+		if ( ( fire & 3 ) != 0 ) sinceDriverFired = 0;
 		sinceInput = 0;
 	}
 
@@ -721,25 +731,31 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 
 	TimeSince sinceBurst;
 
-	/// <summary>Host: with no player driving, a soldier in the gunner's seat aims at whom he's spotted and fires while he sees them.</summary>
+	/// <summary>
+	/// Host: a soldier in the gunner's seat aims at whom he's spotted and fires while he sees them. With a player at the
+	/// wheel only a friendly one does, and not while the player uses the guns themself.
+	/// </summary>
 	void CrewAim()
 	{
 		crewAiming = false;
-		if ( Driver.IsValid() || Disabled || !GunnerSeat.IsValid() || GunnerSeat.GetOccupant<MgsvSoldier>() is not { } gunner ) return;
+		if ( Disabled || !GunnerSeat.IsValid() || GunnerSeat.GetOccupant<MgsvSoldier>() is not { } gunner ) return;
+		if ( Driver is { } driver && driver.IsValid() && ( sinceDriverFired < 3f || gunner.GetDisposition( driver.GameObject ) != Sandbox.Npcs.Disposition.Friendly ) ) return;
 		if ( gunner.Awareness != SoldierAwareness.Spotted || !gunner.SpottedTarget.IsValid() )
 		{
 			// At a gun of its own he has nothing else to look along: it stays on where he last knew them to be
 			if ( !Fixed || gunner.LastKnown is not { } last ) return;
 			crewAiming = true;
-			AimPoint = last + Vector3.Up * 40f;
-			triggers = 0;
+			crewPoint = last + Vector3.Up * 40f;
+			crewTriggers = 0;
 			return;
 		}
 		crewAiming = true;
-		AimPoint = gunner.TargetPoint;
+		crewPoint = gunner.TargetPoint;
 		// Bursts: about two seconds on, one off, while he can see them
 		if ( sinceBurst > 3f ) sinceBurst = 0;
-		triggers = gunner.SeesTarget ? ( sinceBurst < 2f ? 3 : 1 ) : 0;
+		crewTriggers = gunner.SeesTarget && !gunner.HoldsFire ? ( sinceBurst < 2f ? 3 : 1 ) : 0;
+		// A friendly one minds the players and his own in the way
+		if ( crewTriggers != 0 && gunner.Faction == Sandbox.Npcs.Factions.Ally && SquadFire.FriendInLine( gunner, gunner.EyePosition, crewPoint, 1.5f ) ) crewTriggers = 0;
 	}
 
 	/// <summary>The torque curve's height at a share of its range, over its peak (0-1); flat when there's none.</summary>

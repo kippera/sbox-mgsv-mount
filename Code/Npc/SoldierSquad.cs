@@ -275,6 +275,7 @@ internal sealed class SoldierSquad
 		float keepClear = ( SoldierSettings.GrenadeRadius + 2f ) * metre;
 		if ( Leader.Scene.GetAllComponents<Sandbox.Npcs.BaseNpc>().Any( n => n.IsValid() && n.Health > 0
 			&& Leader.GetDisposition( n.GameObject ) == Sandbox.Npcs.Disposition.Friendly && n.WorldPosition.Distance( known ) < keepClear ) ) return;
+		if ( Faction == Sandbox.Npcs.Factions.Ally && Leader.Scene.GetAllComponents<PlayerController>().Any( p => p.IsValid() && p.WorldPosition.Distance( known ) < keepClear ) ) return;
 
 		foreach ( var member in Members.Where( m => !Busy( m ) && m.Role != SquadRole.Advance && !m.ActionPlaying ) )
 		{

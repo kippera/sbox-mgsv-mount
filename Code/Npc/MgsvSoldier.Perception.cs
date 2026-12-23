@@ -57,6 +57,7 @@ public sealed partial class MgsvSoldier
 			Look( MathF.Min( dt, 0.5f ) );
 			Listen();
 			UpdatePhase();
+			MindLeader();
 		}
 		base.Think();
 	}
@@ -78,6 +79,8 @@ public sealed partial class MgsvSoldier
 			}
 			gaze = vehicle.Gaze( this );
 		}
+		// Shooting from his seat, he's turned to them
+		if ( SeatFiring && SpottedTarget.IsValid() ) gaze = Rotation.LookAt( TargetPoint - EyePosition );
 		var (distanceRate, angleRate) = senses.WeatherRates( SoldierSettings.SightWeather );
 
 		GameObject best = null;
@@ -86,28 +89,35 @@ public sealed partial class MgsvSoldier
 		bool night = SoldierSettings.Night && !fighting && !IsSeated;
 		var searchlight = SoldierSettings.Night ? Searchlight : null;
 		Vector3 bestPoint = default;
-		float bestVisibility = 0;
+		float bestVisibility = 0, bestScore = float.MaxValue;
 
-		if ( !NpcConVars.NoTarget )
-			foreach ( var player in Scene.GetAllComponents<PlayerController>() )
+		foreach ( var (target, visibility, onUs) in Hostiles() )
+		{
+			var chest = CalculateAimPoint( target );
+			bool seen = InSight( night && MgsvMapSearchlight.IsLit( Scene, chest, target ) ? senses.SightFor( "base" ) : set, distanceRate, angleRate, target, out var band, out var point );
+			if ( searchlight.IsValid() && searchlight.Shows( chest, target ) is { } lit && ( !seen || lit < band ) )
 			{
-				var target = player.GameObject;
-				if ( !target.IsValid() || !IsLiveTarget( target ) || GetDisposition( target ) != Disposition.Hostile ) continue;
-				var chest = CalculateAimPoint( target );
-				bool seen = InSight( night && MgsvMapSearchlight.IsLit( Scene, chest, target ) ? senses.SightFor( "base" ) : set, distanceRate, angleRate, target, out var band, out var point );
-				if ( searchlight.IsValid() && searchlight.Shows( chest, target ) is { } lit && ( !seen || lit < band ) )
-				{
-					seen = true;
-					band = lit;
-					point = chest;
-				}
-				if ( !seen ) continue;
-				if ( best is not null && band >= bestBand ) continue;
-				best = target;
-				bestBand = band;
-				bestPoint = point;
-				bestVisibility = Visibility( player );
+				seen = true;
+				band = lit;
+				point = chest;
 			}
+			// On him or on whom he follows: he knows it whichever way he looks
+			if ( !seen && onUs && FoxPerception.CanSee( this, EyePosition, chest, target ) )
+			{
+				seen = true;
+				band = SightBand.Discovery;
+				point = chest;
+			}
+			if ( !seen ) continue;
+			// The plainest in sight, then the nearest; the one he's on already unless another is much plainer
+			float score = (int)band * 10f + target.WorldPosition.Distance( WorldPosition ) / ( 30f * SoldierSettings.Metre ) - ( target == SpottedTarget ? 15f : 0f );
+			if ( score >= bestScore ) continue;
+			best = target;
+			bestBand = band;
+			bestPoint = point;
+			bestVisibility = visibility;
+			bestScore = score;
+		}
 
 		SeesTarget = best is not null && ( Awareness != SoldierAwareness.Spotted || best == SpottedTarget || !SpottedTarget.IsValid() );
 		if ( SoldierSettings.Debug && Awareness == SoldierAwareness.Spotted )
@@ -157,10 +167,40 @@ public sealed partial class MgsvSoldier
 		}
 	}
 
-	/// <summary>Whether <paramref name="target"/> is in one of the set's cones and in the open (<see cref="FoxPerception.InSight"/>).</summary>
+	/// <summary>
+	/// Everyone he would shoot at, seen or not: players, and other sides' NPCs (a friendly soldier's enemies, and his
+	/// for them); how easy each is to see, and whether it is on him or on whom he follows. Beasts only count for a
+	/// friendly soldier, and only while they attack.
+	/// </summary>
+	IEnumerable<(GameObject Target, float Visibility, bool OnUs)> Hostiles()
+	{
+		if ( !NpcConVars.NoTarget )
+			foreach ( var player in Scene.GetAllComponents<PlayerController>() )
+			{
+				var target = player.GameObject;
+				if ( target.IsValid() && IsLiveTarget( target ) && GetDisposition( target ) == Disposition.Hostile ) yield return (target, Visibility( player ), false);
+			}
+		if ( Scene.GetSystem<NpcSystem>()?.Npcs is not { } npcs ) yield break;
+		foreach ( var npc in npcs )
+		{
+			if ( !npc.IsValid() || npc == this || npc.Faction == Faction || npc.Health <= 0 ) continue;
+			if ( npc.WorldPosition.Distance( WorldPosition ) > NpcSight * SoldierSettings.Metre ) continue;
+			var target = npc.GameObject;
+			if ( GetDisposition( target ) != Disposition.Hostile || !IsLiveTarget( target ) ) continue;
+			if ( npc is MgsvAnimal { State: not AnimalState.Hunting } || npc is MgsvAnimal && Faction != Factions.Ally ) continue;
+			var soldier = npc as MgsvSoldier;
+			if ( soldier is { KnockedOut: true } ) continue;
+			yield return (target, soldier is { Crouched: true } ? 0.6f : 0.9f, Following && soldier is { Awareness: SoldierAwareness.Spotted } && ( soldier.SpottedTarget == Leader || soldier.SpottedTarget == GameObject ));
+		}
+	}
+
+	/// <summary>Further off than this he isn't looking out for other NPCs, metres.</summary>
+	const float NpcSight = 150f;
+
 	/// <summary>Which way he looks when it isn't the way he faces (in a vehicle).</summary>
 	Rotation? gaze;
 
+	/// <summary>Whether <paramref name="target"/> is in one of the set's cones and in the open (<see cref="FoxPerception.InSight"/>).</summary>
 	bool InSight( SightSet set, float distanceRate, float angleRate, GameObject target, out SightBand band, out Vector3 point ) =>
 		FoxPerception.InSight( this, set, distanceRate, angleRate, target, CalculateAimPoint( target ), out band, out point, gaze );
 
@@ -174,7 +214,7 @@ public sealed partial class MgsvSoldier
 	/// <summary>Footsteps, gunshots and things landing nearby, each heard as far as the game's range for its class.</summary>
 	void Listen()
 	{
-		if ( Awareness == SoldierAwareness.Spotted ) return;
+		if ( Awareness == SoldierAwareness.Spotted || Following ) return;
 		var senses = SoldierSettings.Senses;
 		string weather = SoldierSettings.HearingWeather;
 
@@ -197,6 +237,8 @@ public sealed partial class MgsvSoldier
 			heardStimulus = stimulus;
 			string noise = FoxPerception.StimulusNoise( stimulus );
 			float range = senses.HearingRange( noise, weather ) * SoldierSettings.Metre;
+			// Friendly soldiers don't run after the shots of their own
+			if ( Faction == Factions.Ally && stimulus.Source.IsValid() && GetDisposition( stimulus.Source ) == Disposition.Friendly ) range = 0;
 			if ( range > 0 && stimulus.Position.Distance( WorldPosition ) <= range )
 				Suspect( stimulus.Position, urgent: stimulus.Kind == StimulusKinds.Gunshot, startle: Awareness == SoldierAwareness.Relaxed );
 		}

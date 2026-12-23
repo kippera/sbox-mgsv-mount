@@ -33,6 +33,9 @@ public sealed partial class MgsvSoldier
 		_ => 0f,
 	};
 
+	/// <summary>How long he holds a phase: following somebody he soon calms down, to come along.</summary>
+	float Holds( SoldierPhase phase ) => Following ? MathF.Min( Seconds( phase ), FollowerCalms ) : Seconds( phase );
+
 	/// <summary>Seconds left in this phase, for the debug overlay.</summary>
 	internal float PhaseLeft => MathF.Max( 0, phaseEnds );
 
@@ -46,8 +49,10 @@ public sealed partial class MgsvSoldier
 		bool changed = phase != Phase;
 		bool moved = LastKnown is not { } old || old.Distance( where ) > 4f * SoldierSettings.Metre;
 		Phase = phase;
-		phaseEnds = Seconds( phase );
+		phaseEnds = Holds( phase );
 		LastKnown = where;
+		// Following somebody he is theirs: no squad, no radio, no hunt
+		if ( Following ) return;
 		if ( phase >= SoldierPhase.Evasion ) SquadSystem.Enlist( this );
 		if ( radio )
 		{
@@ -82,13 +87,13 @@ public sealed partial class MgsvSoldier
 		if ( Awareness == SoldierAwareness.Spotted )
 		{
 			// Seen now: alert holds its full length from the last sighting
-			phaseEnds = Seconds( SoldierPhase.Alert );
+			phaseEnds = Holds( SoldierPhase.Alert );
 			return;
 		}
 		if ( phaseEnds > 0 ) return;
 
 		Phase = Phase - 1;
-		phaseEnds = Seconds( Phase );
+		phaseEnds = Holds( Phase );
 		if ( Phase < SoldierPhase.Evasion )
 		{
 			if ( Phase == SoldierPhase.Caution && Squad is { } squad && ( squad.Leader == this || squad.Members.Count == 1 ) )

@@ -372,6 +372,11 @@ public sealed class SoldierFightTask : BaseTask
 	bool closing;
 	TimeUntil nextRoute;
 
+	protected override void OnStart()
+	{
+		if ( Npc is MgsvSoldier soldier ) soldier.SinceLineClear = 0;
+	}
+
 	protected override TaskResult OnUpdate()
 	{
 		if ( Npc is not MgsvSoldier soldier || !Target.IsValid() ) return TaskResult.Failed;
@@ -379,7 +384,7 @@ public sealed class SoldierFightTask : BaseTask
 		var point = soldier.TargetPoint.WithZ( Target.WorldPosition.z );
 		if ( !soldier.SeesTarget ) point = soldier.TargetPoint - Vector3.Up * 40f;
 		float metres = soldier.WorldPosition.Distance( point ) / SoldierSettings.Metre;
-		if ( metres > MgsvSoldier.FireRange * 0.85f )
+		if ( metres > MgsvSoldier.FireRange * 0.85f && !soldier.Following )
 		{
 			closing = true;
 			if ( nextRoute <= 0 )
@@ -389,7 +394,17 @@ public sealed class SoldierFightTask : BaseTask
 			}
 			return TaskResult.Running;
 		}
-		if ( closing ) { closing = false; soldier.Movement?.Stop(); }
+		if ( closing && nextRoute <= 0 ) { closing = false; soldier.Movement?.Stop(); }
+		// Behind whom he follows: a few steps to the side they aren't on, for a clear line
+		if ( soldier.LeaderPlayer is { } leader && soldier.SinceLineClear > 0.8f )
+		{
+			soldier.SinceLineClear = 0;
+			closing = true;
+			nextRoute = 1.2f;
+			var right = Vector3.Cross( ( point - soldier.WorldPosition ).WithZ( 0 ).Normal, Vector3.Up );
+			var aside = Vector3.Dot( leader.WorldPosition - soldier.WorldPosition, right ) > 0f ? -right : right;
+			soldier.Movement?.MoveTo( soldier.WorldPosition + aside * 2f * SoldierSettings.Metre, 10f, soldier.CautionSpeed );
+		}
 		if ( soldier.TurnToward( point, 12f ) && soldier.SeesTarget ) soldier.FireAt( Target );
 		return TaskResult.Running;
 	}

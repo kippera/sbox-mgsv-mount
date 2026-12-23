@@ -315,6 +315,25 @@ body armour (`mgsv_ai_gear_armour`, 0.2), any of his chest rigs and clothes look
 (XOF's helmets), and body groups already set (a saved scene) are kept. The host rolls it and every machine shows the
 host's body groups, inspector changes included. `mgsv_ai_random_gear 0` spawns them as built.
 
+Following (built 2026-12-23, not yet seen in s&box; `MgsvSoldier.Follow.cs`): Mother Base's soldiers have a "Follow"
+prompt on the use key, like s&box's own friendly NPCs, and "Stop Following" once they come along; told to stop, one
+stays where he is. This is ours, not the game's. Following, he
+
+- keeps two to four metres from you at your pace, crouches when you do, makes room when you walk into him and, standing,
+  watches a side you aren't looking at;
+- fights whom he can reach from where he is, drops it when you get 20 m away, and calms down 10 s after he last saw
+  anyone: he joins no squad, radios nothing and searches nowhere. He also knows of any soldier who has seen you or him,
+  whichever way he looks. While you crouch he holds his fire at soldiers who aren't alerted, unless he's shot at;
+- takes a free seat in whatever you sit in, from up to 40 m away while it's slow: at the guns first if they're free, never
+  the driver's. Seats are s&box's own chairs, so other addons' vehicles count too. He gets out a second after you, once
+  it's slow and there's ground beside it. Look at him in his seat for his prompt; told to stop, he stays as crew;
+- at a vehicle's guns fires while you drive. Use the guns yourself and they're yours till 3 s after your last shot;
+- in an open passenger seat (jeeps, truck beds, the Blackfoot's cabin) gets up on it and fires his own rifle.
+
+Whether they follow anyone or not, Mother Base's soldiers man free gun emplacements in a fight, and the guns of parked,
+empty vehicles. Friendly and enemy soldiers now also spot each other (up to 150 m; before, they only looked for
+players), and friendly ones shoot Wanderers and animals that attack. They hold fire with a player in the line.
+
 Being hit (stage 3d, built 2026-12-20, not yet seen in s&box; `MgsvSoldier.Damage.cs`, `SoldierHitboxes.cs`): the
 game's soldier numbers from `Soldier2ParameterTables.lua` (life 2600, stamina 3000, helmet 500, out cold 50 s), with
 the sandbox's damage scaled to the game's per-hit values (`mgsv_ai_damage_taken`, default 30: a rifle kills in about
@@ -426,7 +445,8 @@ game's banks, and checks the hit effects; `ANIMALS_FOX2=1` counts the game's own
 
 Known: Ground Zeroes' rat and raven act too, but their sounds aren't checked (the probe is The Phantom Pain's). Birds
 always land back on the ground where they were put (the game's perch points sit on its own map's ledges). Animals
-don't fight each other, and soldiers don't shoot them (except D-Dog, which they treat as the player's). The bear and
+don't fight each other, and soldiers don't shoot them (except D-Dog, which they treat as the player's, and Mother
+Base's soldiers, who shoot those that attack). The bear and
 wolves go only for players.
 
 ### Weapons
