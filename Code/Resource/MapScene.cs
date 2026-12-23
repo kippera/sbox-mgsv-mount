@@ -21,9 +21,8 @@ internal sealed class MapScene( MapEntry map ) : SceneLoader<FoxMount>
 	/// <summary>Registers the levels this game has; returns how many.</summary>
 	public static int Register( FoxMount mount, MountContext context, HashSet<string> taken )
 	{
-		if ( mount.Game != FoxGame.Gz ) return 0;
 		int count = 0;
-		foreach ( var map in MapCatalog.Available( MapCatalog.GroundZeroes, mount.Packages ) )
+		foreach ( var map in MapCatalog.Available( MapCatalog.Of( mount.Game ), mount.Packages ) )
 		{
 			var path = "maps/" + map.Id;
 			if ( !taken.Add( path + ".scene" ) ) continue;

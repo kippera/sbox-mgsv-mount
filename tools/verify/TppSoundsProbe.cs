@@ -148,6 +148,16 @@ public static class TppSoundsProbe
 				decoded++;
 				seconds += clip.Seconds;
 				var riff = WwiseRiff.Read( bytes );
+				if ( outDir != null && riff.Codec == WwiseRiff.Vorbis && (riff.Channels > 2 || Env( "TPP_SOUNDS_VORBIS" ) == "1") )
+				{
+					// Our own decoder's samples beside the Ogg they are from, to hold against another decoder
+					var ogg = WwiseVorbis.ToOgg( riff, books, out _ );
+					var samples = VorbisDecoder.Decode( ogg, out _, out _ );
+					var raw = new byte[samples.Length * 4];
+					Buffer.BlockCopy( samples, 0, raw, 0, raw.Length );
+					File.WriteAllBytes( Path.Combine( outDir, $"{name}_{wem}_source.ogg" ), ogg );
+					File.WriteAllBytes( Path.Combine( outDir, $"{name}_{wem}.f32" ), raw );
+				}
 				codecs.Add( riff.Codec == WwiseRiff.Vorbis ? "vorbis" : riff.Codec == WwiseRiff.ImaAdpcm ? "adpcm" : "pcm" );
 				if ( outDir != null ) File.WriteAllBytes( Path.Combine( outDir, $"{name}_{wem}.{( clip.Pcm ? "wav" : "ogg" )}" ), clip.Pcm ? Wav( clip ) : clip.Data );
 			}

@@ -55,8 +55,8 @@ namespace FoxEngine.Formats
 				if ( size < 8 ) throw new InvalidDataException( "light array entry has no size" );
 				FoxNodeFile.Check( data, at, size );
 				var entry = data.Slice( at, size );
-				if ( type == 0x32304C50 ) lights.Add( Point( entry ) );
-				else if ( type == 0x32304C53 ) lights.Add( Spot( entry ) );
+				if ( type is 0x32304C50 or 0x33304C50 ) lights.Add( Point( entry ) );
+				else if ( type is 0x32304C53 or 0x33304C53 ) lights.Add( Spot( entry ) );
 				at += size;
 			}
 			return lights;

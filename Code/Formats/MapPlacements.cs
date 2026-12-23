@@ -120,6 +120,9 @@ namespace FoxEngine.Formats
 		/// <summary>The sea's height in metres, or null.</summary>
 		public float? SeaLevel;
 
+		/// <summary>The colours, normals and speculars of all ground materials as sheets of 4 x 4, by number; null where each has its own.</summary>
+		public string[] GroundSheets;
+
 		/// <summary>Models hidden until a script shows them, and models whose file couldn't be named.</summary>
 		public int Hidden, Unnamed;
 
@@ -129,6 +132,8 @@ namespace FoxEngine.Formats
 		// Decals name what they are on and what they look like by file and name, often before that has been read
 		readonly Dictionary<string, MapDecalLook> looks = new Dictionary<string, MapDecalLook>();
 		readonly Dictionary<string, MapPlacement> named = new Dictionary<string, MapPlacement>();
+		/// <summary>Things named by a name for a file ("id_x|thing"), and what surface a ground material is.</summary>
+		readonly Dictionary<string, string> identified = new Dictionary<string, string>(), groundSurfaces = new Dictionary<string, string>();
 		readonly HashSet<string> grounds = new HashSet<string>();
 		readonly List<(MapDecal Decal, string Look, List<string> On)> waiting = new List<(MapDecal, string, List<string>)>();
 		readonly List<(MapRoad Road, string Look)> waitingRoads = new List<(MapRoad, string)>();
@@ -149,12 +154,15 @@ namespace FoxEngine.Formats
 		}
 
 		/// <summary>Adds everything one .fox2 places.</summary>
-		public void Add( string path, FoxDataSet set )
+		/// <param name="withLights">False when the lights are listed in a file of their own.</param>
+		public void Add( string path, FoxDataSet set, bool withLights = true )
 		{
 			bool distant = path.IndexOf( "distant_view", StringComparison.OrdinalIgnoreCase ) >= 0;
-			var surfaces = new Dictionary<ulong, string>();
 			foreach ( var entity in set.OfClass( "GeoxTextureMaterialRegister" ) )
-				if ( entity.GetValue<FoxDataEntityLink>( "materialLink" ) is { } link && link.Handle != 0 && entity.GetString( "collisionMaterialName" ) is { } surface ) surfaces[link.Handle] = surface;
+				if ( entity.GetValue<FoxDataEntityLink>( "materialLink" )?.NameInArchive?.Text is { } link && entity.GetString( "collisionMaterialName" ) is { } surface ) groundSurfaces[link] = surface;
+			foreach ( var entity in set.OfClass( "DataIdentifier" ) )
+				if ( entity.GetString( "identifier" ) is { } id && entity.Get( "links" ) is { Keys: { } keys } links )
+					for ( int i = 0; i < links.Count && i < keys.Length; i++ ) if ( LinkKey( links.Values[i] ) is { } key ) identified[$"{id}|{keys[i]}"] = key;
 
 			foreach ( var entity in set.Entities )
 			{
@@ -177,6 +185,10 @@ namespace FoxEngine.Formats
 
 					case "DecalArray":
 						AddDecals( entity );
+						break;
+
+					case "GeoxGeomSetLoader":
+						if ( entity.GetString( "geomSetFile" ) is { } geoms ) Walls.Add( geoms );
 						break;
 
 					case "GeoxCollisionPrimitivePack":
@@ -209,6 +221,8 @@ namespace FoxEngine.Formats
 						break;
 
 					case "TppBinaryLocatedGimmickData":
+					case "TppSharedGimmickData":
+					case "TppPermanentGimmickData":
 						AddLocated( entity );
 						break;
 
@@ -218,7 +232,7 @@ namespace FoxEngine.Formats
 
 					case "TerrainRender":
 						grounds.Add( $"{path}|{entity.Name}" );
-						AddGround( entity, surfaces );
+						AddGround( entity );
 						break;
 
 					case "TerrainBlock":
@@ -227,7 +241,7 @@ namespace FoxEngine.Formats
 						break;
 
 					case "SpotLight":
-						AddLight( entity );
+						if ( withLights ) AddLight( entity );
 						break;
 
 					case "TppOcean":
@@ -241,7 +255,7 @@ namespace FoxEngine.Formats
 
 		void AddDecals( FoxDataEntity entity )
 		{
-			string look = (entity.GetValue<FoxDataEntityLink>( "material" )?.NameInArchive?.Text);
+			string look = LinkKey( entity.GetValue<FoxDataEntityLink>( "material" ) );
 			object[] Values( string name ) => entity.Get( name )?.Values ?? Array.Empty<object>();
 			object[] scales = Values( "scales" ), turns = Values( "rotations" ), places = Values( "translations" ), priorities = Values( "renderingPriorities" ), targets = Values( "targets" ), indices = Values( "targetIndices" ), starts = Values( "targetStartIndices" );
 			for ( int i = 0; i < scales.Length && i < turns.Length && i < places.Length; i++ )
@@ -263,7 +277,8 @@ namespace FoxEngine.Formats
 		void AddRoads( string path, FoxDataEntity entity )
 		{
 			// The entity names the file by a path on somebody's disk; it lies beside the DataSet
-			string file = path.Replace( "/Assets/tpp/", "/tpp/release/" ) + ".steam.ftdp";
+			string file = path.Replace( "/Assets/tpp/", "/tpp/release/" ) + ".steam.ftdp", sameFolder = path.Replace( ".fox2", "_fox2_win.ftdp" );
+			if ( read( sameFolder ) != null ) file = sameFolder;
 			if ( read( file ) is not { } data )
 			{
 				Problems.Add( $"{file} not found" );
@@ -271,22 +286,28 @@ namespace FoxEngine.Formats
 			}
 			var materials = entity.Get( "materialLinks" )?.Values ?? Array.Empty<object>();
 			foreach ( var road in MapRoad.Read( data.Span ) )
-				waitingRoads.Add( (road, road.Material >= 0 && road.Material < materials.Length ? (materials[road.Material] as FoxDataEntityLink)?.NameInArchive?.Text : null) );
+				waitingRoads.Add( (road, road.Material >= 0 && road.Material < materials.Length ? LinkKey( materials[road.Material] ) : null) );
 		}
 
 		/// <summary>Once everything is read: ties the decals to what they are on and to their looks.</summary>
 		public void SortDecals()
 		{
-			foreach ( var (decal, look, on) in waiting )
+			// A link names its file, or a name some file goes by; a look's own name is enough
+			string Known( string key ) => key != null && identified.TryGetValue( key, out var known ) ? known : key;
+			string NameOf( string key ) => Known( key ) is { } link ? link.Substring( link.IndexOf( '|' ) + 1 ) : null;
+			foreach ( var material in GroundMaterials )
+				if ( material != null && groundSurfaces.TryGetValue( material.Name, out var surface ) ) material.Surface = surface;
+			foreach ( var (decal, link, links) in waiting )
 			{
-				foreach ( var key in on )
+				string look = NameOf( link );
+				foreach ( var key in links.ConvertAll( Known ) )
 					if ( grounds.Contains( key ) ) decal.OnGround = true;
 					else if ( named.TryGetValue( key, out var target ) ) decal.On.Add( target );
 				if ( look != null && looks.TryGetValue( look, out decal.Look ) && decal.Look.Color != null && (decal.OnGround || decal.On.Count > 0) ) Decals.Add( decal );
 				else LostDecals++;
 			}
-			foreach ( var (road, look) in waitingRoads )
-				if ( look != null && looks.TryGetValue( look, out road.Look ) && road.Look.Color != null ) Roads.Add( road );
+			foreach ( var (road, link) in waitingRoads )
+				if ( NameOf( link ) is { } look && looks.TryGetValue( look, out road.Look ) && road.Look.Color != null ) Roads.Add( road );
 				else LostDecals++;
 			waiting.Clear();
 			waitingRoads.Clear();
@@ -441,19 +462,74 @@ namespace FoxEngine.Formats
 			return result;
 		}
 
+		/// <summary>What only falls down in the course of a mission (rubble, a tunnel caving in) or stands in for another in a cutscene.</summary>
+		static bool IsLater( string parts )
+		{
+			string name = Path.GetFileNameWithoutExtension( parts );
+			return name.Contains( "_rbbl" ) || name.Contains( "_tnnl" ) || name.EndsWith( "_de" );
+		}
+
+		/// <summary>
+		/// The hospital's doors, which only its cutscenes open. They are placed as plain models, some twice: shut and ajar.
+		/// </summary>
+		static bool IsLeaf( string model ) => model != null && Path.GetFileNameWithoutExtension( model ) is "cypr_door001_door002" or "cypr_door002" or "cypr_door003_door001" or "cypr_door004_door001";
+
+		readonly List<MapPlacement> leaves = new List<MapPlacement>();
+
+		/// <summary>Makes one door that opens of all the leaves in one place, standing as the shut one does.</summary>
+		void SortLeaves()
+		{
+			float Ajar( MapPlacement leaf )
+			{
+				var along = Vector3.Transform( Vector3.UnitY, leaf.Rotation );
+				return MathF.Min( MathF.Abs( along.X ), MathF.Abs( along.Y ) );
+			}
+			leaves.Sort( ( a, b ) => Ajar( a ).CompareTo( Ajar( b ) ) );
+			var hung = new List<MapPlacement>();
+			var kinds = new Dictionary<string, MapFixtureKind>();
+			foreach ( var leaf in leaves )
+			{
+				if ( hung.Exists( h => Vector3.Distance( h.Position, leaf.Position ) < 0.6f * FmdlCoordinates.Scale ) ) continue;
+				hung.Add( leaf );
+				if ( !kinds.TryGetValue( leaf.Model, out var kind ) ) kinds[leaf.Model] = kind = new MapFixtureKind { Model = leaf.Model, Geom = leaf.Geom };
+				Fixtures.Add( new MapFixture
+				{
+					Name = $"{Path.GetFileNameWithoutExtension( leaf.Model )} {hung.Count}", Kind = kind, Model = leaf.Model, Geom = leaf.Geom, Class = leaf.Class,
+					Position = leaf.Position, Rotation = leaf.Rotation, Scale = leaf.Scale, Door = new MapDoor { Id = $"hospital {hung.Count}", Sound = MapSounds.Door( null ) },
+				} );
+			}
+			leaves.Clear();
+		}
+
 		/// <summary>Barricades and agaves: one kind of thing at every place of a list.</summary>
 		void AddLocated( FoxDataEntity entity )
 		{
-			if ( entity.GetString( "locaterFile" ) is not { } path || entity.GetString( "modelFile" ) is not { } model || entity.GetString( "partsFile" ) is not { } parts ) return;
+			if ( entity.GetString( "locaterFile" ) is not { } path || entity.GetString( "partsFile" ) is not { } parts ) return;
+			if ( entity.ClassName == "TppPermanentGimmickData" && IsLater( parts ) )
+			{
+				Hidden++;
+				return;
+			}
 			if ( read( path ) is not { } data )
 			{
 				Problems.Add( $"{path} not found" );
 				return;
 			}
-			var kind = Parts( parts ).With( model, entity.GetString( "geomFile" ), entity.GetString( "breakedModelFile" ), entity.GetString( "breakedGeomFile" ) );
+			// Without a model of its own it is what its parts say
+			var kind = entity.GetString( "modelFile" ) is { } own ? Parts( parts ).With( own, entity.GetString( "geomFile" ), entity.GetString( "breakedModelFile" ), entity.GetString( "breakedGeomFile" ) ) : Parts( parts );
+			if ( kind.Model is not { } model )
+			{
+				Problems.Add( $"{parts} names no model" );
+				return;
+			}
 			// The first byte is taken for what breaks it: 1 anything (agaves), 2 only what is stronger than bullets (concrete)
 			bool sturdy = (entity.GetValue( "flags1", 0u ) & 0xff) == 2;
 			int number = 0;
+			if ( IsLeaf( model ) )
+			{
+				foreach ( var place in LocatorFile.Read( data.Span ) ) Place( model, kind.Geom, place, entity, distant: false );
+				return;
+			}
 			foreach ( var place in LocatorFile.Read( data.Span ) )
 			{
 				var fixture = new MapFixture { Name = $"{Path.GetFileNameWithoutExtension( model )} {number++}", Kind = kind, Life = 1, Vehicles = true, ExplosionsOnly = sturdy, Model = kind.Model, Geom = kind.Geom };
@@ -514,6 +590,7 @@ namespace FoxEngine.Formats
 		/// </summary>
 		public void SortFixtures()
 		{
+			SortLeaves();
 			var sharers = new Dictionary<string, float>();
 			foreach ( var fixture in Fixtures )
 				for ( int i = 0; i < fixture.Lights.Count; i++ ) sharers[fixture.Lights[i]] = (sharers.TryGetValue( fixture.Lights[i], out float sum ) ? sum : 0) + fixture.LightShares[i];
@@ -610,7 +687,8 @@ namespace FoxEngine.Formats
 		{
 			var placement = new MapPlacement { Model = model, Geom = geom, Distant = distant };
 			if ( !Locate( placement, m, entity ) ) return null;
-			Models.Add( placement );
+			if ( IsLeaf( model ) ) leaves.Add( placement );
+			else Models.Add( placement );
 			return placement;
 		}
 
@@ -619,7 +697,9 @@ namespace FoxEngine.Formats
 		{
 			if ( placement.Model == null )
 			{
-				Unnamed++;
+				// The Phantom Pain bars doors in its cutscenes with what can't be seen
+				if ( placement.Geom != null ) Hidden++;
+				else Unnamed++;
 				return false;
 			}
 			var x = new Vector3( m.M11, m.M12, m.M13 );
@@ -629,7 +709,9 @@ namespace FoxEngine.Formats
 			float determinant = Vector3.Dot( Vector3.Cross( x, y ), z );
 			if ( !float.IsFinite( determinant ) || scale.X < 1e-6f || scale.Y < 1e-6f || scale.Z < 1e-6f )
 			{
-				Problems.Add( $"{entity.ClassName} {entity.Name}: {placement.Model} has a flat or broken transform" );
+				// Made nothing of on purpose: some places of a list are kept but not used
+				if ( float.IsFinite( determinant ) && scale.Length() < 1e-3f ) Hidden++;
+				else Problems.Add( $"{entity.ClassName} {entity.Name}: {placement.Model} has a flat or broken transform {scale} at {m.Translation}" );
 				return false;
 			}
 			// None is mirrored in Ground Zeroes; if one ever is, the mirror goes into one axis of the scale
@@ -662,9 +744,10 @@ namespace FoxEngine.Formats
 			return parts[file] = kind;
 		}
 
-		void AddGround( FoxDataEntity entity, Dictionary<ulong, string> surfaces )
+		void AddGround( FoxDataEntity entity )
 		{
 			WorldTerrain = entity.GetString( "filePtr" );
+			if ( entity.GetString( "packedAlbedoTexturePath" ) is { } sheet ) GroundSheets = new[] { sheet, entity.GetString( "packedNormalTexturePath" ), entity.GetString( "packedSrmTexturePath" ) };
 			WorldTexture = entity.GetString( "baseColorTexture" );
 			GroundRepeat = entity.GetValue( "meterPerOneRepeat", 4f );
 			if ( !(GroundRepeat > 0) ) GroundRepeat = 4;
@@ -672,11 +755,8 @@ namespace FoxEngine.Formats
 			GroundMaterials = new MapGroundMaterial[links.Count];
 			for ( int i = 0; i < links.Count; i++ )
 			{
-				if ( links.Values[i] is not FoxDataEntityLink link || link.Handle == 0 || !entity.DataSet.TryGetEntity( link.Handle, out var material ) ) continue;
-				string name = material.Name ?? link.NameInArchive?.Text;
-				if ( name == null ) continue;
-				surfaces.TryGetValue( link.Handle, out var surface );
-				GroundMaterials[i] = new MapGroundMaterial { Name = name, Surface = surface };
+				if ( links.Values[i] is not FoxDataEntityLink link || link.NameInArchive?.Text is not { Length: > 0 } name ) continue;
+				GroundMaterials[i] = new MapGroundMaterial { Name = name };
 			}
 		}
 	}

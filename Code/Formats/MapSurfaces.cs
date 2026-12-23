@@ -13,7 +13,7 @@ namespace FoxEngine.Formats
 			("IRON", "metal"), ("PIPE", "metal"), ("ALRM", "metal"), ("TIN", "metal.sheet"), ("FENC", "metal.sheet"),
 			("WOOD", "wood"), ("PLNT", "wood"), ("SOIL", "dirt"), ("GRAV", "dirt"), ("SAND", "dirt"), ("MUD", "dirt"),
 			("TURF", "grass"), ("RLEF", "grass"), ("CLOT", "fabric"), ("PAPE", "cardboard"), ("PLAS", "plastic"), ("VINL", "plastic"),
-			("RUBB", "rubber"), ("GLAS", "glass"), ("WATE", "water"), ("CONC", "default"), ("ROCK", "default"), ("NONE", "default"),
+			("RUBB", "rubber"), ("GLAS", "glass"), ("WATE", "water"), ("CONC", "default"), ("TILE", "default"), ("BRIC", "default"), ("LEAF", "grass"), ("ROCK", "default"), ("NONE", "default"),
 		};
 
 		static readonly Dictionary<uint, string> byHash = Build();

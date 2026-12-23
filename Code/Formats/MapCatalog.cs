@@ -12,12 +12,25 @@ namespace FoxEngine.Formats
 		public float SunPitch, SunYaw;
 		public System.Numerics.Vector3 Sun;
 
+		/// <summary>Towards the sun or moon, in s&amp;box's axes.</summary>
+		public System.Numerics.Vector3 ToSun
+		{
+			get
+			{
+				float pitch = SunPitch * MathF.PI / 180, yaw = SunYaw * MathF.PI / 180;
+				return new System.Numerics.Vector3( -MathF.Cos( pitch ) * MathF.Cos( yaw ), -MathF.Cos( pitch ) * MathF.Sin( yaw ), MathF.Sin( pitch ) );
+			}
+		}
+
 		/// <summary>Linear light from all round.</summary>
 		public System.Numerics.Vector3 Ambient;
 
 		/// <summary>The sky's cube map (.ftex) and what it is multiplied by.</summary>
 		public string Sky;
 		public System.Numerics.Vector3 SkyTint;
+
+		/// <summary>The sky where the game has no picture of it (<see cref="Sky"/> is null then).</summary>
+		public MapSky Painted;
 
 		/// <summary>Metres after which haze hides 63% of what is behind it.</summary>
 		public float FogDistance;
@@ -196,6 +209,50 @@ namespace FoxEngine.Formats
 			Lighting = lighting,
 		};
 
+		/// <summary>The Phantom Pain's.</summary>
+		public static readonly MapEntry[] ThePhantomPain =
+		{
+			new MapEntry
+			{
+				Id = "cyprus_hospital", Title = "Cyprus Hospital", Location = "cypr", Packages = Cyprus(),
+				Start = new System.Numerics.Vector3( -40, 105.5f, -1714 ), StartYaw = 0, 
+				SoundSets = new[] { (Cyprus()[0], "/Assets/tpp/level/location/cypr/block_common/cypr_common_sound_se.fox2") },
+				EffectSets = CyprusEffects(),
+				Lighting = new MapLighting
+				{
+					SunPitch = 38, SunYaw = 200, Sun = new System.Numerics.Vector3( 0.10f, 0.125f, 0.165f ), Ambient = new System.Numerics.Vector3( 0.030f, 0.036f, 0.047f ),
+					Painted = new MapSky
+					{
+						Zenith = new System.Numerics.Vector3( 0.006f, 0.010f, 0.022f ), Horizon = new System.Numerics.Vector3( 0.022f, 0.030f, 0.046f ), Glow = new System.Numerics.Vector3( 0.05f, 0.06f, 0.08f ),
+						CloudLit = new System.Numerics.Vector3( 0.055f, 0.063f, 0.08f ), CloudDark = new System.Numerics.Vector3( 0.010f, 0.013f, 0.02f ), Cover = 0.62f, Moon = true, Disc = 2.2f, Stars = 0.6f,
+					},
+					SkyTint = System.Numerics.Vector3.One, FogDistance = 700, Night = true, LampExposure = 0.125f,
+				},
+			},
+		};
+
+		static string[] Cyprus()
+		{
+			const string pack = "/Assets/tpp/pack/location/cypr/";
+			var result = new List<string> { pack + "pack_common/cypr_common.fpkd", pack + "pack_large/cypr_l_stage_01.fpkd", pack + "pack_large/cypr_l_stage_02.fpkd" };
+			for ( int i = 1; i <= 9; i++ ) result.Add( $"{pack}pack_small/cypr_s_stage_0{i}.fpkd" );
+			return result.ToArray();
+		}
+
+		static (string, string)[] CyprusEffects()
+		{
+			const string pack = "/Assets/tpp/pack/location/cypr/", block = "/Assets/tpp/level/location/cypr/";
+			var result = new List<(string, string)> { (pack + "pack_common/cypr_common.fpkd", block + "block_common/cypr_common_effect.fox2") };
+			foreach ( int i in new[] { 1, 2, 6, 8 } ) result.Add( ($"{pack}pack_small/cypr_s_stage_0{i}.fpkd", $"{block}block_small/0{i}/cypr_0{i}_asset.fox2") );
+			return result.ToArray();
+		}
+
+		/// <summary>The levels a game can have.</summary>
+		public static MapEntry[] Of( FoxGame game ) => game switch { FoxGame.Gz => GroundZeroes, FoxGame.Tpp => ThePhantomPain, _ => Array.Empty<MapEntry>() };
+
+		/// <summary>The level of that name in either game; null when there is none.</summary>
+		public static MapEntry Find( string id ) => Array.Find( GroundZeroes, m => m.Id == id ) ?? Array.Find( ThePhantomPain, m => m.Id == id );
+
 		/// <summary>The levels of <paramref name="maps"/> whose packages are all in the archives.</summary>
 		public static IEnumerable<MapEntry> Available( IEnumerable<MapEntry> maps, PackageIndex packages )
 		{
@@ -216,8 +273,10 @@ namespace FoxEngine.Formats
 					if ( file.Extension != "fox2" ) continue;
 					try
 					{
-						placements.Add( file.Path, FoxDataSet.Read( packages.ReadMemory( file ).Span, names ) );
-						if ( map.Lighting.Night && packages.TryGet( LightList( file.Path ), out var lights ) ) placements.Lights.AddRange( LightArrayFile.Read( packages.ReadMemory( lights ).Span ) );
+						// The Phantom Pain's list has every light of the DataSet that is meant for a PC
+						bool all = packages.TryGet( file.Path.Replace( ".fox2", "_fox2_grxla_win.grxla" ), out var lights );
+						placements.Add( file.Path, FoxDataSet.Read( packages.ReadMemory( file ).Span, names ), withLights: !all );
+						if ( map.Lighting.Night && (all || packages.TryGet( LightList( file.Path ), out lights )) ) placements.Lights.AddRange( LightArrayFile.Read( packages.ReadMemory( lights ).Span ) );
 					}
 					catch ( InvalidDataException e )
 					{
@@ -276,9 +335,20 @@ namespace FoxEngine.Formats
 		static string LightList( string set ) => set.Replace( "/Assets/tpp/", "/tpp/release/" ) + ".steam.grxla";
 
 		/// <summary>A ground material's colour, normal and specular map; null for one the game hasn't got.</summary>
-		public static FtexSource[] GroundTextures( MapEntry map, MapGroundMaterial material, FileIndex index )
+		public static FtexSource[] GroundTextures( MapEntry map, MapPlacements placements, byte id, FileIndex index )
 		{
 			var result = new FtexSource[3];
+			var material = placements.GroundMaterials[id];
+			if ( placements.GroundSheets != null )
+			{
+				for ( int i = 0; i < 3; i++ )
+					if ( index.TryGet( placements.GroundSheets[i], out var sheet ) )
+					{
+						result[i] = TextureLibrary.FromArchive( sheet );
+						result[i].Square = id;
+					}
+				return result;
+			}
 			var endings = new[] { "bsm", "nrm", "srm" };
 			for ( int i = 0; i < 3; i++ )
 				if ( index.TryGet( $"{map.GroundFolder}/{material.Name}/sourceimages/{material.Name}_{endings[i]}.ftex", out var location ) ) result[i] = TextureLibrary.FromArchive( location );

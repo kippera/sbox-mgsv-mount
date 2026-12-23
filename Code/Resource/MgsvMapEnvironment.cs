@@ -50,17 +50,24 @@ public sealed class MgsvMapEnvironment : Component
 	{
 		RaiseFarClip();
 		FindLights();
-		if ( Application.IsDedicatedServer || string.IsNullOrEmpty( Sky ) ) return;
+		var painted = string.IsNullOrEmpty( Sky ) ? MapCatalog.Find( Map )?.Lighting : null;
+		if ( Application.IsDedicatedServer || string.IsNullOrEmpty( Sky ) && painted?.Painted is null ) return;
 		if ( Sandbox.Mounting.Directory.Get( Mount ) is not FoxMount { Files: { } files } ) return;
 		try
 		{
+			if ( painted is not null )
+			{
+				cube = CreateCube( SkyPainter.Paint( painted.Painted, painted.ToSun, files, 512 ), 512 );
+				AddSky();
+				return;
+			}
 			if ( !files.TryGet( Sky, out var location ) ) throw new FileNotFoundException( $"{Sky} isn't in the archives" );
 			cube = CreateCube( SkyCube.ToEngine( FtexFile.Read( location.Read() ), FtexLookup.SideFiles( files, location ), out int size ), size );
 			AddSky();
 		}
 		catch ( Exception e )
 		{
-			Log.Warning( e, $"Couldn't make the sky from {Sky}" );
+			Log.Warning( e, $"Couldn't make the sky of {Map} {Sky}" );
 		}
 	}
 
@@ -94,7 +101,7 @@ public sealed class MgsvMapEnvironment : Component
 		// A material made in code can't use the sky shader's features, so the engine's own day sky is copied
 		var template = Material.Load( "materials/skybox/skybox_day_01.vmat" );
 		if ( template is not { IsValid: true } || template.IsError ) return;
-		var material = template.CreateCopy( $"foxengine/sky/{Sky}" );
+		var material = template.CreateCopy( $"foxengine/sky/{(string.IsNullOrEmpty( Sky ) ? Map : Sky)}" );
 		material.Set( "g_tSkyTexture", cube );
 
 		var go = new GameObject( GameObject, false, "Sky" ) { NetworkMode = NetworkMode.Never };
@@ -123,6 +130,22 @@ public sealed class MgsvMapEnvironment : Component
 			ushort bits = i % 4 == 3 ? one : linear[rgba[i]];
 			data[i * 2] = (byte)bits;
 			data[i * 2 + 1] = (byte)(bits >> 8);
+		}
+		return Texture.CreateCube( size, size, ImageFormat.RGBA16161616F ).WithData( data ).Finish();
+	}
+
+	static Texture CreateCube( float[] linear, int size )
+	{
+		ushort one = BitConverter.HalfToUInt16Bits( (Half)1f );
+		var data = new byte[linear.Length / 3 * 8];
+		for ( int i = 0, to = 0; i < linear.Length; i += 3, to += 8 )
+		{
+			for ( int c = 0; c < 4; c++ )
+			{
+				ushort bits = c == 3 ? one : BitConverter.HalfToUInt16Bits( (Half)linear[i + c] );
+				data[to + c * 2] = (byte)bits;
+				data[to + c * 2 + 1] = (byte)(bits >> 8);
+			}
 		}
 		return Texture.CreateCube( size, size, ImageFormat.RGBA16161616F ).WithData( data ).Finish();
 	}

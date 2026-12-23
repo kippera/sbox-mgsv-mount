@@ -127,7 +127,8 @@ namespace FoxEngine.Formats
 						break;
 
 					case "EffectDescription":
-						var effect = Path.GetFileNameWithoutExtension( entity.GetString( "effectFile" ) );
+						var effect = Path.GetFileNameWithoutExtension( entity.GetString( "effectFile" ) ?? entity.GetString( "effectFileFromFilePtr" ) );
+						if ( effect == null ) break;
 						if ( part == "BreakGimmick" || part == "BreakExplosionM" )
 						{
 							kind.Effect = effect;

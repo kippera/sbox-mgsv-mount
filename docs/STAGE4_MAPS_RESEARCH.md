@@ -155,6 +155,7 @@ breakable generator, but nothing in this level uses them; generators that break 
 ## Fixtures, people, plants (for the next rounds) **[C]** unless marked
 
 - `.lba`: lists of positions (97 barricades, 177 agaves). Read by the count in the header: the tail is left from older saves.
+  Header: u32 count, u32 flags (1 a scale each, 2 a name each), 8 bytes; a place: 3 floats and 4 bytes, quaternion, with flag 1 scale (16 bytes), one after the other.
 - `.obr`: 16,755 grass tufts, bushes and stones. Their size formula is **[L]**.
 - `.frt`: soldiers' routes, 14,226 nodes and 20,132 events in 8 files. **Corrected:** event times are ticks of 59.94 a
   second, rounded down. Which soldier takes which route is in the missions' Lua for three missions; elsewhere match by a
@@ -183,7 +184,7 @@ Vehicles, guns and searchlights (each checked by the probe):
 - **What drives it:** the game parameter `in_out`, 0 deep inside to 25 outdoors. The ground's sounds always play and are muffled by the
   area's value (`objectRtpcValue`); the area's own event gets `ambientRtpcValue`. Others: `rain_volume` 0-100, `wind_volume`,
   `height` (the player's, metres), `wind_direction`, `ambient_volume` (1). Five are known by hash only (`AmbientValues`).
-- **Wwise bank version 88**, all little-endian. A sound: u32 plugin, u32 stream type, u32 wem, 12 bytes, u8; plugins ending in 2 make the
+- **Wwise bank version 88**, all little-endian. A sound: u32 plugin, u32 stream type, u32 wem, 12 bytes (4 when the stream type is 1), u8; plugins ending in 2 make the
   sound themselves (0x650002 a pause, 0x770002 wind), their settings being object type 19 with the wem's number. Then the common part:
   u8, u8 effects (then u8 + 7 each), u32 bus, u32 parent, 2 bytes; a list of properties (u8 count, ids, 32-bit values: 0 dB, 2 cents,
   3 low-pass, 7 loops with 0 for ever); a list of ranges (ids, then pairs); u8 positioned: u8, u8 3D, else u8; 3D: u32 kind, u32 attenuation,
@@ -209,6 +210,26 @@ Vehicles, guns and searchlights (each checked by the probe):
   strongest one's event has no actions, so it is silent; the other goes on for ever, one recording at random pitches. How often
   the probability is rolled isn't known. Four traps have `ThunderLightning` with a power of 5, not used.
 - `TppWaterDropsOnCameraLens` is not used. Traps switch the rain filter under tarps; here a look upwards does.
+
+## The Phantom Pain's levels **[C]** unless marked
+
+Worked out on the Cyprus hospital (`/Assets/tpp/level/location/cypr`, packages in `/Assets/tpp/pack/location/cypr`).
+
+- **`.geom`** version 0x0C013644: Ground Zeroes' layout and tags. Big models put their blocks inside a grid node (name hash
+  0x10AF9A0C, flags 0): its data starts with the grid's header, whose u32 at +0x1C leads to the ordinary list of 32-byte blocks.
+- **Ground materials:** `TerrainRender` names one sheet each for colour, normal and SRM, 4096 across, 4 x 4 squares; a square's number is the
+  material's. The materials are in another file and are linked by name (`file|name`).
+- **Links** may read `DATA_IDENTIFIER|id|name`: `DataIdentifier` with that id has the real ones in `links`.
+- **Files beside a DataSet**: roads `<set>_fox2_win.ftdp`; lamps `<set>_fox2_grxla_win.grxla`, entries PL03 and SL03 (laid out as PL02 and SL02,
+  bit 0 of the flags: on). The DataSet's own `SpotLight`s are the same lamps again.
+- **Gimmicks:** `TppSharedGimmickData` and `TppPermanentGimmickData`: a `.parts`, an `.lba` of places and at times a model. Those ending
+  in `_rbbl` and `_tnnl` or with `_de` are the attack's wreckage.
+- **`.vfxlb`**: "VFXLB", 1; u16 records, u16 groups; u32 offsets of both from byte 10. A record: u64 effect path, u32 flags (0x100 no scale,
+  0x200 no turn, 0x10 and 0x20 4 more bytes each), u32 0, scale, quaternion, place. A group: 28 bytes, u32 name, u16 count, u16 record numbers.
+- **Walls:** `GeoxGeomSetLoader.geomSetFile`.
+- **Sky:** no cube maps; the game works it out. Pictures it uses: a cloud map, a moon, and strips of far mountains for Afghanistan and Africa.
+- **Sounds:** rooms and corridors are four-channel Vorbis read from their own files.
+- **The open worlds** (not started): Afghanistan has about 8,455 small blocks, 2,096 smaller, 45 large and 12 larger; Africa 8,556 and 1,694.
 
 ## The s&box side
 

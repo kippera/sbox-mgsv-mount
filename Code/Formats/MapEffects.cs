@@ -96,17 +96,56 @@ namespace FoxEngine.Formats
 					};
 			foreach ( var set in sets )
 				foreach ( var entity in set.OfClass( "FxLocatorData" ) ) result.Add( entity, map.Lighting.Night );
+			foreach ( var set in sets )
+				foreach ( var entity in set.OfClass( "FxLocatorArrayData" ) )
+					if ( entity.GetString( "vfxlbFile" ) is { } list ) result.AddList( list, packages, map.Lighting.Night );
 			return result;
+		}
+
+		Dictionary<ulong, string> byHash;
+
+		/// <summary>The Phantom Pain's effects, which lie in a list. What belongs to a group waits for a script to start it.</summary>
+		void AddList( string list, PackageIndex packages, bool night )
+		{
+			if ( !packages.TryGet( list, out var file ) )
+			{
+				Problems.Add( $"{list} not found" );
+				return;
+			}
+			if ( byHash == null )
+			{
+				byHash = new Dictionary<ulong, string>();
+				foreach ( var vfx in packages.WithExtension( "vfx" ) ) if ( vfx.Path != null ) byHash[Hashing.HashFileNameWithExtension( vfx.Path ) & Hashing.PathMask] = vfx.Path;
+			}
+			try
+			{
+				var grouped = new HashSet<int>();
+				var places = FxLocatorFile.Read( packages.ReadMemory( file ).Span, grouped );
+				for ( int i = 0; i < places.Count; i++ )
+				{
+					if ( !byHash.TryGetValue( places[i].Effect & Hashing.PathMask, out var path ) )
+					{
+						Problems.Add( $"{list}: effect {places[i].Effect:x16} isn't named" );
+						continue;
+					}
+					if ( !grouped.Contains( i ) ) Add( path, places[i].Rotation, places[i].Position, night );
+				}
+			}
+			catch ( InvalidDataException e ) { Problems.Add( $"{list}: {e.Message}" ); }
 		}
 
 		void Add( FoxDataEntity entity, bool night )
 		{
 			// Some belong to what a cutscene swaps in later
-			if ( MapPlacements.IsHidden( entity ) || entity.GetString( "vfxFile" ) is not { Length: > 0 } path || VfxCatalog.NameOf( path ) is not { } name || TooLarge( name ) ) return;
+			if ( MapPlacements.IsHidden( entity ) || entity.GetString( "vfxFile" ) is not { Length: > 0 } path ) return;
+			if ( Matrix4x4.Decompose( MapPlacements.World( entity ), out _, out var turn, out var place ) ) Add( path, turn, place, night );
+		}
+
+		void Add( string path, Quaternion turn, Vector3 place, bool night )
+		{
+			if ( VfxCatalog.NameOf( path ) is not { } name || TooLarge( name ) ) return;
 			bool wet = path.IndexOf( "/rain/", StringComparison.OrdinalIgnoreCase ) >= 0, glare = path.IndexOf( "/flare/", StringComparison.OrdinalIgnoreCase ) >= 0;
 			if ( wet && Rain == null || glare && !night ) return;
-			var m = MapPlacements.World( entity );
-			if ( !Matrix4x4.Decompose( m, out _, out var turn, out var place ) ) return;
 			Placed.Add( new MapEffect { Name = name, Position = FmdlCoordinates.Position( place ), Rotation = new Quaternion( turn.Z, turn.X, turn.Y, turn.W ), Glare = glare } );
 		}
 	}

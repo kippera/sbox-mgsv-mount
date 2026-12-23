@@ -83,21 +83,21 @@ namespace FoxEngine.Formats
 	/// <summary>A list of places (.lba) where one thing stands: barricades, agaves.</summary>
 	public static class LocatorFile
 	{
-		// count, flags (1: a scale each, 2: a name each), 8 bytes, then place and turn, 32 bytes each. What follows can be left
+		// count, flags (1: a scale each, 2: a name each), 8 bytes, then place, turn and with 1 scale, 16 bytes each. What follows can be left
 		// over from a longer list, so the count decides
 		public static List<Matrix4x4> Read( ReadOnlySpan<byte> data )
 		{
 			if ( data.Length < 16 ) throw new InvalidDataException( "the list of places is cut short" );
 			uint count = BinaryPrimitives.ReadUInt32LittleEndian( data ), flags = BinaryPrimitives.ReadUInt32LittleEndian( data.Slice( 4 ) );
-			long scales = 16 + count * 32L;
-			if ( scales + ((flags & 1) != 0 ? count * 16L : 0) > data.Length ) throw new InvalidDataException( $"{count} places don't fit the list" );
+			int size = (flags & 1) != 0 ? 48 : 32;
+			if ( 16 + (long)count * size > data.Length ) throw new InvalidDataException( $"{count} places don't fit the list" );
 			var result = new List<Matrix4x4>( (int)count );
 			for ( int i = 0; i < count; i++ )
 			{
-				var at = data.Slice( 16 + i * 32, 32 );
+				var at = data.Slice( 16 + i * size, size );
 				var turn = new Quaternion( Single( at, 16 ), Single( at, 20 ), Single( at, 24 ), Single( at, 28 ) );
 				var scale = Vector3.One;
-				if ( (flags & 1) != 0 ) scale = Vector( data.Slice( (int)scales + i * 16 ) );
+				if ( (flags & 1) != 0 ) scale = Vector( at.Slice( 32 ) );
 				result.Add( Matrix4x4.CreateScale( scale ) * Matrix4x4.CreateFromQuaternion( Quaternion.Normalize( turn ) ) * Matrix4x4.CreateTranslation( Vector( at ) ) );
 			}
 			return result;

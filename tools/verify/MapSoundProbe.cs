@@ -28,7 +28,7 @@ static class MapSoundProbe
 		library ??= SoundLibrary.Build( TppSounds.Sources( index ) );
 		var nodes = new WwiseNodes( library );
 		var events = ambience.Events().ToDictionary( e => e, e => AmbientEvent.Read( library, nodes, e ) );
-		expect( ambience.Problems.Count == 0 && ambience.Cells > 0 && ambience.Areas.Count > 0 && ambience.Sources.Count > 0 && ambience.Situation != null,
+		expect( ambience.Problems.Count == 0 && (ambience.Cells > 0 || map.SoundGrid == null) && ambience.Areas.Count > 0 && ambience.Sources.Count > 0 && ambience.Situation != null,
 			$"sounds: {ambience.Situation}, {ambience.Ground.Count( g => g != null )} kinds of ground on {ambience.Cells} cells, {ambience.Areas.Count} areas, {ambience.Sources.Count} sources at {ambience.Sources.Sum( s => s.Shapes.Count )} places; {string.Join( "; ", ambience.Problems )}" );
 		var none = events.Where( e => e.Value == null ).Select( e => e.Key ).ToList();
 		using var stream = File.OpenRead( Path.Combine( Program.GameDir( "gz" ), VoiceLines.Executable( true ) ) );
@@ -75,7 +75,8 @@ static class MapSoundProbe
 		var values = new AmbientValues();
 		values.Set( MapAmbience.Rain, map.Lighting.Night ? 100 : 0 );
 		values.Set( MapAmbience.Wind, map.Lighting.Night ? 10 : 5 );
-		var places = new List<Vector3> { map.Start, new Vector3( -60, 30, 100 ), new Vector3( -136.5f, 24, -18 ) };
+		var places = new List<Vector3> { map.Start };
+		if ( map.Location == "gntn" ) places.AddRange( new[] { new Vector3( -60, 30, 100 ), new Vector3( -136.5f, 24, -18 ) } );
 		if ( Env( "MAP_HEAR" ) is { } more ) places.AddRange( more.Split( ';' ).Select( p => p.Split( ',' ).Select( float.Parse ).ToArray() ).Select( p => new Vector3( p[0], p[1], p[2] ) ) );
 		foreach ( var place in places )
 		{

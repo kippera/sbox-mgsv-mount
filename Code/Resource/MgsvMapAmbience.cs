@@ -108,7 +108,7 @@ public sealed class MgsvMapAmbience : Component
 		{
 			var environment = GetComponent<MgsvMapEnvironment>();
 			mount = Sandbox.Mounting.Directory.Get( environment?.Mount ) as FoxMount;
-			var map = MapCatalog.GroundZeroes.FirstOrDefault( m => m.Id == environment?.Map );
+			var map = MapCatalog.Find( environment?.Map );
 			if ( mount is null || map is null ) { failed = true; return false; }
 			if ( MgsvMapSounds.BankFor( mount ) is not { } banks ) return false;
 			bank = banks;

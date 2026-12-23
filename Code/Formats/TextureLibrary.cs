@@ -18,11 +18,14 @@ namespace FoxEngine.Formats
 		public PackagedFile Packaged;
 		public PftxsEntry Pftxs;
 
+		/// <summary>Only this square of the texture, which is a sheet of 4 x 4, row by row; -1 for all of it.</summary>
+		public int Square = -1;
+
 		/// <summary>Where it came from, for messages.</summary>
 		public string Origin;
 
 		/// <summary>Identifies the texture across models (the same .ftex found twice gives the same key).</summary>
-		public string Key => Hash != 0 ? Hash.ToString( "x16" ) : ( Path ?? "" ).ToLowerInvariant();
+		public string Key => ( Hash != 0 ? Hash.ToString( "x16" ) : ( Path ?? "" ).ToLowerInvariant() ) + ( Square >= 0 ? $"#{Square}" : "" );
 
 		public override string ToString() => Path ?? Hash.ToString( "x16" );
 	}
@@ -131,7 +134,39 @@ namespace FoxEngine.Formats
 			ftex = FtexFile.Read( bytes );
 			if ( ftex.TextureType != FtexTextureType.Texture2D ) return null;
 			int skipped;
+			if ( source.Square >= 0 ) return CutSquare( ftex.ToDds( sides, maxSize * 4, out skipped ), source.Square );
 			return ftex.ToDds( sides, maxSize, out skipped );
+		}
+
+		/// <summary>One square of a 4 x 4 sheet in blocks of 4 x 4 pixels, at every size down to one block.</summary>
+		public static byte[] CutSquare( byte[] dds, int square )
+		{
+			int Int( int at ) => BitConverter.ToInt32( dds, at );
+			int height = Int( 12 ), width = Int( 16 ), levels = Math.Max( Int( 28 ), 1 );
+			string kind = System.Text.Encoding.ASCII.GetString( dds, 84, 4 );
+			int header = kind == "DX10" ? 148 : 128;
+			// BC1 and BC4 (in the longer header by number) have 8 bytes a block, all others 16
+			int format = kind == "DX10" ? Int( 128 ) : 0;
+			int block = kind == "DXT1" || kind == "ATI1" || kind == "BC4U" || format is 70 or 71 or 72 or 79 or 80 or 81 ? 8 : 16;
+			if ( width % 16 != 0 || height % 16 != 0 ) throw new InvalidDataException( $"a sheet of {width} x {height} can't be cut" );
+			using var result = new MemoryStream();
+			result.Write( dds, 0, header );
+			int from = header, kept = 0;
+			for ( int level = 0; level < levels; level++, kept++ )
+			{
+				int across = Math.Max( width >> level, 1 ), down = Math.Max( height >> level, 1 );
+				if ( across < 16 || down < 16 ) break;
+				int row = across / 4 * block, wide = across / 16, high = down / 16;
+				if ( from + row * (down / 4) > dds.Length ) throw new InvalidDataException( "the sheet is cut short" );
+				for ( int y = 0; y < high; y++ ) result.Write( dds, from + (square / 4 * high + y) * row + square % 4 * wide * block, wide * block );
+				from += row * (down / 4);
+			}
+			var bytes = result.ToArray();
+			BitConverter.GetBytes( height / 4 ).CopyTo( bytes, 12 );
+			BitConverter.GetBytes( width / 4 ).CopyTo( bytes, 16 );
+			BitConverter.GetBytes( width / 16 * (height / 16) * block ).CopyTo( bytes, 20 );
+			BitConverter.GetBytes( kept ).CopyTo( bytes, 28 );
+			return bytes;
 		}
 
 		static readonly ulong PftxsTypeBits = Hashing.HashFileNameWithExtension( "/a.pftxs" ) & ~( ( 1UL << Hashing.ExtensionShift ) - 1 );

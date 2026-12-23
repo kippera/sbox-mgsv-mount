@@ -51,7 +51,7 @@ namespace FoxEngine.Formats
 	public sealed class GeomFile
 	{
 		/// <summary>The older one is only known from files that hold nothing.</summary>
-		const uint KnownVersion = 0x0BFE3516, EmptyVersion = 0x0BF9AC94;
+		const uint KnownVersion = 0x0BFE3516, PhantomPainVersion = 0x0C013644, EmptyVersion = 0x0BF9AC94, GridHash = 0x10AF9A0C;
 
 		public readonly List<GeomShape> Shapes = new List<GeomShape>();
 
@@ -67,10 +67,16 @@ namespace FoxEngine.Formats
 		{
 			var tree = FoxNodeFile.Read( data );
 			if ( tree.Version == EmptyVersion && !tree.Nodes.Exists( n => n.Flags == 6 && n.DataOffset != 0 && n.DataSize > 0 ) ) return new GeomFile();
-			if ( tree.Version != KnownVersion ) throw new InvalidDataException( $"geom version 0x{tree.Version:x8} isn't known" );
+			if ( tree.Version != KnownVersion && tree.Version != PhantomPainVersion ) throw new InvalidDataException( $"geom version 0x{tree.Version:x8} isn't known" );
 			var file = new GeomFile();
 			foreach ( var node in tree.Nodes )
 				if ( node.Flags == 6 && node.DataOffset != 0 && node.DataSize > 0 ) file.ReadGroup( data, node.DataOffset, wanted, modelVertices );
+				else if ( node.NameHash == GridHash && node.DataOffset != 0 && node.DataSize >= 32 )
+				{
+					// The Phantom Pain sorts the blocks of large things into a grid, which stands before them
+					FoxNodeFile.Check( data, node.DataOffset, 32 );
+					file.ReadGroup( data, checked( node.DataOffset + (int)U32( data, node.DataOffset + 0x1C ) ), wanted, modelVertices );
+				}
 			return file;
 		}
 

@@ -796,7 +796,7 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 
 	FtexSource[] GroundTextures( MapPlacements placements, byte id )
 	{
-		if ( id < placements.GroundMaterials.Length && placements.GroundMaterials[id] is { } material ) return MapCatalog.GroundTextures( map, material, host.Files );
+		if ( id < placements.GroundMaterials.Length && placements.GroundMaterials[id] is not null ) return MapCatalog.GroundTextures( map, placements, id, host.Files );
 		Problems.Add( $"ground material {id} isn't in the level's list" );
 		return new FtexSource[3];
 	}
@@ -820,6 +820,8 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 	Texture Load( FtexSource source )
 	{
 		if ( source is null ) return null;
+		// A square of a sheet is no file of the game's, so nothing has it by name
+		if ( source.Square >= 0 ) return host.CreateTexture( source );
 		if ( host.TextureLoaderFor( source ) is { } loader && Texture.Load( loader.Path ) is { IsValid: true, IsError: false } texture ) return texture;
 		Problems.Add( $"ground texture {source} failed to load" );
 		return null;

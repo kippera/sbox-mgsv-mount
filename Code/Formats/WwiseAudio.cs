@@ -31,9 +31,19 @@ namespace FoxEngine.Formats
 				else if ( riff.Codec == WwiseRiff.Vorbis )
 				{
 					if ( books == null ) { problem = "no Vorbis codebook library"; return null; }
-					// The engine decodes Ogg itself; folding channels down would need a Vorbis decoder here
-					if ( riff.Channels > Math.Max( 2, maxChannels ) ) { problem = $"{riff.Channels}-channel Vorbis (not folded down)"; return null; }
 					var ogg = WwiseVorbis.ToOgg( riff, books, out var info );
+					// The engine decodes Ogg itself, but only of one channel or two
+					if ( riff.Channels > Math.Max( 2, maxChannels ) )
+					{
+						var samples = VorbisDecoder.Decode( ogg, out int many, out int rate );
+						pcm = new short[samples.Length];
+						for ( int i = 0; i < pcm.Length; i++ ) pcm[i] = (short)Math.Clamp( samples[i] * 32767, -32768, 32767 );
+						int kept = Math.Max( 2, maxChannels );
+						pcm = Downmix( pcm, many, kept );
+						var folded = new byte[pcm.Length * 2];
+						Buffer.BlockCopy( pcm, 0, folded, 0, folded.Length );
+						return new VoiceClip { Name = name, Data = folded, Pcm = true, Channels = kept, Rate = rate, Bits = 16, Seconds = pcm.Length / (float)(kept * rate) };
+					}
 					return new VoiceClip { Name = name, Data = ogg, Channels = info.Channels, Rate = info.Rate, Bits = 16, Seconds = info.Samples / (float)Math.Max( 1, info.Rate ) };
 				}
 				else { problem = $"codec 0x{riff.Codec:X4}"; return null; }

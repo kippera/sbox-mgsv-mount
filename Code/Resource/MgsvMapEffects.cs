@@ -142,7 +142,7 @@ public sealed class MgsvMapEffects : Component
 		{
 			var environment = GetComponent<MgsvMapEnvironment>();
 			mount = Sandbox.Mounting.Directory.Get( environment?.Mount ) as FoxMount;
-			var map = MapCatalog.GroundZeroes.FirstOrDefault( m => m.Id == environment?.Map );
+			var map = MapCatalog.Find( environment?.Map );
 			if ( mount is not { IsMounted: true, Files: not null } || map is null ) { failed = true; return false; }
 			files = mount.Files;
 			filmed = map.Filmed;

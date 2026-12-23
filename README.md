@@ -11,7 +11,7 @@ Only what has been checked in s&box counts as supported; offline checks alone ar
 
 | Game | Ident | Maps | NPCs | Weapons | Vehicles | Models | Anims | Sounds | Materials |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| [Metal Gear Solid V: The Phantom Pain](https://store.steampowered.com/app/287700) | `mgsvtpp` | ❌ | ⚠️ | ⚠️ | ⚠️ | ✅ | ✅ | ❌ | ⚠️ |
+| [Metal Gear Solid V: The Phantom Pain](https://store.steampowered.com/app/287700) | `mgsvtpp` | ❔ | ⚠️ | ⚠️ | ⚠️ | ✅ | ✅ | ❌ | ⚠️ |
 | [Metal Gear Solid V: Ground Zeroes](https://store.steampowered.com/app/311340) | `mgsvgz` | ❔ | ⚠️ | ❔ | ❌ | ✅ | ✅ | ❌ | ⚠️ |
 | [Metal Gear Survive](https://store.steampowered.com/app/543900) | `mgsurvive` | ❌ | ❔ | ❌ | ❌ | ❔ | ❔ | ❔ | ❔ |
 
@@ -115,13 +115,14 @@ What the features above are built on:
 | Weapon tables (`.lua`) | Weapons, their parts and stats | ❔ | ➖ | `EquipIdTable.lua`, `EquipParameters.lua` (the level_asset copy), `ChimeraPartsPackageTable.lua` and `EquipDevelopConstSetting.lua`, run by the data-only Lua reader (`WeaponTables`): 178 equip weapons, 499 gunBasic rows, 587 part files, 120 paints, 439 R&D weapons. GZ keeps its weapons in code. |
 | `.lng2` | Display text | ❔ | ➖ | `LangFile`: the weapons' names (`tpp_weapon.eng.lng2`, 678 entries). |
 | `.fox2` (levels) | What stands where | ❌ | ❔ | Camp Omega: models, arrays of models, lamps, tents, doors, soldiers and vehicles, the ground's tiles and materials, the sea, decals (`MapPlacements`, probe `MAP=1`). |
-| `.htre` / `.tre2` | Ground | ❌ | ❔ | Heights, weights and materials of Camp Omega's 25 tiles and the coarse ground round them (`TerrainFile`). The Phantom Pain's have the same layout. |
-| `.geom` | Collision | ❌ | ❔ | Both meshes of every model on Camp Omega (`GeomFile`), and the level's invisible walls. |
+| `.htre` / `.tre2` | Ground | ❌ | ❔ | Heights, weights and materials of Camp Omega's 25 tiles and the coarse ground round them (`TerrainFile`). The Phantom Pain's have the same layout; its colours come cut from one sheet of 16 squares. |
+| `.geom` | Collision | ❌ | ❔ | Both meshes of every model on Camp Omega (`GeomFile`), and the level's invisible walls. The Phantom Pain's version too, with its grids of blocks. |
 | `.obr` | Grass, bushes, trees and stones | ❌ | ❔ | Camp Omega's 16,992 (`ObjectBrushFile`). |
 | `.lba` | Places of one kind of thing | ❌ | ❔ | Camp Omega's barricades and agaves (`LocatorFile`). |
+| `.vfxlb` | Places of effects | ❔ | ❔ | The Cyprus hospital's (`FxLocatorFile`); groups the game's scripts switch on are left out. |
 | `.ftdp` | Roads | ❌ | ❔ | Camp Omega's 80 (`MapRoad`). |
 | `.adm` | Ground's sounds | ❌ | ❔ | A grid of which ground sounds how (`MapAmbience`). |
-| `.grxla` | Light list | ❌ | ❔ | Camp Omega's point and spot lights (`LightArrayFile`), used by the maps with lamps on. |
+| `.grxla` | Light list | ❌ | ❔ | Camp Omega's point and spot lights (`LightArrayFile`), used by the maps with lamps on. The Phantom Pain's entries too. |
 | `.frt` | Soldiers' routes | ❌ | ❔ | Camp Omega's: points, stops, how long and which way he faces, where he runs (`RouteFile`). Ground Zeroes' layout only; and the searchlights he works; what else he does at a stop is left out. |
 | `.fdes` | Pieces a thing falls into | ❌ | ❔ | The wooden guard tower's 41 pieces and where each sits (`FragmentFile`). |
 | `.veh` / `.vdp` | Vehicle setup | ❔ | ❌ | TPP: the 10 vehicle bodies' `.veh` (wheels, suspension, grip, drive split, torque curve) and `.ph` (mass, centre of mass, body boxes) are read (`VehicleCatalog`, probe `VEHICLES=1`); `.vdp` is not. |
@@ -919,7 +920,7 @@ Stage 4, started 2026-12-22. First seen in s&box that day with one ground tile o
 heaped at the map's middle (positions read as zero, see the research notes); fixed since. Then with things breaking without
 effects, the gate silent until it had shut and no soldiers. Since then seen working there: the soldiers appear, the lamps are on
 at night, locks can be picked and soldiers open doors. Checked offline only: effects and pieces of what breaks, the gate's sound,
-the power switch, the vehicles, the guns, the searchlights, the background sound, the placed effects, the rain, the wet surfaces and the lightning. See `docs/STAGE4_MAPS_RESEARCH.md`.
+the power switch, the vehicles, the guns, the searchlights, the background sound, the placed effects, the rain, the wet surfaces, the lightning, the other hours, Mother Base and the Cyprus hospital. See `docs/STAGE4_MAPS_RESEARCH.md`.
 
 - **Camp Omega** (`mount://mgsvgz/maps/camp_omega.scene`) is on the maps page under Ground Zeroes: the whole camp at once,
   at two in the afternoon under cloud. You start on the cliffs where the main mission does.
@@ -936,6 +937,13 @@ the power switch, the vehicles, the guns, the searchlights, the background sound
 - **Mother Base** (`maps/mother_base.scene`): the platforms at sea as the main mission's ending shows them, on fire, by the light
   of 167 lamps and fires. The game only films it, so nobody is there, nothing breaks and there is no background sound; and as
   most of it has no collision of its own, that is as solid as it looks. Broken bridges mean most platforms can't be reached on foot.
+- **Cyprus Hospital** (`mount://mgsvtpp/maps/cyprus_hospital.scene`, under The Phantom Pain): the first map of that game, whole and at night, as it is
+  before the attack: every floor, the courtyard, the road and tunnels outside and the woods. You start in Snake's room. 173 lamps
+  from the game's list, 74 doors (the hospital's own leaves, which the game only opens in its cutscenes, open here too), glass and other
+  things that break. Nobody is there: the attack's people and wreckage belong to mission scripts and aren't there. The
+  game draws its sky from tables, so this one is painted when the map loads (`SkyPainter`) from the game's own cloud and moon pictures; how
+  bright it and the lamps are was picked by hand. The game's room sounds have four channels, which s&box can't play, so
+  they are decoded here (`VorbisDecoder`) and folded down to two. A few exact copies of small stones and plants stand twice.
 - **Things** (`MapCatalog`, `MapPlacements`, `MapModel`): 7,590 of 337 models, placed by the level's DataSets. Copies that
   share a material are one `AggregateRenderer` (`MapWorld`); see-through ones are objects of their own. By day the
   lamps are off but for the few that always burn. Everything is drawn at full detail.

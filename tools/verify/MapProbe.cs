@@ -33,7 +33,7 @@ static class MapProbe
 		if ( !check && wanted == null ) return 0;
 		current = index;
 		var packages = PackageScanner.Build( index, names, out _ );
-		int failures = check && game == "gz" ? CheckAll( game, index, packages ) : 0;
+		int failures = check ? CheckAll( game, index, packages ) : 0;
 		if ( wanted == null ) return failures;
 		var strings = new FoxDataNames();
 		foreach ( var file in packages.Files ) if ( file.Named ) strings.Add( file.Path );
@@ -48,7 +48,7 @@ static class MapProbe
 		var textures = new TextureLibrary( index, packages );
 		current = index;
 		int failures = 0;
-		foreach ( var map in MapCatalog.GroundZeroes.Where( m => Env( "MAP" ) is "1" or null || m.Id == Env( "MAP" ) ) )
+		foreach ( var map in MapCatalog.Of( game switch { "gz" => FoxGame.Gz, "tpp" => FoxGame.Tpp, _ => FoxGame.Survive } ).Where( m => Env( "MAP" ) is "1" or null || m.Id == Env( "MAP" ) ) )
 		{
 			if ( !MapCatalog.Available( new[] { map }, packages ).Any() )
 			{
@@ -157,6 +157,8 @@ static class MapProbe
 		if ( map.Lighting.Night ) CheckLights( map, placements, loaded, Expect );
 		else Expect( placements.Lights.Count == 0, "no lamp light by day" );
 
+		// Only Camp Omega has people, vehicles, lamps that go out and so on; elsewhere having none is no fault
+		void Whole( bool ok, string what ) => Expect( ok || map.Location != "gntn", what );
 		if ( map.Filmed )
 		{
 			CheckFilmed( map, placements, loaded, Expect );
@@ -164,20 +166,30 @@ static class MapProbe
 			if ( Env( "FMDL_OUT" ) is { } pictures ) Draw( Path.Combine( pictures, $"map_{map.Id}.ppm" ), map.Lighting, placements, loaded, new List<TerrainPatch>(), null );
 			return failures;
 		}
-		CheckFixtures( packages, placements, textures, loaded, Expect );
+		CheckFixtures( packages, placements, textures, loaded, Whole );
 		CheckDoors( placements, loaded, Expect );
+		foreach ( var twice in placements.Everything.GroupBy( m => (m.Model, Vector3.Round( m.Position / 4 )) ).Where( g => g.Count() > 1 ).GroupBy( g => g.Key.Model ).OrderByDescending( g => g.Count() ).Take( 20 ) )
+			Console.WriteLine( $"     {twice.Count()} places have {Path.GetFileNameWithoutExtension( twice.Key )} more than once, first {twice.First().Key.Item2 * 4 / FmdlCoordinates.Scale}" );
 		if ( Env( "MAP_ROUTES" ) != null ) TryRoutes( packages, strings, map, placements );
-		CheckDoorSounds( placements, Expect );
-		CheckSoldiers( placements, loaded, MapCatalog.ReadTerrain( placements, packages ), Expect );
-		CheckVehicles( placements, loaded, MapCatalog.ReadTerrain( placements, packages ), Expect );
-		CheckSearchlights( packages, map, placements, loaded, Expect );
+		CheckDoorSounds( placements, Whole );
+		CheckSoldiers( placements, loaded, MapCatalog.ReadTerrain( placements, packages ), Whole );
+		CheckVehicles( placements, loaded, MapCatalog.ReadTerrain( placements, packages ), Whole );
+		CheckSearchlights( packages, map, placements, loaded, Whole );
 		failures += CheckGround( game, map, packages, placements, textures, loaded, out var patches, out var surroundings );
 		Console.WriteLine( $"     read and checked in {timer.ElapsedMilliseconds} ms" );
-		CheckPlants( placements, loaded, patches, Expect );
+		CheckPlants( placements, loaded, patches, Whole );
 		CheckDecals( packages, map, placements, loaded, patches, Expect );
 		CheckWalls( packages, map, placements, Expect );
 		if ( map.Rainy ) CheckRoofs( map, placements, loaded, patches, Expect );
 		MapSoundProbe.Check( map, current, packages, strings, Expect );
+		if ( Env( "MAP_WALK" )?.Split( ',' ).Select( v => float.Parse( v, System.Globalization.CultureInfo.InvariantCulture ) ).ToArray() is { Length: >= 3 } walk )
+		{
+			// The way is clear through doors, glass and what can be broken
+			var solids = placements.Everything.Where( m => !m.Distant && m is not MapFixture { Door: not null } && m is not MapFixture { Kind: { Breaks: true } } && loaded.TryGetValue( m.Model, out var l ) && l.Solid.Length > 0 && l.Look.Stops != MapStops.Shots )
+				.Select( m => loaded[m.Model].Solid.Select( m.ToWorld ).ToArray() )
+				.Concat( patches.Select( p => p.Indices.Select( i => p.Positions[i] ).ToArray() ) );
+			MapWalk.Run( map.Id, walk.Length >= 6 ? FmdlCoordinates.Position( new Vector3( walk[5], walk[4], walk[3] ) ) : FmdlCoordinates.Position( map.Start ), solids, walk[0], walk[1], walk[2], Env( "FMDL_OUT" ) );
+		}
 		if ( Env( "FMDL_OUT" ) is { } folder ) Draw( Path.Combine( folder, $"map_{map.Id}.ppm" ), map.Lighting, placements, loaded, patches, surroundings );
 		return failures;
 	}
@@ -185,6 +197,39 @@ static class MapProbe
 	/// <summary>The sky picture turned to s&amp;box's axes: every direction must show what the game's cube shows there.</summary>
 	static int CheckSky( string game, MapEntry map, FileIndex index )
 	{
+		if ( map.Lighting.Painted is { } painted )
+		{
+			const int side = 512;
+			var clock = System.Diagnostics.Stopwatch.StartNew();
+			var sky = SkyPainter.Paint( painted, map.Lighting.ToSun, index, side );
+			long took = clock.ElapsedMilliseconds;
+			var mean = Vector3.Zero;
+			var highest = Vector3.Zero;
+			for ( int i = 0; i < sky.Length; i += 3 )
+			{
+				var c = new Vector3( sky[i], sky[i + 1], sky[i + 2] );
+				mean += c / (sky.Length / 3);
+				highest = Vector3.Max( highest, c );
+			}
+			bool sound = float.IsFinite( mean.X + mean.Y + mean.Z ) && Vector3.Min( mean, Vector3.Zero ) == Vector3.Zero;
+			Console.WriteLine( $"{( sound ? "ok  " : "FAIL" )} {game}: map {map.Id}: sky painted in {took} ms, mean {mean:0.000} against light from all round {map.Lighting.Ambient:0.000}, highest {highest:0.0}" );
+			if ( Env( "FMDL_OUT" ) is { } skies )
+			{
+				// All round from left to right (the middle is s&box +X, Fox south), zenith at the top; exposed so the mean is a mid grey
+				using var view = File.Create( Path.Combine( skies, $"sky_{map.Id}.ppm" ) );
+				view.Write( System.Text.Encoding.ASCII.GetBytes( "P6\n1600 800\n255\n" ) );
+				float light = 0.18f / MathF.Max( 1e-4f, (mean.X + mean.Y + mean.Z) / 3 );
+				for ( int y = 0; y < 800; y++ )
+					for ( int x = 0; x < 1600; x++ )
+					{
+						float yaw = MathF.PI - (x + 0.5f) / 800 * MathF.PI, pitch = MathF.PI / 2 - (y + 0.5f) / 800 * MathF.PI;
+						var (face, u, v) = SkyCube.Texel( new Vector3( MathF.Cos( pitch ) * MathF.Cos( yaw ), MathF.Cos( pitch ) * MathF.Sin( yaw ), MathF.Sin( pitch ) ) );
+						int at = (face * side * side + Math.Clamp( (int)((v + 1) / 2 * side), 0, side - 1 ) * side + Math.Clamp( (int)((u + 1) / 2 * side), 0, side - 1 )) * 3;
+						for ( int c = 0; c < 3; c++ ) view.WriteByte( (byte)(255 * MathF.Pow( Math.Clamp( sky[at + c] * light, 0, 1 ), 1 / 2.2f )) );
+					}
+			}
+			return sound ? 0 : 1;
+		}
 		if ( !index.TryGet( map.Lighting.Sky, out var location ) )
 		{
 			Console.WriteLine( $"FAIL {game}: map {map.Id}: sky {map.Lighting.Sky} not found" );
@@ -281,7 +326,7 @@ static class MapProbe
 		{
 			var material = id < placements.GroundMaterials.Length ? placements.GroundMaterials[id] : null;
 			if ( material == null ) { lost.Add( $"material {id}" ); continue; }
-			foreach ( var file in MapCatalog.GroundTextures( map, material, current ) ) if ( file == null ) lost.Add( material.Name );
+			foreach ( var file in MapCatalog.GroundTextures( map, placements, id, current ) ) if ( file == null ) lost.Add( material.Name );
 		}
 		Expect( lost.Count == 0 && placements.WorldTexture != null, $"ground materials {string.Join( ", ", used.Select( i => $"{i} {placements.GroundMaterials[i]?.Name} ({placements.GroundMaterials[i]?.Surface})" ) )}; without textures: {string.Join( ", ", lost )}; from above: {placements.WorldTexture}" );
 
@@ -561,11 +606,14 @@ static class MapProbe
 
 	static void Draw( string path, MapLighting lighting, MapPlacements placements, Dictionary<string, Loaded> loaded, List<TerrainPatch> patches, TerrainPatch surroundings )
 	{
-		const float pixel = FmdlCoordinates.Scale / 2;
+		// MAP_VIEW=z,x,metres a pixel[,ceiling]: another middle (Fox), as by day, everything above the ceiling left out
+		var view = Env( "MAP_VIEW" )?.Split( ',' ).Select( v => float.Parse( v, System.Globalization.CultureInfo.InvariantCulture ) ).ToArray();
+		float pixel = FmdlCoordinates.Scale * (view != null ? view[2] : 0.5f), ceiling = view?.Length > 3 ? view[3] * FmdlCoordinates.Scale : float.MaxValue;
 		const int width = 1400, height = 1400;
 		// Fox -Z (north) is s&box -X; east is s&box +Y
 		var corner = new Vector2( -200, -450 ) * FmdlCoordinates.Scale;
-		if ( patches.Count == 0 )
+		if ( view != null ) corner = new Vector2( view[0], view[1] ) * FmdlCoordinates.Scale - new Vector2( height, width ) * pixel / 2;
+		else if ( patches.Count == 0 )
 		{
 			// Round what stands closest together
 			var middle = placements.Models.Aggregate( Vector3.Zero, ( sum, m ) => sum + m.Position ) / placements.Models.Count;
@@ -581,9 +629,9 @@ static class MapProbe
 		void Triangle( Vector3 a, Vector3 b, Vector3 c, Vector3 colour )
 		{
 			var n = Vector3.Cross( b - a, c - a );
-			if ( n.Z <= 0 ) return;
+			if ( n.Z <= 0 || MathF.Max( a.Z, MathF.Max( b.Z, c.Z ) ) > ceiling ) return;
 			n = Vector3.Normalize( n );
-			var lit = lighting.Night ? colour : colour * (0.35f + 0.65f * MathF.Max( 0, Vector3.Dot( n, sun ) ));
+			var lit = lighting.Night && view == null ? colour : colour * (0.35f + 0.65f * MathF.Max( 0, Vector3.Dot( n, sun ) ));
 			Vector2 P( Vector3 v ) => new Vector2( (v.Y - corner.Y) / pixel, (v.X - corner.X) / pixel );
 			var (p, q, r) = (P( a ), P( b ), P( c ));
 			float area = (q.X - p.X) * (r.Y - p.Y) - (q.Y - p.Y) * (r.X - p.X);
@@ -619,7 +667,7 @@ static class MapProbe
 					Triangle( m.ToWorld( batch.Positions[batch.Indices[t]] ), m.ToWorld( batch.Positions[batch.Indices[t + 1]] ), m.ToWorld( batch.Positions[batch.Indices[t + 2]] ), m.Distant ? new Vector3( 0.4f, 0.5f, 0.8f ) : new Vector3( 0.9f, 0.85f, 0.75f ) );
 		}
 		float sea = (placements.SeaLevel ?? float.MinValue) * FmdlCoordinates.Scale;
-		if ( lighting.Night )
+		if ( lighting.Night && view == null )
 			for ( int i = 0; i < shade.Length; i++ )
 			{
 				var light = lighting.Ambient * 2;
@@ -680,7 +728,7 @@ static class MapProbe
 			var local = Vector3.Transform( FmdlCoordinates.Position( l.Position ) - m.Position, Quaternion.Conjugate( m.Rotation ) ) / m.Scale;
 			return Vector3.Distance( local, Vector3.Clamp( local, look.Min, look.Max ) ) < 2 * FmdlCoordinates.Scale;
 		} ) );
-		if ( !map.Filmed ) expect( lamps.Count > 100 && alone * 10 < lamps.Count, $"{lamps.Count} lamps burn, {alone} of them without a light of their own; {spots - lights.Count( l => l.Spot && l.Direction.Y < 0 )} spots point upwards" );
+		if ( !map.Filmed ) expect( map.Location != "gntn" || lamps.Count > 100 && alone * 10 < lamps.Count, $"{lamps.Count} lamps burn, {alone} of them without a light of their own; {spots - lights.Count( l => l.Spot && l.Direction.Y < 0 )} spots point upwards" );
 	}
 
 	/// <summary>What breaks or is switched: every kind read with its broken look, its lights and switches found, the tower's pieces in place.</summary>
@@ -813,7 +861,7 @@ static class MapProbe
 		{
 			var l = loaded[door.Model];
 			var (min, max) = (l.Look.Min, l.Look.Max);
-			if ( l.Solid.Length == 0 || max.X - min.X > 30 || max.Y - min.Y < 40 || (door.Door.Slides ? max.Y : -min.Y) > 4 || max.Z - min.Z < 60 ) odd++;
+			if ( l.Solid.Length == 0 || max.X - min.X > 30 || max.Y - min.Y < 40 || (door.Door.Slides ? max.Y : MathF.Min( -min.Y, max.Y )) > 4 || max.Z - min.Z < 60 ) odd++;
 			var near = Around( placements, loaded, door.Position, 400 );
 			// Rays across the leaf's height from near the hinge to its end, as the door itself looks before it opens
 			bool Free( float degrees ) => new[] { 0.3f, 0.6f, 0.85f }.All( up => Clear( near, door, Turned( new Vector3( 0, max.Y * 0.3f, min.Z + (max.Z - min.Z) * up ), degrees ), Turned( new Vector3( 0, max.Y * 0.95f, min.Z + (max.Z - min.Z) * up ), degrees ) ) );

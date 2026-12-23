@@ -172,9 +172,10 @@ namespace FoxEngine.Formats
 			if ( obj.Type == WwiseBank.SoundType )
 			{
 				uint plugin = r.U32();
-				r.Skip( 4 );
+				// Read from its own file as it plays, it has no place and size in the bank
+				bool streamed = r.U32() == 1;
 				node.Wem = r.U32();
-				r.Skip( 13 );
+				r.Skip( streamed ? 5 : 13 );
 				if ( (plugin & 0xF) == 2 )
 				{
 					r.Skip( r.U32() );
