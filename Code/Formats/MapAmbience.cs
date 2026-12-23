@@ -118,6 +118,7 @@ namespace FoxEngine.Formats
 				try { result.Add( FoxDataSet.Read( packages.ReadMemory( file ).Span, names ) ); }
 				catch ( InvalidDataException e ) { result.Problems.Add( $"{path}: {e.Message}" ); }
 			}
+			if ( map.Base is { } ours ) foreach ( var (_, set) in MotherBase.Read( ours.Layout, ours.Cluster, packages, names, result.Problems ) ) result.Add( set );
 			if ( map.SoundGrid != null )
 			{
 				if ( packages.TryGet( map.SoundGrid, out var grid ) ) result.ReadGrid( packages.Read( grid ) );

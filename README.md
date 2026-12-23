@@ -920,7 +920,7 @@ Stage 4, started 2026-12-22. First seen in s&box that day with one ground tile o
 heaped at the map's middle (positions read as zero, see the research notes); fixed since. Then with things breaking without
 effects, the gate silent until it had shut and no soldiers. Since then seen working there: the soldiers appear, the lamps are on
 at night, locks can be picked and soldiers open doors. Checked offline only: effects and pieces of what breaks, the gate's sound,
-the power switch, the vehicles, the guns, the searchlights, the background sound, the placed effects, the rain, the wet surfaces, the lightning, the other hours, Mother Base and the Cyprus hospital. See `docs/STAGE4_MAPS_RESEARCH.md`.
+the power switch, the vehicles, the guns, the searchlights, the background sound, the placed effects, the rain, the wet surfaces, the lightning, the other hours, both Mother Bases and the Cyprus hospital. See `docs/STAGE4_MAPS_RESEARCH.md`.
 
 - **Camp Omega** (`mount://mgsvgz/maps/camp_omega.scene`) is on the maps page under Ground Zeroes: the whole camp at once,
   at two in the afternoon under cloud. You start on the cliffs where the main mission does.
@@ -944,6 +944,14 @@ the power switch, the vehicles, the guns, the searchlights, the background sound
   game draws its sky from tables, so this one is painted when the map loads (`SkyPainter`) from the game's own cloud and moon pictures; how
   bright it and the lamps are was picked by hand. The game's room sounds have four channels, which s&box can't play, so
   they are decoded here (`VorbisDecoder`) and folded down to two. A few exact copies of small stones and plants stand twice.
+- **Mother Base** (`mount://mgsvtpp/maps/mother_base_command.scene` and `_combat`, `_rnd`, `_support`, `_medical`, `_intel`, `_base_dev`, under The
+  Phantom Pain): a map for each group of platforms, fully built, on a clear day, and `mother_base_command_night`. The group is
+  whole; the others and the long bridges stand in the distance as the game's far models. You start on a helipad. The game puts its
+  base together from pieces (`MotherBase`): one of its layouts, every department's rooms where they belong and the sides that fit the bridges. That is
+  not your own base: its colours, emblem and what you have built are in your save, which isn't read. 800 lamps burn at night, those
+  over 150 m off without their light. Lamps, alarms, cameras, gas bottles and guns break; six to eight M276 guns a group
+  can be manned, the other emplacements only stand there. Nobody is there yet (the game brings staff by script) and no door opens.
+  Which layout, the hour, the colours and the painted sky were picked by hand.
 - **Things** (`MapCatalog`, `MapPlacements`, `MapModel`): 7,590 of 337 models, placed by the level's DataSets. Copies that
   share a material are one `AggregateRenderer` (`MapWorld`); see-through ones are objects of their own. By day the
   lamps are off but for the few that always burn. Everything is drawn at full detail.
@@ -1616,7 +1624,9 @@ backup exists, so mods don't leak into the mount. See `docs/STAGE0_RESEARCH.md`.
    - its background sound, effects and rain (built);
    - its plants, decals, roads, loose things and invisible walls (built);
    - its other hours (built);
-   - the Mother Base scene (`ombs`, built).
+   - the Mother Base scene (`ombs`, built);
+   - The Phantom Pain's Cyprus hospital (built) and Mother Base by groups of platforms (built, without staff);
+   - its Quarantine Platform, then Afghanistan and Africa with streaming.
 5. Weapons (see `docs/STAGE5_WEAPONS_RESEARCH.md`):
    - 5a: assembled weapon models with points and paints (built);
    - 5b: soldiers hold their real gun, with its muzzle flash and the game's gunshots (built);

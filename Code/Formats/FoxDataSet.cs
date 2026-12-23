@@ -31,6 +31,9 @@ namespace FoxEngine.Formats
 		/// <summary>Every entity, in stored order.</summary>
 		public readonly List<FoxDataEntity> Entities = new List<FoxDataEntity>();
 
+		/// <summary>Where the whole file is put; most lie where they say.</summary>
+		public Matrix4x4? Root;
+
 		/// <summary>The file's own string table, hash to text (obfuscated entries left out).</summary>
 		public readonly Dictionary<ulong, string> StringTable = new Dictionary<ulong, string>();
 

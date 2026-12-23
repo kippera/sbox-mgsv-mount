@@ -150,7 +150,13 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 		if ( ground is null )
 		{
 			bool any = false;
-			solid.Each( ( a, b, c ) =>
+			if ( map.Base is not null )
+			{
+				// The other platforms are kilometres of steel nobody walks on
+				var ours = placements.Models.Where( m => !m.Remote ).Select( m => ToEngine( m.Position ) ).ToList();
+				if ( ours.Count > 0 ) Bounds = BBox.FromPoints( ours ).Grow( 30 * FmdlCoordinates.Scale );
+			}
+			else solid.Each( ( a, b, c ) =>
 			{
 				var at = new Vector3( a.X, a.Y, a.Z );
 				Bounds = any ? Bounds.AddPoint( at ) : new BBox( at, at );

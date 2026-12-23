@@ -58,7 +58,7 @@ namespace FoxEngine.Formats
 		/// <summary>Reads a level's; null when it lists none.</summary>
 		public static MapEffects Read( MapEntry map, PackageIndex packages, FoxDataNames names )
 		{
-			if ( map.EffectSets.Length == 0 ) return null;
+			if ( map.EffectSets.Length == 0 && map.Base == null ) return null;
 			var result = new MapEffects();
 			var sets = new List<FoxDataSet>();
 			foreach ( var (package, path) in map.EffectSets )
@@ -71,6 +71,7 @@ namespace FoxEngine.Formats
 				try { sets.Add( FoxDataSet.Read( packages.ReadMemory( file ).Span, names ) ); }
 				catch ( InvalidDataException e ) { result.Problems.Add( $"{path}: {e.Message}" ); }
 			}
+			if ( map.Base is { } ours ) foreach ( var (_, set) in MotherBase.Read( ours.Layout, ours.Cluster, packages, names, result.Problems ) ) sets.Add( set );
 			foreach ( var set in sets )
 				if ( set.FirstOfClass( "TppWeatherRainData" ) is { } rain )
 				{
@@ -146,6 +147,8 @@ namespace FoxEngine.Formats
 			if ( VfxCatalog.NameOf( path ) is not { } name || TooLarge( name ) ) return;
 			bool wet = path.IndexOf( "/rain/", StringComparison.OrdinalIgnoreCase ) >= 0, glare = path.IndexOf( "/flare/", StringComparison.OrdinalIgnoreCase ) >= 0;
 			if ( wet && Rain == null || glare && !night ) return;
+			// Lamps' shine is for the night, warning lights aren't
+			if ( !night && path.IndexOf( "/light/", StringComparison.OrdinalIgnoreCase ) >= 0 && !name.StartsWith( "fx_tpp_lgtalm", StringComparison.Ordinal ) ) return;
 			Placed.Add( new MapEffect { Name = name, Position = FmdlCoordinates.Position( place ), Rotation = new Quaternion( turn.Z, turn.X, turn.Y, turn.W ), Glare = glare } );
 		}
 	}

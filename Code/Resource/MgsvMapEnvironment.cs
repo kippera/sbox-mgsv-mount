@@ -38,7 +38,15 @@ public sealed class MgsvMapEnvironment : Component
 	{
 		public Light Light;
 		public float Intensity, Share = 1;
+
+		/// <summary>Metres its light reaches, and whether the camera is near enough to see it.</summary>
+		public float Reach;
+		public bool Near = true;
 	}
+
+	/// <summary>From how many lamps on the far ones go out, and how far that is, inches (150 m).</summary>
+	const int ManyLamps = 400;
+	const float LampSight = 5900;
 
 	Dictionary<GameObject, Lamp> lights;
 	MgsvMapState state;
@@ -77,7 +85,7 @@ public sealed class MgsvMapEnvironment : Component
 		if ( lights is not null ) return;
 		lights = new();
 		if ( !Lamps.IsValid() ) return;
-		foreach ( var light in Lamps.GetComponentsInChildren<Light>( true ) ) lights[light.GameObject] = new Lamp { Light = light, Intensity = light.Intensity };
+		foreach ( var light in Lamps.GetComponentsInChildren<Light>( true ) ) lights[light.GameObject] = new Lamp { Light = light, Intensity = light.Intensity, Reach = light is SpotLight spot ? spot.Radius : light is PointLight point ? point.Radius : 0 };
 	}
 
 	/// <summary>Gives a light back, or takes away, one lamp's part of it.</summary>
@@ -92,7 +100,7 @@ public sealed class MgsvMapEnvironment : Component
 	void Set( Lamp lamp )
 	{
 		if ( !lamp.Light.IsValid() ) return;
-		lamp.Light.Enabled = lamp.Share > 0.01f;
+		lamp.Light.Enabled = lamp.Near && lamp.Share > 0.01f;
 		lamp.Light.Intensity = lamp.Intensity * brightness * Math.Clamp( lamp.Share, 0, 1 );
 	}
 
@@ -161,8 +169,28 @@ public sealed class MgsvMapEnvironment : Component
 		if ( !nextCameraCheck ) return;
 		nextCameraCheck = 0.5f;
 		RaiseFarClip();
+		LeaveOutFarLamps();
 		// Here rather than at the start: a new host makes sure of it too
 		if ( Networking.IsHost && !state.IsValid() ) state = Scene.GetAllComponents<MgsvMapState>().FirstOrDefault( s => s.Map == Map ) ?? MgsvMapState.Create( Map );
+	}
+
+	/// <summary>Mother Base has 800 lamps over half a kilometre: those that far off are left to their own glow.</summary>
+	void LeaveOutFarLamps()
+	{
+		if ( Scene.Camera is not { } camera ) return;
+		FindLights();
+		if ( lights.Count < ManyLamps ) return;
+		var eye = camera.WorldPosition;
+		foreach ( var lamp in lights.Values )
+		{
+			if ( !lamp.Light.IsValid() ) continue;
+			// A little further to go out than to come on, so none flickers at the edge
+			float far = lamp.Reach + LampSight * (lamp.Near ? 1.1f : 1);
+			bool near = lamp.Light.WorldPosition.DistanceSquared( eye ) < far * far;
+			if ( near == lamp.Near ) continue;
+			lamp.Near = near;
+			Set( lamp );
+		}
 	}
 
 	/// <summary>Cameras come and go (players join), so every one is checked now and then.</summary>

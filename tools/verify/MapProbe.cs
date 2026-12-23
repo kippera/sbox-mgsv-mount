@@ -14,6 +14,7 @@ using FoxEngine.Formats;
 ///   MAP_EXTRACT=package[,package]  write every file inside a package (path, or the end of one), or a file on its own, below MAP_OUT, by inner path,
 ///                                  and every .fox2/.parts in it as text next to it (".txt"); MAP_OUT is required and
 ///                                  must be outside the project
+///   MAP_FIND=text                   where the models whose path holds a text stand (Fox metres)
 ///   MAP_EVENTS=file                which of the sound event names in a text file (one a line) the game's banks have (GAME=gz or tpp)
 /// </summary>
 static class MapProbe
@@ -166,8 +167,11 @@ static class MapProbe
 			if ( Env( "FMDL_OUT" ) is { } pictures ) Draw( Path.Combine( pictures, $"map_{map.Id}.ppm" ), map.Lighting, placements, loaded, new List<TerrainPatch>(), null );
 			return failures;
 		}
+		if ( Env( "MAP_FIND" ) is { } find )
+			foreach ( var m in placements.Everything.Where( m => m.Model.Contains( find, StringComparison.OrdinalIgnoreCase ) ) )
+				Console.WriteLine( $"     found {Path.GetFileNameWithoutExtension( m.Model )} at {new Vector3( m.Position.Y, m.Position.Z, m.Position.X ) / FmdlCoordinates.Scale:0.0}, box {loaded[m.Model].Look.Min / FmdlCoordinates.Scale:0.0} to {loaded[m.Model].Look.Max / FmdlCoordinates.Scale:0.0}" );
 		CheckFixtures( packages, placements, textures, loaded, Whole );
-		CheckDoors( placements, loaded, Expect );
+		CheckDoors( placements, loaded, Whole );
 		foreach ( var twice in placements.Everything.GroupBy( m => (m.Model, Vector3.Round( m.Position / 4 )) ).Where( g => g.Count() > 1 ).GroupBy( g => g.Key.Model ).OrderByDescending( g => g.Count() ).Take( 20 ) )
 			Console.WriteLine( $"     {twice.Count()} places have {Path.GetFileNameWithoutExtension( twice.Key )} more than once, first {twice.First().Key.Item2 * 4 / FmdlCoordinates.Scale}" );
 		if ( Env( "MAP_ROUTES" ) != null ) TryRoutes( packages, strings, map, placements );
@@ -175,10 +179,13 @@ static class MapProbe
 		CheckSoldiers( placements, loaded, MapCatalog.ReadTerrain( placements, packages ), Whole );
 		CheckVehicles( placements, loaded, MapCatalog.ReadTerrain( placements, packages ), Whole );
 		CheckSearchlights( packages, map, placements, loaded, Whole );
-		failures += CheckGround( game, map, packages, placements, textures, loaded, out var patches, out var surroundings );
+		var patches = new List<TerrainPatch>();
+		TerrainPatch surroundings = null;
+		if ( placements.Terrain.Count > 0 ) failures += CheckGround( game, map, packages, placements, textures, loaded, out patches, out surroundings );
+		else CheckStart( map, placements, loaded, Expect );
 		Console.WriteLine( $"     read and checked in {timer.ElapsedMilliseconds} ms" );
 		CheckPlants( placements, loaded, patches, Whole );
-		CheckDecals( packages, map, placements, loaded, patches, Expect );
+		CheckDecals( packages, map, placements, loaded, patches, Whole );
 		CheckWalls( packages, map, placements, Expect );
 		if ( map.Rainy ) CheckRoofs( map, placements, loaded, patches, Expect );
 		MapSoundProbe.Check( map, current, packages, strings, Expect );
@@ -255,6 +262,21 @@ static class MapProbe
 		Console.WriteLine( $"     sky, linear mean: {linear:0.000}; as bright as the light from all round at {map.Lighting.Ambient / linear:0.000}, tint {map.Lighting.SkyTint:0.000}" );
 		Console.WriteLine( $"{( wrong == 0 ? "ok  " : "FAIL" )} {game}: map {map.Id}: sky {size} px, {wrong} directions wrong; mean brightness +X {Mean( 0, 0, size ):0} -X {Mean( 1, 0, size ):0} +Y {Mean( 2, 0, size ):0} -Y {Mean( 3, 0, size ):0} up {Mean( 4, 0, size ):0} down {Mean( 5, 0, size ):0}" );
 		return wrong == 0 ? 0 : 1;
+	}
+
+	/// <summary>Where one starts on a level without ground: something to stand on, and nothing in the way of standing.</summary>
+	static void CheckStart( MapEntry map, MapPlacements placements, Dictionary<string, Loaded> loaded, Action<bool, string> expect )
+	{
+		var at = FmdlCoordinates.Position( map.Start );
+		var near = Around( placements, loaded, at, 400 );
+		float down = float.MaxValue, up = float.MaxValue;
+		for ( int t = 0; t < near.Length; t += 3 )
+			foreach ( var (b, c) in new[] { (near[t + 1], near[t + 2]), (near[t + 2], near[t + 1]) } )
+			{
+				down = MathF.Min( down, HitAt( at + Vector3.UnitZ * 40, -Vector3.UnitZ, near[t], b, c ) - 40 );
+				up = MathF.Min( up, HitAt( at + Vector3.UnitZ * 40, Vector3.UnitZ, near[t], b, c ) + 40 );
+			}
+		expect( down > -2 && down < 40 && up > 80, $"no ground; the start is {down / FmdlCoordinates.Scale:0.00} m above a floor with {(up > 1e6f ? "nothing" : $"{up / FmdlCoordinates.Scale:0.0} m")} over it; sea at {placements.SeaLevel} m" );
 	}
 
 	static readonly FmdlNames FoxMountNames = FmdlNames.CreateDefault();
@@ -958,7 +980,7 @@ static class MapProbe
 			var near = Around( placements, loaded, vehicle.Position, 100 );
 			float floor = float.MaxValue;
 			for ( int t = 0; t < near.Length; t += 3 ) floor = MathF.Min( floor, HitAt( vehicle.Position + Vector3.UnitZ * 40, -Vector3.UnitZ, near[t], near[t + 1], near[t + 2] ) );
-			if ( ground.HeightAt( vehicle.Position.Y / FmdlCoordinates.Scale, vehicle.Position.X / FmdlCoordinates.Scale ) is { } height ) floor = MathF.Min( floor, vehicle.Position.Z + 40 - height * FmdlCoordinates.Scale );
+			if ( ground?.HeightAt( vehicle.Position.Y / FmdlCoordinates.Scale, vehicle.Position.X / FmdlCoordinates.Scale ) is { } height ) floor = MathF.Min( floor, vehicle.Position.Z + 40 - height * FmdlCoordinates.Scale );
 			bool gun = vehicle.Fixture != null;
 			if ( !gun && (floor < 5 || floor > 100) ) floating++;
 			var up = Vector3.Transform( Vector3.UnitZ, vehicle.Rotation );

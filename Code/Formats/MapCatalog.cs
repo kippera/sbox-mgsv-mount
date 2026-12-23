@@ -57,6 +57,9 @@ namespace FoxEngine.Formats
 		/// <summary>The data packages (.fpkd) whose DataSets place the level.</summary>
 		public string[] Packages;
 
+		/// <summary>The Phantom Pain's Mother Base: its layout, and which group of platforms is built whole. Null for other levels.</summary>
+		public (string Layout, int Cluster)? Base;
+
 		/// <summary>DataSets of a mission's that belong to the level all the same: its package and the file inside.</summary>
 		public (string Package, string File)[] MissionSets = Array.Empty<(string, string)>();
 
@@ -218,18 +221,45 @@ namespace FoxEngine.Formats
 				Start = new System.Numerics.Vector3( -40, 105.5f, -1714 ), StartYaw = 0, 
 				SoundSets = new[] { (Cyprus()[0], "/Assets/tpp/level/location/cypr/block_common/cypr_common_sound_se.fox2") },
 				EffectSets = CyprusEffects(),
-				Lighting = new MapLighting
+				Lighting = ClearNight( 700 ),
+			},
+			Platforms( "command", "Command", 0, 9f, -42.5f, -12 ), Platforms( "combat", "Combat", 1, 1169f, -630.3f, -57 ), Platforms( "rnd", "R&D", 2, 1212.6f, 343f, -147 ), Platforms( "support", "Support", 3, 362.5f, 905.6f, 168 ),
+			Platforms( "medical", "Medical", 4, -160.8f, -993.6f, 33 ), Platforms( "intel", "Intel", 5, -717.7f, 560f, 123 ), Platforms( "base_dev", "Base Development", 6, -788.9f, -381.4f, 78 ),
+			Platforms( "command_night", "Command, Night", 0, 9f, -42.5f, -12, night: true ),
+		};
+
+		/// <summary>A moonlit night of The Phantom Pain's, its brightness picked by hand.</summary>
+		static MapLighting ClearNight( float fog ) => new MapLighting
+		{
+			SunPitch = 38, SunYaw = 200, Sun = new System.Numerics.Vector3( 0.10f, 0.125f, 0.165f ), Ambient = new System.Numerics.Vector3( 0.030f, 0.036f, 0.047f ),
+			Painted = new MapSky
+			{
+				Zenith = new System.Numerics.Vector3( 0.006f, 0.010f, 0.022f ), Horizon = new System.Numerics.Vector3( 0.022f, 0.030f, 0.046f ), Glow = new System.Numerics.Vector3( 0.05f, 0.06f, 0.08f ),
+				CloudLit = new System.Numerics.Vector3( 0.055f, 0.063f, 0.08f ), CloudDark = new System.Numerics.Vector3( 0.010f, 0.013f, 0.02f ), Cover = 0.62f, Moon = true, Disc = 2.2f, Stars = 0.6f,
+			},
+			SkyTint = System.Numerics.Vector3.One, FogDistance = fog, Night = true, LampExposure = 0.125f,
+		};
+
+		/// <summary>Mother Base with one group of its platforms whole, on a clear day; one starts on a helipad (x, z). Picked by hand: which layout, the hour and its colours.</summary>
+		static MapEntry Platforms( string id, string title, int cluster, float x, float z, float yaw, bool night = false )
+		{
+			const string Pack = "/Assets/tpp/pack/location/mtbs/pack_common/mtbs_common.fpkd", Block = "/Assets/tpp/level/location/mtbs/block_common/mtbs_common_", Layout = "00003";
+			return new MapEntry
+			{
+				Id = $"mother_base_{id}", Title = $"Mother Base ({title})", Location = "mtbs", Base = (Layout, cluster), Packages = MotherBase.Packages( Layout, cluster ),
+				MissionSets = new[] { (Pack, Block + "see.fox2") }, Start = new System.Numerics.Vector3( x, 0.3f, z ), StartYaw = yaw, SoundSets = new[] { (Pack, Block + "sound_se.fox2") },
+				Lighting = night ? ClearNight( 3000 ) : new MapLighting
 				{
-					SunPitch = 38, SunYaw = 200, Sun = new System.Numerics.Vector3( 0.10f, 0.125f, 0.165f ), Ambient = new System.Numerics.Vector3( 0.030f, 0.036f, 0.047f ),
+					SunPitch = 48, SunYaw = 125, Sun = new System.Numerics.Vector3( 3.1f, 2.9f, 2.5f ), Ambient = new System.Numerics.Vector3( 0.42f, 0.52f, 0.68f ),
 					Painted = new MapSky
 					{
-						Zenith = new System.Numerics.Vector3( 0.006f, 0.010f, 0.022f ), Horizon = new System.Numerics.Vector3( 0.022f, 0.030f, 0.046f ), Glow = new System.Numerics.Vector3( 0.05f, 0.06f, 0.08f ),
-						CloudLit = new System.Numerics.Vector3( 0.055f, 0.063f, 0.08f ), CloudDark = new System.Numerics.Vector3( 0.010f, 0.013f, 0.02f ), Cover = 0.62f, Moon = true, Disc = 2.2f, Stars = 0.6f,
+						Zenith = new System.Numerics.Vector3( 0.13f, 0.27f, 0.58f ), Horizon = new System.Numerics.Vector3( 0.62f, 0.76f, 0.92f ), Glow = new System.Numerics.Vector3( 0.9f, 0.8f, 0.6f ),
+						CloudLit = new System.Numerics.Vector3( 1.5f, 1.5f, 1.48f ), CloudDark = new System.Numerics.Vector3( 0.55f, 0.6f, 0.68f ), Cover = 0.5f, Disc = 1.2f,
 					},
-					SkyTint = System.Numerics.Vector3.One, FogDistance = 700, Night = true, LampExposure = 0.125f,
+					SkyTint = System.Numerics.Vector3.One, FogDistance = 6000,
 				},
-			},
-		};
+			};
+		}
 
 		static string[] Cyprus()
 		{
@@ -302,13 +332,23 @@ namespace FoxEngine.Formats
 					placements.Problems.Add( $"{file.Path}: {e.Message}" );
 				}
 			}
+			if ( map.Base is { } ours )
+			{
+				placements.Settle();
+				foreach ( var (path, set) in MotherBase.Read( ours.Layout, ours.Cluster, packages, names, placements.Problems ) )
+				{
+					placements.Add( path, set );
+					placements.Settle();
+				}
+				foreach ( var (model, geom, place) in MotherBase.ReadFar( ours.Layout, ours.Cluster, packages, names, placements.Problems ) ) placements.AddFar( model, geom, place );
+			}
 			placements.SortFixtures();
 			placements.SortDecals();
 			AddRoutes( map, packages, placements );
 			placements.Models.RemoveAll( m => Array.Exists( map.Replaced, r => m.Model.StartsWith( r, StringComparison.OrdinalIgnoreCase ) ) );
 			if ( map.Filmed ) foreach ( var model in placements.Models ) model.Lit = true;
 			// Some are switched off in the data, and a few too small to matter
-			if ( map.Lighting.Night ) placements.Lights.RemoveAll( l => !l.Enabled || l.OuterRange < 0.3f || Array.Exists( map.CutsceneLights, c => l.Name != null && l.Name.StartsWith( c, StringComparison.Ordinal ) ) );
+			if ( map.Lighting.Night ) placements.Lights.RemoveAll( l => !l.Enabled || l.OuterRange < 0.3f || l.Lumen <= 0 || l.Spot && l.OuterAngle <= 0 || Array.Exists( map.CutsceneLights, c => l.Name != null && l.Name.StartsWith( c, StringComparison.Ordinal ) ) );
 			else placements.Lights.Clear();
 			return placements;
 		}
@@ -359,7 +399,7 @@ namespace FoxEngine.Formats
 		public static List<GeomShape> ReadWalls( MapPlacements placements, PackageIndex packages )
 		{
 			var result = new List<GeomShape>();
-			foreach ( var path in placements.Walls )
+			foreach ( var (path, root) in placements.Walls )
 			{
 				try
 				{
@@ -371,7 +411,7 @@ namespace FoxEngine.Formats
 					foreach ( var shape in GeomFile.Read( packages.ReadMemory( file ).Span, GeomTags.Player ).Shapes )
 					{
 						if ( (shape.Tags & GeomTags.Character) == 0 ) continue;
-						for ( int i = 0; i < shape.Points.Length; i++ ) shape.Points[i] = FmdlCoordinates.Position( shape.Points[i] );
+						for ( int i = 0; i < shape.Points.Length; i++ ) shape.Points[i] = FmdlCoordinates.Position( root is { } place ? System.Numerics.Vector3.Transform( shape.Points[i], place ) : shape.Points[i] );
 						result.Add( shape );
 					}
 				}
