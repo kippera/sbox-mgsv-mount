@@ -31,7 +31,10 @@ public sealed class MgsvMapEffects : Component
 	bool filmed;
 
 	/// <summary>How much of what is behind it a streak hides at the most.</summary>
-	const float Clarity = 0.3f;
+	const float Clarity = 0.14f;
+
+	/// <summary>Metres: nearer than the first a streak isn't seen, from the second on fully; right before the camera one would be a broad smear.</summary>
+	const float Blurred = 0.8f, Sharp = 3.5f;
 
 	[ConVar( "mgsv_map_lens", ConVarFlags.Saved, Help = "How clearly drops are seen on the camera's lens in the rain of MGSV maps: 1 as made, 0 none" )]
 	public static float Lens { get; set; } = 1;
@@ -377,8 +380,10 @@ public sealed class MgsvMapEffects : Component
 			face -= axis * Vector3.Dot( face, axis );
 			particle.Position = at;
 			particle.Velocity = Vector3.Zero;
-			particle.Alpha = alpha;
-			particle.Size = new Vector3( streak.Size.x / aspect, streak.Size.y, streak.Size.x );
+			float clear = Math.Clamp( (at.Distance( eye ) / Metre - Blurred) / (Sharp - Blurred), 0, 1 );
+			particle.Alpha = alpha * clear;
+			// The engine draws a sprite this far to either side of its middle: half the streak
+			particle.Size = new Vector3( streak.Size.x / aspect, streak.Size.y, streak.Size.x ) * 0.5f;
 			particle.Angles = Rotation.LookAt( face.IsNearZeroLength ? ahead : face.Normal, -axis ).Angles();
 		}
 	}
