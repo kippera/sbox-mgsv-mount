@@ -11,7 +11,10 @@ namespace FoxEngine.Resource;
 /// feed a graph, so the loader makes a skeleton (the model's bones at their bind offsets, no rotation, as the model
 /// has them) and one clip per role from the same per-frame bone transforms <see cref="AnimationBaker"/> uses.
 /// <para>
-/// Parameters, set each frame by <see cref="Npc.MgsvSoldier"/>: <c>speed</c> (inches per second over the ground),
+/// Parameters, set each frame by <see cref="Npc.MgsvSoldier"/>: <c>moving</c> (he is walking or running: the walks fade
+/// in over the standing loops; never in one blend space with them, which plays its clips in step: the 10.8 s idle was
+/// rushed through at the 1.3 s walk's pace, and the walk dragged, until he had his full speed),
+/// <c>speed</c> (inches per second over the ground; kept while he stops),
 /// <c>move_x</c> and <c>move_y</c> (the same velocity in his own frame: forward, left), <c>stance</c> (relaxed, alert,
 /// check, check_alt, crouch, cover), <c>aim</c> (0 to 1: the upper-body aim layer's weight), <c>aim_yaw</c> and
 /// <c>aim_pitch</c> (degrees from his facing to the target, left and up positive), <c>look</c>, <c>look_yaw</c> and
@@ -31,9 +34,6 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 
 	/// <summary>Speeds the blend spaces place their clips at, inches per second (as the soldier walks and runs).</summary>
 	public const float WalkSpeed = 55f, CautionSpeed = 48f, RunSpeed = 180f;
-
-	/// <summary>The speed the crouched walk is placed at (as the soldier moves crouched), inches per second.</summary>
-	public const float CrouchSpeed = 40f;
 
 	static readonly Dictionary<string, (CharacterGeometry Geometry, List<AnimationClip> Clips)> remembered = new();
 
@@ -83,7 +83,39 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 		int headIndex = HeadBones.Select( b => BoneIndex( geometry, b ) ).FirstOrDefault( i => i > 0, -1 );
 		Log.Info( $"FoxEngine: soldier graph for {model}: aim sheet {( sheet is null ? "missing" : "found" )}, aim idle {( aimIdle is null ? "missing" : "found" )}, "
 			+ $"masks {skeleton.MaskCount}, aim poses {aimPoses?.Count ?? 0}, head bone {( headIndex > 0 ? geometry.Bones[headIndex].Name : "none" )}, {CheckCues( byRole )}" );
-		return BuildGraph( skeleton, geometry, byRole, aimPoses );
+		return BuildGraph( skeleton, geometry, byRole, aimPoses, Fades( geometry, clips ) );
+	}
+
+	/// <summary>
+	/// How long each one-shot takes to fade in and out: the further its first and last frames are from the nearest of
+	/// the standing loops, the longer, so that the fade doesn't move him much faster than the clips do. (At a flat
+	/// quarter second, the ones that begin far off, the start at a noise or a grenade throw, seemed to play fast at both
+	/// ends.) A hit stays sudden.
+	/// </summary>
+	static Dictionary<string, (float In, float Out)> Fades( CharacterGeometry geometry, List<AnimationClip> clips )
+	{
+		const float Pace = 0.9f, Least = 0.2f, Most = 0.45f; // metres a second, averaged over the bones; seconds
+		BoneTransform[] Frame( AnimationClip clip, bool last )
+		{
+			var pose = new CharacterPose( geometry, clip, CharacterPose.RootMotion.InPlace );
+			return pose.Model( last ? pose.FrameCount - 1 : 0 );
+		}
+		var stances = clips.Where( c => c is { FrameCount: > 0 } && c.Name is MotionRoles.Idle or MotionRoles.AimIdle or MotionRoles.CrouchIdle ).Select( c => Frame( c, false ) ).ToArray();
+		float Fade( BoneTransform[] frame, float seconds, float most )
+		{
+			float nearest = stances.Min( s =>
+			{
+				float sum = 0f;
+				for ( int b = 0; b < frame.Length; b++ ) sum += ( frame[b].Position - s[b].Position ).Length();
+				return sum / frame.Length;
+			} );
+			return MathF.Min( Math.Clamp( nearest * 0.0254f / Pace, Least, most ), MathF.Max( seconds * 0.35f, 0.1f ) );
+		}
+		var fades = new Dictionary<string, (float In, float Out)>( StringComparer.OrdinalIgnoreCase );
+		foreach ( var clip in clips )
+			if ( clip is { FrameCount: > 1 } && MotionRoles.IsOneShot( clip.Name ) && !fades.ContainsKey( clip.Name ) )
+				fades[clip.Name] = (Fade( Frame( clip, false ), clip.Duration, Array.IndexOf( MotionRoles.Reactions, clip.Name ) >= 0 ? Least : Most ), Fade( Frame( clip, true ), clip.Duration, Most ));
+		return fades;
 	}
 
 	/// <summary>The mask the aim layer plays on: the spine and everything above it.</summary>
@@ -218,10 +250,11 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 	/// Locomotion by stance (a speed blend per stance, cross-faded when the stance changes), with one-shots on a
 	/// full-body layer above it that blends in when they start and out when they end.
 	/// </summary>
-	Graph BuildGraph( Skeleton skeleton, CharacterGeometry geometry, Dictionary<string, Clip> clips, List<(Vector2 Angles, Clip Pose)> aimPoses )
+	Graph BuildGraph( Skeleton skeleton, CharacterGeometry geometry, Dictionary<string, Clip> clips, List<(Vector2 Angles, Clip Pose)> aimPoses, Dictionary<string, (float In, float Out)> fades )
 	{
 		var builder = new GraphBuilder().WithSkeleton( skeleton );
 		var speed = builder.FloatParameter( "speed", 0, 400 );
+		var moving = builder.BoolParameter( "moving" );
 		var moveX = builder.FloatParameter( "move_x", -400, 400 );
 		var moveY = builder.FloatParameter( "move_y", -400, 400 );
 		// Every parameter is declared before the first node: the engine refuses the graph otherwise
@@ -242,8 +275,24 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 			builder.Clip( clips.GetValueOrDefault( role ) ?? clips.GetValueOrDefault( fallback ?? MotionRoles.Idle ) ?? clips[MotionRoles.Idle],
 				new() { Looping = true, SampleRootMotion = false } );
 
-		GraphBuilder.Node Gait( GraphBuilder.Node standing, string walk, float walkSpeed ) => builder.BlendSpace( speed )
-			.Add( 0, standing ).Add( walkSpeed, Loop( walk, MotionRoles.Walk ) ).Add( RunSpeed, Loop( MotionRoles.Run, walk ) );
+		// Standing and moving are two states, each at its own pace, with a soft fade between them. A stance entered on
+		// the move starts in the walk
+		var ease = GraphBuilder.Easing.InOutSine;
+		var step = new GraphBuilder.TransitionSettings { Duration = 0.3f, BlendEasing = ease };
+		var stopped = builder.Not( moving );
+		GraphBuilder.Node Moves( GraphBuilder.Node standing, GraphBuilder.Node walking )
+		{
+			var machine = builder.StateMachine();
+			var stand = machine.AddState( standing );
+			var walk = machine.AddState( walking );
+			machine.SetEntryCondition( walk, moving );
+			machine.AddTransition( stand, walk, moving, step );
+			machine.AddTransition( walk, stand, stopped, step );
+			return machine;
+		}
+
+		GraphBuilder.Node Gait( GraphBuilder.Node standing, string walk, float walkSpeed ) => Moves( standing, builder.BlendSpace( speed )
+			.Add( walkSpeed, Loop( walk, MotionRoles.Walk ) ).Add( RunSpeed, Loop( MotionRoles.Run, walk ) ) );
 
 		// The ready stances walk in eight directions facing forward (on local velocity), running forward beyond them;
 		// a set without every direction keeps the speed blend
@@ -251,10 +300,10 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 		GraphBuilder.Node Ready( GraphBuilder.Node standing )
 		{
 			if ( !directional ) return Gait( standing, MotionRoles.CautionWalk, CautionSpeed );
-			var space = builder.BlendSpace2D( moveX, moveY ).Add( Vector2.Zero, standing );
+			var space = builder.BlendSpace2D( moveX, moveY );
 			foreach ( var (role, forward, left) in MotionRoles.CautionDirections )
 				space.Add( new Vector2( forward, left ) * CautionSpeed, Loop( role ) );
-			return space.Add( new Vector2( RunSpeed, 0 ), Loop( MotionRoles.Run, MotionRoles.CautionWalk ) );
+			return Moves( standing, space.Add( new Vector2( RunSpeed, 0 ), Loop( MotionRoles.Run, MotionRoles.CautionWalk ) ) );
 		}
 
 		var stances = builder.StateMachine();
@@ -262,11 +311,11 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 		var alert = stances.AddState( Ready( Loop( MotionRoles.AimIdle ) ) );
 		var check = stances.AddState( Ready( Loop( MotionRoles.Check, MotionRoles.AimIdle ) ) );
 		var checkAlt = stances.AddState( Ready( Loop( MotionRoles.CheckAlt, MotionRoles.Check ) ) );
-		var fade = new GraphBuilder.TransitionSettings { Duration = 0.4f };
+		var fade = new GraphBuilder.TransitionSettings { Duration = 0.4f, BlendEasing = ease };
 		// Squads: crouched (in the open, or behind cover). With the crouched walk he moves crouched (forward: the game
 		// has no crouched strafe, so he faces his way); without it he stands to move
 		GraphBuilder.Node Crouched( GraphBuilder.Node still ) => clips.ContainsKey( MotionRoles.CrouchWalk )
-			? builder.BlendSpace( speed ).Add( 0, still ).Add( CrouchSpeed, Loop( MotionRoles.CrouchWalk ) )
+			? Moves( still, Loop( MotionRoles.CrouchWalk ) )
 			: Ready( still );
 		var crouch = stances.AddState( Crouched( Loop( MotionRoles.CrouchIdle, MotionRoles.AimIdle ) ) );
 		var cover = stances.AddState( Crouched( Loop( MotionRoles.CoverIdle, MotionRoles.CrouchIdle ) ) );
@@ -313,12 +362,16 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 			} );
 		}
 		// One-shots (the start at a noise, reload, radio, grenade throws, hand signals): one state per role the model
-		// has, entered while "acting" with "action" set to its role, left when it completes or the soldier drops "acting"
+		// has, entered while "acting" with "action" set to its role, left as its last frames play or when the soldier
+		// drops "acting". A part another follows is held for it: leaving by itself, he had half gone back to standing
+		// when the next one pulled him in again
 		if ( roles.Length > 0 )
 		{
 			var oneShots = builder.StateMachine();
 			var off = oneShots.AddOffState();
-			var blend = new GraphBuilder.TransitionSettings { Duration = 0.25f };
+			GraphBuilder.TransitionSettings Over( float seconds ) => new() { Duration = seconds, BlendEasing = ease };
+			var chain = Over( 0.2f );
+			(float In, float Out) FadeOf( string role ) => fades.TryGetValue( role, out var known ) ? known : (0.25f, 0.25f);
 			var states = new Dictionary<string, GraphBuilder.StateMachineBuilder.State>();
 			foreach ( var role in roles )
 			{
@@ -332,17 +385,18 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 			{
 				var playing = states[role];
 				var chosen = chosenBy[role];
-				oneShots.AddTransition( off, playing, enter[role], blend );
+				oneShots.AddTransition( off, playing, enter[role], Over( FadeOf( role ).In ) );
 				// An idle routine's parts and the hit reactions follow each other directly (start, loop, end; hit, down,
 				// get up), not through the base layer
 				if ( MotionRoles.IsChained( role ) )
 					foreach ( var next in roles )
 						if ( next != role && MotionRoles.IsChained( next ) )
-							oneShots.AddTransition( playing, states[next], enter[next], blend );
+							oneShots.AddTransition( playing, states[next], enter[next], chain );
 				// A loop plays until the soldier changes or drops the action; a one-shot also ends when it completes
-				var leave = MotionRoles.IsActionLoop( role ) ? builder.Or( builder.Not( acting ), builder.Not( chosen ) )
-					: builder.Or( builder.Not( acting ), builder.Not( chosen ), oneShots.Completed( playing, 0.25f ) );
-				oneShots.AddTransition( playing, off, leave, blend );
+				float fadeOut = FadeOf( role ).Out;
+				var leave = MotionRoles.IsActionLoop( role ) || MotionRoles.Continues( role ) ? builder.Or( builder.Not( acting ), builder.Not( chosen ) )
+					: builder.Or( builder.Not( acting ), builder.Not( chosen ), oneShots.Completed( playing, fadeOut ) );
+				oneShots.AddTransition( playing, off, leave, Over( fadeOut ) );
 			}
 			output = builder.Layers( output ).AddLayer( oneShots, new() { Weight = builder.Constant( 1f ), IgnoreEvents = true } );
 		}

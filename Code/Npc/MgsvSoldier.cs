@@ -342,7 +342,8 @@ public sealed partial class MgsvSoldier : BaseNpc
 	float oneShotLength;
 	bool oneShotStarted;
 	TimeSince sinceAction;
-	float smoothedSpeed;
+	float smoothedSpeed, gaitSpeed;
+	bool moving;
 
 	/// <summary>How long the notice one-shot plays. Ground Zeroes' notice clip runs on for 11 s of looking; the start is over well before.</summary>
 	internal const float ActionSeconds = 2.5f;
@@ -435,7 +436,8 @@ public sealed partial class MgsvSoldier : BaseNpc
 			sinceAction = 0;
 			oneShotStarted = false;
 		}
-		if ( oneShot is not null && sinceAction >= oneShotLength ) oneShot = null;
+		// A part another follows is held a moment past its end, for the next to take over from it
+		if ( oneShot is not null && sinceAction >= oneShotLength + ( MotionRoles.Continues( oneShot ) ? 0.2f : 0f ) ) oneShot = null;
 		// Sitting: his seat's loop, with nothing played over it (they're all standing or crouched)
 		var sitting = SeatedMotion();
 		if ( sitting is not null ) oneShot = null;
@@ -449,13 +451,21 @@ public sealed partial class MgsvSoldier : BaseNpc
 		if ( UseGraph() )
 		{
 			var parameters = Renderer.Animation.Parameters;
-			parameters.Set( "speed", smoothedSpeed );
-			AnimateGaze( parameters, crouchedPose || sitting is not null, oneShot is not null );
+			bool start = !moving && speed > 10f;
+			moving = start || moving && speed > 5f;
+			// While he stops the walk fades out as it was
+			if ( start ) gaitSpeed = speed;
+			else if ( moving ) gaitSpeed = gaitSpeed.LerpTo( speed, MathF.Min( 1f, Time.Delta * 8f ) );
+			parameters.Set( "moving", moving );
+			parameters.Set( "speed", gaitSpeed );
+			// Dropped just before its end (the graph is fading it out by then), so that it isn't started over
+			bool acting = oneShot is not null && ( MotionRoles.IsActionLoop( oneShot ) || MotionRoles.Continues( oneShot ) || sinceAction < oneShotLength - 0.1f );
+			AnimateGaze( parameters, crouchedPose || sitting is not null, acting, start );
 			parameters.Set( "stance", sitting is not null ? ( sitting == MotionRoles.CrouchIdle ? "crouch" : sitting ) : crouchedPose ? ( InCover ? "cover" : "crouch" )
 				: Checking ? ( CheckingRight ? "check_alt" : "check" ) : OnCaution ? "check"
 				: Awareness == SoldierAwareness.Relaxed && Phase == SoldierPhase.Sneak ? "relaxed" : "alert" );
 			parameters.Set( "action", oneShot ?? "none" );
-			parameters.Set( "acting", oneShot is not null && !rearm );
+			parameters.Set( "acting", acting && !rearm );
 			return;
 		}
 

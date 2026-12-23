@@ -33,6 +33,9 @@ using FoxEngine.Formats;
 ///                         front, nose up) and where it is (with POSE_ROOTMOVE=1, the clip's own travel)
 ///   POSE_OUT=dir          write each posed frame as OBJ + MTL + PNG for render.py ("&lt;recipe&gt;_&lt;clip&gt;_f&lt;frame&gt;"),
 ///                         CharacterProbe's layout. Never into the project: game data stays private
+///   POSE_PACE=text       each clip of the first recipe whose id contains text: length, how fast the body moves (cm per
+///                        frame, averaged over its bones) in its first and last quarter second and between, and how far
+///                        its first and last frames are from the standing, ready and crouched idles (cm)
 ///   POSE_BAKE=n|all|text  decode every catalogue clip for the first n recipes, all, or those whose id contains text, as
 ///                         the mount bakes them (MotionLibrary, then every frame's locals and every fourth frame's bones):
 ///                         clips per set, time per character (decode, bake work), non-finite values, recipes whose set
@@ -179,6 +182,7 @@ public static class PoseProbe
 		}
 
 		if ( Env( "POSE_SWEEP" ) is { } sweep ) failures += Sweep( game, catalog.Recipes, builder, sweep );
+		if ( Env( "POSE_PACE" ) is { } paced ) Pace( game, index, packages, catalog.Recipes, builder, paced );
 		if ( Env( "POSE_BAKE" ) is { } bake ) failures += BakeSweep( game, index, packages, names, catalog.Recipes, builder, bake );
 		if ( Env( "POSE_STANCE" ) is { } stance ) failures += Stance( game, index, packages, catalog.Recipes, builder, stance );
 		if ( Env( "POSE_LEGS" ) is { } legs ) Legs( game, index, packages, catalog.Recipes, builder, legs );
@@ -605,6 +609,35 @@ public static class PoseProbe
 	}
 
 	/// <summary>The mount's bake on many recipes: every catalogue clip decodes, drives bones and stays finite; time per character.</summary>
+	/// <summary>POSE_PACE: how evenly each clip runs, and what a fade into and out of it has to bridge.</summary>
+	static void Pace( string game, FileIndex index, PackageIndex packages, List<CharacterRecipe> recipes, CharacterBuilder builder, string which )
+	{
+		var library = new MotionLibrary( path => packages.TryGet( path, out var packaged ) ? packages.Read( packaged ) : index.TryGet( path, out var location ) ? location.Read() : null, FoxContent.FromName( game ).Game );
+		var recipe = recipes.FirstOrDefault( r => r.Id.IndexOf( which, StringComparison.OrdinalIgnoreCase ) >= 0 );
+		if ( recipe is null ) { Console.WriteLine( $"{game}: pose: pace: nobody like {which}" ); return; }
+		var geometry = builder.Build( recipe );
+		var clips = library.ClipsFor( recipe, geometry );
+		static float Apart( BoneTransform[] a, BoneTransform[] b )
+		{
+			float sum = 0;
+			for ( int i = 0; i < a.Length; i++ ) sum += Vector3.Distance( a[i].Position, b[i].Position );
+			return sum / a.Length * 2.54f;
+		}
+		BoneTransform[] First( string role ) => clips.FirstOrDefault( c => c.Name == role ) is { } c ? new CharacterPose( geometry, c, CharacterPose.RootMotion.InPlace ).Model( 0 ) : null;
+		var stances = new[] { ("idle", First( MotionRoles.Idle )), ("ready", First( MotionRoles.AimIdle )), ("crouch", First( MotionRoles.CrouchIdle )) };
+		Console.WriteLine( $"{game}: pose: pace: {recipe.Id}, {clips.Count} clips" );
+		foreach ( var clip in clips )
+		{
+			var pose = new CharacterPose( geometry, clip, CharacterPose.RootMotion.InPlace );
+			var frames = Enumerable.Range( 0, pose.FrameCount ).Select( pose.Model ).ToArray();
+			var steps = Enumerable.Range( 0, Math.Max( frames.Length - 1, 0 ) ).Select( f => Apart( frames[f], frames[f + 1] ) ).ToArray();
+			int q = Math.Min( (int)( clip.FrameRate * 0.25f ), steps.Length / 3 );
+			string pace = q > 0 ? $"start {steps.Take( q ).Average():0.00} mid {steps.Skip( q ).Take( steps.Length - 2 * q ).Average():0.00} end {steps.Skip( steps.Length - q ).Average():0.00} worst {steps.Max():0.0}@{Array.IndexOf( steps, steps.Max() )}" : "held";
+			string from = string.Join( " ", stances.Where( s => s.Item2 != null ).Select( s => $"{s.Item1} {Apart( frames[0], s.Item2 ):0}/{Apart( frames[^1], s.Item2 ):0}" ) );
+			Console.WriteLine( $"{game}: pose: pace:   {clip.Name,-26} {frames.Length / clip.FrameRate,6:0.00} s {( clip.Looping ? "loop" : "once" )}  {pace}  from/to {from}" );
+		}
+	}
+
 	static int BakeSweep( string game, FileIndex index, PackageIndex packages, NameDictionary names, List<CharacterRecipe> recipes, CharacterBuilder builder, string which )
 	{
 		var picked = which == "all" ? recipes : int.TryParse( which, out int n ) ? recipes.Take( n ).ToList()

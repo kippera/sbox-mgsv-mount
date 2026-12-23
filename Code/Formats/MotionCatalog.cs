@@ -296,6 +296,10 @@ namespace FoxEngine.Formats
 		/// <summary>True for a role that moves straight on to the next one on the graph (a routine's parts, the hit reactions).</summary>
 		public static bool IsChained( string role ) => Array.IndexOf( Routines, role ) >= 0 || Array.IndexOf( Reactions, role ) >= 0;
 
+		/// <summary>True for a part another always follows (a routine's start and loop, going down): held till that one starts.</summary>
+		public static bool Continues( string role ) => role is RoutineSmokeStart or RoutineSmoke or RoutineShadeStart or RoutineShade or RoutineWinded
+			or KnockdownFront or KnockdownBack or Down or DownBack;
+
 		/// <summary>True for a role played on the one-shot layer but looped (<see cref="ActionLoops"/>).</summary>
 		public static bool IsActionLoop( string role ) => Array.IndexOf( ActionLoops, role ) >= 0;
 

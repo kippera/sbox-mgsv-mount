@@ -295,6 +295,14 @@ clamped and smoothed. Console: `mgsv_ai_aim 0|1`, `mgsv_ai_strafe 0|1`, `mgsv_ai
 
 Crouching and idling (built 2026-12-20, not yet seen in s&box): TPP soldiers crouch-walk (`enetasr_q_rdy_wlk_lp`)
 into cover within 5 m and back down from a peek; further, or in GZ (which has no crouched walk), they stand to move.
+Pace of the clips (changed 2026-12-23, not yet seen in s&box): clips seemed to play fast at their start and end and at
+the right speed between. Standing and walking no longer share a speed blend (it plays its clips in step, so the 10.8 s
+idle was rushed at the 1.3 s walk's pace while a soldier sped up or stopped): they are two states with a 0.3 s fade.
+One-shots fade in and out over 0.2 to 0.45 s, longer the further their first and last frames are from standing (hits
+stay sudden), eased instead of linear. A routine's or knock-down's part is held till the next one takes over, where it
+used to start back to standing first. `POSE=1 POSE_CLIP=none POSE_PACE=<character>` lists each clip's length, pace and
+distance from the standing loops.
+
 Patrols (built 2026-12-21, not yet seen in s&box): a soldier's Duty (inspector, Patrol group) is Sentry (stands his
 post, as before), Patrol, or Auto, which patrols at `mgsv_ai_patrol_chance` (0.6). A patroller walks his
 PatrolRoute's points in order, round and round, or with none wanders between random reachable points within
