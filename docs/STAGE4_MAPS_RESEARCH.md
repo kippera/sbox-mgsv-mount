@@ -36,7 +36,7 @@ turns the same way, (z, x, y, w), and so does a scale. That is a rotation, so no
 - `flags` bit 0 clear: hidden until a script shows it (one vent cover here, 737 in `ombs`). The game's own Lua confirms it.
 - Camp Omega: 7,595 things of 341 models, 1.66 million triangles at full detail. Scale is often uneven; none is mirrored.
 - Lamps keep "on", "off" and "break" meshes, all marked visible. The loader has to choose. The second pass found this.
-- 735 decals (184 `DecalArray`) aren't drawn yet: a box from 0 to scale.y along +Y, projected along -Y, on listed targets only.
+- 735 decals (184 `DecalArray`) (`MapDecals`): a box from 0 to scale.y along +Y, projected along -Y, on listed targets only.
 
 Checked by fence ends meeting (median 2 to 3 cm; metres if the matrix is read the other way) and by 94% of loose props
 standing within 15 cm of what is under them.
@@ -95,7 +95,7 @@ as its rules are in the game's code. Nothing else in the level has a life or a b
 | Forklift | 3 | 200 | any hit [L] | explosion, smoke, a broken mesh |
 | Wooden boxes, two sizes | 66 | 200 | explosions and vehicles [L] | rubble model and an effect |
 | Anti-aircraft gun | 4 | 2400 | any hit [L] | explosion, smoke, broken collision |
-| Barricades, agaves | 97, 177 | none given | any hit [L] | broken model and an effect |
+| Barricades, agaves | 97, 177 | none given | barricades explosions and vehicles, agaves any hit (their first flag, a guess) | an effect; agaves a broken model |
 | Oil drums | 38, from the missions' packages | 200 | not vehicles [L] | explosion (`WP_Drum`) |
 
 What the build found (each checked by the probe, `MAP=1 GAME=gz`):
@@ -110,7 +110,7 @@ What the build found (each checked by the probe, `MAP=1 GAME=gz`):
 - Blasts are only names (`ATK_GuardTower`, `WP_HydrantTank`, `WP_Drum`): their strength is taken as a grenade's, their
   reach (6, 9, 5 m) is a guess.
 - Ground Zeroes' own `.vfx` have another layout (0 of 447 read); The Phantom Pain has every effect these name.
-- Not placed yet: barricades and agaves (in `.lba` lists), cones, signs and cable boxes.
+- Not placed yet: the six cable boxes.
 
 Doors and soldiers (`MAP=1 GAME=gz`):
 

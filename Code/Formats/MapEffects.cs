@@ -25,12 +25,28 @@ namespace FoxEngine.Formats
 	/// The effects a level places (FxLocatorData in its "_effect" DataSets) and its rain (TppWeatherRainData). The mission's
 	/// weather and hour decide which are on: those of the rain only when it rains, a lamp's glare only at night.
 	/// </summary>
+	/// <summary>Drops on the camera's lens in the rain.</summary>
+	public sealed class MapLensDrops
+	{
+		/// <summary>Four drops in a square, told by its alpha.</summary>
+		public string Texture;
+
+		/// <summary>How large (of the picture's height), how long they stay, and seconds from one to the next.</summary>
+		public float SizeFrom, SizeTo, LifeFrom, LifeTo, Wait;
+
+		/// <summary>None while it looks further down than this (degrees up), and all of them from the second on.</summary>
+		public float Appear, All;
+	}
+
 	public sealed class MapEffects
 	{
 		public readonly List<MapEffect> Placed = new List<MapEffect>();
 
 		/// <summary>The rain falling round the camera, the splashes it makes, and the spray blown past; null when it is dry.</summary>
 		public string Rain, Splash, Spray;
+
+		/// <summary>Null when it is dry.</summary>
+		public MapLensDrops Lens;
 
 		/// <summary>The lightning of its storm; null without one.</summary>
 		public MapThunder Thunder;
@@ -62,6 +78,13 @@ namespace FoxEngine.Formats
 					result.Spray = VfxCatalog.NameOf( rain.GetString( "vfxFileCameraFog" ) );
 					result.Splash = VfxCatalog.NameOf( set.FirstOfClass( "TppFloorRainSplashData" )?.GetString( "vfxFile" ) );
 				}
+			foreach ( var set in sets )
+				if ( set.FirstOfClass( "TppWaterDropsOnCameraLens" ) is { } lens && lens.GetString( "diffulseTexture" ) is { } drops )
+					result.Lens = new MapLensDrops
+					{
+						Texture = drops, SizeFrom = lens.GetValue( "sizeMin", 0.2f ), SizeTo = lens.GetValue( "sizeMax", 0.35f ), LifeFrom = lens.GetValue( "lifeMin", 0.6f ), LifeTo = lens.GetValue( "lifeMax", 0.8f ),
+						Wait = MathF.Max( lens.GetValue( "waitMax", 0.02f ), 0.01f ), Appear = lens.GetValue( "angleAppear", -30f ), All = lens.GetValue( "angleMax", 60f ),
+					};
 			foreach ( var set in sets )
 				if ( set.FirstOfClass( "TppWeatherThunder" ) is { } thunder && thunder.GetValue( "enable", true ) )
 					result.Thunder = new MapThunder

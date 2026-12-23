@@ -34,6 +34,9 @@ public sealed class MgsvMapState : Component
 	/// <summary>The same of its vehicles and guns (<see cref="MgsvMapVehicles"/>).</summary>
 	[Sync( SyncFlags.FromHost )] public bool VehiclesOut { get; set; }
 
+	/// <summary>The same of its cones and signs (<see cref="MgsvMapProps"/>).</summary>
+	[Sync( SyncFlags.FromHost )] public bool PropsOut { get; set; }
+
 	/// <summary>The fixtures that aren't there because a real one stands in their place: the anti-aircraft guns.</summary>
 	[Sync( SyncFlags.FromHost )] public NetList<int> Replaced { get; set; } = new();
 

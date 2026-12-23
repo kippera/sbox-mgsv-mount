@@ -22,12 +22,18 @@ namespace FoxEngine.Formats
 		/// <summary>A lamp that is burning: by night all but a few, by day only those indoors.</summary>
 		public bool Lit;
 
+		/// <summary>For what grows, and stones strewn about: how it moves and how far off it is drawn; else null.</summary>
+		public MapSway Sway;
+
 		/// <summary>The class it was placed by ("StaticModel", "StaticModelArray", ...).</summary>
 		public string Class;
 
 		/// <summary>A point of the model (s&amp;box units) in the level.</summary>
 		public Vector3 ToWorld( Vector3 point ) => Vector3.Transform( point * Scale, Rotation ) + Position;
 	}
+
+	/// <summary>Something light that only lies about to be knocked over: a road cone, a sign.</summary>
+	public sealed class MapLoose : MapPlacement { }
 
 	/// <summary>One of a location's ground materials.</summary>
 	public sealed class MapGroundMaterial
@@ -64,7 +70,20 @@ namespace FoxEngine.Formats
 		/// <summary>The things that break, open or are switched, in an order every player's game gives alike.</summary>
 		public readonly List<MapFixture> Fixtures = new List<MapFixture>();
 
-		/// <summary>Both of these.</summary>
+		/// <summary>What lies about to be knocked over. Not among <see cref="Everything"/>.</summary>
+		public readonly List<MapLoose> Loose = new List<MapLoose>();
+
+		/// <summary>Signs' writing, dirt, puddles and markings, and the roads over the ground.</summary>
+		public readonly List<MapDecal> Decals = new List<MapDecal>();
+		public readonly List<MapRoad> Roads = new List<MapRoad>();
+
+		/// <summary>Decals on nothing the level has, or whose look isn't known.</summary>
+		public int LostDecals;
+
+		/// <summary>The files (.geom) of the level's invisible walls, in world space.</summary>
+		public readonly List<string> Walls = new List<string>();
+
+		/// <summary><see cref="Models"/> and <see cref="Fixtures"/>.</summary>
 		public IEnumerable<MapPlacement> Everything
 		{
 			get
@@ -107,15 +126,25 @@ namespace FoxEngine.Formats
 		public readonly List<string> Problems = new List<string>();
 
 		readonly Dictionary<string, MapFixtureKind> parts = new Dictionary<string, MapFixtureKind>( StringComparer.OrdinalIgnoreCase );
+		// Decals name what they are on and what they look like by file and name, often before that has been read
+		readonly Dictionary<string, MapDecalLook> looks = new Dictionary<string, MapDecalLook>();
+		readonly Dictionary<string, MapPlacement> named = new Dictionary<string, MapPlacement>();
+		readonly HashSet<string> grounds = new HashSet<string>();
+		readonly List<(MapDecal Decal, string Look, List<string> On)> waiting = new List<(MapDecal, string, List<string>)>();
+		readonly List<(MapRoad Road, string Look)> waitingRoads = new List<(MapRoad, string)>();
+
 		readonly Func<string, FoxDataSet> open;
 
+		readonly Func<string, ReadOnlyMemory<byte>?> read;
 		readonly bool night;
 
+		/// <param name="read">Any file by path; null when there is none.</param>
 		/// <param name="open">Reads a DataSet (.parts) by path; null when there is none.</param>
 		/// <param name="night">Whether the lamps that only burn at night do.</param>
-		public MapPlacements( Func<string, FoxDataSet> open, bool night )
+		public MapPlacements( Func<string, FoxDataSet> open, Func<string, ReadOnlyMemory<byte>?> read, bool night )
 		{
 			this.open = open;
+			this.read = read;
 			this.night = night;
 		}
 
@@ -132,11 +161,31 @@ namespace FoxEngine.Formats
 				switch ( entity.ClassName )
 				{
 					case "StaticModel":
-						if ( IsVisible( entity ) ) Place( entity.GetString( "modelFile" ), entity.GetString( "geomFile" ), World( entity ), entity, distant );
+						if ( IsVisible( entity ) && Place( entity.GetString( "modelFile" ), entity.GetString( "geomFile" ), World( entity ), entity, distant ) is { } single ) named.TryAdd( $"{path}|{entity.Name}", single );
 						break;
 
 					case "StaticModelArray":
-						AddArray( entity, distant );
+						var copies = AddArray( entity, distant );
+						foreach ( var target in set.OfClass( "StaticModelArrayLinkTarget" ) )
+							if ( target.GetEntity( "staticModelArray" ) == entity && target.GetValue( "arrayIndex", 0u ) is var number && number < copies.Count && copies[(int)number] is { } copy ) named.TryAdd( $"{path}|{target.Name}", copy );
+						break;
+
+					case "Material":
+						if ( entity.Name != null )
+							looks.TryAdd( entity.Name, new MapDecalLook { Name = entity.Name, Color = entity.GetString( "diffuseTexture" ), Normal = entity.GetString( "normalTexture" ), Specular = entity.GetString( "srmTexture" ) } );
+						break;
+
+					case "DecalArray":
+						AddDecals( entity );
+						break;
+
+					case "GeoxCollisionPrimitivePack":
+						// Named by the drive it was built on: "Z:/tpp/release/..."
+						if ( entity.GetString( "geomFile" ) is { } wall ) Walls.Add( wall.Substring( wall.IndexOf( ':' ) + 1 ) );
+						break;
+
+					case "TerrainDecalPack":
+						AddRoads( path, entity );
 						break;
 
 					case "TppSkeletalModel":
@@ -155,11 +204,20 @@ namespace FoxEngine.Formats
 						if ( entity.GetEntity( "params" ) is { } settings && entity.GetValue( "enable", true ) ) AddLocator( entity, settings );
 						break;
 
+					case "ObjectBrush":
+						AddBrush( entity );
+						break;
+
+					case "TppBinaryLocatedGimmickData":
+						AddLocated( entity );
+						break;
+
 					case "TppRouteSet":
 						if ( entity.Name != null ) RouteSets[entity.Name] = entity.GetStrings( "routeIds" );
 						break;
 
 					case "TerrainRender":
+						grounds.Add( $"{path}|{entity.Name}" );
 						AddGround( entity, surfaces );
 						break;
 
@@ -179,6 +237,61 @@ namespace FoxEngine.Formats
 			}
 		}
 
+		static string LinkKey( object value ) => value is FoxDataEntityLink { NameInArchive: { Text: { Length: > 0 } name } } link ? $"{link.ArchivePath?.Text}|{name}" : null;
+
+		void AddDecals( FoxDataEntity entity )
+		{
+			string look = (entity.GetValue<FoxDataEntityLink>( "material" )?.NameInArchive?.Text);
+			object[] Values( string name ) => entity.Get( name )?.Values ?? Array.Empty<object>();
+			object[] scales = Values( "scales" ), turns = Values( "rotations" ), places = Values( "translations" ), priorities = Values( "renderingPriorities" ), targets = Values( "targets" ), indices = Values( "targetIndices" ), starts = Values( "targetStartIndices" );
+			for ( int i = 0; i < scales.Length && i < turns.Length && i < places.Length; i++ )
+			{
+				if ( scales[i] is not Vector3 size || turns[i] is not Quaternion turn || places[i] is not Vector3 place ) continue;
+				var decal = new MapDecal
+				{
+					Position = place, Rotation = Quaternion.Normalize( turn ), Size = Vector3.Abs( size ), Repeat = new Vector2( entity.GetValue( "repeatU", 1f ), entity.GetValue( "repeatV", 1f ) ),
+					Opacity = entity.GetValue( "transparency", 1f ), Priority = i < priorities.Length && priorities[i] is int p ? p : 0, Steepest = entity.GetValue( "drawRejectionDegree", 60f ),
+				};
+				var on = new List<string>();
+				if ( i + 1 < starts.Length && starts[i] is uint first && starts[i + 1] is uint end )
+					for ( uint k = first; k < end && k < indices.Length; k++ )
+						if ( indices[k] is uint target && target < targets.Length && LinkKey( targets[target] ) is { } key ) on.Add( key );
+				waiting.Add( (decal, look, on) );
+			}
+		}
+
+		void AddRoads( string path, FoxDataEntity entity )
+		{
+			// The entity names the file by a path on somebody's disk; it lies beside the DataSet
+			string file = path.Replace( "/Assets/tpp/", "/tpp/release/" ) + ".steam.ftdp";
+			if ( read( file ) is not { } data )
+			{
+				Problems.Add( $"{file} not found" );
+				return;
+			}
+			var materials = entity.Get( "materialLinks" )?.Values ?? Array.Empty<object>();
+			foreach ( var road in MapRoad.Read( data.Span ) )
+				waitingRoads.Add( (road, road.Material >= 0 && road.Material < materials.Length ? (materials[road.Material] as FoxDataEntityLink)?.NameInArchive?.Text : null) );
+		}
+
+		/// <summary>Once everything is read: ties the decals to what they are on and to their looks.</summary>
+		public void SortDecals()
+		{
+			foreach ( var (decal, look, on) in waiting )
+			{
+				foreach ( var key in on )
+					if ( grounds.Contains( key ) ) decal.OnGround = true;
+					else if ( named.TryGetValue( key, out var target ) ) decal.On.Add( target );
+				if ( look != null && looks.TryGetValue( look, out decal.Look ) && decal.Look.Color != null && (decal.OnGround || decal.On.Count > 0) ) Decals.Add( decal );
+				else LostDecals++;
+			}
+			foreach ( var (road, look) in waitingRoads )
+				if ( look != null && looks.TryGetValue( look, out road.Look ) && road.Look.Color != null ) Roads.Add( road );
+				else LostDecals++;
+			waiting.Clear();
+			waitingRoads.Clear();
+		}
+
 		void AddLamp( FoxDataEntity entity, MapFixtureKind kind )
 		{
 			kind.Lamp = true;
@@ -191,8 +304,8 @@ namespace FoxEngine.Formats
 		}
 
 		/// <summary>
-		/// Something the game runs a script for: crates, towers, searchlights, guns, switches, alarms, doors and soldiers. Left
-		/// out is what only lies in the way to be kicked over (road cones, signs), which is marked not to be drawn at first.
+		/// Something the game runs a script for: crates, towers, searchlights, guns, switches, alarms, doors and soldiers. What
+		/// only lies in the way to be kicked over (road cones, signs) is marked not to be drawn at first.
 		/// </summary>
 		void AddLocator( FoxDataEntity entity, FoxDataEntity settings )
 		{
@@ -214,12 +327,20 @@ namespace FoxEngine.Formats
 				default:
 					return;
 			}
-			if ( !IsVisible( entity ) ) return;
+			bool loose = settings.ClassName == "TppBreakableObjectLocatorParameter" && (entity.GetValue( "flags", Visible ) & Visible) == 0;
+			if ( !loose && !IsVisible( entity ) ) return;
 			var files = settings.GetEntity( "fileResources" )?.Get( "resources" );
 			string File( string key ) => files?.Get( key ) is FoxDataString { Text: { Length: > 0 } text } ? text : null;
 			if ( (File( "parts" ) ?? File( "lodparts" ) ?? settings.GetString( "partsName" )) is not { } parts )
 			{
 				Unnamed++;
+				return;
+			}
+
+			if ( loose )
+			{
+				var kicked = new MapLoose { Model = Parts( parts ).Model };
+				if ( Locate( kicked, World( entity ), entity ) ) Loose.Add( kicked );
 				return;
 			}
 
@@ -267,6 +388,76 @@ namespace FoxEngine.Formats
 			}
 			if ( AddFixture( fixture, entity ) && settings.ClassName == "TppAttackEmplacementLocatorParameter" && Path.GetFileNameWithoutExtension( parts ) == "nad0_main0_def" )
 				Vehicles.Add( new MapVehicle { Id = AntiAirGun, Position = fixture.Position, Rotation = fixture.Rotation, Fixture = fixture } );
+		}
+
+		/// <summary>Grass, bushes, trees and stones.</summary>
+		void AddBrush( FoxDataEntity entity )
+		{
+			if ( entity.GetString( "obrFile" ) is not { } path || entity.Get( "pluginHandle" ) is not { } handles ) return;
+			if ( read( path ) is not { } data )
+			{
+				Problems.Add( $"{path} not found" );
+				return;
+			}
+			var brushes = new FoxDataEntity[handles.Count];
+			for ( int i = 0; i < brushes.Length; i++ ) brushes[i] = handles.Values[i] is ulong handle && handle != 0 && entity.DataSet.TryGetEntity( handle, out var brush ) ? brush : null;
+			var sways = Array.ConvertAll( brushes, b => b == null ? null : MapSway.Of( b ) );
+			// A bush put together from others: each one's model and places
+			var together = Array.ConvertAll( brushes, b => b == null ? null : Together( b ) );
+			foreach ( var item in ObjectBrushFile.Read( data.Span ) )
+			{
+				if ( item.Plugin >= brushes.Length || brushes[item.Plugin] is not { } brush || !brush.GetValue( "visibility", true ) ) continue;
+				float size = brush.GetValue( "minSize", 1f );
+				size += (brush.GetValue( "maxSize", 1f ) - size) * item.Size;
+				var place = Matrix4x4.CreateScale( size ) * Matrix4x4.CreateFromQuaternion( item.Rotation ) * Matrix4x4.CreateTranslation( item.Position );
+				if ( together[item.Plugin] is { Count: > 0 } parts )
+				{
+					foreach ( var (model, at) in parts ) PlaceBrush( model, null, at * place, brush, sways[item.Plugin] );
+					continue;
+				}
+				// A tree has a second model for afar
+				var models = brush.GetStrings( "modelFile" );
+				var geoms = brush.GetStrings( "geomFile" );
+				PlaceBrush( models.Count > 0 ? models[0] : null, geoms.Count > 0 ? geoms[0] : null, place, brush, sways[item.Plugin] );
+			}
+		}
+
+		void PlaceBrush( string model, string geom, Matrix4x4 m, FoxDataEntity brush, MapSway sway )
+		{
+			var placement = new MapPlacement { Model = model, Geom = geom, Sway = sway };
+			if ( Locate( placement, m, brush ) ) Models.Add( placement );
+		}
+
+		static List<(string Model, Matrix4x4 Place)> Together( FoxDataEntity brush )
+		{
+			var result = new List<(string, Matrix4x4)>();
+			foreach ( var value in brush.Get( "compositeDataElementArray" )?.Values ?? Array.Empty<object>() )
+			{
+				if ( value is not ulong handle || !brush.DataSet.TryGetEntity( handle, out var element ) || element.GetString( "modelFile" ) is not { Length: > 0 } model ) continue;
+				foreach ( var offset in element.Get( "offsetArray" )?.Values ?? Array.Empty<object>() )
+					if ( offset is ulong at && brush.DataSet.TryGetEntity( at, out var transform ) ) result.Add( (model, Of( transform )) );
+			}
+			return result;
+		}
+
+		/// <summary>Barricades and agaves: one kind of thing at every place of a list.</summary>
+		void AddLocated( FoxDataEntity entity )
+		{
+			if ( entity.GetString( "locaterFile" ) is not { } path || entity.GetString( "modelFile" ) is not { } model || entity.GetString( "partsFile" ) is not { } parts ) return;
+			if ( read( path ) is not { } data )
+			{
+				Problems.Add( $"{path} not found" );
+				return;
+			}
+			var kind = Parts( parts ).With( model, entity.GetString( "geomFile" ), entity.GetString( "breakedModelFile" ), entity.GetString( "breakedGeomFile" ) );
+			// The first byte is taken for what breaks it: 1 anything (agaves), 2 only what is stronger than bullets (concrete)
+			bool sturdy = (entity.GetValue( "flags1", 0u ) & 0xff) == 2;
+			int number = 0;
+			foreach ( var place in LocatorFile.Read( data.Span ) )
+			{
+				var fixture = new MapFixture { Name = $"{Path.GetFileNameWithoutExtension( model )} {number++}", Kind = kind, Life = 1, Vehicles = true, ExplosionsOnly = sturdy, Model = kind.Model, Geom = kind.Geom };
+				if ( Locate( fixture, place, entity ) ) Fixtures.Add( fixture );
+			}
 		}
 
 		/// <summary>The mount's name for the M276 anti-aircraft gun.</summary>
@@ -375,34 +566,39 @@ namespace FoxEngine.Formats
 			return false;
 		}
 
-		void AddArray( FoxDataEntity entity, bool distant )
+		/// <returns>The copies by their number; null for one left out.</returns>
+		List<MapPlacement> AddArray( FoxDataEntity entity, bool distant )
 		{
-			if ( entity.Get( "transforms" ) is not { } transforms ) return;
+			var copies = new List<MapPlacement>();
+			if ( entity.Get( "transforms" ) is not { } transforms ) return copies;
 			var parent = Matrix4x4.Identity;
 			// Ground Zeroes' Mother Base hangs a few arrays on a locator
 			if ( entity.GetValue<FoxDataEntityLink>( "parentLocator" ) is { } link && link.Handle != 0 && entity.DataSet.TryGetEntity( link.Handle, out var locator ) ) parent = World( locator );
 			string model = entity.GetString( "modelFile" ), geom = entity.GetString( "geomFile" );
 			foreach ( var value in transforms.Values )
-				if ( value is float[] { Length: 16 } m )
-					Place( model, geom, new Matrix4x4( m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11], m[12], m[13], m[14], m[15] ) * parent, entity, distant );
+				copies.Add( value is float[] { Length: 16 } m
+					? Place( model, geom, new Matrix4x4( m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11], m[12], m[13], m[14], m[15] ) * parent, entity, distant ) : null );
+			return copies;
 		}
 
 		/// <summary>An entity's place in the world as a matrix for row vectors: scale, turn, move, then the parent's.</summary>
 		internal static Matrix4x4 World( FoxDataEntity entity, int depth = 0 )
 		{
-			var matrix = Matrix4x4.Identity;
-			if ( entity.GetEntity( "transform" ) is { } t )
-				matrix = Matrix4x4.CreateScale( t.GetValue( "transform_scale", Vector3.One ) )
-					* Matrix4x4.CreateFromQuaternion( Quaternion.Normalize( t.GetValue( "transform_rotation_quat", Quaternion.Identity ) ) )
-					* Matrix4x4.CreateTranslation( t.GetValue( "transform_translation", Vector3.Zero ) );
+			var matrix = entity.GetEntity( "transform" ) is { } t ? Of( t ) : Matrix4x4.Identity;
 			if ( depth > 32 || (entity.GetValue( "flags", InheritTransform ) & InheritTransform) == 0 || entity.GetEntity( "parent" ) is not { } parent ) return matrix;
 			return matrix * World( parent, depth + 1 );
 		}
 
-		void Place( string model, string geom, Matrix4x4 m, FoxDataEntity entity, bool distant )
+		static Matrix4x4 Of( FoxDataEntity transform ) => Matrix4x4.CreateScale( transform.GetValue( "transform_scale", Vector3.One ) )
+			* Matrix4x4.CreateFromQuaternion( Quaternion.Normalize( transform.GetValue( "transform_rotation_quat", Quaternion.Identity ) ) )
+			* Matrix4x4.CreateTranslation( transform.GetValue( "transform_translation", Vector3.Zero ) );
+
+		MapPlacement Place( string model, string geom, Matrix4x4 m, FoxDataEntity entity, bool distant )
 		{
 			var placement = new MapPlacement { Model = model, Geom = geom, Distant = distant };
-			if ( Locate( placement, m, entity ) ) Models.Add( placement );
+			if ( !Locate( placement, m, entity ) ) return null;
+			Models.Add( placement );
+			return placement;
 		}
 
 		/// <summary>Puts something where a matrix says; false when it has no model, or the matrix makes no sense.</summary>

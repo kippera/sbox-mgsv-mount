@@ -128,6 +128,8 @@ static class MapSoundProbe
 		var catalog = new VfxCatalog( packages );
 		var wrong = new List<string>( effects.Problems );
 		var kinds = effects.Placed.GroupBy( e => e.Name ).ToDictionary( g => g.Key, g => g.Count() );
+		if ( effects.Rain != null )
+			expect( effects.Lens is { } lens && index.TryGet( lens.Texture, out _ ) && lens.SizeFrom > 0 && lens.LifeTo > 0, $"drops on the lens: {effects.Lens?.Texture}, {effects.Lens?.SizeFrom}-{effects.Lens?.SizeTo} large, {effects.Lens?.LifeFrom}-{effects.Lens?.LifeTo} s, every {effects.Lens?.Wait} s, from {effects.Lens?.Appear} to {effects.Lens?.All} degrees up" );
 		foreach ( var extra in new[] { effects.Rain, effects.Splash, effects.Spray } ) if ( extra != null ) kinds.TryAdd( extra, 0 );
 		foreach ( var name in kinds.Keys )
 		{

@@ -86,6 +86,15 @@ namespace FoxEngine.Formats
 		/// <summary>Whether the game lets it break at all.</summary>
 		public bool Breaks => Effect != null;
 
+		/// <summary>The same, breaking alike, with other models: null where there is none.</summary>
+		public MapFixtureKind With( string model, string geom, string broken, string brokenGeom )
+		{
+			var kind = new MapFixtureKind { Model = model, Geom = geom, Points = Points, Effect = Effect, Smoke = Smoke, EffectPoints = EffectPoints, EffectBone = EffectBone, EffectOffset = EffectOffset };
+			if ( broken != null ) kind.BrokenModels.Add( broken );
+			if ( brokenGeom != null ) kind.BrokenGeoms.Add( brokenGeom );
+			return kind;
+		}
+
 		public static MapFixtureKind Read( FoxDataSet parts )
 		{
 			var kind = new MapFixtureKind();

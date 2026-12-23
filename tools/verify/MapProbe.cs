@@ -165,6 +165,9 @@ static class MapProbe
 		CheckSearchlights( packages, map, placements, loaded, Expect );
 		failures += CheckGround( game, map, packages, placements, textures, loaded, out var patches, out var surroundings );
 		Console.WriteLine( $"     read and checked in {timer.ElapsedMilliseconds} ms" );
+		CheckPlants( placements, loaded, patches, Expect );
+		CheckDecals( packages, map, placements, loaded, patches, Expect );
+		CheckWalls( packages, map, placements, Expect );
 		if ( map.Rainy ) CheckRoofs( map, placements, loaded, patches, Expect );
 		MapSoundProbe.Check( map, current, packages, strings, Expect );
 		if ( Env( "FMDL_OUT" ) is { } folder ) Draw( Path.Combine( folder, $"map_{map.Id}.ppm" ), map.Lighting, placements, loaded, patches, surroundings );
@@ -303,6 +306,182 @@ static class MapProbe
 		}
 		Expect( tested > 0 && near * 3 > tested, $"{near} of {tested} things have their foot within 1 m of the ground (the rest stand on others, hang or are sunk)" );
 		return failures;
+	}
+
+	/// <summary>Grass, bushes and stones stand on the ground, or on what else is there; cones and signs are props the mount lists.</summary>
+	static void CheckPlants( MapPlacements placements, Dictionary<string, Loaded> loaded, List<TerrainPatch> patches, Action<bool, string> expect )
+	{
+		var land = new GroundTriangles();
+		foreach ( var p in patches ) land.Add( p );
+		var plants = placements.Models.Where( m => m.Sway != null ).ToList();
+		int near = 0, over = 0;
+		long triangles = 0, far = 0;
+		foreach ( var m in plants )
+		{
+			if ( !loaded.TryGetValue( m.Model, out var l ) ) continue;
+			triangles += l.Look.TriangleCount;
+			if ( m.Sway.Reach == 0 ) far += l.Look.TriangleCount;
+			if ( Height( land, m.Position ) is not { } z ) continue;
+			over++;
+			if ( MathF.Abs( m.Position.Z - z ) < 0.6f * FmdlCoordinates.Scale ) near++;
+		}
+		foreach ( var g in plants.GroupBy( m => m.Sway ).OrderByDescending( g => g.Count() * (long)loaded[g.First().Model].Look.TriangleCount ).Take( 12 ) )
+			Console.WriteLine( $"     {g.Count()} {Path.GetFileNameWithoutExtension( g.First().Model )} {g.First().Class.Replace( "TppObjectBrushPlugin", "" ).Replace( "ObjectBrushPlugin", "" )}: {loaded[g.First().Model].Look.TriangleCount} triangles, size {g.Min( m => m.Scale.X ):0.00}-{g.Max( m => m.Scale.X ):0.00}, {loaded[g.First().Model].Look.Max.Z / FmdlCoordinates.Scale:0.0} m high, moves {g.Key.Metres} m {g.Key.Speed}/s, to {g.Key.Reach} m" );
+		expect( plants.Count > 0 && near * 10 > over * 8, $"{plants.Count} plants and stones, {near} of {over} within 0.6 m of the ground; {triangles} triangles, {far} of them seen from any distance" );
+		int listed = placements.Loose.Count( l => loadedOr( l.Model ) );
+		bool loadedOr( string path ) => !PropCatalog.IsHidden( path, true );
+		expect( placements.Loose.Count > 0 && listed == placements.Loose.Count, $"{placements.Loose.Count} loose things: {string.Join( ", ", placements.Loose.GroupBy( l => Path.GetFileNameWithoutExtension( l.Model ) ).Select( g => $"{g.Count()} {g.Key}" ) )}" );
+	}
+
+	static float? Height( GroundTriangles land, Vector3 at )
+	{
+		foreach ( var (a, b, c, _, _, _) in land.In( new Vector2( at.X, at.Y ), new Vector2( at.X, at.Y ) ) )
+		{
+			float area = (b.X - a.X) * (c.Y - a.Y) - (b.Y - a.Y) * (c.X - a.X);
+			float u = ((b.X - at.X) * (c.Y - at.Y) - (b.Y - at.Y) * (c.X - at.X)) / area, v = ((c.X - at.X) * (a.Y - at.Y) - (c.Y - at.Y) * (a.X - at.X)) / area;
+			if ( u >= 0 && v >= 0 && u + v <= 1 ) return a.Z * u + b.Z * v + c.Z * (1 - u - v);
+		}
+		return null;
+	}
+
+	/// <summary>Every decal and road finds its look, its textures and something to lie on.</summary>
+	static void CheckDecals( PackageIndex packages, MapEntry map, MapPlacements placements, Dictionary<string, Loaded> loaded, List<TerrainPatch> patches, Action<bool, string> expect )
+	{
+		var timer = System.Diagnostics.Stopwatch.StartNew();
+		var land = new GroundTriangles();
+		foreach ( var p in patches ) land.Add( p );
+		var lost = new HashSet<string>();
+		foreach ( var look in placements.Decals.Select( d => d.Look ).Concat( placements.Roads.Select( r => r.Look ) ).Distinct() )
+			foreach ( var file in new[] { look.Color, look.Normal, look.Specular } )
+				if ( file != null && !current.TryGet( file, out _ ) && !packages.TryGet( file, out _ ) ) lost.Add( $"{look.Name}: {file}" );
+		long triangles = 0;
+		int bare = 0, flipped = 0;
+		var nothing = new List<string>();
+		var pictures = new List<(MapDecalMesh Mesh, string Look, bool Road)>();
+		foreach ( var road in placements.Roads )
+		{
+			var mesh = new MapDecalMesh();
+			mesh.Add( road, land );
+			if ( mesh.Indices.Count == 0 ) nothing.Add( $"road {road.Look.Name}" );
+			pictures.Add( (mesh, road.Look.Name, true) );
+		}
+		foreach ( var decal in placements.Decals )
+		{
+			var mesh = new MapDecalMesh();
+			if ( decal.OnGround ) mesh.Add( decal, land.Near( decal ) );
+			foreach ( var target in decal.On ) if ( loaded.TryGetValue( target.Model, out var l ) ) mesh.Add( decal, GroundTriangles.Of( l.Look, target ) );
+			if ( mesh.Indices.Count == 0 ) { bare++; nothing.Add( $"{decal.Look.Name} on {string.Join( "+", decal.On.Select( o => Path.GetFileNameWithoutExtension( o.Model ) ).Take( 2 ) )}{( decal.OnGround ? "+ground" : "" )} {decal.Size:0.0}" ); }
+			pictures.Add( (mesh, decal.Look.Name, false) );
+		}
+		var bad = pictures.Count( p => p.Mesh.Uvs.Any( u => !float.IsFinite( u.X + u.Y ) ) || p.Mesh.Tangents.Any( t => !(MathF.Abs( new Vector3( t.X, t.Y, t.Z ).Length() - 1 ) < 0.01f) ) );
+		foreach ( var (mesh, _, _) in pictures )
+		{
+			triangles += mesh.Indices.Count / 3;
+			for ( int t = 0; t < mesh.Indices.Count; t += 3 )
+			{
+				var a = mesh.Positions[mesh.Indices[t]];
+				var n = Vector3.Cross( mesh.Positions[mesh.Indices[t + 1]] - a, mesh.Positions[mesh.Indices[t + 2]] - a );
+				if ( n.Length() > 1 && Vector3.Dot( Vector3.Normalize( n ), mesh.Normals[mesh.Indices[t]] ) < -0.2f ) flipped++;
+			}
+		}
+		foreach ( var g in placements.Roads.GroupBy( r => r.Look.Name ) ) Console.WriteLine( $"     road {g.Key}: {g.Count()}, {g.Min( r => r.Width ):0.0}-{g.Max( r => r.Width ):0.0} m wide, repeats {string.Join( " ", g.Select( r => r.Repeat ).Distinct().Take( 4 ) )}, fades {g.Min( r => r.Fade ):0.0}-{g.Max( r => r.Fade ):0.0} m, opacity {g.Min( r => r.Opacity ):0.0}-{g.Max( r => r.Opacity ):0.0}, priorities {g.Min( r => r.Priority )}-{g.Max( r => r.Priority )}" );
+		foreach ( var g in placements.Decals.GroupBy( r => r.Look.Name ).OrderByDescending( g => g.Count() ).Take( 14 ) ) Console.WriteLine( $"     decal {g.Key}: {g.Count()}, {g.Count( d => d.OnGround )} on the ground, colour {g.First().Look.Color}" );
+		foreach ( var n in nothing.GroupBy( n => n ).Take( 12 ) ) Console.WriteLine( $"     nothing under {n.Count()} {n.Key}" );
+		expect( lost.Count == 0 && bad == 0 && flipped == 0 && placements.LostDecals * 20 < placements.Decals.Count && nothing.Count * 10 < pictures.Count,
+			$"{placements.Decals.Count} decals and {placements.Roads.Count} roads, {placements.LostDecals} lost, {nothing.Count} on nothing; {triangles} triangles, {flipped} the wrong way round, {bad} broken, {pictures.Select( p => p.Look ).Distinct().Count()} looks, {lost.Count} textures not found {string.Join( ", ", lost.Take( 4 ) )}; {timer.ElapsedMilliseconds} ms" );
+		if ( Env( "FMDL_OUT" ) is not { } folder ) return;
+		// From above: roads grey by how far along their picture they are, decals red
+		const int size = 1400;
+		var corner = new Vector2( -200, -450 ) * FmdlCoordinates.Scale;
+		var image = new byte[size * size * 3];
+		foreach ( var (mesh, _, road) in pictures )
+			for ( int t = 0; t < mesh.Indices.Count; t += 3 )
+				for ( int s = 0; s < 60; s++ )
+				{
+					float u = (s * 0.618f) % 1, v = (s * 0.387f) % 1;
+					if ( u + v > 1 ) (u, v) = (1 - u, 1 - v);
+					int a = mesh.Indices[t], b = mesh.Indices[t + 1], c = mesh.Indices[t + 2];
+					var at = mesh.Positions[a] * (1 - u - v) + mesh.Positions[b] * u + mesh.Positions[c] * v;
+					var uv = mesh.Uvs[a] * (1 - u - v) + mesh.Uvs[b] * u + mesh.Uvs[c] * v;
+					float alpha = mesh.Alphas[a] * (1 - u - v) + mesh.Alphas[b] * u + mesh.Alphas[c] * v;
+					int x = (int)((at.Y - corner.Y) / FmdlCoordinates.Scale * 2), y = (int)((at.X - corner.X) / FmdlCoordinates.Scale * 2);
+					if ( x < 0 || y < 0 || x >= size || y >= size ) continue;
+					int i = (y * size + x) * 3;
+					if ( road ) { image[i] = (byte)(alpha * 100); image[i + 1] = (byte)((uv.X % 1 + 1) % 1 * 255); image[i + 2] = (byte)((uv.Y % 1 + 1) % 1 * 255); }
+					else image[i] = 255;
+				}
+		// MAP_DECAL: the largest decal of each of these looks as somebody before it sees it, up being up
+		foreach ( var name in ( Env( "MAP_DECAL" ) ?? "" ).Split( ',', StringSplitOptions.RemoveEmptyEntries ) )
+		{
+			var one = placements.Decals.Select( ( d, n ) => (Decal: d, pictures[placements.Roads.Count + n].Mesh) ).Where( d => d.Decal.Look.Name == name && d.Mesh.Indices.Count > 0 ).OrderByDescending( d => d.Decal.Size.Length() ).FirstOrDefault();
+			if ( one.Decal == null || !current.TryGet( one.Decal.Look.Color, out var file ) ) continue;
+			var rgba = DdsDecoder.Decode( new TextureLibrary( current, packages ).ToDds( TextureLibrary.FromArchive( file ), 512, out _ ), out int wide, out int high );
+			var facing = Vector3.Normalize( one.Mesh.Normals.Aggregate( Vector3.Add ) );
+			var upwards = MathF.Abs( facing.Z ) > 0.9f ? -Vector3.UnitX : Vector3.UnitZ;
+			var right = Vector3.Normalize( Vector3.Cross( -facing, upwards ) );
+			var top = Vector3.Cross( right, -facing );
+			var spots = one.Mesh.Positions.Select( p => new Vector2( Vector3.Dot( p, right ), -Vector3.Dot( p, top ) ) ).ToList();
+			var least = spots.Aggregate( Vector2.Min );
+			float pixel = MathF.Max( (spots.Aggregate( Vector2.Max ) - least).X, (spots.Aggregate( Vector2.Max ) - least).Y ) / 500;
+			var seen = new byte[512 * 512 * 3];
+			for ( int t = 0; t < one.Mesh.Indices.Count; t += 3 )
+				for ( int s = 0; s < 400000; s++ )
+				{
+					float u = (s * 0.7548777f) % 1, v = (s * 0.5698403f) % 1;
+					if ( u + v > 1 ) (u, v) = (1 - u, 1 - v);
+					int a = one.Mesh.Indices[t], b = one.Mesh.Indices[t + 1], c = one.Mesh.Indices[t + 2];
+					var at = (spots[a] * (1 - u - v) + spots[b] * u + spots[c] * v - least) / pixel;
+					var uv = one.Mesh.Uvs[a] * (1 - u - v) + one.Mesh.Uvs[b] * u + one.Mesh.Uvs[c] * v;
+					int from = ((int)((uv.Y % 1 + 1) % 1 * high) % high * wide + (int)((uv.X % 1 + 1) % 1 * wide) % wide) * 4, to = ((int)at.Y * 512 + (int)at.X) * 3;
+					for ( int k = 0; k < 3; k++ ) seen[to + k] = (byte)((rgba[from + k] * rgba[from + 3] + 90 * (255 - rgba[from + 3])) / 255);
+				}
+			using var view = File.Create( Path.Combine( folder, $"decal_{name}.ppm" ) );
+			view.Write( System.Text.Encoding.ASCII.GetBytes( "P6 512 512 255\n" ) );
+			view.Write( seen );
+		}
+		using var stream = File.Create( Path.Combine( folder, $"decals_{map.Id}.ppm" ) );
+		stream.Write( System.Text.Encoding.ASCII.GetBytes( $"P6 {size} {size} 255\n" ) );
+		stream.Write( image );
+	}
+
+	/// <summary>The invisible walls keep nobody in or out who is part of the level.</summary>
+	static void CheckWalls( PackageIndex packages, MapEntry map, MapPlacements placements, Action<bool, string> expect )
+	{
+		var shapes = MapCatalog.ReadWalls( placements, packages );
+		var triangles = shapes.SelectMany( s => s.Indices.Select( i => s.Points[i] ) ).ToArray();
+		int flat = 0;
+		for ( int t = 0; t < triangles.Length; t += 3 )
+		{
+			var n = Vector3.Cross( triangles[t + 1] - triangles[t], triangles[t + 2] - triangles[t] );
+			if ( MathF.Abs( n.Z ) > n.Length() * 0.7f ) flat++;
+		}
+		// Routes cross none, at the chest
+		int crossed = 0, legs = 0;
+		var who = new List<string>();
+		foreach ( var soldier in placements.Soldiers )
+			for ( int n = 0; soldier.Route != null && n < soldier.Route.Count; n++ )
+			{
+				Vector3 a = soldier.Route[n].Position + Vector3.UnitZ * 45, b = soldier.Route[(n + 1) % soldier.Route.Count].Position + Vector3.UnitZ * 45;
+				if ( Vector3.Distance( a, b ) < 1 ) continue;
+				legs++;
+				if ( Clear( triangles, MapProbe.flat, a, b ) ) continue;
+				crossed++;
+				who.Add( soldier.Name );
+			}
+		// Room round the start, the vehicles
+		float Room( Vector3 at )
+		{
+			float least = float.MaxValue;
+			for ( int d = 0; d < 32; d++ )
+			{
+				var way = new Vector3( MathF.Cos( d * MathF.PI / 16 ), MathF.Sin( d * MathF.PI / 16 ), 0 );
+				for ( int t = 0; t < triangles.Length; t += 3 ) least = MathF.Min( least, MathF.Min( HitAt( at, way, triangles[t], triangles[t + 1], triangles[t + 2] ), HitAt( at, way, triangles[t], triangles[t + 2], triangles[t + 1] ) ) );
+			}
+			return least / FmdlCoordinates.Scale;
+		}
+		float start = Room( FmdlCoordinates.Position( map.Start ) + Vector3.UnitZ * 36 );
+		var rooms = placements.Vehicles.Where( v => v.Fixture == null ).Select( v => Room( v.Position + Vector3.UnitZ * 45 ) ).ToList();
+		expect( shapes.Count > 0 && start > 0.5f && rooms.All( r => r > 0.8f ), $"{shapes.Count} invisible walls from {placements.Walls.Count} files, {triangles.Length / 3} triangles, {flat} of them flat; from the start {start:0.0} m to the nearest, from the vehicles {string.Join( " ", rooms.Select( r => r.ToString( "0.0" ) ) )}; {crossed} of {legs} legs of routes cross one ({string.Join( ", ", who.Distinct().Take( 6 ) )})" );
 	}
 
 	static FileIndex current;

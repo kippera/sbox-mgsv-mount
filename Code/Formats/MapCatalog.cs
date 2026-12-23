@@ -144,7 +144,8 @@ namespace FoxEngine.Formats
 		/// <summary>Reads everything a level places. A DataSet that can't be read is a problem, not a failure.</summary>
 		public static MapPlacements Read( MapEntry map, PackageIndex packages, FoxDataNames names )
 		{
-			var placements = new MapPlacements( path => packages.TryGet( path, out var file ) ? FoxDataSet.Read( packages.ReadMemory( file ).Span, names ) : null, map.Lighting.Night );
+			var placements = new MapPlacements( path => packages.TryGet( path, out var file ) ? FoxDataSet.Read( packages.ReadMemory( file ).Span, names ) : null,
+				path => packages.TryGet( path, out var file ) ? packages.ReadMemory( file ) : (ReadOnlyMemory<byte>?)null, map.Lighting.Night );
 			foreach ( var path in map.Packages )
 			{
 				if ( !packages.TryGetPackage( path, out var package ) ) throw new FileNotFoundException( $"{path} isn't in the archives" );
@@ -179,6 +180,7 @@ namespace FoxEngine.Formats
 				}
 			}
 			placements.SortFixtures();
+			placements.SortDecals();
 			AddRoutes( map, packages, placements );
 			placements.Models.RemoveAll( m => Array.Exists( map.Replaced, r => m.Model.StartsWith( r, StringComparison.OrdinalIgnoreCase ) ) );
 			// Some are switched off in the data, and a few too small to matter
@@ -212,6 +214,34 @@ namespace FoxEngine.Formats
 			var endings = new[] { "bsm", "nrm", "srm" };
 			for ( int i = 0; i < 3; i++ )
 				if ( index.TryGet( $"{map.GroundFolder}/{material.Name}/sourceimages/{material.Name}_{endings[i]}.ftex", out var location ) ) result[i] = TextureLibrary.FromArchive( location );
+			return result;
+		}
+
+		/// <summary>The level's invisible walls in s&amp;box space: what stops the player and is nothing one sees.</summary>
+		public static List<GeomShape> ReadWalls( MapPlacements placements, PackageIndex packages )
+		{
+			var result = new List<GeomShape>();
+			foreach ( var path in placements.Walls )
+			{
+				try
+				{
+					if ( !packages.TryGet( path, out var file ) )
+					{
+						placements.Problems.Add( $"{path} not found" );
+						continue;
+					}
+					foreach ( var shape in GeomFile.Read( packages.ReadMemory( file ).Span, GeomTags.Player ).Shapes )
+					{
+						if ( (shape.Tags & GeomTags.Character) == 0 ) continue;
+						for ( int i = 0; i < shape.Points.Length; i++ ) shape.Points[i] = FmdlCoordinates.Position( shape.Points[i] );
+						result.Add( shape );
+					}
+				}
+				catch ( InvalidDataException e )
+				{
+					placements.Problems.Add( $"{path}: {e.Message}" );
+				}
+			}
 			return result;
 		}
 

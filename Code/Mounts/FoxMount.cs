@@ -317,7 +317,10 @@ public abstract class FoxMount : BaseGameMount
 	}
 
 	/// <summary>The material a prop surface is drawn with (shared by every model that draws the same way).</summary>
-	internal Material GetMaterial( PropSurface surface, PackageInfo package, List<string> problems, RainOnMap rain = null ) => materials.Get( surface, package, problems, rain );
+	internal Material GetMaterial( PropSurface surface, PackageInfo package, List<string> problems, RainOnMap rain = null, Vector4 sway = default ) => materials.Get( surface, package, problems, rain, sway );
+
+	/// <summary>A level's decal or road (<see cref="PropMaterials.Decal"/>).</summary>
+	internal Material GetDecal( FtexSource color, FtexSource normal, FtexSource specular, List<string> problems, RainOnMap rain ) => materials.Decal( color, normal, specular, problems, rain );
 
 	/// <summary>
 	/// Converts a texture to an engine texture (largest levels above <see cref="MaxTextureSize"/> left out). Null for cube

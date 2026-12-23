@@ -41,7 +41,7 @@ internal sealed class PropMaterials( FoxMount mount )
 	static readonly Dictionary<string, Texture> flats = new();
 	int made;
 
-	public Material Get( PropSurface surface, PackageInfo package, List<string> problems, RainOnMap rain = null )
+	public Material Get( PropSurface surface, PackageInfo package, List<string> problems, RainOnMap rain = null, Vector4 sway = default )
 	{
 		var library = mount.Textures;
 		var color = surface.Override( "Base_Tex_SRGB" ) ?? library.Find( surface.Color, package );
@@ -73,7 +73,7 @@ internal sealed class PropMaterials( FoxMount mount )
 		var uv = surface.LayerUv;
 		var layerKey = layered ? $"{layer.Key}|{layerMask?.Key}|{(int)surface.LayerMode}|{uv.X}|{uv.Y}|{uv.Z}|{uv.W}|{surface.LayerOnSecondUv}|{surface.MaskOnSecondUv}" : "";
 
-		var key = $"{color?.Key}|{normal?.Key}|{specular?.Key}|{(int)surface.Blend}|{surface.TwoSided}|{surface.Unlit}|{surface.Emissive}|{surface.SelfColor}|{layerKey}|{surface.Eye}|{iris?.Key}|{lens?.Key}";
+		var key = $"{color?.Key}|{normal?.Key}|{specular?.Key}|{(int)surface.Blend}|{surface.TwoSided}|{surface.Unlit}|{surface.Emissive}|{surface.SelfColor}|{layerKey}|{surface.Eye}|{iris?.Key}|{lens?.Key}|{sway}";
 		// A level's own stay with the level: its loader holds what draws with them
 		var materials = rain is null ? this.materials : ofRain.GetOrCreateValue( rain );
 		lock ( materials )
@@ -89,6 +89,8 @@ internal sealed class PropMaterials( FoxMount mount )
 		material.SetFeature( "F_LAYERED", layered ? 1 : 0 );
 		// The mesh streams its second uv set for these (PropBatch / CharacterBatch Uvs2)
 		material.SetFeature( "F_SECONDARY_UV", layered && surface.LayerNeedsSecondUv ? 1 : 0 );
+		material.SetFeature( "F_SWAY", sway != default ? 1 : 0 );
+		material.Set( "g_vSwayShape", sway );
 		material.Set( "g_bLayerOnUv2", layered && surface.LayerOnSecondUv );
 		material.Set( "g_bMaskOnUv2", layered && surface.MaskOnSecondUv );
 		material.Set( "g_bUnlit", surface.Unlit );
@@ -122,6 +124,22 @@ internal sealed class PropMaterials( FoxMount mount )
 			if ( materials.TryGetValue( key, out var raced ) ) return raced;
 			materials[key] = material;
 		}
+		return material;
+	}
+
+	/// <summary>
+	/// The material of a decal or a road. One of its own every time: those made earlier are drawn earlier, so a level asks
+	/// for them in the order they lie on each other.
+	/// </summary>
+	public Material Decal( FtexSource color, FtexSource normal, FtexSource specular, List<string> problems, RainOnMap rain )
+	{
+		var material = Material.Create( $"foxengine/{mount.Ident}/decal{System.Threading.Interlocked.Increment( ref made ):d6}", "shaders/fox_decal.shader" );
+		material.SetFeature( "F_TRANSLUCENT", 1 );
+		material.Set( "g_tColor", Load( color, problems ) ?? Texture.Transparent );
+		material.Set( "g_tNormal", Load( normal, problems ) ?? Flat( "normal", new Color32( 128, 128, 128, 128 ) ) );
+		material.Set( "g_tSpecular", Load( specular, problems ) ?? Flat( "specular", new Color32( 128, 170, 0, 255 ) ) );
+		if ( rain is null ) material.Set( "g_bWet", false );
+		else rain.Set( material );
 		return material;
 	}
 

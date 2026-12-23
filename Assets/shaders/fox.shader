@@ -28,6 +28,7 @@ public struct Fox : ISurface
 	[Feature, TwoSided] bool RenderBackfaces;
 	[Feature] bool Layered;
 	[Feature] bool SecondaryUv;
+	[Feature] bool Sway;
 	bool Unlit;
 	bool Emissive;
 	float4 SelfColor = float4( 1, 1, 1, 1 );
@@ -51,10 +52,30 @@ public struct Fox : ISurface
 	Texture2D LensHeight;
 	float IrisScale = 1.7;
 
+	// Plants in the wind (Sway): inches their top moves, how often a second, its height, and how far off they are still
+	// drawn (0 always)
+	float4 SwayShape;
+
 	// A level in the rain (see fox_wet.slang)
 	bool Wet;
 	Texture2D Roofs;
 	float4 RoofArea;
+
+	public void Vertex( inout WorldVertexInput v, inout NoVaryings values )
+	{
+		if ( !Sway ) return;
+		float3 root = v.ObjectOrigin;
+		float part = saturate( ( v.Position.z - root.z ) / max( SwayShape.z, 1 ) );
+		// Gusts pass over the land from one side; each plant trembles in them by itself
+		float2 way = float2( 0.8, 0.6 );
+		float along = dot( root.xy, way ), own = frac( dot( root.xy, float2( 0.137, 0.071 ) ) ) * 6.283;
+		float gust = 0.6 + 0.4 * sin( v.Time * 0.7 - along * 0.004 );
+		float swing = sin( v.Time * SwayShape.y * 6.283 + own ), across = sin( v.Time * SwayShape.y * 8.1 + own * 1.7 );
+		v.Position.xy += SwayShape.x * part * part * gust * ( way * ( 0.4 + swing ) + float2( -way.y, way.x ) * across * 0.4 );
+		// Small ones sink into their root towards the end of their reach
+		if ( SwayShape.w > 0 )
+			v.Position = lerp( v.Position, root, smoothstep( SwayShape.w * 0.8, SwayShape.w, distance( root, v.Camera ) ) );
+	}
 
 	public void Evaluate( SurfaceInput i, inout SurfaceOutput o )
 	{

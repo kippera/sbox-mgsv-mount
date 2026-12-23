@@ -88,7 +88,10 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 	readonly Dictionary<uint, byte> surfaceOfMaterial = new();
 	readonly Collision solid = new(), fences = new(), shotsOnly = new();
 	readonly List<(MgsvMapFixture Component, MapFixture Fixture)> fixtures = new();
-	int placed, aggregates, single, triangles, doorCount;
+	int placed, aggregates, single, triangles, doorCount, decals, decalMeshes;
+
+	/// <summary>The models decals lie on, by path; kept until these are cut.</summary>
+	readonly Dictionary<string, MapModel> underDecals = new( StringComparer.OrdinalIgnoreCase );
 
 	public readonly List<string> Problems = new();
 
@@ -101,6 +104,9 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 	/// <summary>The vehicles and guns of the level's mission, a gun with its fixture's number, a vehicle with -1.</summary>
 	public List<(MapVehicle Vehicle, int Fixture)> Vehicles { get; private set; } = new();
 
+	/// <summary>What lies about to be knocked over.</summary>
+	public List<MapLoose> Loose { get; private set; } = new();
+
 	/// <summary>The land walked on: everywhere its fine ground is.</summary>
 	public BBox Bounds { get; private set; }
 
@@ -108,7 +114,7 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 	public float? SeaLevel { get; private set; }
 
 	public override string ToString() =>
-		$"{placed} things as {aggregates} groups and {single} see-through objects, {fixtures.Count} that break or switch, {doorCount} doors, {triangles} triangles drawn, {solid.Triangles} solid, {fences.Triangles} in fences, {shotsOnly.Triangles} for shots only, {Lights.Count} lights";
+		$"{placed} things as {aggregates} groups and {single} see-through objects, {decals} decals and roads as {decalMeshes}, {fixtures.Count} that break or switch, {doorCount} doors, {triangles} triangles drawn, {solid.Triangles} solid, {fences.Triangles} in fences, {shotsOnly.Triangles} for shots only, {Lights.Count} lights";
 
 	public void Build( GameObject root )
 	{
@@ -119,6 +125,7 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 		SeaLevel = placements.SeaLevel;
 		Lights = placements.Lights;
 		Soldiers = placements.Soldiers;
+		Loose = placements.Loose;
 		Vehicles = placements.Vehicles.Select( v => (v, v.Fixture is null ? -1 : placements.Fixtures.IndexOf( v.Fixture )) ).ToList();
 
 		// Everything is set up while off and switched on at the end, so nothing is built twice
@@ -128,11 +135,15 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 		if ( map.Rainy && ground is not null ) StartRain( ground );
 		if ( ground is not null ) AddGround( MapScene.Child( world, "Ground" ), ground, placements );
 		AddModels( MapScene.Child( world, "Models" ), placements );
+		AddDecals( MapScene.Child( world, "Decals" ), ground, placements );
 		AddCollider( world, "Solid", solid );
 		// Bullets and the mount's own shots leave out "playerclip"; people and vehicles don't
 		AddCollider( world, "Fences", fences, "playerclip" );
 		// And the other way round: nothing moving bumps into "noclip", and paths don't go round it
 		AddCollider( world, "Signs", shotsOnly, "noclip", "nonav" );
+		var walls = new Collision();
+		foreach ( var shape in MapCatalog.ReadWalls( placements, host.Packages ) ) AddSolid( walls, shape, shape.Points.Select( ToEngine ) );
+		if ( AddCollider( world, "Walls", walls, "playerclip", "nonav" ) is { } barrier ) barrier.GameObject.AddComponent<MgsvMapWalls>().Solid = barrier;
 		world.Enabled = true;
 		FinishRain();
 
@@ -176,16 +187,17 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 		roofs = null;
 	}
 
-	void AddCollider( GameObject world, string name, Collision collision, params string[] tags )
+	PhysicsCollider AddCollider( GameObject world, string name, Collision collision, params string[] tags )
 	{
 		var description = collision.Create( $"{path}/{name}.vphys".ToLowerInvariant(), surfaces );
-		if ( description is null ) return;
+		if ( description is null ) return null;
 		physics.Add( description );
 		var go = MapScene.Child( world, name );
 		foreach ( var tag in tags ) go.Tags.Add( tag );
 		var collider = go.AddComponent<PhysicsCollider>();
 		collider.Static = true;
 		collider.Physics = description;
+		return collider;
 	}
 
 	Model Keep( Mesh mesh, BBox bounds ) => Keep( Model.Builder.WithViewBounds( bounds ).AddMesh( mesh ) );
@@ -202,8 +214,9 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 	void AddModels( GameObject parent, MapPlacements placements )
 	{
 		// The same material and shadow go together, in the order first met
+		foreach ( var target in placements.Decals.SelectMany( d => d.On ) ) underDecals[target.Model] = null;
 		var groups = new Dictionary<(Material Material, bool Shadow), List<Piece>>();
-		foreach ( var copies in placements.Models.GroupBy( m => (Model: m.Model.ToLowerInvariant(), Geom: m.Geom?.ToLowerInvariant(), m.Lit, m.Distant) ) )
+		foreach ( var copies in placements.Models.GroupBy( m => (Model: m.Model.ToLowerInvariant(), Geom: m.Geom?.ToLowerInvariant(), m.Lit, m.Distant, m.Sway) ) )
 		{
 			MapModel model;
 			var first = copies.First();
@@ -217,6 +230,16 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 				continue;
 			}
 			placed += copies.Count();
+			if ( underDecals.TryGetValue( first.Model, out var known ) && known is null ) underDecals[first.Model] = model;
+			// Inches the top moves, how often a second, how high it is as it mostly stands, and how far off it is drawn
+			Vector4 sway = default;
+			if ( first.Sway is { } wind && model.Parts.Count > 0 )
+			{
+				float height = model.Max.Z * copies.Average( c => c.Scale.Z );
+				// Pebbles lying flat: half of all the triangles, and not to be told from the ground far off
+				float reach = wind.Reach == 0 && height < 5 ? 100 : wind.Reach;
+				if ( wind.Metres > 0 || reach > 0 ) sway = new Vector4( wind.Metres * FmdlCoordinates.Scale, wind.Speed, MathF.Max( height, 4 ), reach * FmdlCoordinates.Scale );
+			}
 
 			if ( !first.Distant )
 				foreach ( var copy in copies ) AddSolid( model, copy );
@@ -226,8 +249,8 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 				var piece = MakePiece( part.Batch );
 				foreach ( var copy in copies ) piece.Places.Add( new Transform( ToEngine( copy.Position ), ToEngine( copy.Rotation ) ) { Scale = ToEngine( copy.Scale ) } );
 				triangles += piece.Indices.Count / 3 * piece.Places.Count;
-				var material = host.GetMaterial( part.Batch.Surface, model.Package, Problems, first.Distant ? null : rain );
-				bool shadow = part.Shadow && !first.Distant;
+				var material = host.GetMaterial( part.Batch.Surface, model.Package, Problems, first.Distant ? null : rain, sway );
+				bool shadow = part.Shadow && !first.Distant && sway.w <= 0;
 				if ( part.Batch.Surface.Blend is PropBlend.Translucent or PropBlend.Additive )
 				{
 					AddSingle( parent, piece, material, System.IO.Path.GetFileNameWithoutExtension( first.Model ) );
@@ -315,16 +338,97 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 	void AddSolid( MapModel model, MapPlacement place )
 	{
 		var target = model.Stops switch { MapStops.People => fences, MapStops.Shots => shotsOnly, _ => solid };
-		foreach ( var shape in model.Solid )
+		foreach ( var shape in model.Solid ) AddSolid( target, shape, shape.Points.Select( point => ToEngine( place.ToWorld( point ) ) ) );
+	}
+
+	void AddSolid( Collision target, GeomShape shape, IEnumerable<Vector3> corners )
+	{
+		var list = corners.ToList();
+		if ( list.Count == 0 ) return;
+		var (points, indices, kinds) = target.At( list[0] );
+		uint first = (uint)points.Count;
+		points.AddRange( list );
+		foreach ( int index in shape.Indices ) indices.Add( first + (uint)index );
+		foreach ( uint material in shape.Materials ) kinds.Add( material == 0 ? (byte)0 : SurfaceOf( material ) );
+		target.Triangles += shape.Materials.Length;
+	}
+
+	// ---- Decals ----
+
+	/// <summary>
+	/// Decals and roads, each drawn after those it lies on: of one kind of look and one place in that order, all within
+	/// <see cref="DecalSquare"/> are one mesh.
+	/// </summary>
+	void AddDecals( GameObject parent, TerrainMesh ground, MapPlacements placements )
+	{
+		if ( placements.Decals.Count + placements.Roads.Count == 0 ) return;
+		var land = new GroundTriangles();
+		if ( ground is not null )
+			for ( int row = 0; row < ground.Rows; row++ )
+				for ( int column = 0; column < ground.Columns; column++ )
+					foreach ( var patch in ground.Patches( column, row ) ) land.Add( patch );
+
+		var names = new Dictionary<string, FtexSource>();
+		FtexSource Find( string path )
 		{
-			var (points, indices, kinds) = target.At( ToEngine( place.Position ) );
-			uint first = (uint)points.Count;
-			foreach ( var point in shape.Points ) points.Add( ToEngine( place.ToWorld( point ) ) );
-			foreach ( int index in shape.Indices ) indices.Add( first + (uint)index );
-			foreach ( uint material in shape.Materials ) kinds.Add( SurfaceOf( material ) );
-			target.Triangles += shape.Materials.Length;
+			if ( path is null ) return null;
+			if ( names.TryGetValue( path, out var found ) ) return found;
+			if ( host.Files.TryGet( path, out var location ) ) found = TextureLibrary.FromArchive( location );
+			else if ( host.Packages.TryGet( path, out var packed ) ) found = TextureLibrary.FromPackage( packed );
+			else Problems.Add( $"decal texture {path} not found" );
+			return names[path] = found;
+		}
+
+		// Roads first: decals lie on them
+		var meshes = new Dictionary<(bool Road, int Priority, MapDecalLook Look), Dictionary<(int, int), MapDecalMesh>>();
+		MapDecalMesh At( bool road, int priority, MapDecalLook look, System.Numerics.Vector3 place )
+		{
+			if ( !meshes.TryGetValue( (road, priority, look), out var squares ) ) meshes[(road, priority, look)] = squares = new();
+			var key = ((int)MathF.Floor( place.X / DecalSquare ), (int)MathF.Floor( place.Y / DecalSquare ));
+			if ( !squares.TryGetValue( key, out var mesh ) ) squares[key] = mesh = new();
+			return mesh;
+		}
+		foreach ( var road in placements.Roads ) At( true, road.Priority, road.Look, FmdlCoordinates.Position( road.Points[0] ) ).Add( road, land );
+		foreach ( var decal in placements.Decals )
+		{
+			var mesh = At( false, decal.Priority, decal.Look, FmdlCoordinates.Position( decal.Position ) );
+			if ( decal.OnGround ) mesh.Add( decal, land.Near( decal ) );
+			foreach ( var target in decal.On )
+				if ( underDecals.TryGetValue( target.Model, out var model ) && model is not null ) mesh.Add( decal, GroundTriangles.Of( model, target ) );
+		}
+		underDecals.Clear();
+		decals = placements.Roads.Count + placements.Decals.Count;
+
+		foreach ( var (key, squares) in meshes.OrderBy( m => m.Key.Road ? 0 : 1 ).ThenBy( m => m.Key.Priority ) )
+		{
+			if ( squares.Values.All( m => m.Indices.Count == 0 ) ) continue;
+			var material = host.GetDecal( Find( key.Look.Color ), Find( key.Look.Normal ), Find( key.Look.Specular ), Problems, rain );
+			foreach ( var cut in squares.Values )
+			{
+				if ( cut.Indices.Count == 0 ) continue;
+				var vertices = new Vertex[cut.Positions.Count];
+				for ( int i = 0; i < vertices.Length; i++ )
+					vertices[i] = new Vertex
+					{
+						Position = ToEngine( cut.Positions[i] ), Normal = ToEngine( cut.Normals[i] ), Tangent = new Vector4( cut.Tangents[i].X, cut.Tangents[i].Y, cut.Tangents[i].Z, cut.Tangents[i].W ),
+						Uv = new Vector2( cut.Uvs[i].X, cut.Uvs[i].Y ), Uv2 = new Vector2( cut.Alphas[i], 0 ),
+					};
+				var bounds = BBox.FromPoints( vertices.Select( v => v.Position ) );
+				var mesh = new Mesh( material );
+				mesh.CreateVertexBuffer<Vertex>( vertices.Length, vertices );
+				mesh.CreateIndexBuffer( cut.Indices.Count, cut.Indices );
+				mesh.Bounds = bounds;
+				triangles += cut.Indices.Count / 3;
+				decalMeshes++;
+				var renderer = MapScene.Child( parent, key.Look.Name ).AddComponent<ModelRenderer>();
+				renderer.Model = Keep( mesh, bounds );
+				renderer.RenderType = ModelRenderer.ShadowRenderType.Off;
+			}
 		}
 	}
+
+	/// <summary>Inches across the squares decals are gathered by.</summary>
+	const float DecalSquare = 48 * FmdlCoordinates.Scale;
 
 	// ---- What breaks ----
 

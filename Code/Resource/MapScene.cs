@@ -68,6 +68,7 @@ internal sealed class MapScene( MapEntry map ) : SceneLoader<FoxMount>
 		if ( map.Rainy ) environment.GameObject.AddComponent<MgsvMapLightning>();
 
 		if ( world.Vehicles.Count > 0 ) environment.GameObject.AddComponent<MgsvMapVehicles>().Set( world.Vehicles );
+		if ( world.Loose.Count > 0 ) environment.GameObject.AddComponent<MgsvMapProps>().Set( Host.Ident, world.Loose );
 
 		var start = FmdlCoordinates.Position( map.Start );
 		var spawn = Child( root, "Start" );

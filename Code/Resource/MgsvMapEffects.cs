@@ -28,6 +28,9 @@ public sealed class MgsvMapEffects : Component
 	/// <summary>How much of what is behind it a streak hides at the most.</summary>
 	const float Clarity = 0.3f;
 
+	[ConVar( "mgsv_map_lens", ConVarFlags.Saved, Help = "How clearly drops are seen on the camera's lens in the rain of MGSV maps: 1 as made, 0 none" )]
+	public static float Lens { get; set; } = 1;
+
 	/// <summary>The storm's lightning and the sounds of its thunder, once read; null without.</summary>
 	internal (MapThunder Storm, string[] Sounds)? Thunder => loaded?.Map.Thunder is { } storm ? (storm, loaded.Thunder) : null;
 
@@ -50,6 +53,10 @@ public sealed class MgsvMapEffects : Component
 		public List<RainLayer> Layers = new();
 		public List<byte[]> Streaks = new();
 		public int StreakWidth, StreakHeight;
+
+		/// <summary>The four drops of the lens, one picture each, and pixels across one.</summary>
+		public readonly List<byte[]> Drops = new();
+		public int DropSize;
 		public string[] Thunder = Array.Empty<string>();
 		public readonly Dictionary<string, (string Event, float Seconds)> Sounds = new();
 	}
@@ -73,6 +80,19 @@ public sealed class MgsvMapEffects : Component
 	Streak[] streaks;
 	ParticleEffect[] pictures;
 	GameObject rainRoot;
+	/// <summary>A drop on the lens; its place and size are of the screen.</summary>
+	struct Drop
+	{
+		public int Picture;
+		public Vector2 At;
+		public float Size, Life;
+		public RealTimeSince Age;
+	}
+
+	readonly List<Drop> drops = new();
+	Texture[] dropPictures;
+	RealTimeUntil nextDrop;
+
 	readonly FoxEffect[] splashes = new FoxEffect[4];
 	FoxEffect spray;
 
@@ -99,6 +119,7 @@ public sealed class MgsvMapEffects : Component
 		}
 		Fall( camera );
 		Splash( camera );
+		if ( loaded.Map.Lens is { } lens && loaded.Drops.Count > 0 ) Wet( camera, lens );
 	}
 
 	protected override void OnDisabled() => Clear();
@@ -158,6 +179,17 @@ public sealed class MgsvMapEffects : Component
 		foreach ( var name in effects.Placed.Select( e => e.Name ).Distinct() )
 			if ( catalog.Load( name )?.Sounds.FirstOrDefault( s => s.Event is not null ) is { } sound ) result.Sounds[name] = (sound.Event, MathF.Max( catalog.Load( name ).Seconds, 0.5f ));
 		if ( effects.Thunder is { } storm ) result.Thunder = storm.Effects.SelectMany( e => catalog.Load( e )?.Sounds ?? new() ).Select( s => s.Event ).Where( e => e is not null ).Distinct().ToArray();
+		if ( effects.Lens is { } lens && mount.Files.TryGet( lens.Texture, out var lensFile )
+			&& DdsDecoder.Decode( new TextureLibrary( mount.Files, mount.Packages ).ToDds( TextureLibrary.FromArchive( lensFile ), 256, out _ ), out int across, out int down ) is { } sheet && across == down )
+		{
+			int size = result.DropSize = across / 2;
+			for ( int i = 0; i < 4; i++ )
+			{
+				var one = new byte[size * size * 4];
+				for ( int y = 0; y < size; y++ ) Array.Copy( sheet, ((y + i / 2 * size) * across + i % 2 * size) * 4, one, y * size * 4, size * 4 );
+				result.Drops.Add( one );
+			}
+		}
 		if ( effects.Rain is null || catalog.Load( effects.Rain ) is not { } rain ) return result;
 		result.Layers = RainLayer.From( rain );
 
@@ -372,8 +404,42 @@ public sealed class MgsvMapEffects : Component
 		}
 	}
 
+	/// <summary>
+	/// Drops hit the lens while it is out in the rain, the more the further up it looks. The game bends the picture in them;
+	/// here they are only a faint shine.
+	/// </summary>
+	void Wet( CameraComponent camera, MapLensDrops lens )
+	{
+		drops.RemoveAll( d => d.Age > d.Life );
+		if ( Lens <= 0 ) return;
+		float up = Math.Clamp( (-camera.WorldRotation.Pitch() - lens.Appear) / MathF.Max( lens.All - lens.Appear, 1f ), 0, 1 );
+		if ( up > 0 && nextDrop && Roof( camera.WorldPosition, out float roof ) && roof < camera.WorldPosition.z )
+		{
+			nextDrop = lens.Wait / up;
+			drops.Add( new Drop
+			{
+				Picture = Game.Random.Int( 0, loaded.Drops.Count - 1 ), At = new Vector2( Game.Random.Float(), Game.Random.Float() ), Age = 0,
+				Size = Game.Random.Float( lens.SizeFrom, lens.SizeTo ) * 0.35f, Life = Game.Random.Float( lens.LifeFrom, lens.LifeTo ),
+			} );
+		}
+		if ( drops.Count == 0 ) return;
+		dropPictures ??= loaded.Drops.Select( d => Texture.Create( loaded.DropSize, loaded.DropSize ).WithData( d ).Finish() ).ToArray();
+		using var painter = camera.BeginHud();
+		foreach ( var drop in drops )
+		{
+			float share = drop.Age / drop.Life, size = drop.Size * Screen.Height * (0.8f + 0.2f * share);
+			float alpha = MathF.Min( share * 8, 1 ) * (1 - share) * 0.16f * Lens;
+			// Running down a little as they go
+			var at = drop.At * Screen.Size + new Vector2( 0, share * share * size * 0.3f );
+			painter.Texture( dropPictures[drop.Picture], new Rect( at - size / 2, new Vector2( size, size ) ), new Color( 0.62f, 0.7f, 0.82f, alpha ) );
+		}
+	}
+
 	void StopRain()
 	{
+		drops.Clear();
+		if ( dropPictures is not null ) foreach ( var picture in dropPictures ) picture.Dispose();
+		dropPictures = null;
 		for ( int i = 0; i < splashes.Length; i++ )
 		{
 			if ( splashes[i].IsValid() ) splashes[i].Stop();

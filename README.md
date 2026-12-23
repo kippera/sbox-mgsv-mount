@@ -114,14 +114,16 @@ What the features above are built on:
 | `.gani` | Animation clip | ❔ | ❔ | Every clip's curves decode offline (TPP 8,074, GZ 3,904): 12-, 13- and 15-bit quaternions, 16- and 32-bit vectors, and their delta forms. Played at 60 fps (the files don't store a rate; walk and run pace fit 60). Root travel is removed so loops play in place. Motion points, events and face shader tracks are skipped. |
 | Weapon tables (`.lua`) | Weapons, their parts and stats | ❔ | ➖ | `EquipIdTable.lua`, `EquipParameters.lua` (the level_asset copy), `ChimeraPartsPackageTable.lua` and `EquipDevelopConstSetting.lua`, run by the data-only Lua reader (`WeaponTables`): 178 equip weapons, 499 gunBasic rows, 587 part files, 120 paints, 439 R&D weapons. GZ keeps its weapons in code. |
 | `.lng2` | Display text | ❔ | ➖ | `LangFile`: the weapons' names (`tpp_weapon.eng.lng2`, 678 entries). |
-| `.fox2` (levels) | What stands where | ❌ | ❔ | Camp Omega: models, arrays of models, lamps, tents, doors, soldiers and vehicles, the ground's tiles and materials, the sea (`MapPlacements`, probe `MAP=1`). Decals aren't drawn yet. |
+| `.fox2` (levels) | What stands where | ❌ | ❔ | Camp Omega: models, arrays of models, lamps, tents, doors, soldiers and vehicles, the ground's tiles and materials, the sea, decals (`MapPlacements`, probe `MAP=1`). |
 | `.htre` / `.tre2` | Ground | ❌ | ❔ | Heights, weights and materials of Camp Omega's 25 tiles and the coarse ground round them (`TerrainFile`). The Phantom Pain's have the same layout. |
-| `.geom` | Collision | ❌ | ❔ | Both meshes of every model on Camp Omega (`GeomFile`). The level's invisible walls are left out. |
+| `.geom` | Collision | ❌ | ❔ | Both meshes of every model on Camp Omega (`GeomFile`), and the level's invisible walls. |
+| `.obr` | Grass, bushes, trees and stones | ❌ | ❔ | Camp Omega's 16,992 (`ObjectBrushFile`). |
+| `.lba` | Places of one kind of thing | ❌ | ❔ | Camp Omega's barricades and agaves (`LocatorFile`). |
+| `.ftdp` | Roads | ❌ | ❔ | Camp Omega's 80 (`MapRoad`). |
 | `.adm` | Ground's sounds | ❌ | ❔ | A grid of which ground sounds how (`MapAmbience`). |
 | `.grxla` | Light list | ❌ | ❔ | Camp Omega's point and spot lights (`LightArrayFile`), used by the night map. |
 | `.frt` | Soldiers' routes | ❌ | ❔ | Camp Omega's: points, stops, how long and which way he faces, where he runs (`RouteFile`). Ground Zeroes' layout only; and the searchlights he works; what else he does at a stop is left out. |
 | `.fdes` | Pieces a thing falls into | ❌ | ❔ | The wooden guard tower's 41 pieces and where each sits (`FragmentFile`). |
-| `.lba`, `.obr`, `.frt` | Placed fixtures, plants, routes | ❌ | ❌ | Worked out in `docs/STAGE4_MAPS_RESEARCH.md`, not read yet. |
 | `.veh` / `.vdp` | Vehicle setup | ❔ | ❌ | TPP: the 10 vehicle bodies' `.veh` (wheels, suspension, grip, drive split, torque curve) and `.ph` (mass, centre of mass, body boxes) are read (`VehicleCatalog`, probe `VEHICLES=1`); `.vdp` is not. |
 | `.vfx` | Particle effect | ❔ | ❔ | Every effect parses offline (Survive 1068, TPP 1217; Ground Zeroes 441 of 447) and plays headless; 13 are drawn on Survive's creatures with s&box particles. See "Particle effects" and `docs/SURVIVE_EFFECTS.md`. |
 | `.sbp` / `.wem` / `.bnk` | Sound | ⚠️ | ⚠️ | MGSV: TPP's v88 banks: the soldiers' voice banks, their animations' sound events and the effects' sounds (84 packages indexed); Ground Zeroes' (also v88, 37 packages) for its doors, switches and background sound. Survive: its creature banks (v118, 147 of its 227 packages: the rest are voice, music and stubs), read a slice at a time; PCM, IMA ADPCM and Vorbis decoded (offline: all 492 sounds its creatures' clips can play). See "Creature sounds". |
@@ -934,10 +936,10 @@ the power switch, the vehicles, the guns, the searchlights, the background sound
 - **Collision** (`GeomFile`): the game's own movement meshes, with footsteps and bullet marks by the game's surface names
   (`MapSurfaces`). Shots go through chain link and wire (tag "playerclip"); signs, lamps and litter stop shots but not
   people ("noclip"). Shots hit the movement mesh elsewhere, which is simpler than what is drawn.
-- **What breaks** (`MapFixtures`, `MapFixtureModel`, `MgsvMapFixture`): 273 things stand as objects of their own, with the
+- **What breaks** (`MapFixtures`, `MapFixtureModel`, `MgsvMapFixture`): 547 things stand as objects of their own, with the
   game's life points, broken look, broken collision and effect. Lamps and searchlights break from a hit and their
   lights go out; oil drums and hydrant tanks blow up and set off what is near; anti-aircraft guns and forklifts end up
-  as smoking wrecks; wooden boxes break from explosions or a vehicle; the five wooden guard towers fall apart into the
+  as smoking wrecks; wooden boxes and the 97 concrete barricades break from explosions or a vehicle, the 177 agaves from anything; the five wooden guard towers fall apart into the
   game's 41 pieces from explosions, taking the searchlight on top with them. How far the blasts reach (5 to 9 m) is ours:
   the files only name them. The effects are The Phantom Pain's, which the Ground Zeroes mount therefore
   loads first; without it things break without one. Splinters, glass and
@@ -979,7 +981,8 @@ the power switch, the vehicles, the guns, the searchlights, the background sound
   40 m play. The night's rain is the game's 600 streaks in six boxes ahead of the camera, with its splashes and spray; it falls only
   where nothing is overhead (looked for every half metre). How clear a streak is is ours: `mgsv_map_rain` sets it (0 none), and
   `mgsv_map_effects 0` turns the placed effects off (both saved). In it soldiers hear and see as with `mgsv_ai_weather rain`.
-  Left out: haze hundreds of metres wide and drops on the lens.
+  Drops hit the lens, more the further up you look, at the game's pace; they are a faint shine where the game bends the picture
+  (`mgsv_map_lens`, 0 none). Left out: haze hundreds of metres wide.
 - **Wet surfaces** (`Assets/shaders/fox_wet.slang`, `MapRoofs`): by night everything of the level that the sky is over is darker
   and glossier, walls a quarter as much, with standing water on flat ground and rings where drops fall in it. What a roof is over
   stays dry, from a picture of the level's solid things from above (half a metre a square). How much smoother rain makes a surface
@@ -992,8 +995,17 @@ the power switch, the vehicles, the guns, the searchlights, the background sound
   fall on each machine by itself and go after about 12 seconds.
 - **Sun, sky, haze and sea** (`MapScene`, `MgsvMapEnvironment`): the sun where it stood at that hour, the game's cloud
   picture, its haze, and the engine's sea at the game's height. The overall brightness is picked by hand.
-- **Missing so far:** barricades, cones and signs,
-  decals, grass and bushes, and the invisible walls: you can leave the camp and walk off the edge.
+- **Grass, bushes, trees and stones** (`MapPlants`, the `Sway` part of `fox.shader`): all 16,755 the game shows, some put together
+  from several plants. Grass moves as far and as often as the game says; how gusts pass over it, and how bushes and trees move,
+  is ours. Grass and small stones sink into the ground 50 to 100 m off, which is ours too. Only the 34 trees are solid.
+- **Decals and roads** (`MapDecals`, `Assets/shaders/fox_decal.shader`): 735 decals (writing on signs and containers, markings, dirt,
+  moss, puddles' beds) and the 80 roads and paths, cut out of the very surfaces the game puts them on when the level is built, in
+  the game's order over each other. How a road's picture repeats along it is a guess (as long as it is wide).
+- **Cones and signs** (`MgsvMapProps`): 69 road cones and 22 signs, ordinary props of the mount to be knocked over and carried,
+  spawned by the host. `mgsv_map_props 0` keeps them away or removes them, 1 puts them all back (saved).
+- **Invisible walls** (`MgsvMapWalls`): the game's own round the land it is played on. They stop people and vehicles, not shots.
+  `mgsv_map_walls 0` takes them away (saved; the host's counts).
+- **Missing so far:** six cable boxes, ladders to climb, and the other missions' hours.
 
 ### Metal Gear Survive
 
@@ -1585,6 +1597,7 @@ backup exists, so mods don't leak into the mount. See `docs/STAGE0_RESEARCH.md`.
    - its doors, and soldiers (with a console switch) on the game's routes (built);
    - its vehicles, anti-aircraft guns and searchlights (built);
    - its background sound, effects and rain (built);
+   - its plants, decals, roads, loose things and invisible walls (built);
    - its other hours, then the short Mother Base scene (`ombs`).
 5. Weapons (see `docs/STAGE5_WEAPONS_RESEARCH.md`):
    - 5a: assembled weapon models with points and paints (built);
