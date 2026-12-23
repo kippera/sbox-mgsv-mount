@@ -933,6 +933,9 @@ the power switch, the vehicles, the guns, the searchlights, the background sound
   searchlights and a helicopter to blow up). The colours come from the game's light tables; how bright each one is was picked by hand.
   The dawn mission sends its people by script, so the midnight's guards and vehicles stand in. The mission scripts can't
   be read, so which routes the soldiers of the others start on was picked by who stands nearest to what.
+- **Mother Base** (`maps/mother_base.scene`): the platforms at sea as the main mission's ending shows them, on fire, by the light
+  of 167 lamps and fires. The game only films it, so nobody is there, nothing breaks and there is no background sound; and as
+  most of it has no collision of its own, that is as solid as it looks. Broken bridges mean most platforms can't be reached on foot.
 - **Things** (`MapCatalog`, `MapPlacements`, `MapModel`): 7,590 of 337 models, placed by the level's DataSets. Copies that
   share a material are one `AggregateRenderer` (`MapWorld`); see-through ones are objects of their own. By day the
   lamps are off but for the few that always burn. Everything is drawn at full detail.
@@ -1605,7 +1608,7 @@ backup exists, so mods don't leak into the mount. See `docs/STAGE0_RESEARCH.md`.
    - its background sound, effects and rain (built);
    - its plants, decals, roads, loose things and invisible walls (built);
    - its other hours (built);
-   - the short Mother Base scene (`ombs`).
+   - the Mother Base scene (`ombs`, built).
 5. Weapons (see `docs/STAGE5_WEAPONS_RESEARCH.md`):
    - 5a: assembled weapon models with points and paints (built);
    - 5b: soldiers hold their real gun, with its muzzle flash and the game's gunshots (built);

@@ -570,9 +570,11 @@ namespace FoxEngine.Formats
 			} );
 		}
 
+		internal static bool IsHidden( FoxDataEntity entity ) => (entity.GetValue( "flags", Visible ) & Visible) == 0;
+
 		bool IsVisible( FoxDataEntity entity )
 		{
-			if ( (entity.GetValue( "flags", Visible ) & Visible) != 0 ) return true;
+			if ( !IsHidden( entity ) ) return true;
 			Hidden++;
 			return false;
 		}

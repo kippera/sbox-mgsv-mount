@@ -50,7 +50,8 @@ namespace FoxEngine.Formats
 	/// </summary>
 	public sealed class GeomFile
 	{
-		const uint KnownVersion = 0x0BFE3516;
+		/// <summary>The older one is only known from files that hold nothing.</summary>
+		const uint KnownVersion = 0x0BFE3516, EmptyVersion = 0x0BF9AC94;
 
 		public readonly List<GeomShape> Shapes = new List<GeomShape>();
 
@@ -65,6 +66,7 @@ namespace FoxEngine.Formats
 		public static GeomFile Read( ReadOnlySpan<byte> data, GeomTags wanted = GeomTags.None, ReadOnlySpan<byte> modelVertices = default )
 		{
 			var tree = FoxNodeFile.Read( data );
+			if ( tree.Version == EmptyVersion && !tree.Nodes.Exists( n => n.Flags == 6 && n.DataOffset != 0 && n.DataSize > 0 ) ) return new GeomFile();
 			if ( tree.Version != KnownVersion ) throw new InvalidDataException( $"geom version 0x{tree.Version:x8} isn't known" );
 			var file = new GeomFile();
 			foreach ( var node in tree.Nodes )

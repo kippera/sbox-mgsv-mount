@@ -25,6 +25,11 @@ public sealed class MgsvMapEffects : Component
 	const float Near = 40, Far = 48;
 	const int Most = 24;
 
+	/// <summary>The same where fires burn on platforms far off, each no more than two large sprites.</summary>
+	const float FilmedNear = 350, FilmedFar = 380;
+	const int FilmedMost = 160;
+	bool filmed;
+
 	/// <summary>How much of what is behind it a streak hides at the most.</summary>
 	const float Clarity = 0.3f;
 
@@ -140,6 +145,7 @@ public sealed class MgsvMapEffects : Component
 			var map = MapCatalog.GroundZeroes.FirstOrDefault( m => m.Id == environment?.Map );
 			if ( mount is not { IsMounted: true, Files: not null } || map is null ) { failed = true; return false; }
 			files = mount.Files;
+			filmed = map.Filmed;
 			loading = GameTask.RunInThreadAsync( () => Read( mount, map ) );
 			return false;
 		}
@@ -212,16 +218,20 @@ public sealed class MgsvMapEffects : Component
 	void Look( Vector3 eye )
 	{
 		int playing = 0;
+		float near = (filmed ? FilmedNear : Near) * Metre, far = (filmed ? FilmedFar : Far) * Metre;
+		int most = filmed ? FilmedMost : Most;
+		// Fires show from much farther than lamps
+		float Rank( Placed p ) => p.At.Distance( eye ) * (filmed && p.Name.Contains( "_smkfir" ) ? 0.2f : 1);
 		foreach ( var one in placed )
 		{
 			if ( one.Effect is null ) continue;
 			if ( !one.Effect.IsValid() ) End( one );
-			else if ( !Effects || !Burns( one ) || one.At.Distance( eye ) > Far * Metre ) End( one );
+			else if ( !Effects || !Burns( one ) || one.At.Distance( eye ) > far ) End( one );
 			else playing++;
 		}
 		if ( !Effects ) return;
-		if ( playing < Most )
-			foreach ( var one in placed.Where( p => p.Effect is null && Burns( p ) && p.At.DistanceSquared( eye ) < Near * Near * Metre * Metre ).OrderBy( p => p.At.DistanceSquared( eye ) ).Take( Most - playing ).ToList() )
+		if ( playing < most )
+			foreach ( var one in placed.Where( p => p.Effect is null && Burns( p ) && p.At.DistanceSquared( eye ) < near * near ).OrderBy( Rank ).Take( most - playing ).ToList() )
 				one.Effect = FoxEffect.Play( Scene, mount, one.Name, new global::Transform( one.At, one.Turn ), looping: true );
 		foreach ( var one in placed )
 		{

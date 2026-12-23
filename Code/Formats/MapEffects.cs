@@ -101,7 +101,8 @@ namespace FoxEngine.Formats
 
 		void Add( FoxDataEntity entity, bool night )
 		{
-			if ( entity.GetString( "vfxFile" ) is not { Length: > 0 } path || VfxCatalog.NameOf( path ) is not { } name || TooLarge( name ) ) return;
+			// Some belong to what a cutscene swaps in later
+			if ( MapPlacements.IsHidden( entity ) || entity.GetString( "vfxFile" ) is not { Length: > 0 } path || VfxCatalog.NameOf( path ) is not { } name || TooLarge( name ) ) return;
 			bool wet = path.IndexOf( "/rain/", StringComparison.OrdinalIgnoreCase ) >= 0, glare = path.IndexOf( "/flare/", StringComparison.OrdinalIgnoreCase ) >= 0;
 			if ( wet && Rain == null || glare && !night ) return;
 			var m = MapPlacements.World( entity );

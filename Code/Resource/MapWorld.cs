@@ -146,6 +146,17 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 		if ( AddCollider( world, "Walls", walls, "playerclip", "nonav" ) is { } barrier ) barrier.GameObject.AddComponent<MgsvMapWalls>().Solid = barrier;
 		world.Enabled = true;
 		FinishRain();
+		// Without any ground, all that is solid is the land
+		if ( ground is null )
+		{
+			bool any = false;
+			solid.Each( ( a, b, c ) =>
+			{
+				var at = new Vector3( a.X, a.Y, a.Z );
+				Bounds = any ? Bounds.AddPoint( at ) : new BBox( at, at );
+				any = true;
+			} );
+		}
 
 		var things = new GameObject( false, "Fixtures" ) { Parent = root, NetworkMode = NetworkMode.Never };
 		things.Tags.Add( "world" );
@@ -222,7 +233,7 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 			var first = copies.First();
 			try
 			{
-				model = MapModel.Read( first.Model, first.Geom, first.Lit ? MapLook.On : MapLook.Off, host.Packages, FoxMount.ModelNames );
+				model = MapModel.Read( first.Model, first.Geom, first.Lit ? MapLook.On : MapLook.Off, host.Packages, FoxMount.ModelNames, solidAsItLooks: map.Filmed );
 			}
 			catch ( Exception e ) when ( e is InvalidDataException or IOException or ArgumentException or IndexOutOfRangeException )
 			{

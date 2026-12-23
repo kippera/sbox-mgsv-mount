@@ -57,6 +57,12 @@ namespace FoxEngine.Formats
 		public (string Package, string File)[] SoundSets = Array.Empty<(string, string)>(), EffectSets = Array.Empty<(string, string)>();
 		public string SoundGrid;
 
+		/// <summary>
+		/// The game only films it: most of what one would walk on has nothing solid, so that is as solid as it looks; and its
+		/// lamps are plain things that always burn.
+		/// </summary>
+		public bool Filmed;
+
 		/// <summary>It rains there at that hour.</summary>
 		public bool Rainy;
 
@@ -134,6 +140,24 @@ namespace FoxEngine.Formats
 				FogDistance = 100, Night = true, LampExposure = 0.3f,
 				// Two searchlights more than the camp has
 			}, more: "all" ),
+			// The base at sea as the main mission's ending shows it, already burning. No sun, no moon and no sky: the fires and
+			// lamps light it, and the light its probes measured, at the game's brightest exposure there (1/32)
+			new MapEntry
+			{
+				Id = "mother_base", Title = "Mother Base", Location = "ombs",
+				Packages = new[] { "/Assets/tpp/pack/location/ombs/pack_common/ombs_common.fpkd" },
+				EffectSets = new[] { ("/Assets/tpp/pack/location/ombs/pack_common/ombs_common.fpkd", "/Assets/tpp/level/location/ombs/block_common/ombs_common_env.fox2") },
+				Filmed = true,
+				Start = new System.Numerics.Vector3( 0, 0.3f, 0 ), StartYaw = 0,
+				Replaced = new[] { "/Assets/tpp/environ/object/old_mother_base/sea/ombs_seaa001/" },
+				Lighting = new MapLighting
+				{
+					SunPitch = 52.9f, SunYaw = 12.8f, Sun = System.Numerics.Vector3.Zero,
+					Ambient = new System.Numerics.Vector3( 0.068f, 0.043f, 0.026f ),
+					Sky = "/Assets/tpp/effect/gr_pic/gr_gntn_cb_cldgnt01_cbm.ftex", SkyTint = new System.Numerics.Vector3( 0.05f, 0.055f, 0.06f ),
+					FogDistance = 500, Night = true, LampExposure = 1 / 32f,
+				},
+			},
 		};
 
 		const string Common = "/Assets/tpp/pack/location/gntn/pack_common/gntn_common.fpkd", Block = "/Assets/tpp/level/location/gntn/block_common/";
@@ -223,6 +247,7 @@ namespace FoxEngine.Formats
 			placements.SortDecals();
 			AddRoutes( map, packages, placements );
 			placements.Models.RemoveAll( m => Array.Exists( map.Replaced, r => m.Model.StartsWith( r, StringComparison.OrdinalIgnoreCase ) ) );
+			if ( map.Filmed ) foreach ( var model in placements.Models ) model.Lit = true;
 			// Some are switched off in the data, and a few too small to matter
 			if ( map.Lighting.Night ) placements.Lights.RemoveAll( l => !l.Enabled || l.OuterRange < 0.3f || Array.Exists( map.CutsceneLights, c => l.Name != null && l.Name.StartsWith( c, StringComparison.Ordinal ) ) );
 			else placements.Lights.Clear();

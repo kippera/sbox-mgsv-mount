@@ -61,7 +61,7 @@ namespace FoxEngine.Formats
 		/// <summary>The model has meshes for being broken.</summary>
 		public bool CanLookBroken;
 
-		public static MapModel Read( string path, string geomPath, MapLook look, PackageIndex packages, FmdlNames names, bool withBones = false )
+		public static MapModel Read( string path, string geomPath, MapLook look, PackageIndex packages, FmdlNames names, bool withBones = false, bool solidAsItLooks = false )
 		{
 			if ( !packages.TryGet( path, out var file ) ) throw new FileNotFoundException( $"{path} isn't in the archives" );
 			var data = packages.ReadMemory( file );
@@ -87,7 +87,24 @@ namespace FoxEngine.Formats
 				result.Max = Vector3.Max( result.Max, geometry.Max );
 			}
 			if ( geomPath != null ) result.AddSolid( geomPath, data.Span, packages );
+			if ( solidAsItLooks ) result.SolidAsItLooks();
 			return result;
+		}
+
+		/// <summary>For a level nobody walks in: what has nothing solid gets the triangles it is drawn with, and the rest stops people too.</summary>
+		void SolidAsItLooks()
+		{
+			Stops = MapStops.Everything;
+			if ( Solid.Count > 0 ) return;
+			uint steel = GeomFile.MaterialHash( "MTR_IRON_A" );
+			foreach ( var part in Parts )
+			{
+				if ( part.Batch.Surface.Blend is PropBlend.Translucent or PropBlend.Additive ) continue;
+				var materials = new uint[part.Batch.Indices.Count / 3];
+				Array.Fill( materials, steel );
+				var indices = part.Batch.Indices.ConvertAll( i => (int)i );
+				Solid.Add( new GeomShape { Tags = GeomTags.Character | GeomTags.Bullet, Points = part.Batch.Positions.ToArray(), Indices = indices.ToArray(), Materials = materials } );
+			}
 		}
 
 		/// <summary>Meshes of the broken state: "MESH_break", "MESH_break_IV", "MESH_BODY_BRE_IV".</summary>

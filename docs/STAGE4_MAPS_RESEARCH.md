@@ -79,6 +79,10 @@ standing within 15 cm of what is under them.
 - The missions' hours: e20010 midnight in rain, e20020 14:00, e20030 18:00, e20040 05:31, e20050 07:10, e20060 and e20070 midnight
   under cloud. Sun and sky come from each one's light tables; at 05:31 the sun gives nothing.
 - A mission can put a searchlight exactly where the camp has one, to shine differently (e20060, twice): the mission's stays.
+- `ombs` (mission e20015) is 1,657 visible things on hexagonal platforms, the sea at -24 m, no ground, no sun or sky light. 737
+  things and some effects are hidden: later states of the main platform that the cutscene swaps in. Its lamps are about 8 times
+  as strong as Camp Omega's and its exposure 8 times as low (2^-5). 78 of its 123 `.geom` files are empty; five of those are of
+  an older version (0x0BF9AC94), which has never been seen holding anything.
 - Lists of routes: of those a mission has, the one that puts most soldiers within 15 m of a route is taken to be the first.
   In e20050 no single list does (its first has 5 routes for 38 soldiers), so two are used together, and 6 only stand.
 - Sea: `TppOcean` at 1.5 m.

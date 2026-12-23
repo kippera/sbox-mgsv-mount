@@ -7,7 +7,7 @@ using FoxEngine.Formats;
 
 /// <summary>
 /// The maps (stage 4):
-///   MAP=1        read each map the mount offers and check it: every model, collision and texture found and read, the ground
+///   MAP=1        (or MAP=&lt;id&gt; for one of them) read each map the mount offers and check it: every model, collision and texture found and read, the ground
 ///                without cracks and the right way up, things standing on it, collision agreeing with what is drawn;
 ///                with FMDL_OUT set, also draws it from above (map_&lt;id&gt;.ppm)
 /// Research helpers:
@@ -48,7 +48,7 @@ static class MapProbe
 		var textures = new TextureLibrary( index, packages );
 		current = index;
 		int failures = 0;
-		foreach ( var map in MapCatalog.GroundZeroes )
+		foreach ( var map in MapCatalog.GroundZeroes.Where( m => Env( "MAP" ) is "1" or null || m.Id == Env( "MAP" ) ) )
 		{
 			if ( !MapCatalog.Available( new[] { map }, packages ).Any() )
 			{
@@ -100,7 +100,7 @@ static class MapProbe
 			try
 			{
 				var one = everything.Where( m => string.Equals( m.Model, path, StringComparison.OrdinalIgnoreCase ) );
-				look = MapModel.Read( path, one.FirstOrDefault( m => m.Geom != null )?.Geom, one.Any( m => m.Lit ) ? MapLook.On : MapLook.Off, packages, FoxMountNames );
+				look = MapModel.Read( path, one.FirstOrDefault( m => m.Geom != null )?.Geom, one.Any( m => m.Lit ) ? MapLook.On : MapLook.Off, packages, FoxMountNames, solidAsItLooks: map.Filmed );
 			}
 			catch ( Exception e )
 			{
@@ -157,6 +157,13 @@ static class MapProbe
 		if ( map.Lighting.Night ) CheckLights( map, placements, loaded, Expect );
 		else Expect( placements.Lights.Count == 0, "no lamp light by day" );
 
+		if ( map.Filmed )
+		{
+			CheckFilmed( map, placements, loaded, Expect );
+			MapSoundProbe.Check( map, current, packages, strings, Expect );
+			if ( Env( "FMDL_OUT" ) is { } pictures ) Draw( Path.Combine( pictures, $"map_{map.Id}.ppm" ), map.Lighting, placements, loaded, new List<TerrainPatch>(), null );
+			return failures;
+		}
 		CheckFixtures( packages, placements, textures, loaded, Expect );
 		CheckDoors( placements, loaded, Expect );
 		if ( Env( "MAP_ROUTES" ) != null ) TryRoutes( packages, strings, map, placements );
@@ -278,8 +285,55 @@ static class MapProbe
 		}
 		Expect( lost.Count == 0 && placements.WorldTexture != null, $"ground materials {string.Join( ", ", used.Select( i => $"{i} {placements.GroundMaterials[i]?.Name} ({placements.GroundMaterials[i]?.Surface})" ) )}; without textures: {string.Join( ", ", lost )}; from above: {placements.WorldTexture}" );
 
-		// What a player dropped at the start lands on: the ground or something solid
-		float? floor = ground.HeightAt( map.Start.X, map.Start.Z );
+		CheckStart( map, placements, loaded, ground.HeightAt( map.Start.X, map.Start.Z ), Expect );
+		int near = 0, tested = 0;
+		foreach ( var m in placements.Everything )
+		{
+			if ( m.Distant || !loaded.TryGetValue( m.Model, out var l ) || l.Look.Parts.Count == 0 ) continue;
+			var foot = m.ToWorld( new Vector3( (l.Look.Min.X + l.Look.Max.X) / 2, (l.Look.Min.Y + l.Look.Max.Y) / 2, l.Look.Min.Z ) ) / FmdlCoordinates.Scale;
+			if ( ground.HeightAt( foot.Y, foot.X ) is not { } height ) continue;
+			tested++;
+			if ( MathF.Abs( foot.Z - height ) < 1 ) near++;
+		}
+		Expect( tested > 0 && near * 3 > tested, $"{near} of {tested} things have their foot within 1 m of the ground (the rest stand on others, hang or are sunk)" );
+		return failures;
+	}
+
+	/// <summary>A level the game only films: nothing works in it, and what has no collision is solid by its look, facing outwards.</summary>
+	static void CheckFilmed( MapEntry map, MapPlacements placements, Dictionary<string, Loaded> loaded, Action<bool, string> expect )
+	{
+		expect( placements.Terrain.Count + placements.Fixtures.Count + placements.Soldiers.Count + placements.Vehicles.Count + placements.Decals.Count + placements.Roads.Count + placements.Walls.Count == 0,
+			"no ground, nothing that breaks, nobody, no vehicles, decals or walls" );
+		long agree = 0, all = 0, solid = 0;
+		foreach ( var l in loaded.Values )
+			foreach ( var batch in l.Look.Parts.Select( p => p.Batch ) )
+				for ( int t = 0; t + 2 < batch.Indices.Count; t += 3 )
+				{
+					int a = (int)batch.Indices[t], b = (int)batch.Indices[t + 1], c = (int)batch.Indices[t + 2];
+					all++;
+					if ( Vector3.Dot( Vector3.Cross( batch.Positions[b] - batch.Positions[a], batch.Positions[c] - batch.Positions[a] ), batch.Normals[a] + batch.Normals[b] + batch.Normals[c] ) >= 0 ) agree++;
+				}
+		foreach ( var m in placements.Everything ) if ( loaded.TryGetValue( m.Model, out var l ) ) solid += l.Solid.Length / 3;
+		expect( agree * 100 > all * 97, $"{agree} of {all} drawn triangles face the way their corners say; {solid} solid triangles; not solid: {string.Join( ", ", loaded.Where( l => l.Value.Solid.Length == 0 ).Select( l => Path.GetFileNameWithoutExtension( l.Key ) ) )}; sea at {placements.SeaLevel} m" );
+		CheckStart( map, placements, loaded, null, expect );
+		// Room to stand and to look about at the start
+		var eye = FmdlCoordinates.Position( map.Start ) + Vector3.UnitZ * 40;
+		var room = new List<float>();
+		var near = Around( placements, loaded, eye, 80 * FmdlCoordinates.Scale );
+		for ( int d = 0; d <= 8; d++ )
+		{
+			var way = d == 8 ? Vector3.UnitZ : new Vector3( MathF.Cos( d * MathF.PI / 4 ), MathF.Sin( d * MathF.PI / 4 ), 0 );
+			float metres = 80;
+			for ( float at = 1; at < 80; at++ )
+				if ( !Clear( near, flat, eye, eye + way * at * FmdlCoordinates.Scale ) ) { metres = at; break; }
+			room.Add( metres );
+		}
+		expect( room.All( r => r > 1.5f ), $"room at the start, in metres every 45 degrees and up: {string.Join( " ", room )}" );
+	}
+
+	/// <summary>What a player dropped at the start lands on: the ground or something solid.</summary>
+	static void CheckStart( MapEntry map, MapPlacements placements, Dictionary<string, Loaded> loaded, float? floor, Action<bool, string> expect )
+	{
 		string on = "the ground";
 		var above = FmdlCoordinates.Position( map.Start );
 		foreach ( var m in placements.Everything )
@@ -298,18 +352,7 @@ static class MapProbe
 				on = Path.GetFileName( m.Model );
 			}
 		}
-		Expect( floor is { } h && map.Start.Y - h < 1.5f, $"start {map.Start} is {map.Start.Y - floor:0.00} m above {on}" );
-		int near = 0, tested = 0;
-		foreach ( var m in placements.Everything )
-		{
-			if ( m.Distant || !loaded.TryGetValue( m.Model, out var l ) || l.Look.Parts.Count == 0 ) continue;
-			var foot = m.ToWorld( new Vector3( (l.Look.Min.X + l.Look.Max.X) / 2, (l.Look.Min.Y + l.Look.Max.Y) / 2, l.Look.Min.Z ) ) / FmdlCoordinates.Scale;
-			if ( ground.HeightAt( foot.Y, foot.X ) is not { } height ) continue;
-			tested++;
-			if ( MathF.Abs( foot.Z - height ) < 1 ) near++;
-		}
-		Expect( tested > 0 && near * 3 > tested, $"{near} of {tested} things have their foot within 1 m of the ground (the rest stand on others, hang or are sunk)" );
-		return failures;
+		expect( floor is { } h && map.Start.Y - h < 1.5f, $"start {map.Start} is {map.Start.Y - floor:0.00} m above {on}" );
 	}
 
 	/// <summary>Grass, bushes and stones stand on the ground, or on what else is there; cones and signs are props the mount lists.</summary>
@@ -522,6 +565,13 @@ static class MapProbe
 		const int width = 1400, height = 1400;
 		// Fox -Z (north) is s&box -X; east is s&box +Y
 		var corner = new Vector2( -200, -450 ) * FmdlCoordinates.Scale;
+		if ( patches.Count == 0 )
+		{
+			// Round what stands closest together
+			var middle = placements.Models.Aggregate( Vector3.Zero, ( sum, m ) => sum + m.Position ) / placements.Models.Count;
+			corner = new Vector2( middle.X, middle.Y ) - new Vector2( height, width ) * pixel / 2;
+			Console.WriteLine( $"     the picture's corner is Fox z {corner.X / FmdlCoordinates.Scale:0}, x {corner.Y / FmdlCoordinates.Scale:0}" );
+		}
 		var depth = new float[width * height];
 		var shade = new Vector3[width * height];
 		var facing = new Vector3[width * height];
@@ -559,7 +609,7 @@ static class MapProbe
 		{
 			for ( int t = 0; t < p.Indices.Length; t += 3 ) Triangle( p.Positions[p.Indices[t]], p.Positions[p.Indices[t + 1]], p.Positions[p.Indices[t + 2]], colour );
 		}
-		Patch( surroundings, new Vector3( 0.35f, 0.45f, 0.35f ) );
+		if ( surroundings != null ) Patch( surroundings, new Vector3( 0.35f, 0.45f, 0.35f ) );
 		foreach ( var p in patches ) Patch( p, new Vector3( 0.5f, 0.6f, 0.4f ) );
 		foreach ( var m in placements.Everything )
 		{
@@ -630,7 +680,7 @@ static class MapProbe
 			var local = Vector3.Transform( FmdlCoordinates.Position( l.Position ) - m.Position, Quaternion.Conjugate( m.Rotation ) ) / m.Scale;
 			return Vector3.Distance( local, Vector3.Clamp( local, look.Min, look.Max ) ) < 2 * FmdlCoordinates.Scale;
 		} ) );
-		expect( lamps.Count > 100 && alone * 10 < lamps.Count, $"{lamps.Count} lamps burn, {alone} of them without a light of their own; {spots - lights.Count( l => l.Spot && l.Direction.Y < 0 )} spots point upwards" );
+		if ( !map.Filmed ) expect( lamps.Count > 100 && alone * 10 < lamps.Count, $"{lamps.Count} lamps burn, {alone} of them without a light of their own; {spots - lights.Count( l => l.Spot && l.Direction.Y < 0 )} spots point upwards" );
 	}
 
 	/// <summary>What breaks or is switched: every kind read with its broken look, its lights and switches found, the tower's pieces in place.</summary>
