@@ -75,7 +75,12 @@ standing within 15 cm of what is under them.
 - Lights at night: full angles in the file, half angles in s&box; direction is the rotation's -Y. A light list sits at the
   DataSet's path under `/tpp/release/` with `.steam.grxla` added. 346 are used: not the six switched off, two for a cutscene, one tiny.
 - **[?]** Absolute brightness; for lamps, whether a lumen spreads over the whole sphere or the cone (up to 4 times). The game adapts its exposure and has further sky scales whose working isn't known, so ambient
-  and sky may be off by several times. The mount uses one exposure picked by hand.
+  and sky may be off by several times. The mount uses an exposure picked by hand for each hour.
+- The missions' hours: e20010 midnight in rain, e20020 14:00, e20030 18:00, e20040 05:31, e20050 07:10, e20060 and e20070 midnight
+  under cloud. Sun and sky come from each one's light tables; at 05:31 the sun gives nothing.
+- A mission can put a searchlight exactly where the camp has one, to shine differently (e20060, twice): the mission's stays.
+- Lists of routes: of those a mission has, the one that puts most soldiers within 15 m of a route is taken to be the first.
+  In e20050 no single list does (its first has 5 routes for 38 soldiers), so two are used together, and 6 only stand.
 - Sea: `TppOcean` at 1.5 m.
 
 ## What can be broken (2026-12-22)

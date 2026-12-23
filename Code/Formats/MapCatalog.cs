@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 
 namespace FoxEngine.Formats
 {
@@ -98,7 +99,41 @@ namespace FoxEngine.Formats
 				Ambient = new System.Numerics.Vector3( 0.034f, 0.039f, 0.054f ),
 				Sky = "/Assets/tpp/effect/gr_pic/gr_gntn_cb_cldgnt01_cbm.ftex", SkyTint = new System.Numerics.Vector3( 0.168f, 0.184f, 0.245f ),
 				FogDistance = 154, Night = true, LampExposure = 0.25f,
+			}, rainy: true ),
+			// Half past five: the sky alone, as the sun isn't up. That mission is flown, its people sent by its script, so the
+			// midnight's stand guard; the lamps still burn.
+			CampOmega( "camp_omega_dawn", "Camp Omega (Dawn)", "e20010", "e20010_area01", "e20010_route", "e20010_Seq10_SneakRouteSet", new MapLighting
+			{
+				SunPitch = 52.9f, SunYaw = 12.8f, Sun = System.Numerics.Vector3.Zero,
+				Ambient = new System.Numerics.Vector3( 0.146f, 0.153f, 0.139f ),
+				Sky = "/Assets/tpp/effect/gr_pic/gr_gntn_cb_cldgnt11_cbm.ftex", SkyTint = new System.Numerics.Vector3( 0.64f ),
+				FogDistance = 250, Night = true, LampExposure = 0.125f,
+			}, "e20040", "e20040_area" ),
+			// Ten past seven, a clear morning with the sun low over the sea
+			CampOmega( "camp_omega_morning", "Camp Omega (Morning)", "e20050", "e20050_area", "e20050_route", "e20050_route_d01,e20050_route_c01", new MapLighting
+			{
+				SunPitch = 19.5f, SunYaw = -58.5f, Sun = new System.Numerics.Vector3( 3.30f, 2.72f, 1.66f ) * 0.7f,
+				Ambient = new System.Numerics.Vector3( 0.463f, 0.600f, 0.813f ) * 0.7f,
+				Sky = "/Assets/tpp/effect/gr_pic/gr_gntn_cb_cldgnt02_cbm.ftex", SkyTint = new System.Numerics.Vector3( 4.9f ),
+				FogDistance = 2000,
 			} ),
+			// Six in the evening. The sun is lower than the game lets its light come from: 15 degrees
+			CampOmega( "camp_omega_dusk", "Camp Omega (Dusk)", "e20030", "e20030_area", "e20030_route", "e20030_routeSet_d01_basic01", new MapLighting
+			{
+				SunPitch = 15f, SunYaw = 106.9f, Sun = new System.Numerics.Vector3( 2.30f, 1.25f, 0.263f ) * 1.2f,
+				Ambient = new System.Numerics.Vector3( 0.219f, 0.294f, 0.331f ) * 1.2f,
+				Sky = "/Assets/tpp/effect/gr_pic/gr_gntn_cb_cldgnt21_cbm.ftex", SkyTint = new System.Numerics.Vector3( 3.3f ),
+				FogDistance = 500,
+			} ),
+			// Midnight again, but dry under cloud
+			CampOmega( "camp_omega_night_dry", "Camp Omega (Dry Night)", "e20060", "e20060_area", "e20060_route", "TppRouteSet_n,TppRouteSet_c", new MapLighting
+			{
+				SunPitch = 52.9f, SunYaw = 12.8f, Sun = new System.Numerics.Vector3( 0.038f, 0.042f, 0.049f ),
+				Ambient = new System.Numerics.Vector3( 0.026f, 0.031f, 0.042f ),
+				Sky = "/Assets/tpp/effect/gr_pic/gr_gntn_cb_cldgnt01_cbm.ftex", SkyTint = new System.Numerics.Vector3( 0.13f, 0.145f, 0.19f ),
+				FogDistance = 100, Night = true, LampExposure = 0.3f,
+				// Two searchlights more than the camp has
+			}, more: "all" ),
 		};
 
 		const string Common = "/Assets/tpp/pack/location/gntn/pack_common/gntn_common.fpkd", Block = "/Assets/tpp/level/location/gntn/block_common/";
@@ -106,24 +141,27 @@ namespace FoxEngine.Formats
 		static (string, string) Mission( string mission, string area, string set )
 			=> ($"/Assets/tpp/pack/mission/extra/{mission}/{area}.fpkd", $"/Assets/tpp/level/mission/extra/{mission}/{mission}_{set}.fox2");
 
-		static MapEntry CampOmega( string id, string title, string mission, string area, string routes, string routeSet, MapLighting lighting ) => new MapEntry
+		/// <param name="mission">Whose people, vehicles and drums stand there.</param>
+		/// <param name="more">More of the mission's files that place things, by the end of their names.</param>
+		/// <param name="hour">Whose sounds and effects it has; the same mission's when left out.</param>
+		static MapEntry CampOmega( string id, string title, string mission, string area, string routes, string routeSet, MapLighting lighting, string hour = null, string hourArea = null, bool rainy = false, params string[] more ) => new MapEntry
 		{
 			Id = id, Title = title, Location = "gntn", GroundFolder = "/Assets/tpp/common_source/fmtr/terrain/guantanamo",
 			Packages = new[] { "/Assets/tpp/pack/location/gntn/gntn.fpkd", "/Assets/tpp/pack/location/gntn/pack_common/gntn_common.fpkd" },
 			// Where the oil drums, the vehicles and the soldiers stand, and which routes these walk, is each mission's own affair
-			MissionSets = Array.ConvertAll( new[]
+			MissionSets = Array.ConvertAll( Array.ConvertAll( more, set => $"/Assets/tpp/level/mission/extra/{mission}/{mission}_{set}.fox2" ).Concat( new[]
 			{
 				"/Assets/tpp/level/location/gntn/block_mission/gntn_common_drum.fox2",
 				$"/Assets/tpp/level/mission/extra/{mission}/{mission}_area01_enemy.fox2",
 				$"/Assets/tpp/level/mission/extra/{mission}/{routes}.fox2",
 				$"/Assets/tpp/level/mission/extra/{mission}/{mission}_vehicle_locator_gntn.fox2",
-			}, file => ($"/Assets/tpp/pack/mission/extra/{mission}/{area}.fpkd", file) ),
-			SoundSets = new[] { (Common, $"{Block}gntn_common_sound_se.fox2"), Mission( mission, area, "sound_se" ) },
-			EffectSets = lighting.Night
+			} ).ToArray(), file => ($"/Assets/tpp/pack/mission/extra/{mission}/{area}.fpkd", file) ),
+			SoundSets = new[] { (Common, $"{Block}gntn_common_sound_se.fox2"), Mission( hour ?? mission, hourArea ?? area, "sound_se" ) },
+			EffectSets = rainy
 				// The storm's lightning is with its sky
 				? new[] { (Common, $"{Block}gntn_common_effect.fox2"), Mission( mission, area, "effect" ), ($"/Assets/tpp/pack/mission/extra/{mission}/{area}.fpkd", $"{Block}gntn_nightRain_sky.fox2") }
-				: new[] { (Common, $"{Block}gntn_common_effect.fox2"), Mission( mission, area, "effect" ) },
-			Rainy = lighting.Night,
+				: new[] { (Common, $"{Block}gntn_common_effect.fox2"), Mission( hour ?? mission, hourArea ?? area, "effect" ) },
+			Rainy = rainy,
 			SoundGrid = "/Assets/tpp/sound/ambient/gntn/gntn.adm",
 			Routes = $"/tpp/convert/pack/mission/extra/{mission}/#steam/{area}.frt", RouteSet = routeSet,
 			// The first checkpoint of Ground Zeroes' main mission, on the cliffs
@@ -167,6 +205,8 @@ namespace FoxEngine.Formats
 			{
 				if ( !packages.TryGet( package, path, out var file ) )
 				{
+					// Two missions have no drums
+					if ( path.EndsWith( "_drum.fox2", StringComparison.Ordinal ) ) continue;
 					placements.Problems.Add( $"{path} isn't in {package}" );
 					continue;
 				}
@@ -194,8 +234,11 @@ namespace FoxEngine.Formats
 			if ( map.Routes == null ) return;
 			try
 			{
-				if ( !placements.RouteSets.TryGetValue( map.RouteSet, out var set ) ) placements.Problems.Add( $"no list of routes {map.RouteSet}" );
-				else if ( !packages.TryGet( map.Routes, out var file ) ) placements.Problems.Add( $"{map.Routes} not found" );
+				var set = new List<string>();
+				foreach ( var name in map.RouteSet.Split( ',' ) )
+					if ( placements.RouteSets.TryGetValue( name, out var some ) ) set.AddRange( some );
+					else placements.Problems.Add( $"no list of routes {name}" );
+				if ( !packages.TryGet( map.Routes, out var file ) ) placements.Problems.Add( $"{map.Routes} not found" );
 				else MapRouting.Assign( placements.Soldiers, set, RouteFile.Read( packages.ReadMemory( file ).Span ) );
 			}
 			catch ( InvalidDataException e )

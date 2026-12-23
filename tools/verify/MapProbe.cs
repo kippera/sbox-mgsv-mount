@@ -159,6 +159,7 @@ static class MapProbe
 
 		CheckFixtures( packages, placements, textures, loaded, Expect );
 		CheckDoors( placements, loaded, Expect );
+		if ( Env( "MAP_ROUTES" ) != null ) TryRoutes( packages, strings, map, placements );
 		CheckDoorSounds( placements, Expect );
 		CheckSoldiers( placements, loaded, MapCatalog.ReadTerrain( placements, packages ), Expect );
 		CheckVehicles( placements, loaded, MapCatalog.ReadTerrain( placements, packages ), Expect );
@@ -197,6 +198,9 @@ static class MapProbe
 			for ( int i = from * size * 4; i < to * size * 4; i++ ) if ( i % 4 != 3 ) sum += faces[face * size * size * 4 + i];
 			return sum / ((to - from) * size * 3);
 		}
+		var linear = Vector3.Zero;
+		for ( int i = 0; i < 6 * size * size * 4; i += 4 ) linear += new Vector3( MathF.Pow( faces[i] / 255f, 2.2f ), MathF.Pow( faces[i + 1] / 255f, 2.2f ), MathF.Pow( faces[i + 2] / 255f, 2.2f ) ) / (6 * size * size);
+		Console.WriteLine( $"     sky, linear mean: {linear:0.000}; as bright as the light from all round at {map.Lighting.Ambient / linear:0.000}, tint {map.Lighting.SkyTint:0.000}" );
 		Console.WriteLine( $"{( wrong == 0 ? "ok  " : "FAIL" )} {game}: map {map.Id}: sky {size} px, {wrong} directions wrong; mean brightness +X {Mean( 0, 0, size ):0} -X {Mean( 1, 0, size ):0} +Y {Mean( 2, 0, size ):0} -Y {Mean( 3, 0, size ):0} up {Mean( 4, 0, size ):0} down {Mean( 5, 0, size ):0}" );
 		return wrong == 0 ? 0 : 1;
 	}
@@ -799,6 +803,22 @@ static class MapProbe
 		return true;
 	}
 
+	/// <summary>MAP_ROUTES: which of a mission's lists of routes suits its soldiers best.</summary>
+	static void TryRoutes( PackageIndex packages, FoxDataNames strings, MapEntry map, MapPlacements placements )
+	{
+		var routes = RouteFile.Read( packages.ReadMemory( packages.TryGet( map.Routes, out var file ) ? file : null ).Span );
+		if ( !packages.TryGetPackage( map.MissionSets[0].Package, out var package ) ) return;
+		foreach ( var one in package.Files.Where( f => f.Extension == "fox2" ) )
+			foreach ( var set in FoxDataSet.Read( packages.ReadMemory( one ).Span, strings ).OfClass( "TppRouteSet" ) )
+			{
+				var soldiers = placements.Soldiers.Select( s => new MapSoldier { Name = s.Name, Position = s.Position, Yaw = s.Yaw } ).ToList();
+				var ids = set.GetStrings( "routeIds" );
+				MapRouting.Assign( soldiers, ids, routes );
+				var on = soldiers.Where( s => s.Route != null ).ToList();
+				Console.WriteLine( $"     routes {map.Id} {Path.GetFileName( one.Path )} {set.Name}: {on.Count} of {soldiers.Count} on {ids.Count} routes, {on.Select( s => Vector3.Distance( s.Route[s.Start].Position, s.Position ) / FmdlCoordinates.Scale ).DefaultIfEmpty( 0 ).Average():0.0} m off; not {string.Join( " ", soldiers.Where( s => s.Route == null ).Select( s => s.Name ).Take( 30 ) )}" );
+			}
+	}
+
 	/// <summary>Soldiers: each on his route, every point of it above something to stand on, and what he walks through on the way.</summary>
 	static void CheckSoldiers( MapPlacements placements, Dictionary<string, Loaded> loaded, TerrainMesh ground, Action<bool, string> expect )
 	{
@@ -828,7 +848,7 @@ static class MapProbe
 			Console.WriteLine( $"     soldier {soldier.Name} {soldier.Weapon}: {start}" );
 		}
 		int on = placements.Soldiers.Count( s => s.Route != null );
-		expect( placements.Soldiers.Count > 0 && on * 10 >= placements.Soldiers.Count * 9 && floating * 50 < points, $"{placements.Soldiers.Count} soldiers, {on} on a route; {points} points, {floating} without a floor; {blocked} of {legs} legs not straight ahead; through the doors {string.Join( ", ", used )}" );
+		expect( placements.Soldiers.Count > 0 && on * 10 >= placements.Soldiers.Count * 8 && floating * 50 < points, $"{placements.Soldiers.Count} soldiers, {on} on a route; {points} points, {floating} without a floor; {blocked} of {legs} legs not straight ahead; through the doors {string.Join( ", ", used )}" );
 	}
 
 	/// <summary>The mission's vehicles stand on something, and its guns are fixtures too.</summary>

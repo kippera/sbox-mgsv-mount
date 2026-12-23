@@ -331,9 +331,10 @@ namespace FoxEngine.Formats
 			if ( !loose && !IsVisible( entity ) ) return;
 			var files = settings.GetEntity( "fileResources" )?.Get( "resources" );
 			string File( string key ) => files?.Get( key ) is FoxDataString { Text: { Length: > 0 } text } ? text : null;
-			if ( (File( "parts" ) ?? File( "lodparts" ) ?? settings.GetString( "partsName" )) is not { } parts )
+			if ( (File( "parts" ) ?? File( "lodparts" ) ?? settings.GetString( "partsName" )) is not { Length: > 0 } parts )
 			{
-				Unnamed++;
+				// One mission's painted marks are a model and nothing else; anything else without a name is counted there
+				Place( File( "model" ), null, World( entity ), entity, distant: false );
 				return;
 			}
 
@@ -518,6 +519,16 @@ namespace FoxEngine.Formats
 				for ( int i = 0; i < fixture.Lights.Count; i++ ) sharers[fixture.Lights[i]] = (sharers.TryGetValue( fixture.Lights[i], out float sum ) ? sum : 0) + fixture.LightShares[i];
 			foreach ( var fixture in Fixtures )
 				for ( int i = 0; i < fixture.Lights.Count; i++ ) fixture.LightShares[i] /= sharers[fixture.Lights[i]];
+
+			// A mission's searchlight can stand where the camp has one already, to shine differently: the mission's stays
+			for ( int i = 0; i < Fixtures.Count; i++ )
+				if ( Fixtures[i].Searchlight != null )
+					for ( int later = i + 1; later < Fixtures.Count; later++ )
+						if ( Fixtures[later].Searchlight != null && Vector3.Distance( Fixtures[i].Position, Fixtures[later].Position ) < 0.5f * FmdlCoordinates.Scale )
+						{
+							Fixtures.RemoveAt( i-- );
+							break;
+						}
 
 			// The switch of a gate isn't linked to it, only named after it
 			foreach ( var fixture in Fixtures )

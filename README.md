@@ -121,7 +121,7 @@ What the features above are built on:
 | `.lba` | Places of one kind of thing | ❌ | ❔ | Camp Omega's barricades and agaves (`LocatorFile`). |
 | `.ftdp` | Roads | ❌ | ❔ | Camp Omega's 80 (`MapRoad`). |
 | `.adm` | Ground's sounds | ❌ | ❔ | A grid of which ground sounds how (`MapAmbience`). |
-| `.grxla` | Light list | ❌ | ❔ | Camp Omega's point and spot lights (`LightArrayFile`), used by the night map. |
+| `.grxla` | Light list | ❌ | ❔ | Camp Omega's point and spot lights (`LightArrayFile`), used by the maps with lamps on. |
 | `.frt` | Soldiers' routes | ❌ | ❔ | Camp Omega's: points, stops, how long and which way he faces, where he runs (`RouteFile`). Ground Zeroes' layout only; and the searchlights he works; what else he does at a stop is left out. |
 | `.fdes` | Pieces a thing falls into | ❌ | ❔ | The wooden guard tower's 41 pieces and where each sits (`FragmentFile`). |
 | `.veh` / `.vdp` | Vehicle setup | ❔ | ❌ | TPP: the 10 vehicle bodies' `.veh` (wheels, suspension, grip, drive split, torque curve) and `.ph` (mass, centre of mass, body boxes) are read (`VehicleCatalog`, probe `VEHICLES=1`); `.vdp` is not. |
@@ -927,6 +927,12 @@ the power switch, the vehicles, the guns, the searchlights, the background sound
   rain. The lamps burn, and the level's own light list (`LightArrayFile`, 346 lights, 130 of them with shadows) lights the
   camp. How a lumen compares to s&box's units is a guess: `mgsv_map_lamps 2` doubles the lamps while you play, 0 turns
   their light off. The afternoon's cloud picture stands in for the game's moving night cloud.
+- **The other missions' hours**, each with that mission's people, vehicles, sounds and effects:
+  **Dawn** (`camp_omega_dawn`, 05:31, lamps on, no sun yet), **Morning** (`camp_omega_morning`, 07:10, clear),
+  **Dusk** (`camp_omega_dusk`, 18:00) and **Dry Night** (`camp_omega_night_dry`, midnight under cloud, 16 soldiers, two more
+  searchlights and a helicopter to blow up). The colours come from the game's light tables; how bright each one is was picked by hand.
+  The dawn mission sends its people by script, so the midnight's guards and vehicles stand in. The mission scripts can't
+  be read, so which routes the soldiers of the others start on was picked by who stands nearest to what.
 - **Things** (`MapCatalog`, `MapPlacements`, `MapModel`): 7,590 of 337 models, placed by the level's DataSets. Copies that
   share a material are one `AggregateRenderer` (`MapWorld`); see-through ones are objects of their own. By day the
   lamps are off but for the few that always burn. Everything is drawn at full detail.
@@ -1005,7 +1011,7 @@ the power switch, the vehicles, the guns, the searchlights, the background sound
   spawned by the host. `mgsv_map_props 0` keeps them away or removes them, 1 puts them all back (saved).
 - **Invisible walls** (`MgsvMapWalls`): the game's own round the land it is played on. They stop people and vehicles, not shots.
   `mgsv_map_walls 0` takes them away (saved; the host's counts).
-- **Missing so far:** six cable boxes, ladders to climb, and the other missions' hours.
+- **Missing so far:** six cable boxes, and ladders to climb.
 
 ### Metal Gear Survive
 
@@ -1598,7 +1604,8 @@ backup exists, so mods don't leak into the mount. See `docs/STAGE0_RESEARCH.md`.
    - its vehicles, anti-aircraft guns and searchlights (built);
    - its background sound, effects and rain (built);
    - its plants, decals, roads, loose things and invisible walls (built);
-   - its other hours, then the short Mother Base scene (`ombs`).
+   - its other hours (built);
+   - the short Mother Base scene (`ombs`).
 5. Weapons (see `docs/STAGE5_WEAPONS_RESEARCH.md`):
    - 5a: assembled weapon models with points and paints (built);
    - 5b: soldiers hold their real gun, with its muzzle flash and the game's gunshots (built);
