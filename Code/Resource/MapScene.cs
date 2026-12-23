@@ -63,6 +63,7 @@ internal sealed class MapScene( MapEntry map ) : SceneLoader<FoxMount>
 		root.Scene.NavMesh.CustomBounds = true;
 		root.Scene.NavMesh.Bounds = new BBox( land.Mins.WithZ( low - 40 ), land.Maxs.WithZ( land.Maxs.z + 1200 ) );
 		if ( world.Soldiers.Count > 0 ) environment.GameObject.AddComponent<MgsvMapSoldiers>().Set( Host.Ident, root.Scene.NavMesh.Bounds, map.Lighting.Night, map.Rainy, world.Soldiers );
+		if ( world.Animals.Count > 0 ) environment.GameObject.AddComponent<MgsvMapAnimals>().Set( Host.Ident, root.Scene.NavMesh.Bounds, world.Animals );
 
 		if ( map.SoundSets.Length > 0 ) environment.GameObject.AddComponent<MgsvMapAmbience>().Rainy = map.Rainy;
 		if ( map.EffectSets.Length > 0 || map.Base is not null ) environment.GameObject.AddComponent<MgsvMapEffects>();
@@ -95,7 +96,8 @@ internal sealed class MapScene( MapEntry map ) : SceneLoader<FoxMount>
 		stream.Mount = Host.Ident;
 		stream.Map = map.Id;
 		stream.Start = AddStart( root, start );
-		if ( open.Soldiers.Count + open.Parked.Count > 0 )
+		if ( open.Animals.Count > 0 ) environment.GameObject.AddComponent<MgsvMapAnimals>().Mount = Host.Ident;
+		if ( open.Soldiers.Count + open.Parked.Count + open.Animals.Count > 0 )
 		{
 			var garrison = environment.GameObject.AddComponent<MgsvMapGarrison>();
 			garrison.Body = map.Location == "afgh" ? "svs0" : "pfs0";

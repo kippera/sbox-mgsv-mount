@@ -45,6 +45,7 @@ public sealed partial class MgsvAnimal
 	{
 		switch ( flight )
 		{
+			case FlightPhase.Perched when Aloft: Soar(); return;
 			case FlightPhase.Perched:
 				State = AnimalState.Calm;
 				Airborne = false;
@@ -83,12 +84,27 @@ public sealed partial class MgsvAnimal
 		WorldPosition = Ground( next ) ?? next;
 	}
 
+	/// <summary>In the air from the start, somewhere on its circle.</summary>
+	void Soar()
+	{
+		PickZone();
+		heading = Rotation.FromYaw( Game.Random.Float( 0f, 360f ) ).Forward;
+		WorldPosition = ( zoneCentre + heading * zoneRadius ).WithZ( cruiseHeight );
+		heading = new Vector3( -heading.y, heading.x, 0 );
+		WorldRotation = Rotation.LookAt( heading, Vector3.Up );
+		State = AnimalState.Flying;
+		Airborne = true;
+		flight = FlightPhase.Circling;
+		sincePhase = 0;
+	}
+
 	// Up: the take-off clip, climbing away along it
 
 	void TakeOff( Vector3 from )
 	{
 		ClearRoutine();
-		var away = ( WorldPosition - from ).WithZ( 0 );
+		// Where a level has it fly in a cage or a dome: inwards
+		var away = ( Zone is { } inwards ? inwards - WorldPosition : WorldPosition - from ).WithZ( 0 );
 		heading = away.LengthSquared > 1f ? away.Normal : WorldRotation.Forward.WithZ( 0 ).Normal;
 		// Mostly away, a little off to one side, so a flock scatters
 		heading = Rotation.FromYaw( Game.Random.Float( -35f, 35f ) ) * heading;
@@ -122,10 +138,11 @@ public sealed partial class MgsvAnimal
 	/// <summary>Where it circles: about home, its zone's radius a quarter to a half of the game's, its height about the game's.</summary>
 	void PickZone()
 	{
-		float radius = Profile.RoamRadius * Metre;
-		zoneCentre = Home + Rotation.FromYaw( Game.Random.Float( 0f, 360f ) ).Forward * Game.Random.Float( 0f, 0.15f ) * radius;
-		zoneRadius = Math.Clamp( Game.Random.Float( 0.25f, 0.5f ) * radius, 6f * Metre, 25f * Metre );
+		float radius = RoamRadius * Metre;
+		zoneCentre = ( Zone ?? Home ) + Rotation.FromYaw( Game.Random.Float( 0f, 360f ) ).Forward * Game.Random.Float( 0f, 0.15f ) * radius;
+		zoneRadius = Math.Clamp( Game.Random.Float( 0.25f, 0.5f ) * radius, 6f * Metre, ( Aloft ? 50f : 25f ) * Metre );
 		cruiseHeight = ( Ground( Home ) ?? Home ).z + Profile.FlyHeight * Metre * Game.Random.Float( 0.8f, 1.3f );
+		if ( Zone is { } middle ) cruiseHeight = middle.z + ZoneHeight * Metre * Game.Random.Float( -0.4f, 0.4f );
 	}
 
 	void Circle()
@@ -137,7 +154,7 @@ public sealed partial class MgsvAnimal
 		float angle = MathF.Atan2( off.y, off.x ) + 0.6f;
 		var aim = zoneCentre + new Vector3( MathF.Cos( angle ), MathF.Sin( angle ), 0 ) * zoneRadius;
 		Steer( aim.WithZ( cruiseHeight ), RunSpeed * ( scared ? 1.15f : 1f ) );
-		if ( sinceDisturbed < Profile.FleeTime || sincePhase < 8f ) return;
+		if ( Aloft || sinceDisturbed < Profile.FleeTime || sincePhase < 8f ) return;
 		// Nobody near home: down it comes
 		if ( Nearest( out _ ) is { } who && who.WorldPosition.Distance( Home ) < Profile.Alarm * 2f * Metre ) { sincePhase = 0; return; }
 		flight = FlightPhase.Approaching;

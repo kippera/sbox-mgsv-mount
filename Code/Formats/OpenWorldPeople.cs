@@ -36,6 +36,8 @@ namespace FoxEngine.Formats
 		/// <summary>The jeeps and trucks, parked.</summary>
 		public readonly List<MapVehicle> Parked = new List<MapVehicle>();
 
+		public readonly List<MapAnimals> Animals = new List<MapAnimals>();
+
 		/// <summary>Soldiers without a route left for them, and those that travel by truck, who are left out.</summary>
 		public int Left { get; private set; }
 
@@ -44,6 +46,31 @@ namespace FoxEngine.Formats
 			if ( Map.Mission == null ) return;
 			ReadGarrison( files );
 			ReadParked();
+			ReadAnimals();
+		}
+
+		/// <summary>
+		/// The herds and packs, each in a package of its own that the location's script lists; of several for one place the first
+		/// ("_00") is the ordinary one, the others belong to a story. The free mission has a few birds.
+		/// </summary>
+		void ReadAnimals()
+		{
+			const string Folder = "/Assets/tpp/pack/mission2/animal/";
+			try
+			{
+				var sets = new List<(string Package, string File)> { ($"/Assets/tpp/pack/mission2/free/{Map.Mission}/{Map.Mission}.fpkd", $"/Assets/tpp/level/mission2/free/{Map.Mission}/{Map.Mission}_animal.fox2") };
+				if ( Script( $"/Assets/tpp/pack/location/{Map.Location}/pack_common/{Map.Location}_script.fpkd", $"/Assets/tpp/script/location/{Map.Location}/{Map.Location}_animal.lua" )?.Get( "animalBlockPackList" ) is LuaTable list )
+					foreach ( var package in list.Keys.Select( k => (list.Get( k ) as LuaTable)?.Array.FirstOrDefault() as string ).Where( p => p != null && p.StartsWith( Folder, StringComparison.Ordinal ) && p.EndsWith( "_00.fpk", StringComparison.Ordinal ) ).Distinct() )
+						sets.Add( (package + "d", "/Assets/tpp/level/mission2/animal/" + package.Substring( Folder.Length, package.Length - Folder.Length - 4 ) + ".fox2") );
+				else Problems.Add( "the list of animals wasn't found" );
+				foreach ( var (package, path) in sets )
+					if ( packages.TryGet( package, path, out var file ) ) Animals.AddRange( MapAnimals.Read( FoxDataSet.Read( packages.ReadMemory( file ).Span, names ) ) );
+					else Problems.Add( $"{path} not found" );
+			}
+			catch ( Exception e ) when ( e is InvalidDataException || e is LuaDataException )
+			{
+				Problems.Add( $"the animals of {Map.Location}: {e.Message}" );
+			}
 		}
 
 		void ReadGarrison( FileIndex files )

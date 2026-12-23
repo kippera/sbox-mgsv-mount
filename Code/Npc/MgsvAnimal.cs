@@ -42,6 +42,20 @@ public sealed partial class MgsvAnimal : BaseNpc
 	/// <summary>What it is doing. Synced: the debug overlay and the feet's gait read it.</summary>
 	[Sync( SyncFlags.FromHost )] public AnimalState State { get; set; }
 
+	/// <summary>Which of a level's animals it is (<see cref="MgsvMapAnimals"/>); -1 for any other.</summary>
+	[Sync( SyncFlags.FromHost )] public int MapPlace { get; set; } = -1;
+
+	/// <summary>Host: metres it roams from where it was put, when a level says so; else its profile's.</summary>
+	public float RoamRadius { get => roamRadius ?? Profile.RoamRadius; set => roamRadius = value; }
+	float? roamRadius;
+
+	/// <summary>Host: the middle of where a level has a bird fly, and metres up and down from it; null: over where it was put.</summary>
+	public Vector3? Zone { get; set; }
+	public float ZoneHeight { get; set; }
+
+	/// <summary>Host: a bird that never comes down, high over the land.</summary>
+	public bool Aloft { get; set; }
+
 	AnimalProfile profile;
 
 	/// <summary>Its profile (a goat's when the set has none).</summary>
@@ -149,7 +163,7 @@ public sealed partial class MgsvAnimal : BaseNpc
 			routine.Enqueue( new Step( MotionRoles.Idle, true, Game.Random.Float( 3f, 6f ) ) );
 			return;
 		}
-		PickRoutine( Profile.Kind == AnimalKind.Companion ? 0f : Profile.RoamRadius );
+		PickRoutine( Profile.Kind == AnimalKind.Companion ? 0f : RoamRadius );
 	}
 
 	/// <summary>Queues what it does next: rest, fidget, graze (sniff, for a dog) or walk somewhere within <paramref name="roam"/> metres of home.</summary>

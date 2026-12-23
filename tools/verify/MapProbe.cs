@@ -256,6 +256,15 @@ static class MapProbe
 		CheckSoldiers( placements, loaded, MapCatalog.ReadTerrain( placements, packages ), Whole );
 		CheckVehicles( placements, loaded, MapCatalog.ReadTerrain( placements, packages ), Whole );
 		CheckSearchlights( packages, map, placements, loaded, Whole );
+		CheckAnimals( placements.Animals, current, packages, Expect );
+		foreach ( var herd in placements.Animals )
+			foreach ( var spot in herd.Flies ? herd.Seats.Take( herd.Count ) : new[] { herd.Position } )
+			{
+				var near = Around( placements, loaded, spot, 100 );
+				float floor = float.MaxValue;
+				for ( int t = 0; t < near.Length; t += 3 ) floor = MathF.Min( floor, HitAt( spot + Vector3.UnitZ * 20, -Vector3.UnitZ, near[t], near[t + 1], near[t + 2] ) );
+				Expect( floor < 60, $"{herd.Name}: {herd.Count} {herd.Model} at {spot / FmdlCoordinates.Scale:0.0}, {floor - 20:0} in above what's under it" );
+			}
 		var patches = new List<TerrainPatch>();
 		TerrainPatch surroundings = null;
 		if ( placements.Terrain.Count > 0 ) failures += CheckGround( game, map, packages, placements, textures, loaded, out patches, out surroundings );
@@ -1050,6 +1059,24 @@ static class MapProbe
 	}
 
 	/// <summary>The mission's vehicles stand on something, and its guns are fixtures too.</summary>
+	static HashSet<string> animals;
+
+	/// <summary>That the catalogue has each kind of animal, and that it knows how to act.</summary>
+	internal static void CheckAnimals( List<MapAnimals> herds, FileIndex index, PackageIndex packages, Action<bool, string> expect )
+	{
+		if ( herds.Count == 0 ) return;
+		if ( animals == null )
+		{
+			var variations = new FormVariationLibrary( index, packages );
+			variations.EnsureLoaded();
+			var content = FoxContent.FromName( "tpp" );
+			var dressing = new TableDressing( index, packages, variations, new TextureLibrary( index, packages ), SoldierTables.Read( index, new List<string>(), content ), content );
+			animals = CharacterCatalog.Build( index, packages, null, dressing, content ).Recipes.Where( r => r.Group == "Animals" && AnimalProfiles.Find( MotionCatalog.SetFor( r, FoxGame.Tpp )?.Name ) != null ).Select( r => r.Id.Substring( r.Id.LastIndexOf( '/' ) + 1 ) ).ToHashSet();
+		}
+		var missing = herds.Select( h => h.Model ).Distinct().Where( m => !animals.Contains( m ) ).ToList();
+		expect( missing.Count == 0, $"{herds.Sum( h => h.Count )} animals of {herds.Select( h => h.Model ).Distinct().Count()} models; not in the catalogue: {( missing.Count == 0 ? "none" : string.Join( ", ", missing ) )}" );
+	}
+
 	static void CheckVehicles( MapPlacements placements, Dictionary<string, Loaded> loaded, TerrainMesh ground, Action<bool, string> expect )
 	{
 		int floating = 0;

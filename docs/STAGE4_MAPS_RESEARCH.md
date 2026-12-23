@@ -269,6 +269,10 @@ Worked out on the Cyprus hospital (`/Assets/tpp/level/location/cypr`, packages i
 - **Which soldiers:** `subTypeOfCpTable` in the loose `/Assets/tpp/script/lib/TppEnemy.lua`: SOVIET_A, SOVIET_B, PF_A, PF_B, PF_C to places. **[?]** That the letter is
   the one ending the models' names.
 - **Vehicles:** `veh_lv_*` and `veh_trc_*` locators in `<mission>_item.fox2`.
+- **Animals:** `<loc>_animal.lua` lists a package for each area under `/Assets/tpp/pack/mission2/animal/`; the one ending "_00" is the ordinary one, the others belong to
+  a story. In its `.fox2` a GameObject has a kind's `partsFile`, GameObjectLocators with the same `typeName` and `groupId` where some live, with `count` and `radius` (birds
+  also `height`, `perchPoints`, `grounds`, all in world space). Its `.frt` has day and night routes (`rt_anml_goat_00`, `_n00`; unused here). `f30010_animal.fox2` has five
+  pairs of ravens 40 to 139 m up; Africa's are at zero, for a script to move by a table not found. The Conservation Platform's are in `f30150_animal.fox2`.
 - **Sound:** every square has an `.adm` of its own (17 x 17, 8 m) in `/Assets/tpp/sound/ambient/<loc>/`; sources and areas are in the blocks' `*_sound_se.fox2`.
   Wwise parameters: 0x8cf37f5c ambient_volume, 0x3379a74d wind_direction, 0xb4be8609 a clock without a known name (birds at 1, insects from 2.5, crickets at 0 and 4).
   Afghanistan's wind is silent below a strength of about 20.

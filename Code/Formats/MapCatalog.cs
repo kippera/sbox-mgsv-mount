@@ -282,7 +282,7 @@ namespace FoxEngine.Formats
 			};
 		}
 
-		/// <summary>What the visit to the animals adds: the signs of what lives where.</summary>
+		/// <summary>What the visit to the animals adds: them, and the signs of what lives where.</summary>
 		const string Zoo = "/Assets/tpp/pack/mission2/free/f30150/f30150.fpkd";
 
 		/// <summary>Mother Base with one group of its platforms whole, on a clear day; one starts on a helipad (x, z). Picked by hand: which layout, the hour and its colours.</summary>
@@ -292,7 +292,7 @@ namespace FoxEngine.Formats
 			return new MapEntry
 			{
 				Id = $"mother_base_{id}", Title = $"Mother Base ({title})", Location = "mtbs", Base = (layout, cluster), Packages = MotherBase.Packages( layout, cluster ),
-				MissionSets = layout == MotherBase.Animals ? new[] { (Pack, Block + "see.fox2"), (Zoo, "/Assets/tpp/level/mission2/free/f30150/f30150_asset.fox2") } : new[] { (Pack, Block + "see.fox2") }, Start = new System.Numerics.Vector3( x, 0.3f, z ), StartYaw = yaw, SoundSets = new[] { (Pack, Block + "sound_se.fox2") },
+				MissionSets = layout == MotherBase.Animals ? new[] { (Pack, Block + "see.fox2"), (Zoo, "/Assets/tpp/level/mission2/free/f30150/f30150_asset.fox2"), (Zoo, "/Assets/tpp/level/mission2/free/f30150/f30150_animal.fox2") } : new[] { (Pack, Block + "see.fox2") }, Start = new System.Numerics.Vector3( x, 0.3f, z ), StartYaw = yaw, SoundSets = new[] { (Pack, Block + "sound_se.fox2") },
 				Lighting = night ? ClearNight( 3000 ) : new MapLighting
 				{
 					SunPitch = 48, SunYaw = 125, Sun = new System.Numerics.Vector3( 3.1f, 2.9f, 2.5f ), Ambient = new System.Numerics.Vector3( 0.42f, 0.52f, 0.68f ),

@@ -107,6 +107,7 @@ namespace FoxEngine.Formats
 
 		/// <summary>The soldiers a mission starts with, and its lists of routes in use by name (<see cref="MapRouting"/>).</summary>
 		public readonly List<MapSoldier> Soldiers = new List<MapSoldier>();
+		public readonly List<MapAnimals> Animals = new List<MapAnimals>();
 		public readonly Dictionary<string, List<string>> RouteSets = new Dictionary<string, List<string>>();
 
 		/// <summary>The vehicles and manned guns the mission starts with. A gun is among <see cref="Fixtures"/> too.</summary>
@@ -209,6 +210,7 @@ namespace FoxEngine.Formats
 		public void Add( string path, FoxDataSet set, bool withLights = true )
 		{
 			bool distant = path.IndexOf( "distant_view", StringComparison.OrdinalIgnoreCase ) >= 0;
+			Animals.AddRange( MapAnimals.Read( set ) );
 			foreach ( var entity in set.OfClass( "GeoxTextureMaterialRegister" ) )
 				if ( entity.GetValue<FoxDataEntityLink>( "materialLink" )?.NameInArchive?.Text is { } link && entity.GetString( "collisionMaterialName" ) is { } surface ) groundSurfaces[link] = surface;
 			foreach ( var entity in set.OfClass( "DataIdentifier" ) )

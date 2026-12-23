@@ -113,6 +113,7 @@ internal sealed partial class MapWorld( FoxMount host, MapEntry map, string path
 
 	/// <summary>The soldiers of the level's mission.</summary>
 	public List<MapSoldier> Soldiers { get; private set; } = new();
+	public List<MapAnimals> Animals { get; private set; } = new();
 
 	/// <summary>The vehicles and guns of the level's mission, a gun with its fixture's number, a vehicle with -1.</summary>
 	public List<(MapVehicle Vehicle, int Fixture)> Vehicles { get; private set; } = new();
@@ -138,6 +139,7 @@ internal sealed partial class MapWorld( FoxMount host, MapEntry map, string path
 		SeaLevel = placements.SeaLevel;
 		Lights = placements.Lights;
 		Soldiers = placements.Soldiers;
+		Animals = placements.Animals;
 		Loose = placements.Loose;
 		Vehicles = placements.Vehicles.Select( v => (v, v.Fixture is null ? -1 : placements.Fixtures.IndexOf( v.Fixture )) ).ToList();
 

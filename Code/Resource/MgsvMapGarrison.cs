@@ -74,7 +74,7 @@ public sealed class MgsvMapGarrison : Component
 	static Vector3 At( System.Numerics.Vector3 v ) => new( v.X, v.Y, v.Z );
 
 	/// <summary>Metres from a place to the nearest player.</summary>
-	static float Away( Vector3 place, List<Vector3> players )
+	internal static float Away( Vector3 place, List<Vector3> players )
 	{
 		float best = float.MaxValue;
 		foreach ( var player in players ) best = MathF.Min( best, ( player - place ).WithZ( 0 ).LengthSquared );
@@ -117,11 +117,15 @@ public sealed class MgsvMapGarrison : Component
 
 		grounds = new();
 		const float side = OpenWorld.Unit * OpenWorld.Cell * Metre;
-		var known = new HashSet<(int, int)>();
-		foreach ( var camp in world.Camps )
+		var rooms = world.Camps.Select( c => (Min: At( c.Min ) - Room * Metre, Max: At( c.Max ) + Room * Metre) ).ToList();
+		// Animals run off further than they roam, up and down the hills
+		foreach ( var herd in world.Animals.Where( a => !a.Flies ) )
 		{
-			var min = At( camp.Min ) - Room * Metre;
-			var max = At( camp.Max ) + Room * Metre;
+			var room = new Vector3( herd.Radius + Room, herd.Radius + Room, 30 ) * Metre;
+			rooms.Add( (At( herd.Position ) - room, At( herd.Position ) + room) );
+		}
+		foreach ( var (min, max) in rooms )
+		{
 			for ( int x = (int)MathF.Floor( min.x / side ); x <= (int)MathF.Floor( max.x / side ); x++ )
 				for ( int y = (int)MathF.Floor( min.y / side ); y <= (int)MathF.Floor( max.y / side ); y++ )
 				{
@@ -156,7 +160,12 @@ public sealed class MgsvMapGarrison : Component
 			var (middle, box) = grounds[i];
 			bool there = stream.IsThere( middle, box.Size.WithZ( 0 ).Length / 2 / Metre );
 			if ( there && paths.Add( i ) ) mesh.RequestTilesGeneration( box );
-			else if ( !there && paths.Remove( i ) ) mesh.UnloadTiles( box );
+			else if ( !there && paths.Remove( i ) )
+			{
+				mesh.UnloadTiles( box );
+				// Those that shared some of it are made again
+				paths.RemoveWhere( other => grounds[other].Box.Overlaps( box ) );
+			}
 		}
 	}
 

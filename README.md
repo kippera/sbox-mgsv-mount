@@ -920,7 +920,7 @@ Stage 4, started 2026-12-22. First seen in s&box that day with one ground tile o
 heaped at the map's middle (positions read as zero, see the research notes); fixed since. Then with things breaking without
 effects, the gate silent until it had shut and no soldiers. Since then seen working there: the soldiers appear, the lamps are on
 at night, locks can be picked and soldiers open doors. Checked offline only: effects and pieces of what breaks, the gate's sound,
-the power switch, the vehicles, the guns, the searchlights, the background sound, the placed effects, the rain, the wet surfaces, the lightning, the other hours, both Mother Bases, the Cyprus hospital, and Afghanistan and Africa with their streaming, soldiers, vehicles, sounds, effects and water. See `docs/STAGE4_MAPS_RESEARCH.md`.
+the power switch, the vehicles, the guns, the searchlights, the background sound, the placed effects, the rain, the wet surfaces, the lightning, the other hours, both Mother Bases, the Cyprus hospital, and Afghanistan and Africa with their streaming, soldiers, vehicles, sounds, effects, water and animals. See `docs/STAGE4_MAPS_RESEARCH.md`.
 
 - **Camp Omega** (`mount://mgsvgz/maps/camp_omega.scene`) is on the maps page under Ground Zeroes: the whole camp at once,
   at two in the afternoon under cloud. You start on the cliffs where the main mission does.
@@ -952,7 +952,7 @@ the power switch, the vehicles, the guns, the searchlights, the background sound
   over 150 m off without their light. Lamps, alarms, cameras, gas bottles and guns break; six to eight M276 guns a group
   can be manned, the other emplacements only stand there. Nobody is there yet (the game brings staff by script) and no door opens.
   Which layout, the hour, the colours and the painted sky were picked by hand. Two more of the kind: `mother_base_quarantine`, the
-  Quarantine Platform from outside, and `mother_base_animals`, the Animal Conservation Platform with its cages, trees and signs, but without the animals yet.
+  Quarantine Platform from outside, and `mother_base_animals`, the Animal Conservation Platform with its cages, trees, signs and 42 animals.
 - **Quarantine Facility** (`mount://mgsvtpp/maps/quarantine_facility.scene`): the hospital inside the Quarantine Platform, which the game keeps apart: five floors
   as they are before the outbreak, 24 doors, 77 lamps. Nobody is there; the blood, fire and water its mission turns on are left out. Which doors are locked is
   guessed from a number in the files.
@@ -968,7 +968,11 @@ the power switch, the vehicles, the guns, the searchlights, the background sound
   They and the parked jeeps and trucks (19 and 21) come when a player is near and go again behind them; the dead stay away until everyone has left, a vehicle is
   found where it was left. Of the guns only the twin anti-aircraft gun can be manned. `mgsv_map_soldiers` and `mgsv_map_vehicles` work here too. Background sound and
   placed effects as on the other levels. Puddles and swamps (`Assets/shaders/fox_water.shader`; 14 and 153 pieces) fade out where they are shallow; you wade
-  through them, and how they ripple is made up. Left out: patrols that drive between places, soldiers who only come with a side mission, animals, night routes.
+  through them, and how they ripple is made up. Left out: patrols that drive between places, soldiers who only come with a side mission, night routes.
+- **Animals** (`MapAnimals`, `MgsvMapAnimals`): the game's herds, packs and flocks where it has them, 116 animals in Afghanistan (goats, donkeys, wolves, two bears, ravens
+  high up), 131 in Africa (goats, zebras, donkeys, okapi, jackals, wild dogs) and 42 on the Animal Conservation Platform, as the NPCs under "Animals", roaming as far as the
+  game says. In the open worlds they come within 250 m and go again behind you. `mgsv_map_animals 0` keeps them away or removes them, 1 brings them back (saved; the
+  host's counts). Left out: the game's routes for the herds, rats and birds at the bases, the puppy, coats other than each model's first.
 - **Things** (`MapCatalog`, `MapPlacements`, `MapModel`): 7,590 of 337 models, placed by the level's DataSets. Copies that
   share a material are one `AggregateRenderer` (`MapWorld`); see-through ones are objects of their own. By day the
   lamps are off but for the few that always burn. Everything is drawn at full detail.
@@ -1643,8 +1647,8 @@ backup exists, so mods don't leak into the mount. See `docs/STAGE0_RESEARCH.md`.
    - its other hours (built);
    - the Mother Base scene (`ombs`, built);
    - The Phantom Pain's Cyprus hospital (built) and Mother Base by groups of platforms (built, without staff);
-   - its Quarantine Platform and Facility and the Animal Conservation Platform (built, without animals);
-   - Afghanistan and Africa with streaming (built: land, things, plants, doors, breakables, soldiers, parked vehicles, sound, effects, water; without driving patrols and animals).
+   - its Quarantine Platform and Facility and the Animal Conservation Platform (built);
+   - Afghanistan and Africa with streaming (built: land, things, plants, doors, breakables, soldiers, parked vehicles, sound, effects, water, animals; without driving patrols).
 5. Weapons (see `docs/STAGE5_WEAPONS_RESEARCH.md`):
    - 5a: assembled weapon models with points and paints (built);
    - 5b: soldiers hold their real gun, with its muzzle flash and the game's gunshots (built);

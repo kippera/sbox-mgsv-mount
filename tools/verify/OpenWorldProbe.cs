@@ -140,6 +140,11 @@ static class OpenWorldProbe
 		var parked = world.Parked.Select( v => v.Position.Z / FmdlCoordinates.Scale - ( world.Ground.HeightAt( v.Position.Y / FmdlCoordinates.Scale, v.Position.X / FmdlCoordinates.Scale ) ?? 0 ) ).ToList();
 		Expect( parked.Count > 0 && parked.All( h => h > -1 && h < 3 ), $"{parked.Count} vehicles parked, {parked.Min():f1} to {parked.Max():f1} m over the ground" );
 
+		var herds = world.Animals;
+		float Over( Vector3 p ) => p.Z / FmdlCoordinates.Scale - ( world.Ground.HeightAt( p.Y / FmdlCoordinates.Scale, p.X / FmdlCoordinates.Scale ) ?? 0 );
+		Expect( herds.Count > 20 && herds.All( h => h.Flies ? Over( h.Position ) > h.Height : Over( h.Position ) > -4 ) && herds.Count( h => !h.Flies && Over( h.Position ) > 4 ) * 10 < herds.Count, $"{herds.Sum( h => h.Count )} animals in {herds.Count} herds: {string.Join( ", ", herds.GroupBy( h => $"{h.Type} {h.Model}" ).Select( g => $"{g.Sum( h => h.Count )} {g.Key} over the ground {g.Min( h => Over( h.Position ) ):f1} to {g.Max( h => Over( h.Position ) ):f1} m, roaming {g.Min( h => h.Radius )} to {g.Max( h => h.Radius )}" ) )}" );
+		MapProbe.CheckAnimals( herds, files, packages, Expect );
+
 		// What is built of it: the ground's pieces, grass apart from the rest, the pictures from above
 		timer.Restart();
 		int wrong = 0, patches = 0, pictures = 0;
