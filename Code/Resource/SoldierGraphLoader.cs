@@ -350,7 +350,9 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 			} );
 		}
 
-		// Head: turned toward what he watches by a look-at chain (head, then neck), measured from the waist
+		// Head: turned toward what he watches by a look-at chain (head, then neck), measured from his facing (model
+		// space, no reference bone). Not from the waist: the game's clips twist it, about 30 degrees in the rifle
+		// stances (POSE_HEADING: Snake's idle -32, the soldiers' ready idle -27), so the head looked that far off to one side
 		int head = HeadBones.Select( b => BoneIndex( geometry, b ) ).FirstOrDefault( i => i > 0, -1 );
 		if ( head > 0 )
 		{
@@ -358,7 +360,7 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 			if ( BoneIndex( geometry, NeckBone ) > 0 ) chain.Add( new( NeckBone, 0.5f ) );
 			output = builder.LookAt( output, lookPitch, lookYaw, new()
 			{
-				ReferenceBone = geometry.Bones[0].Name, Bones = chain, Weight = look, YawLimit = 75, PitchLimit = 45,
+				Bones = chain, Weight = look, YawLimit = 75, PitchLimit = 45,
 			} );
 		}
 		// One-shots (the start at a noise, reload, radio, grenade throws, hand signals): one state per role the model
