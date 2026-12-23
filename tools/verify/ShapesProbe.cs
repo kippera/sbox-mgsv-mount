@@ -81,6 +81,25 @@ static class ShapesProbe
 					if ( shapes.Any( s => Inside( s, bind, batch.Mesh.Positions[v], Margin ) ) ) bindCovered++;
 				}
 			}
+			// A chain's joints through each clip: the first one's front joint is where its breath comes from
+			if ( CharacterChains.Find( recipe.Id ) is { } chain )
+				foreach ( var clip in clips.Where( c => c.FrameCount > 0 ) )
+				{
+					var pose = new CharacterPose( geometry, clip, CharacterPose.RootMotion.InPlace );
+					foreach ( var point in new[] { chain.Front, chain.Back } )
+					{
+						int bone = geometry.Bones.FindIndex( b => b.Name == point.Bone || b.Name == point.HashedBone );
+						if ( bone < 0 ) { Console.WriteLine( $"{game}: shapes: ! {recipe.Id}: no {point.Bone}" ); failures++; continue; }
+						var line = new List<string>();
+						for ( int f = 0; f < pose.FrameCount; f += Math.Max( pose.FrameCount / 4, 1 ) )
+						{
+							var at = pose.Model( f )[bone];
+							var way = Vector3.Transform( point.EngineForward, at.Rotation );
+							line.Add( $"{at.Apply( point.EngineOffset ) / FmdlCoordinates.Scale:0.0} way {way:0.00}" );
+						}
+						Console.WriteLine( $"{game}: shapes:   {clip.Name} {point.Name} m: {string.Join( "; ", line )}" );
+					}
+				}
 			// Every other clip at its middle frame: how well the boxes still follow the body as it moves
 			var others = new List<(float Cover, string Name)>();
 			foreach ( var clip in clips )

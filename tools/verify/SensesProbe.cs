@@ -199,7 +199,7 @@ public static class SensesProbe
 			else if ( attack.Kind == AttackKind.Ram && ( attack.Speed <= 0 || attack.Duration <= 0 || MachineProfiles.Find( set ) == null ) ) problem = "a ram needs a speed, a duration and a machine that drives";
 			else if ( attack.Ranged && ( attack.Rounds <= 0 || attack.Interval <= 0 && attack.Rounds > 1 ) ) problem = "no rounds";
 			else if ( attack.Kind == AttackKind.Missile && ( attack.Speed <= 0 || attack.Radius <= 0 ) ) problem = "a missile with no speed or blast";
-			else if ( attack.Muzzles.Length > 0 && !attack.Ranged && attack.Kind != AttackKind.Beam && attack.Kind != AttackKind.Ram ) problem = "muzzles on an attack that fires nothing";
+			else if ( attack.Muzzles.Length > 0 && !attack.Ranged && attack.Kind is not ( AttackKind.Beam or AttackKind.Ram or AttackKind.Breath ) ) problem = "muzzles on an attack that fires nothing";
 			else if ( attack.Kind == AttackKind.Beam && ( attack.Muzzles.Length == 0 || attack.HitFrames.Length < 2 || attack.HitFrames.Length % 2 != 0 || !Rising( attack.HitFrames ) || attack.Reach <= 0 || attack.Radius <= 0 ) ) problem = "a beam needs a muzzle, start and end frames in pairs, a reach and a width";
 			else if ( attack.Ranged && attack.Role != null && attack.Windup + ( attack.Rounds - 1 ) * attack.Interval > attack.Frames / 60f ) problem = "rounds past the end of its clip";
 			if ( problem == null ) continue;

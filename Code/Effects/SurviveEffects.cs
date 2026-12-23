@@ -27,10 +27,11 @@ public static class SurviveEffects
 	public const string WandererHit = "fx_ssd_chrzomhit04_s0";
 	public const string WandererDissolve = "fx_ssd_chrzomdst01_s0";
 	public const string BomberExplosion = "fx_ssd_expbomzom02_s5";
-	public const string DustBreath = "fx_ssd_chrbossmk05_s4";
-	public const string DustStamp = "fx_ssd_chrbosatk02_s5";
-	public const string GluttonyBite = "fx_ssd_smkchrkijbrt03_m1";
-	public const string GluttonySweep = "fx_ssd_chrkijfotsmk02_m1";
+	// As their .parts files name them: the Lord of Dust's "Breath" and "FootStamp", Gluttony's "BiteAttackSmoke" and "SwingDust"
+	public const string DustBreath = "fx_ssd_smkchrkijbrt03_m1";
+	public const string DustStamp = "fx_ssd_chrkijfotsmk02_m1";
+	public const string GluttonyBite = "fx_ssd_chrbossmk05_s4";
+	public const string GluttonySweep = "fx_ssd_chrbosatk02_s5";
 	public const string GatlingFlash = "fx_ssd_mzfgg01_s0";
 	public const string MissileLaunch = "fx_ssd_mzfmsl01_s1";
 	public const string MissileExplosion = "fx_ssd_expmsl01_s4";

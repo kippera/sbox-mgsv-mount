@@ -168,7 +168,7 @@ namespace FoxEngine.Formats
 
 		/// <summary>
 		/// A burst or missiles: the points they leave from, taken in turn (none: the front of the body, about its eyes;
-		/// a statue: the front of its head part).
+		/// a statue: the front of its head part). A breath: where its effect comes from.
 		/// </summary>
 		public MuzzlePoint[] Muzzles = Array.Empty<MuzzlePoint>();
 
@@ -276,7 +276,7 @@ namespace FoxEngine.Formats
 			{
 				new SurviveAttack { Name = "dust breath", Kind = AttackKind.Breath, Windup = 2f, Duration = 3f,
 					Damage = 12, MinRange = 0, MaxRange = 35, Reach = 35, Arc = 35, Cooldown = 15, Weight = 2,
-					Source = "no clip (Breath effect part at CNP_FRONT)" },
+					Muzzles = new[] { CharacterChains.Find( "kij0_main0_def" ).Value.Front }, Source = "no clip (Breath effect part at CNP_FRONT)" },
 				new SurviveAttack { Name = "stamp", Kind = AttackKind.Shockwave, Windup = 1f,
 					Damage = 25, MinRange = 0, MaxRange = 10, Reach = 10, Arc = 360, Cooldown = 8, Knockback = true,
 					Source = "no clip (FootStamp effect part)" },

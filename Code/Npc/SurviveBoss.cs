@@ -175,9 +175,13 @@ public sealed partial class SurviveBoss : Component
 				else if ( t < a.Windup + a.Duration && nextTick <= 0 )
 				{
 					nextTick = 0.25f;
-					// The Lord of Dust's breath: the game's dust from its mouth for as long as it breathes, every machine
+					// The Lord of Dust's breath: the game's black smoke from its mouth for as long as it breathes, every machine
 					if ( nextHit == 0 && ProfileSet == "ssd_kaiju" )
-						SurviveEffects.Broadcast( SurviveEffects.DustBreath, Eye( head ), Rotation.FromYaw( head.WorldRotation.Yaw() ), a.Duration, head.GameObject );
+					{
+						// 2 m under the joint, as the game's (its parts file)
+						var mouth = Muzzle( head, a, 0, out _ ) + Vector3.Down * 2f * SoldierSettings.Metre;
+						SurviveEffects.Broadcast( SurviveEffects.DustBreath, mouth, BreathWay( head, a, mouth ), a.Duration, head.GameObject );
+					}
 					nextHit = 1;
 					if ( ShowCones || ProfileSet != "ssd_kaiju" ) DrawCone( head, a, ProfileSet == "ssd_aerial" ? new Color( 0.6f, 0.85f, 1f, 0.6f ) : new Color( 0.6f, 0.5f, 0.35f, 0.6f ) );
 					HitAll( head, a, a.Damage * 0.25f, a.Reach );
@@ -237,11 +241,11 @@ public sealed partial class SurviveBoss : Component
 				{
 					nextHit++;
 					HitAll( head, a, a.Damage, a.Reach );
-					// Gluttony's bite (the game's breath smoke at its mouth) and its tail sweep (dust where it swings)
+					// Gluttony's bite (dust off the ground under its jaws) and its tail sweep (dust where it swings)
 					if ( ProfileSet == "ssd_gluttony" )
 					{
 						bool bite = a.Name == "bite";
-						SurviveEffects.Broadcast( bite ? SurviveEffects.GluttonyBite : SurviveEffects.GluttonySweep, bite ? Eye( head ) : head.WorldPosition,
+						SurviveEffects.Broadcast( bite ? SurviveEffects.GluttonyBite : SurviveEffects.GluttonySweep, bite ? Eye( head ).WithZ( head.WorldPosition.z ) : head.WorldPosition,
 							Rotation.FromYaw( head.WorldRotation.Yaw() ) );
 					}
 				}
@@ -323,6 +327,19 @@ public sealed partial class SurviveBoss : Component
 		var aim = SurviveDamage.Middle( attackTarget );
 		float distance = MathF.Max( ( aim - from ).WithZ( 0 ).Length, 1f );
 		return ( flat * distance + Vector3.Up * ( aim.z - from.z ) ).Normal;
+	}
+
+	/// <summary>
+	/// Which way a breath blows from <paramref name="mouth"/>: ahead within the attack's arc, and down at whom it is for. A
+	/// guess: the game's head has no clip here to aim it with, and level it would pass over everyone, the mouth being 12 m up.
+	/// </summary>
+	Rotation BreathWay( SkinnedModelRenderer head, SurviveAttack a, Vector3 mouth )
+	{
+		float ahead = head.WorldRotation.Yaw();
+		if ( !attackTarget.IsValid() ) return Rotation.FromYaw( ahead );
+		var way = Rotation.LookAt( SurviveDamage.Middle( attackTarget ) - mouth ).Angles();
+		float aside = Math.Clamp( MathX.DeltaDegrees( ahead, way.yaw ), -a.Arc * 0.5f, a.Arc * 0.5f );
+		return Rotation.From( Math.Clamp( way.pitch, -20f, 60f ), ahead + aside, 0f );
 	}
 
 	/// <summary>How far <paramref name="point"/> is from the segment <paramref name="a"/>-<paramref name="b"/>.</summary>

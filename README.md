@@ -1001,7 +1001,7 @@ the power switch, the vehicles, the guns, the searchlights, the background sound
   others two corners of Africa its co-op missions use. They stream as the open worlds above, by a dusty day picked by hand, with their things, doors, breakables, grass,
   water, collision, placed effects and background sound. Past the squares with fine ground (1,368, 884 and twice 81) the coarse ground goes on for the full 8 km under the picture from
   above. The Dust (`MapDust`, `MgsvMapDust`) lies where the game has it, everywhere but in its clearings (six in Afghanistan with the base camp's, four in Africa): the haze closes in to
-  some 45 m as you leave one through its walls of drifting mist (`Assets/shaders/fox_mist.shader`). The two co-op corners have no clearing and a thinner Dust. How far one sees is a guess;
+  some 45 m as you leave one through its walls of drifting mist (`Assets/shaders/fox_mist.shader`). In it the sky is gone too, all of it the Dust's own colour. The two co-op corners have no clearing and a thinner Dust. How far one sees is a guess;
   `mgsv_map_dust` makes it thicker (above 1), thinner, or 0 none (saved). It doesn't hurt you. Wanderers, spiders, Mimics and Siren cameras (`MapCreatures`,
   `MgsvMapCreatures`) stand where the game's free roaming has them (358 in Afghanistan, 255 in Africa; the co-op corners have the 16 of one of their missions), out within 150 m of a player,
   at most `mgsv_map_creatures_most` (30) at once, the nearest first; one killed stays away until everyone has left. `mgsv_map_creatures`: 1 those, 2 also Gluttony, the Aerial and, in Afghanistan,
@@ -1591,9 +1591,9 @@ only Wwise's synthesised sources (nothing); 6-channel Vorbis isn't folded to mon
   - a wanderer, Dasher or Mimic hit: the game's hit splash where the blow or round landed, facing back along it, and
     its dissolve as it drops (`fx_ssd_chrzomhit04_s0`, `fx_ssd_chrzomdst01_s0`);
   - the Bomber's blast (`fx_ssd_expbomzom02_s5`, with its explosion sound);
-  - the Lord of Dust's dust breath from its mouth for as long as it breathes, and its stamp at each segment
-    (`fx_ssd_chrbossmk05_s4`, `fx_ssd_chrbosatk02_s5`); Gluttony's bite and tail sweep (`fx_ssd_smkchrkijbrt03_m1`,
-    `fx_ssd_chrkijfotsmk02_m1`);
+  - the Lord of Dust's breath, black smoke and sparks from its mouth down at whoever it is for, for as long as it breathes,
+    and its stamp at each segment (`fx_ssd_smkchrkijbrt03_m1`, `fx_ssd_chrkijfotsmk02_m1`); Gluttony's bite and tail sweep
+    (`fx_ssd_chrbossmk05_s4`, `fx_ssd_chrbosatk02_s5`), each as the boss's own `.parts` file names it;
   - muzzle flashes on every round of the Gecko's gatling, the Siren camera, REX's vulcans and Shagohod's guns
     (`fx_ssd_mzfgg01_s0`) and every launch of the Gecko's and REX's missiles (`fx_ssd_mzfmsl01_s1`); the bursts of the
     Gecko's missiles (`fx_ssd_expmsl01_s4`) and REX's (`fx_ssd_exprexmsl01_s2`);

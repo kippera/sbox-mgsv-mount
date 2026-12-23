@@ -101,6 +101,7 @@ internal sealed class MapScene( MapEntry map ) : SceneLoader<FoxMount>
 			var dust = environment.GameObject.AddComponent<MgsvMapDust>();
 			(dust.Sun, dust.Haze) = (sun, haze);
 			(dust.Clear, dust.Thick) = (map.Lighting.FogDistance, map.Lighting.DustDistance);
+			if ( map.Lighting.Painted is { } painted ) dust.Far = ToEngine( painted.Horizon );
 		}
 		if ( open.Creatures.Count > 0 ) environment.GameObject.AddComponent<MgsvMapCreatures>().Mount = Host.Ident;
 		if ( open.Wormholes.Count > 0 ) environment.GameObject.AddComponent<MgsvMapWormholes>().Mount = Host.Ident;

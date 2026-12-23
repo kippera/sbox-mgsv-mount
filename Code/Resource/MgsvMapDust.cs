@@ -19,13 +19,16 @@ public sealed class MgsvMapDust : Component
 	[Property] public float Clear { get; set; } = 1800;
 	[Property] public float Thick { get; set; } = 45;
 
+	/// <summary>What far things fade to (linear light): from a clearing the sky's colour at the horizon, in the Dust its own.</summary>
+	[Property] public Color Far { get; set; } = Color.White;
+	[Property] public Color Inside { get; set; } = new( 0.58f, 0.55f, 0.5f ); // as the mist at its edge (fox_mist.shader)
+
 	/// <summary>The same from within a clearing, a guess.</summary>
 	const float Round = 450;
 
 	MapDust dust;
 	GameObject mist;
 	Color sun;
-	float blur;
 	bool known;
 	float now = -1;
 
@@ -43,12 +46,13 @@ public sealed class MgsvMapDust : Component
 		float wanted = thickness > 0 ? dust.At( at.y, at.x ) : 0;
 		// Walking it follows at once; put down somewhere else it takes a moment
 		now = now < 0 ? wanted : now.Approach( wanted, Time.Delta * 1.5f );
-		if ( !known ) (sun, blur, known) = (Sun.IsValid() ? Sun.LightColor : Color.White, Haze.SkyBlur, true);
+		if ( !known ) (sun, known) = (Sun.IsValid() ? Sun.LightColor : Color.White, true);
 		// From a clearing one doesn't see the land beyond the mist either
 		Haze.AttenuationDistance = FmdlCoordinates.Scale / MathX.Lerp( MathF.Max( thickness / Round, 1 / Clear ), MathF.Max( thickness / Thick, 1 / Clear ), now );
-		// The sky goes with everything else, and what is left of it has no shapes
+		// The sky goes with everything else. A haze coloured by the sky shows that same sky, clouds and all: it needs a colour of its own
+		Haze.ColorSource = thickness > 0 ? FogColorSource.Constant : FogColorSource.SceneSky;
+		Haze.Color = thickness > 0 ? Color.Lerp( Far, Inside, now ) : Color.White;
 		Haze.SkyAffect = now;
-		Haze.SkyBlur = MathX.Lerp( blur, 1, now );
 		if ( Sun.IsValid() ) Sun.LightColor = sun * MathX.Lerp( 1, 0.45f, now );
 	}
 }
