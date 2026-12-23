@@ -81,7 +81,7 @@ Survive also contains TPP leftovers, such as /Assets/tpp props and Snake/Kaz; ei
   Gluttony and the Lord of Dust walk over open ground (the Lord of Dust's segments following its head's trail, joint
   on joint) and stand to attack, and Shagohod drives over open ground and attacks on the move; see "Attacks" below.
 - **S4 Maps (built 2026-12-23, offline):** `afgh`, `mafr` and Africa's two co-op corners `ssav` and `spfc` stream as TPP's open worlds do; see
-  `SURVIVE_MAPS_RESEARCH.md`. Left: the prologue's Mother Base (`ombs`), creatures, the level's sound, the Dust.
+  `SURVIVE_MAPS_RESEARCH.md`. Left: the prologue's Mother Base (`ombs`), creatures, the Dust.
 - **S5 Weapons / S6 Vehicles+mecha:** melee/bow/spear, walker gear, turrets, Destroyers. These follow TPP stages 5 and 6.
 - Optional: a Survive name supplement for the ~23k unnamed hashes (mostly textures). It is cosmetic.
 

@@ -188,7 +188,9 @@ public sealed class MgsvMapAmbience : Component
 			situation.Wanted = 1;
 			Play( situation, step, inOut, -1, default );
 		}
+		values.Set( MapAmbience.Loudness, map.GroundLoudness );
 		foreach ( var emitter in ground.Values ) Play( emitter, step, inOut, -1, default );
+		values.Set( MapAmbience.Loudness, 1 );
 		foreach ( var (_, emitter) in rooms ) Play( emitter, step, emitter.Room.AmbientInOut, -1, default );
 		Rumble();
 		foreach ( var emitter in loaded.Placed )

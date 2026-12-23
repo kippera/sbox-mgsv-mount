@@ -83,8 +83,14 @@ models for afar of `afgh_ruins` and of the airport as seen from the savannah nam
 
 ## Sound
 
-Sound banks are version 118 (The Phantom Pain's 88). The creatures' are played already (docs/SURVIVE_AUDIO.md); the
-level's ambience needs volumes, curves and containers, which `WwiseNodes` reads for version 88 only.
+- The banks are version 118. `WwiseNodes` reads them since 2026-12-23: 33,956 of 33,998 nodes end exactly where their children or
+  the object do, all 193 fadings are sensible. The layout is in docs/SURVIVE_AUDIO.md. **[C]**
+- The level's own sounds are read as The Phantom Pain's: the situation's wind, areas, sources (metal groaning in the wreckage, `sfx_m_ssd_met_big`).
+- **What differs:** the eight kinds of ground of the grids name no sounds. `TppAmbientSoundSource`s without a place in
+  `<loc>_common_sound_se.fox2` do, by `ambientIndex`: valley, desert, desert_high, fog, fog_vile, forest... **[C]** Their mixer is
+  silent at `ambient_volume` 1 and loud at 0, the other way round from the rest: taken as how far one has left them. **[L]**
+- The two cut-outs have no grid: they sound as kind 0 (`env_mafr_ssd_fog_lab`) everywhere. **[?]**
+- `env_mafr_pfca_ct` and `env_mafr_pfca_wh` (the airport's rooms) are named but aren't in any bank.
 
 ## Checking
 

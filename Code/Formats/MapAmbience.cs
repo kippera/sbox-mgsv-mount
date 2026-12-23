@@ -87,6 +87,15 @@ namespace FoxEngine.Formats
 
 		Grid grid;
 
+		/// <summary>Whether sources without a place name the sounds of the kinds of ground (Metal Gear Survive), not the kinds themselves.</summary>
+		bool fromSources;
+
+		/// <summary>
+		/// <see cref="Loudness"/> while the ground's sounds are worked out. Metal Gear Survive's are sources that this parameter
+		/// turns down as one leaves them: 0 on the spot, silent at 1.
+		/// </summary>
+		public float GroundLoudness { get; private set; } = 1;
+
 		/// <summary>An open world's, by square, row by row.</summary>
 		Grid[] squares;
 
@@ -159,6 +168,7 @@ namespace FoxEngine.Formats
 			(Breeze, Quarter) = (24, 2.5f);
 			foreach ( var file in OpenWorld.FilesOf( map, packages, "fox2", "_sound_se.fox2" ) )
 			{
+				fromSources = map.Partial && file.Path.Contains( "/block_common/" );
 				try { Add( FoxDataSet.Read( packages.ReadMemory( file ).Span, names ) ); }
 				catch ( InvalidDataException e ) { Problems.Add( $"{file.Path}: {e.Message}" ); }
 			}
@@ -237,7 +247,7 @@ namespace FoxEngine.Formats
 						for ( int i = 0; i < Math.Min( kinds.Count, Ground.Length ); i++ )
 							if ( kinds.Values[i] is FoxDataEntityLink { Handle: not 0 } link && set.TryGetEntity( link.Handle, out var kind ) )
 							{
-								Ground[i] = Named( kind.GetString( "ambientEvent" ) );
+								Ground[i] = Named( kind.GetString( "ambientEvent" ) ) ?? Ground[i];
 								GroundInOut[i] = kind.GetValue( "objectRtpcValue", Outdoors );
 							}
 						break;
@@ -251,6 +261,10 @@ namespace FoxEngine.Formats
 							source.Shapes.Add( new MapShape { Centre = new Vector3( at.M41, at.M42, at.M43 ), Turn = Quaternion.Identity } );
 						}
 						Sources.Add( source );
+						break;
+					case "TppAmbientSoundSource" when fromSources && entity.Get( "ambientIndex" ) is { Count: 1 } index && Convert.ToInt32( index.Values[0] ) is >= 0 and var kindOf && kindOf < Ground.Length:
+						Ground[kindOf] ??= Named( entity.GetString( "eventName" ) );
+						GroundLoudness = 0;
 						break;
 					case "SoundAreaGroup":
 						if ( entity.GetEntity( "parameter" ) is not { } parameter ) break;

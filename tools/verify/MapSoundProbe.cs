@@ -38,14 +38,10 @@ static class MapSoundProbe
 				Console.WriteLine( $"     {new string( ' ', depth * 2 )}{id} type {obj.Type} {(node == null ? "not read" : $"wem {node.Wem} volume {node.Volume} continuous {node.Continuous} rounds {node.Rounds} endless {node.Endless} curves {string.Join( " ", node.Curves.Select( c => $"{c.Parameter:x}>{c.Target}[{string.Join( ";", c.Points.Select( p => $"{p.X:0.#}:{p.Y:0.##}" ) )}]" ) )}")}" );
 				if ( node != null && depth < 6 ) foreach ( var child in node.Children ) Show( nodes.Get( child ), child, depth + 1 );
 			}
-			foreach ( var part in shown.Parts ) { foreach ( var above in part.Chain.Skip( 1 ) ) Console.WriteLine( $"     in {above.Id} volume {above.Volume}" ); Show( part.Target, part.Target.Id, 0 ); }
+			foreach ( var part in shown.Parts ) { foreach ( var above in part.Chain.Skip( 1 ) ) Console.WriteLine( $"     in {above.Id} volume {above.Volume} curves {string.Join( " ", above.Curves.Select( c => $"{c.Parameter:x}>{c.Target}*{c.Scaling}[{string.Join( ";", c.Points.Select( p => $"{p.X:0.#}:{p.Y:0.##}" ) )}]" ) )}" ); Show( part.Target, part.Target.Id, 0 ); }
 		}
 		var none = events.Where( e => e.Value == null ).Select( e => e.Key ).ToList();
-		if ( map.Partial && none.Count == events.Count )
-		{
-			Console.WriteLine( $"     {map.Id}: Metal Gear Survive's sound banks are of a later version, which WwiseNodes doesn't read: it is silent" );
-			return;
-		}
+		if ( map.Partial ) CheckNodes( expect );
 		using var stream = File.OpenRead( Path.Combine( Program.GameDir( "gz" ), VoiceLines.Executable( true ) ) );
 		var books = new WwiseCodebooks( WwiseCodebooks.Find( stream, out _ ) );
 		var bad = new List<string>();
@@ -86,7 +82,7 @@ static class MapSoundProbe
 					}
 				}
 			}
-		expect( none.Count * 10 < events.Count && bad.Count == 0, $"sounds: {events.Count} events, {wems.Count} recordings of {bytes / 1048576f:0.0} MB decoded, {packed} not plain, {made} made by Wwise left out; without: {string.Join( ", ", none )}; {string.Join( "; ", bad.Take( 6 ) )}" );
+		expect( none.Count * (map.Partial ? 2 : 10) < events.Count && bad.Count == 0, $"sounds: {events.Count} events, {wems.Count} recordings of {bytes / 1048576f:0.0} MB decoded, {packed} not plain, {made} made by Wwise left out; without: {string.Join( ", ", none )}; {string.Join( "; ", bad.Take( 6 ) )}" );
 
 		// What one hears: by the first checkpoint's cliffs, in the open middle, inside the boiler room
 		var values = new AmbientValues();
@@ -119,8 +115,10 @@ static class MapSoundProbe
 			}
 			float inOut = area?.ObjectInOut ?? ground;
 			Hear( ambience.Situation, 1, inOut, -1 );
+			values.Set( MapAmbience.Loudness, ambience.GroundLoudness );
 			Hear( ambience.Ground[first], MathF.Sqrt( 1 - share ), inOut, -1 );
 			if ( share > 0 ) Hear( ambience.Ground[second], MathF.Sqrt( share ), inOut, -1 );
+			values.Set( MapAmbience.Loudness, 1 );
 			if ( area != null ) Hear( area.Event, 1, area.AmbientInOut, -1 );
 			foreach ( var source in ambience.Sources )
 			{
@@ -129,6 +127,30 @@ static class MapSoundProbe
 			}
 			expect( heard.Count > 0, $"heard at {place} ({area?.Name ?? $"open, ground {first}/{second} {share:0.0}"}, in_out {inOut:0}): {string.Join( ", ", heard.OrderByDescending( h => h.Item1 ).Take( 14 ).Select( h => h.Item2 ) )}" );
 		}
+	}
+
+	/// <summary>Whether all of every node of the later banks is understood: its settings end where its children, or it, do.</summary>
+	static void CheckNodes( Action<bool, string> expect )
+	{
+		int nodes = 0, fadings = 0;
+		var odd = new Dictionary<string, int>();
+		foreach ( var bank in library.Banks.Where( b => b.Version == WwiseNodes.Later ) )
+			foreach ( var (id, obj) in bank.Objects )
+			{
+				if ( obj.Type is not (WwiseBank.SoundType or WwiseBank.RandomSequenceType or WwiseBank.SwitchType or WwiseBank.ActorMixerType or WwiseBank.LayerType) ) continue;
+				nodes++;
+				string wrong = null;
+				try { WwiseNodes.ReadLater( library, bank, obj, id, out int left ); if ( left != 0 ) wrong = $"type {obj.Type} {left} left"; }
+				catch ( Exception e ) { wrong = $"type {obj.Type} {e.GetType().Name}"; }
+				if ( wrong != null && !odd.TryAdd( wrong, 1 ) ) odd[wrong]++;
+			}
+		var all = new WwiseNodes( library );
+		foreach ( var id in library.Banks.SelectMany( b => b.Objects ).Where( o => o.Value.Type == 14 ).Select( o => o.Key ).Distinct() )
+		{
+			fadings++;
+			if ( all.Attenuation( id ) is not { } curve || curve.Points.Length < 2 || curve.Points.Zip( curve.Points.Skip( 1 ) ).Any( p => p.Second.X < p.First.X ) || curve.Points.Any( p => p.Y is < -1.01f or > 1.01f ) ) odd["fading"] = odd.GetValueOrDefault( "fading" ) + 1;
+		}
+		expect( odd.Values.Sum() * 200 <= nodes, $"sounds: {nodes} nodes and {fadings} fadings of the banks read to their ends but for {odd.Values.Sum()}: {string.Join( ", ", odd.OrderByDescending( o => o.Value ).Take( 12 ).Select( o => $"{o.Value} {o.Key}" ) )}" );
 	}
 
 	static void Describe( FileIndex index, PackageIndex packages, string of, string texture )

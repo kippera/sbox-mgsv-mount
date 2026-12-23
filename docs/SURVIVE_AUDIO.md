@@ -37,6 +37,14 @@ folder.
   whole playlist plays, e.g. a footstep's heel then toe).
 - Switch: 10 bytes before the list: group type u8 (0 switch, 1 state), group id, default value, a validation byte.
 
+- A node's settings (`WwiseNodes.ReadLater`, for the levels' background sound; checked by where 33,956 of 33,998 nodes end):
+  override effects u8, effect count u8 (then bypass u8 and 7 bytes each), override attachments u8, bus u32, parent u32, flags
+  u8; properties: count u8, ids, then 4 bytes each (0 volume, 2 pitch, 3 low pass, 0x3A loops as an integer, 0 for ever);
+  ranges alike with a low and a high; positioning u8 (bits 0 and 3 both set: 3D flags u8 and attenuation u32 follow);
+  sends u8 (bit 3: 16 bytes follow); 6 bytes of voice limits; state groups u32 (id, u8, u16 count of 8 bytes); curves u16:
+  parameter u32, kind u8, how it adds u8, target **u8** (v88: u32), id u32, scaling u8, u16 count of 12-byte points; u32.
+  An attenuation maps **seven** kinds to its curves (v88: five).
+
 ## Motion events
 
 - Compact `.mtar` clip entries point at an EvpHeader (`kapuragu/FoxEngineTemplates` `anim_common.bt`). Sound units

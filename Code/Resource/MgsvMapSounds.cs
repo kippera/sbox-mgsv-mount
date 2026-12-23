@@ -43,6 +43,7 @@ internal static class MgsvMapSounds
 	internal static CreatureSoundLoader.Bank BankFor( FoxMount mount )
 	{
 		if ( mount is null || !mount.IsMounted || mount.Files is null ) return null;
+		if ( mount.Game == FoxGame.Survive ) return CreatureSoundLoader.BankFor( mount );
 		if ( !mount.GroundZeroes ) return TppSoundLoader.BankFor( mount );
 		lock ( gate )
 		{

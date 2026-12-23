@@ -65,12 +65,16 @@ namespace FoxEngine.Formats
 
 	/// <summary>
 	/// Reads what <see cref="WwiseBank"/> leaves out of a sound: its volume, pitch and filter, the game parameters these
-	/// follow, its place among its groups, and its fading with distance. Bank version 88 only (Ground Zeroes and The Phantom
-	/// Pain); the layout is written down in docs/STAGE4_MAPS_RESEARCH.md. Reads on demand and keeps what it read.
+	/// follow, its place among its groups, and its fading with distance. Bank versions 88 (Ground Zeroes and The Phantom Pain;
+	/// the layout is written down in docs/STAGE4_MAPS_RESEARCH.md) and 118 (Metal Gear Survive; docs/SURVIVE_AUDIO.md). Reads
+	/// on demand and keeps what it read.
 	/// </summary>
 	public sealed class WwiseNodes
 	{
 		const byte Attenuations = 14;
+
+		/// <summary>Metal Gear Survive's bank version.</summary>
+		public const uint Later = 118;
 		const uint Silence = 0x00650002;
 		readonly SoundLibrary library;
 		readonly Dictionary<uint, WwiseNode> nodes = new Dictionary<uint, WwiseNode>();
@@ -85,9 +89,9 @@ namespace FoxEngine.Formats
 			{
 				if ( nodes.TryGetValue( id, out var known ) ) return known;
 				WwiseNode node = null;
-				if ( id != 0 && library.TryGetObject( id, out var bank, out var obj ) && bank.Version == 88 && obj.Type is WwiseBank.SoundType or WwiseBank.RandomSequenceType or WwiseBank.SwitchType or WwiseBank.ActorMixerType or WwiseBank.LayerType )
+				if ( id != 0 && library.TryGetObject( id, out var bank, out var obj ) && bank.Version is 88 or Later && obj.Type is WwiseBank.SoundType or WwiseBank.RandomSequenceType or WwiseBank.SwitchType or WwiseBank.ActorMixerType or WwiseBank.LayerType )
 				{
-					try { node = Read( library, bank, obj, id ); }
+					try { node = bank.Version == Later ? ReadLater( library, bank, obj, id, out _ ) : Read( library, bank, obj, id ); }
 					catch ( Exception e ) when ( e is IndexOutOfRangeException or ArgumentException ) { }
 				}
 				return nodes[id] = node;
@@ -116,7 +120,8 @@ namespace FoxEngine.Formats
 						var r = new Reader( bank.Data, obj );
 						if ( r.U8() != 0 ) r.Skip( 20 ); // A cone
 						int first = r.U8();
-						r.Skip( 4 );
+						// Which curve is for what: five kinds, later seven
+						r.Skip( bank.Version == Later ? 6 : 4 );
 						int count = r.U8();
 						for ( int i = 0; i < count; i++ )
 						{
@@ -163,6 +168,113 @@ namespace FoxEngine.Formats
 				}
 				return points;
 			}
+		}
+
+		/// <summary>
+		/// A node of a version 118 bank. <paramref name="left"/>: bytes between where its settings end and its children (or the
+		/// object's end) begin, 0 when all of it was understood.
+		/// </summary>
+		public static WwiseNode ReadLater( SoundLibrary library, WwiseBank bank, WwiseObject obj, uint id, out int left )
+		{
+			var node = new WwiseNode { Id = id, Type = obj.Type };
+			var r = new Reader( bank.Data, obj );
+			if ( obj.Type == WwiseBank.SoundType )
+			{
+				uint plugin = r.U32();
+				r.U8();
+				node.Wem = r.U32();
+				r.Skip( 5 );
+				if ( (plugin & 0xF) == 2 )
+				{
+					r.Skip( r.U32() );
+					node.Pause = plugin == Silence && library.TryGetObject( node.Wem, out var other, out var settings ) && settings.Size >= 12 ? Math.Clamp( BitConverter.ToSingle( other.Data, settings.Body + 8 ), 0, 60 ) : 0;
+					node.Wem = 0;
+				}
+			}
+			r.U8();
+			int effects = r.U8();
+			if ( effects > 0 ) r.Skip( 1 + 7 * effects );
+			r.U8();
+			r.U32();
+			node.Parent = r.U32();
+			r.U8();
+
+			int count = r.U8();
+			var ids = new byte[count];
+			for ( int i = 0; i < count; i++ ) ids[i] = r.U8();
+			foreach ( byte property in ids )
+			{
+				if ( property == 0x3A ) { node.Endless = r.U32() == 0; continue; }
+				float value = r.F32();
+				if ( property == 0 ) node.Volume = value;
+				else if ( property == 2 ) node.Pitch = value;
+				else if ( property == 3 ) node.LowPass = value;
+			}
+			count = r.U8();
+			ids = new byte[count];
+			for ( int i = 0; i < count; i++ ) ids[i] = r.U8();
+			foreach ( byte property in ids )
+			{
+				float from = r.F32(), to = r.F32();
+				if ( property == 0 ) (node.VolumeFrom, node.VolumeTo) = (from, to);
+				else if ( property == 2 ) (node.PitchFrom, node.PitchTo) = (from, to);
+			}
+
+			// Where it is heard from: its own say, and in the world
+			if ( (r.U8() & 9) == 9 )
+			{
+				int how = r.U8();
+				node.Attenuation = r.U32();
+				if ( (how & 3) != 1 )
+				{
+					// It moves along a path of its own
+					r.Skip( 5 );
+					r.Skip( r.U32() * 16L );
+					uint paths = r.U32();
+					r.Skip( paths * 8L );
+					r.Skip( paths * 12L );
+				}
+			}
+			if ( (r.U8() & 8) != 0 ) r.Skip( 16 );
+			r.Skip( 6 );
+			uint groups = r.U32();
+			for ( uint i = 0; i < groups; i++ )
+			{
+				r.Skip( 5 );
+				r.Skip( r.U16() * 8 );
+			}
+			count = r.U16();
+			for ( int i = 0; i < count; i++ )
+			{
+				var curve = new WwiseCurve { Parameter = r.U32() };
+				r.Skip( 2 );
+				curve.Target = r.U8();
+				r.U32();
+				curve.Scaling = r.U8();
+				curve.Points = r.Points( r.U16() );
+				node.Curves.Add( curve );
+			}
+			r.U32();
+
+			node.Children = bank.Children( obj, out int at );
+			int end = obj.Type == WwiseBank.SoundType || at < 0 ? obj.Body + obj.Size : obj.Type == WwiseBank.SwitchType ? at - 10 : at;
+			if ( obj.Type == WwiseBank.RandomSequenceType )
+			{
+				node.Rounds = r.U16();
+				r.Skip( 4 );
+				(node.Gap, node.GapFrom, node.GapTo) = (r.F32() / 1000f, r.F32() / 1000f, r.F32() / 1000f);
+				r.Skip( 2 );
+				node.Rate = r.U8() == 5;
+				r.U8();
+				node.Random = r.U8() == 0;
+				node.Continuous = (r.U8() & 8) != 0;
+			}
+			left = end - r.At;
+			// A bank lists only the children it holds itself
+			foreach ( var (other, same) in library.Definitions( id ) )
+				if ( other != bank && same.Type == obj.Type )
+					foreach ( uint child in other.Children( same ) ) if ( !node.Children.Contains( child ) ) node.Children.Add( child );
+			return node;
 		}
 
 		static WwiseNode Read( SoundLibrary library, WwiseBank bank, WwiseObject obj, uint id )
