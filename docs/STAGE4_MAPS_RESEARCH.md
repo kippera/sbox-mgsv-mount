@@ -233,13 +233,18 @@ Worked out on the Cyprus hospital (`/Assets/tpp/level/location/cypr`, packages i
   - `block_layout/mtbs_layout<NNNNN>.fox2` lists them (`MotherBaseConstructData`): type (0 the middle platform, 1 a group's special platform, 2 a common one,
     3 pylon, 4 bridge, 5 long bridge), group (0 Command, 1 Combat, 2 R&D, 3 Support, 4 Medical, 5 Intel, 6 Base Development, 7 quarantine),
     platform 0 to 3, four departments with their turns (255 none), transform. `constructConnectionList`: u64 = piece, side, piece, side, 16 bits each.
-    The last digit of the number is the arrangement of the long bridges. 00500 is the Quarantine Platform.
+    The last digit of the number is the arrangement of the long bridges. 00500 is the Animal Conservation Platform (free mission 30150, whose package has the signs and animals);
+    its middle is `mtbs_unique_0080`, its others `mtbs_uq08_plnt<1-3>`. The Quarantine Platform is group 7 of the ordinary layouts, alone, its piece numbered 255.
   - Packages: `pack_unique/mtbs_unique_00<group>0`, `mtbs_uq_plnt<1-3>`, `mtbs_uq_plnt_brdg`; `pack_cp/mtbs_plnt<p>_cp0<0-7>_<on|off>`, a
     platform's eight sides, on where a bridge joins; `pack_division/mtbs_division_<type x 10>`, a department's quarter.
   - The quarters' middles in a platform's x and z: (12.5, 12.5), (12.5, -12.5), (-12.5, -12.5), (-12.5, 12.5); own turn first, then the platform's. Checked
     against the lamps, which `pack_area/mtbs_area_ly003_cl0<group>` gives in world places with the guns and other gimmicks.
   - Far models: `environ/superlow/mtbs`, named by `mtbs_common.fox2` and `mtbs_common_clbrdg.fox2` by type, and by the layout for the departments.
   - The sea is `TppOcean.baseHeight`, -23 m.
+- **Quarantine Facility:** a location of its own (`mbqf`, 50), all of it in `mbqf_common` around zero.
+- **Permanent gimmicks** say what they are in `flags1`: 0 searchlight, 1 container, 3 breakable, 4 anti-aircraft gun, 5 mortar, 6 machine gun, 7 door, 8 watchtower,
+  9 toilet, 13 moved by a clip, 14 bridge, 15 water tower, 16 radio. A door's `attribute`: guessed 0x40 locked, low four bits its sound (0 fence, 3 wood).
+- **`FxLocatorGroup`** with a `groupInstanceName` waits for a script.
 - **Links by handle:** a decal's material and targets may name an asset file; the link's handle leads to the copy in the same DataSet.
 - **`.lba`** flags: 1 a scale after each place's quaternion, 2 names.
 - **The open worlds** (not started): Afghanistan has about 8,455 small blocks, 2,096 smaller, 45 large and 12 larger; Africa 8,556 and 1,694.

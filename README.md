@@ -951,7 +951,11 @@ the power switch, the vehicles, the guns, the searchlights, the background sound
   not your own base: its colours, emblem and what you have built are in your save, which isn't read. 800 lamps burn at night, those
   over 150 m off without their light. Lamps, alarms, cameras, gas bottles and guns break; six to eight M276 guns a group
   can be manned, the other emplacements only stand there. Nobody is there yet (the game brings staff by script) and no door opens.
-  Which layout, the hour, the colours and the painted sky were picked by hand.
+  Which layout, the hour, the colours and the painted sky were picked by hand. Two more of the kind: `mother_base_quarantine`, the
+  Quarantine Platform from outside, and `mother_base_animals`, the Animal Conservation Platform with its cages, trees and signs, but without the animals yet.
+- **Quarantine Facility** (`mount://mgsvtpp/maps/quarantine_facility.scene`): the hospital inside the Quarantine Platform, which the game keeps apart: five floors
+  as they are before the outbreak, 24 doors, 77 lamps. Nobody is there; the blood, fire and water its mission turns on are left out. Which doors are locked is
+  guessed from a number in the files.
 - **Things** (`MapCatalog`, `MapPlacements`, `MapModel`): 7,590 of 337 models, placed by the level's DataSets. Copies that
   share a material are one `AggregateRenderer` (`MapWorld`); see-through ones are objects of their own. By day the
   lamps are off but for the few that always burn. Everything is drawn at full detail.
@@ -1626,7 +1630,8 @@ backup exists, so mods don't leak into the mount. See `docs/STAGE0_RESEARCH.md`.
    - its other hours (built);
    - the Mother Base scene (`ombs`, built);
    - The Phantom Pain's Cyprus hospital (built) and Mother Base by groups of platforms (built, without staff);
-   - its Quarantine Platform, then Afghanistan and Africa with streaming.
+   - its Quarantine Platform and Facility and the Animal Conservation Platform (built, without animals);
+   - Afghanistan and Africa with streaming.
 5. Weapons (see `docs/STAGE5_WEAPONS_RESEARCH.md`):
    - 5a: assembled weapon models with points and paints (built);
    - 5b: soldiers hold their real gun, with its muzzle flash and the game's gunshots (built);

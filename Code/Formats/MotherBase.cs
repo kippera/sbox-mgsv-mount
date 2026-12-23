@@ -29,6 +29,9 @@ namespace FoxEngine.Formats
 			public bool IsPlatform => Type <= PieceType.Common;
 		}
 
+		/// <summary>The Animal Conservation Platform's layout. Its platforms are its own.</summary>
+		public const string Animals = "00500";
+
 		static string Layout( string layout ) => $"{Blocks}block_layout/mtbs_layout{layout}.fox2";
 
 		/// <summary>The packages of a group of platforms ("cluster"), beside those of its pieces: what they share, and what stands on them.</summary>
@@ -97,12 +100,13 @@ namespace FoxEngine.Formats
 					catch ( InvalidDataException e ) { problems.Add( $"{file.Path}: {e.Message}" ); }
 				}
 			}
+			bool animals = layout == Animals;
 			foreach ( var piece in ReadPieces( layout, packages, names, problems ) )
 			{
 				if ( piece.Cluster != cluster ) continue;
 				if ( piece.Type == PieceType.Bridge ) Add( "pack_unique/mtbs_uq_plnt_brdg", piece.Place );
 				if ( !piece.IsPlatform ) continue;
-				Add( piece.Type == PieceType.Common ? $"pack_unique/mtbs_uq_plnt{piece.Plant}" : $"pack_unique/mtbs_unique_00{cluster}0", piece.Place );
+				Add( piece.Type == PieceType.Common ? $"pack_unique/mtbs_uq{(animals ? "08" : "")}_plnt{piece.Plant}" : $"pack_unique/mtbs_unique_00{(animals ? 8 : cluster)}0", piece.Place );
 				for ( int side = 0; side < 8; side++ ) Add( $"pack_cp/mtbs_plnt{piece.Plant}_cp0{side}_{(piece.Joined.Contains( side ) ? "on" : "off")}", piece.Place );
 				if ( piece.Type != PieceType.Common ) continue;
 				for ( int i = 0; i < 4 && i < piece.Divisions.Length; i++ )
@@ -162,7 +166,7 @@ namespace FoxEngine.Formats
 			}
 			foreach ( var piece in ReadPieces( layout, packages, names, problems ) )
 			{
-				if ( piece.Cluster == cluster && (piece.IsPlatform || piece.Type == PieceType.Bridge) || piece.Index == 255 ) continue;
+				if ( piece.Cluster == cluster && (piece.IsPlatform || piece.Type == PieceType.Bridge) || piece.Cluster == 7 ) continue;
 				if ( byKind.TryGetValue( (piece.Type, piece.Type == PieceType.Unique ? piece.Cluster : 0), out var models ) )
 					foreach ( var (model, geom) in models ) result.Add( (model, geom, piece.Place) );
 				else problems.Add( $"nothing to show a {piece.Type} of group {piece.Cluster} by" );

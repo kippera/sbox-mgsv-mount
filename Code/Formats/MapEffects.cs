@@ -139,6 +139,8 @@ namespace FoxEngine.Formats
 		{
 			// Some belong to what a cutscene swaps in later
 			if ( MapPlacements.IsHidden( entity ) || entity.GetString( "vfxFile" ) is not { Length: > 0 } path ) return;
+			// Blood, fire and water a script turns on
+			if ( MapPlacements.Above( entity ) is { ClassName: "FxLocatorGroup" } group && !string.IsNullOrEmpty( group.GetString( "groupInstanceName" ) ) ) return;
 			if ( Matrix4x4.Decompose( MapPlacements.World( entity ), out _, out var turn, out var place ) ) Add( path, turn, place, night );
 		}
 
@@ -147,6 +149,8 @@ namespace FoxEngine.Formats
 			if ( VfxCatalog.NameOf( path ) is not { } name || TooLarge( name ) ) return;
 			bool wet = path.IndexOf( "/rain/", StringComparison.OrdinalIgnoreCase ) >= 0, glare = path.IndexOf( "/flare/", StringComparison.OrdinalIgnoreCase ) >= 0;
 			if ( wet && Rain == null || glare && !night ) return;
+			// A cutscene's shots
+			if ( path.IndexOf( "/muzzle/", StringComparison.OrdinalIgnoreCase ) >= 0 || path.IndexOf( "/ricochet/", StringComparison.OrdinalIgnoreCase ) >= 0 ) return;
 			// Lamps' shine is for the night, warning lights aren't
 			if ( !night && path.IndexOf( "/light/", StringComparison.OrdinalIgnoreCase ) >= 0 && !name.StartsWith( "fx_tpp_lgtalm", StringComparison.Ordinal ) ) return;
 			Placed.Add( new MapEffect { Name = name, Position = FmdlCoordinates.Position( place ), Rotation = new Quaternion( turn.Z, turn.X, turn.Y, turn.W ), Glare = glare } );

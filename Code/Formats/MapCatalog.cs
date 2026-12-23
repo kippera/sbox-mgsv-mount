@@ -226,6 +226,8 @@ namespace FoxEngine.Formats
 			Platforms( "command", "Command", 0, 9f, -42.5f, -12 ), Platforms( "combat", "Combat", 1, 1169f, -630.3f, -57 ), Platforms( "rnd", "R&D", 2, 1212.6f, 343f, -147 ), Platforms( "support", "Support", 3, 362.5f, 905.6f, 168 ),
 			Platforms( "medical", "Medical", 4, -160.8f, -993.6f, 33 ), Platforms( "intel", "Intel", 5, -717.7f, 560f, 123 ), Platforms( "base_dev", "Base Development", 6, -788.9f, -381.4f, 78 ),
 			Platforms( "command_night", "Command, Night", 0, 9f, -42.5f, -12, night: true ),
+			Platforms( "quarantine", "Quarantine Platform", 7, -162.6f, -2105f, -12 ), QuarantineFacility(),
+			Platforms( "animals", "Animal Conservation Platform", 0, 9f, -42.5f, -12, layout: MotherBase.Animals ),
 		};
 
 		/// <summary>A moonlit night of The Phantom Pain's, its brightness picked by hand.</summary>
@@ -240,14 +242,30 @@ namespace FoxEngine.Formats
 			SkyTint = System.Numerics.Vector3.One, FogDistance = fog, Night = true, LampExposure = 0.125f,
 		};
 
-		/// <summary>Mother Base with one group of its platforms whole, on a clear day; one starts on a helipad (x, z). Picked by hand: which layout, the hour and its colours.</summary>
-		static MapEntry Platforms( string id, string title, int cluster, float x, float z, float yaw, bool night = false )
+		/// <summary>The hospital inside Mother Base's Quarantine Platform: a place of its own, around zero.</summary>
+		static MapEntry QuarantineFacility()
 		{
-			const string Pack = "/Assets/tpp/pack/location/mtbs/pack_common/mtbs_common.fpkd", Block = "/Assets/tpp/level/location/mtbs/block_common/mtbs_common_", Layout = "00003";
+			const string Pack = "/Assets/tpp/pack/location/mbqf/pack_common/mbqf_common.fpkd";
 			return new MapEntry
 			{
-				Id = $"mother_base_{id}", Title = $"Mother Base ({title})", Location = "mtbs", Base = (Layout, cluster), Packages = MotherBase.Packages( Layout, cluster ),
-				MissionSets = new[] { (Pack, Block + "see.fox2") }, Start = new System.Numerics.Vector3( x, 0.3f, z ), StartYaw = yaw, SoundSets = new[] { (Pack, Block + "sound_se.fox2") },
+				Id = "quarantine_facility", Title = "Quarantine Facility", Location = "mbqf", Packages = new[] { Pack }, Start = new System.Numerics.Vector3( 1, 0.1f, 25 ), StartYaw = 180,
+				SoundSets = new[] { (Pack, "/Assets/tpp/level/location/mbqf/block_common/mbqf_common_sound_se.fox2") },
+				EffectSets = new[] { (Pack, "/Assets/tpp/level/location/mtbs/block_large/mtbs_qrntnFacility_effect.fox2") },
+				Lighting = ClearNight( 700 ),
+			};
+		}
+
+		/// <summary>What the visit to the animals adds: the signs of what lives where.</summary>
+		const string Zoo = "/Assets/tpp/pack/mission2/free/f30150/f30150.fpkd";
+
+		/// <summary>Mother Base with one group of its platforms whole, on a clear day; one starts on a helipad (x, z). Picked by hand: which layout, the hour and its colours.</summary>
+		static MapEntry Platforms( string id, string title, int cluster, float x, float z, float yaw, bool night = false, string layout = "00003" )
+		{
+			const string Pack = "/Assets/tpp/pack/location/mtbs/pack_common/mtbs_common.fpkd", Block = "/Assets/tpp/level/location/mtbs/block_common/mtbs_common_";
+			return new MapEntry
+			{
+				Id = $"mother_base_{id}", Title = $"Mother Base ({title})", Location = "mtbs", Base = (layout, cluster), Packages = MotherBase.Packages( layout, cluster ),
+				MissionSets = layout == MotherBase.Animals ? new[] { (Pack, Block + "see.fox2"), (Zoo, "/Assets/tpp/level/mission2/free/f30150/f30150_asset.fox2") } : new[] { (Pack, Block + "see.fox2") }, Start = new System.Numerics.Vector3( x, 0.3f, z ), StartYaw = yaw, SoundSets = new[] { (Pack, Block + "sound_se.fox2") },
 				Lighting = night ? ClearNight( 3000 ) : new MapLighting
 				{
 					SunPitch = 48, SunYaw = 125, Sun = new System.Numerics.Vector3( 3.1f, 2.9f, 2.5f ), Ambient = new System.Numerics.Vector3( 0.42f, 0.52f, 0.68f ),

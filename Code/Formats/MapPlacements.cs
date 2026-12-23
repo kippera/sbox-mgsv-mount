@@ -496,9 +496,10 @@ namespace FoxEngine.Formats
 		}
 
 		/// <summary>
-		/// The hospital's doors, which only its cutscenes open. They are placed as plain models, some twice: shut and ajar.
+		/// The doors of the hospital and the Quarantine Platform, which only their cutscenes open. They are placed as plain models, some twice: shut and ajar.
 		/// </summary>
-		static bool IsLeaf( string model ) => model != null && Path.GetFileNameWithoutExtension( model ) is "cypr_door001_door002" or "cypr_door002" or "cypr_door003_door001" or "cypr_door004_door001";
+		static bool IsLeaf( string model ) => model != null && Path.GetFileNameWithoutExtension( model ) is "cypr_door001_door002" or "cypr_door002" or "cypr_door003_door001" or "cypr_door004_door001"
+			or "mtbs_door004" or "mtbs_door005_door001" or "mtbs_door007";
 
 		readonly List<MapPlacement> leaves = new List<MapPlacement>();
 
@@ -515,7 +516,7 @@ namespace FoxEngine.Formats
 			var kinds = new Dictionary<string, MapFixtureKind>();
 			foreach ( var leaf in leaves )
 			{
-				if ( hung.Exists( h => Vector3.Distance( h.Position, leaf.Position ) < 0.6f * FmdlCoordinates.Scale ) ) continue;
+				if ( hung.Exists( h => Vector3.Distance( h.Position, leaf.Position ) < 0.6f * FmdlCoordinates.Scale ) || Fixtures.Exists( f => f.Door != null && f.Model == leaf.Model && Vector3.Distance( f.Position, leaf.Position ) < 4 ) ) continue;
 				hung.Add( leaf );
 				if ( !kinds.TryGetValue( leaf.Model, out var kind ) ) kinds[leaf.Model] = kind = new MapFixtureKind { Model = leaf.Model, Geom = leaf.Geom };
 				Fixtures.Add( new MapFixture
@@ -555,6 +556,17 @@ namespace FoxEngine.Formats
 			if ( IsLeaf( model ) )
 			{
 				foreach ( var place in LocatorFile.Read( data.Span ) ) Place( model, kind.Geom, place, entity, distant: false );
+				return;
+			}
+			if ( entity.GetEntity( "parameters" ) is { ClassName: "TppPermanentGimmickDoorParameter" } settings )
+			{
+				string name = Path.GetFileNameWithoutExtension( parts );
+				uint attribute = settings.GetValue( "attribute", 0u );
+				foreach ( var place in LocatorFile.Read( data.Span ) )
+				{
+					var door = new MapFixture { Name = $"{name} {++number}", Kind = kind, Model = kind.Model, Geom = kind.Geom, Door = MapDoor.Of( $"{name} {number}", attribute ) };
+					if ( Locate( door, place, entity ) ) Fixtures.Add( door );
+				}
 				return;
 			}
 			foreach ( var place in LocatorFile.Read( data.Span ) )
@@ -620,6 +632,9 @@ namespace FoxEngine.Formats
 		public void SortFixtures()
 		{
 			SortLeaves();
+			// Some doors are in the lists of plain models too
+			foreach ( var door in Fixtures )
+				if ( door.Door != null ) Models.RemoveAll( m => m.Model == door.Model && Vector3.Distance( m.Position, door.Position ) < 4 );
 			var sharers = new Dictionary<string, float>();
 			foreach ( var fixture in Fixtures )
 				for ( int i = 0; i < fixture.Lights.Count; i++ ) sharers[fixture.Lights[i]] = (sharers.TryGetValue( fixture.Lights[i], out float sum ) ? sum : 0) + fixture.LightShares[i];

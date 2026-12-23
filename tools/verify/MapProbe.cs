@@ -14,6 +14,9 @@ using FoxEngine.Formats;
 ///   MAP_EXTRACT=package[,package]  write every file inside a package (path, or the end of one), or a file on its own, below MAP_OUT, by inner path,
 ///                                  and every .fox2/.parts in it as text next to it (".txt"); MAP_OUT is required and
 ///                                  must be outside the project
+///   MAP_LIST=text[,text]            the files of all packages whose path holds a text, and the loose files that do
+///   MAP_SURVEY=text                 what the data sets of all packages whose path holds a text have in them, by kind of package
+///   MAP_THROUGH=x,y,z,x,y,z         what is solid on the way from one point to another (Fox metres)
 ///   MAP_FIND=text                   where the models whose path holds a text stand (Fox metres)
 ///   MAP_EVENTS=file                which of the sound event names in a text file (one a line) the game's banks have (GAME=gz or tpp)
 /// </summary>
@@ -31,15 +34,66 @@ static class MapProbe
 		}
 		bool check = Env( "MAP" ) != null;
 		var wanted = Env( "MAP_EXTRACT" );
-		if ( !check && wanted == null ) return 0;
+		if ( !check && wanted == null && Env( "MAP_SURVEY" ) == null && Env( "MAP_LIST" ) == null ) return 0;
 		current = index;
 		var packages = PackageScanner.Build( index, names, out _ );
 		int failures = check ? CheckAll( game, index, packages ) : 0;
+		if ( Env( "MAP_LIST" ) is { } list )
+			foreach ( var text in list.Split( ',' ) )
+			{
+				foreach ( var file in index.Files.Where( f => f.Entry.Name != null && f.Entry.Name.Contains( text ) ) ) Console.WriteLine( $"LOOSE {file.Entry.Name} {file.Entry.Size}" );
+				foreach ( var package in packages.Packages.Where( p => p.Path != null && p.Path.Contains( text ) ) )
+					foreach ( var file in package.Files ) Console.WriteLine( $"IN {package.Path} {file.Path} {file.Size}" );
+			}
+		if ( Env( "MAP_SURVEY" ) is { } about ) Survey( packages, about );
 		if ( wanted == null ) return failures;
 		var strings = new FoxDataNames();
 		foreach ( var file in packages.Files ) if ( file.Named ) strings.Add( file.Path );
 		foreach ( var part in wanted.Split( ',' ) ) Extract( game, packages, strings, part );
 		return failures;
+	}
+
+	static void Survey( PackageIndex packages, string about )
+	{
+		var names = new FoxDataNames();
+		foreach ( var file in packages.Files ) if ( file.Named ) names.Add( file.Path );
+		foreach ( var kind in packages.Packages.Where( p => p.Path != null && p.Path.EndsWith( ".fpkd" ) && p.Path.Contains( about ) ).GroupBy( p => System.Text.RegularExpressions.Regex.Match( p.Path, "/pack_[a-zA-Z]+/|/[^/]*$" ).Value ) )
+		{
+			var classes = new Dictionary<string, int>();
+			var models = new Dictionary<string, int>();
+			var gimmicks = new Dictionary<string, int>();
+			var others = new Dictionary<string, int>();
+			void Count( Dictionary<string, int> of, string what, int by = 1 ) => of[what ?? "-"] = of.GetValueOrDefault( what ?? "-" ) + by;
+			int empty = 0, all = 0;
+			foreach ( var package in kind )
+			{
+				all++;
+				bool any = false;
+				foreach ( var file in package.Files )
+				{
+					if ( file.Extension != "fox2" ) { Count( others, file.Extension ); if ( file.Extension is "htre" or "tre2" or "geoms" or "fmdl" ) any = true; continue; }
+					FoxDataSet set;
+					try { set = FoxDataSet.Read( packages.ReadMemory( file ).Span, names ); }
+					catch ( InvalidDataException e ) { Console.WriteLine( $"     {file.Path}: {e.Message}" ); continue; }
+					foreach ( var e in set.Entities )
+					{
+						Count( classes, e.ClassName );
+						if ( e.ClassName == "StaticModel" ) { any = true; Count( models, e.GetString( "modelFile" ) ); }
+						if ( e.ClassName == "StaticModelArray" ) { any = true; Count( models, e.GetString( "modelFile" ), e.Get( "transforms" )?.Values.Count() ?? 0 ); }
+						if ( e.ClassName.EndsWith( "GimmickData" ) )
+						{
+							any = true;
+							var p = e.GetEntity( "parameters" );
+							Count( gimmicks, $"{e.ClassName} {Path.GetFileNameWithoutExtension( e.GetString( "partsFile" ) )} f{e.GetValue( "flags1", 0u ):x} {p?.ClassName} {p?.Get( "attribute" )?.Values.FirstOrDefault()} {p?.Get( "life" )?.Values.FirstOrDefault()}" );
+						}
+					}
+				}
+				if ( !any ) empty++;
+			}
+			Console.WriteLine( $"== {kind.Key}: {all} packages, {empty} with nothing to see; {models.Values.Sum()} of {models.Count} models; other files {string.Join( ", ", others.OrderByDescending( o => o.Value ).Take( 14 ).Select( o => $"{o.Key} {o.Value}" ) )}" );
+			Console.WriteLine( $"   classes: {string.Join( ", ", classes.OrderByDescending( o => o.Value ).Take( 90 ).Select( o => $"{o.Key} {o.Value}" ) )}" );
+			foreach ( var g in gimmicks.OrderBy( g => g.Key ) ) Console.WriteLine( $"   gimmick {g.Value} {g.Key}" );
+		}
 	}
 
 	static int CheckAll( string game, FileIndex index, PackageIndex packages )
@@ -170,6 +224,24 @@ static class MapProbe
 		if ( Env( "MAP_FIND" ) is { } find )
 			foreach ( var m in placements.Everything.Where( m => m.Model.Contains( find, StringComparison.OrdinalIgnoreCase ) ) )
 				Console.WriteLine( $"     found {Path.GetFileNameWithoutExtension( m.Model )} at {new Vector3( m.Position.Y, m.Position.Z, m.Position.X ) / FmdlCoordinates.Scale:0.0}, box {loaded[m.Model].Look.Min / FmdlCoordinates.Scale:0.0} to {loaded[m.Model].Look.Max / FmdlCoordinates.Scale:0.0}" );
+		if ( Env( "MAP_THROUGH" )?.Split( ',' ).Select( v => float.Parse( v, System.Globalization.CultureInfo.InvariantCulture ) ).ToArray() is { Length: 6 } line )
+		{
+			Vector3 from = FmdlCoordinates.Position( new Vector3( line[0], line[1], line[2] ) ), to = FmdlCoordinates.Position( new Vector3( line[3], line[4], line[5] ) );
+			float length = Vector3.Distance( from, to );
+			foreach ( var m in placements.Everything.Where( m => !m.Distant && loaded.TryGetValue( m.Model, out var l ) && l.Solid.Length > 0 ) )
+			{
+				var solid = loaded[m.Model].Solid;
+				for ( int t = 0; t + 2 < solid.Length; t += 3 )
+					if ( HitAt( from, (to - from) / length, m.ToWorld( solid[t] ), m.ToWorld( solid[t + 1] ), m.ToWorld( solid[t + 2] ) ) is var far && far < length )
+						Console.WriteLine( $"     through {far / FmdlCoordinates.Scale,7:0.00} {Path.GetFileNameWithoutExtension( m.Model )} {(m is MapFixture ? "fixture" : "")} {loaded[m.Model].Look.Stops}" );
+				foreach ( var part in loaded[m.Model].Look.Parts )
+					for ( int t = 0; t + 2 < part.Batch.Indices.Count; t += 3 )
+					{
+						Vector3 At( int i ) => m.ToWorld( part.Batch.Positions[(int)part.Batch.Indices[t + i]] );
+						if ( HitAt( from, (to - from) / length, At( 0 ), At( 1 ), At( 2 ) ) is var seen && seen < length ) Console.WriteLine( $"     through {seen / FmdlCoordinates.Scale,7:0.00} {Path.GetFileNameWithoutExtension( m.Model )} drawn" );
+					}
+			}
+		}
 		CheckFixtures( packages, placements, textures, loaded, Whole );
 		CheckDoors( placements, loaded, Whole );
 		foreach ( var twice in placements.Everything.GroupBy( m => (m.Model, Vector3.Round( m.Position / 4 )) ).Where( g => g.Count() > 1 ).GroupBy( g => g.Key.Model ).OrderByDescending( g => g.Count() ).Take( 20 ) )
@@ -886,7 +958,8 @@ static class MapProbe
 			if ( l.Solid.Length == 0 || max.X - min.X > 30 || max.Y - min.Y < 40 || (door.Door.Slides ? max.Y : MathF.Min( -min.Y, max.Y )) > 4 || max.Z - min.Z < 60 ) odd++;
 			var near = Around( placements, loaded, door.Position, 400 );
 			// Rays across the leaf's height from near the hinge to its end, as the door itself looks before it opens
-			bool Free( float degrees ) => new[] { 0.3f, 0.6f, 0.85f }.All( up => Clear( near, door, Turned( new Vector3( 0, max.Y * 0.3f, min.Z + (max.Z - min.Z) * up ), degrees ), Turned( new Vector3( 0, max.Y * 0.95f, min.Z + (max.Z - min.Z) * up ), degrees ) ) );
+			float end = max.Y > -min.Y ? max.Y : min.Y;
+			bool Free( float degrees ) => new[] { 0.3f, 0.6f, 0.85f }.All( up => Clear( near, door, Turned( new Vector3( 0, end * 0.3f, min.Z + (max.Z - min.Z) * up ), degrees ), Turned( new Vector3( 0, end * 0.95f, min.Z + (max.Z - min.Z) * up ), degrees ) ) );
 			string room;
 			if ( door.Door.Slides )
 			{

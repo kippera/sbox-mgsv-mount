@@ -27,7 +27,7 @@ public sealed class MgsvMapDoor : Component, Component.IPressable
 	/// <summary>Worked by a switch, not by hand.</summary>
 	[Property] public bool Remote { get; set; }
 
-	/// <summary>The leaf, in its own space: the hinge at the origin, the leaf along +Y (a sliding one along -Y).</summary>
+	/// <summary>The leaf, in its own space: the hinge at the origin, the leaf along +Y (a sliding one, and some that swing, along -Y).</summary>
 	[Property] public BBox Leaf { get; set; }
 	[Property] public BoxCollider Solid { get; set; }
 
@@ -121,19 +121,21 @@ public sealed class MgsvMapDoor : Component, Component.IPressable
 	{
 		if ( Slides ) return 1;
 		var shut = Shut;
-		// Turned by +90 degrees the leaf is on the -X side
-		int away = shut.PointToLocal( from ).x > 0f ? 1 : -1;
+		// Turned by +90 degrees a leaf along +Y is on the -X side
+		int away = shut.PointToLocal( from ).x > 0f == Leaf.Center.y > 0f ? 1 : -1;
 		return !HasRoom( shut, away ) && HasRoom( shut, -away ) ? -away : away;
 	}
 
 	bool HasRoom( global::Transform shut, int side )
 	{
+		float end = Leaf.Center.y > 0f ? Leaf.Maxs.y : -Leaf.Mins.y;
+		var along = Leaf.Center.y > 0f ? Vector3.Left : Vector3.Right;
 		foreach ( float degrees in new[] { 45f, 90f } )
 			foreach ( float up in new[] { 0.3f, 0.85f } )
 			{
-				var way = Rotation.FromYaw( degrees * side ) * Vector3.Left;
+				var way = Rotation.FromYaw( degrees * side ) * along;
 				var height = Vector3.Up * ( Leaf.Mins.z + Leaf.Size.z * up );
-				var hit = Scene.Trace.Ray( shut.PointToWorld( height + way * Leaf.Maxs.y * 0.3f ), shut.PointToWorld( height + way * Leaf.Maxs.y * 0.95f ) )
+				var hit = Scene.Trace.Ray( shut.PointToWorld( height + way * end * 0.3f ), shut.PointToWorld( height + way * end * 0.95f ) )
 					.IgnoreGameObjectHierarchy( GameObject ).WithTag( "world" ).WithoutTags( "noclip" ).Run();
 				if ( hit.Hit ) return false;
 			}

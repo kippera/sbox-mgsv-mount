@@ -147,7 +147,7 @@ namespace FoxEngine.Formats
 
 	/// <summary>
 	/// What makes a fixture a door. It stands shut where it is placed, its hinge at its origin and its leaf along s&amp;box's
-	/// +Y; a sliding one lies along -Y and goes on that way by its own length.
+	/// +Y (some of The Phantom Pain's: -Y); a sliding one lies along -Y and goes on that way by its own length.
 	/// </summary>
 	public sealed class MapDoor
 	{
@@ -167,6 +167,14 @@ namespace FoxEngine.Formats
 
 		/// <summary>It has a switch (<see cref="MapFixture.Opens"/>) and isn't opened by hand.</summary>
 		public bool Remote;
+
+		/// <summary>One of The Phantom Pain's. What the bits of its attribute mean is guessed from the doors that have them.</summary>
+		public static MapDoor Of( string id, uint attribute )
+		{
+			uint kind = attribute & 0xf;
+			bool locked = (attribute & 0x40) != 0;
+			return new MapDoor { Id = id, Seconds = 0.5f, Locked = locked, Pickable = locked, Sound = MapSounds.Door( kind == 0 ? "FenceDoor" : kind == 3 ? "WoodenDoor" : null ) };
+		}
 	}
 
 	/// <summary>

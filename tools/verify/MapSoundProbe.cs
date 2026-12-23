@@ -28,7 +28,7 @@ static class MapSoundProbe
 		library ??= SoundLibrary.Build( TppSounds.Sources( index ) );
 		var nodes = new WwiseNodes( library );
 		var events = ambience.Events().ToDictionary( e => e, e => AmbientEvent.Read( library, nodes, e ) );
-		expect( ambience.Problems.Count == 0 && (ambience.Cells > 0 || map.SoundGrid == null) && ambience.Areas.Count > 0 && ambience.Sources.Count > 0 && ambience.Situation != null,
+		expect( ambience.Problems.Count == 0 && (ambience.Cells > 0 || map.SoundGrid == null) && ambience.Areas.Count > 0 && (ambience.Sources.Count > 0 && ambience.Situation != null || map.SoundGrid == null),
 			$"sounds: {ambience.Situation}, {ambience.Ground.Count( g => g != null )} kinds of ground on {ambience.Cells} cells, {ambience.Areas.Count} areas, {ambience.Sources.Count} sources at {ambience.Sources.Sum( s => s.Shapes.Count )} places; {string.Join( "; ", ambience.Problems )}" );
 		var none = events.Where( e => e.Value == null ).Select( e => e.Key ).ToList();
 		using var stream = File.OpenRead( Path.Combine( Program.GameDir( "gz" ), VoiceLines.Executable( true ) ) );
