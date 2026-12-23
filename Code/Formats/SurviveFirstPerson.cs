@@ -84,6 +84,9 @@ namespace FoxEngine.Formats
 		public string From;
 		public int FromFrame;
 
+		/// <summary>The weapon and right arm frame by frame, for a clip taken from <see cref="SurviveFpMotion"/> instead of keyed (<see cref="Weapon"/>).</summary>
+		public SurviveFpMotion.Moment[] Track;
+
 		public override string ToString() => $"{Name} ({Frames} f{( HitStart >= 0 ? $", hit {HitStart}-{HitEnd}" : "" )})";
 	}
 
@@ -307,17 +310,17 @@ namespace FoxEngine.Formats
 
 		/// <summary>
 		/// Each melee kind's blows (combo 1-3, then the charged one, which starts already cocked): light weapons land 0.12 s
-		/// after the click, a hammer 0.25 s (our choice; see <see cref="SurviveFpTiming"/>).
+		/// after the click, a hammer 0.2 s (our choice; see <see cref="SurviveFpTiming"/>).
 		/// </summary>
 		public static SurviveFpTiming TimingOf( SurviveArmsKind kind, int blow )
 		{
 			bool charged = blow >= 3;
 			return kind switch
 			{
-				SurviveArmsKind.TwoHanded => charged ? new SurviveFpTiming( 3, 8, 13, 18, 38, 58 ) : new SurviveFpTiming( 5, 10, 14, 19, 32, 50 ),
-				SurviveArmsKind.Hammer => charged ? new SurviveFpTiming( 4, 10, 15, 20, 52, 76 ) : new SurviveFpTiming( 8, 15, 20, 25, 44, 68 ),
-				SurviveArmsKind.Spear => charged ? new SurviveFpTiming( 2, 6, 9, 13, 32, 48 ) : blow == 2 ? new SurviveFpTiming( 4, 8, 12, 16, 27, 43 ) : new SurviveFpTiming( 4, 7, 9, 13, 24, 38 ),
-				_ => charged ? new SurviveFpTiming( 2, 6, 10, 14, 30, 46 ) : new SurviveFpTiming( 4, 7, 11, 14, 23, 38 ),
+				SurviveArmsKind.TwoHanded => charged ? new SurviveFpTiming( 2, 6, 12, 16, 34, 54 ) : new SurviveFpTiming( 4, 9, 15, 19, 32, 56 ),
+				SurviveArmsKind.Hammer => charged ? new SurviveFpTiming( 3, 8, 15, 20, 44, 70 ) : new SurviveFpTiming( 5, 12, 19, 24, 42, 72 ),
+				SurviveArmsKind.Spear => charged ? new SurviveFpTiming( 2, 6, 9, 11, 28, 28 ) : blow == 2 ? new SurviveFpTiming( 4, 8, 12, 14, 30, 30 ) : new SurviveFpTiming( 4, 7, 9, 11, 24, 24 ),
+				_ => charged ? new SurviveFpTiming( 2, 5, 9, 12, 26, 40 ) : new SurviveFpTiming( 3, 7, 11, 14, 24, 42 ),
 			};
 		}
 
@@ -337,9 +340,10 @@ namespace FoxEngine.Formats
 		const int BowDrawCut = 14;
 
 		/// <summary>Every clip a kind's arms play, by the names the weapons play them by (the idle first: it plays by default).</summary>
-		public static List<SurviveFpClip> Clips( SurviveArmsKind kind ) => kind switch
+		public static List<SurviveFpClip> Clips( SurviveArmsKind kind, SurviveFpMotion motion = null ) => kind switch
 		{
 			SurviveArmsKind.Bow => BowClips(),
+			SurviveArmsKind.OneHanded or SurviveArmsKind.TwoHanded or SurviveArmsKind.Hammer when motion?.Complete == true => SwungClips( kind, motion ),
 			SurviveArmsKind.OneHanded or SurviveArmsKind.TwoHanded or SurviveArmsKind.Hammer or SurviveArmsKind.Spear => MeleeClips( kind ),
 			_ => new List<SurviveFpClip>(),
 		};
@@ -388,7 +392,7 @@ namespace FoxEngine.Formats
 		/// <summary>A clip's weapon pose at a frame: its track, with its breath or tremble (looping clips: whole cycles over the clip).</summary>
 		public static SurviveFpPose WeaponAt( SurviveFpClip clip, int frame )
 		{
-			var pose = Sample( clip.Weapon, frame );
+			var pose = clip.Track != null ? clip.Track[Math.Clamp( frame, 0, clip.Track.Length - 1 )].Grip : Sample( clip.Weapon, frame );
 			return pose.Moved( Wobble( clip, frame ) );
 		}
 
@@ -410,9 +414,10 @@ namespace FoxEngine.Formats
 		/// <paramref name="leftFingers"/>: game clips whose first frame closes each hand's fingers (<see cref="FingerClips"/>;
 		/// null leaves them open). The elbows meet the clips each one follows and leads into (<see cref="Neighbours"/>): the
 		/// IK's elbow can settle two ways for the same hands, so a clip solved only forward can end with its elbows far
-		/// from where the next clip starts them.
+		/// from where the next clip starts them. With <paramref name="motion"/> the swung weapons (one-handed, two-handed,
+		/// hammer) move as s&amp;box's crowbar does; without it (a game other than the sandbox) all are keyed.
 		/// </summary>
-		public static List<SurviveFpBaked> Bake( SurviveArmsKind kind, CharacterGeometry geometry, BoneTransform rightPoint, BoneTransform leftPoint, AnimationClip rightFingers, AnimationClip leftFingers )
+		public static List<SurviveFpBaked> Bake( SurviveArmsKind kind, CharacterGeometry geometry, BoneTransform rightPoint, BoneTransform leftPoint, AnimationClip rightFingers, AnimationClip leftFingers, SurviveFpMotion motion = null )
 		{
 			bool bow = kind == SurviveArmsKind.Bow;
 			var rightGrip = RightGrip( rightPoint, kind, geometry );
@@ -425,7 +430,7 @@ namespace FoxEngine.Formats
 			var result = new List<SurviveFpBaked>();
 			if ( !rig.Valid ) return result;
 			bool twoHands = OffGrip.ContainsKey( kind );
-			var clips = Clips( kind );
+			var clips = Clips( kind, motion );
 
 			// The two hands on a melee weapon in a pose (the left on its own track on a one-handed weapon)
 			(BoneTransform Right, BoneTransform Left) Hands( SurviveFpPose pose, BoneTransform? free )
@@ -443,6 +448,8 @@ namespace FoxEngine.Formats
 			{
 				if ( bow ) return null;
 				if ( rolls.TryGetValue( clip.Name, out var known ) ) return known;
+				// The crowbar's edge leads as it was animated
+				if ( clip.Track != null ) return rolls[clip.Name] = new float[clip.Frames];
 				var (previous, previousFrame, following) = NeighboursOf( clip );
 				float RollAt( string name, int frame )
 				{
@@ -466,7 +473,11 @@ namespace FoxEngine.Formats
 			{
 				var pose = WeaponAt( clip, f );
 				var free = clip.Free != null && clip.Free.Length > 0 ? Sample( clip.Free, f ).Transform : (BoneTransform?)null;
-				if ( !bow ) pose = Rolled( Leading( kind, clip, f, pose, out _ ), RollsOf( clip )[f] );
+				// A taken clip's shoulder and elbow lead the right arm's
+				var led = clip.Track != null ? clip.Track[Math.Clamp( f, 0, clip.Track.Length - 1 )] : (SurviveFpMotion.Moment?)null;
+				rig.RightShoulder = led?.Shoulder;
+				rig.RightElbow = led?.Elbow;
+				if ( !bow && led == null ) pose = Rolled( Leading( kind, clip, f, pose, out _ ), RollsOf( clip )[f] );
 				var grip = pose.Transform;
 				if ( bow ) return (( free ?? grip ).Then( PlayerArms.Inverse( rightGrip ) ), grip.Then( PlayerArms.Inverse( bowGrip ) ), grip, pose.Twist, pose.Lean);
 				var (right, left) = Hands( pose, free );
@@ -484,6 +495,13 @@ namespace FoxEngine.Formats
 				var r = new float[clip.Frames];
 				var l = new float[clip.Frames];
 				rig.Reset();
+				if ( clip.Track != null )
+				{
+					// A taken clip's elbow is led there as in its blows
+					var costs = Enumerable.Range( 0, clip.Frames ).Select( f => { var t = Targets( clip, f ); return (Right: rig.Swings( 0, t.Right, t.Twist, t.Lean ), Left: rig.Swings( 1, t.Left, t.Twist, t.Lean )); } ).ToArray();
+					swivels[clip.Name] = (Path( costs.Select( c => c.Right ).ToArray(), float.NaN, float.NaN, clip.Frames - 1 ), Path( costs.Select( c => c.Left ).ToArray(), float.NaN, float.NaN, clip.Frames - 1 ));
+					continue;
+				}
 				for ( int pass = 0; pass < 2; pass++ )
 					for ( int f = 0; f < clip.Frames; f++ )
 					{
@@ -705,8 +723,8 @@ namespace FoxEngine.Formats
 			SurviveArms.Names.Draw => (null, 0, SurviveArms.Names.Idle),
 			SurviveArms.Names.Holster => (SurviveArms.Names.Idle, 0, null),
 			SurviveArms.Names.ChargeStart => (SurviveArms.Names.Idle, 0, SurviveArms.Names.ChargeHold),
-			SurviveArms.Names.ChargeCancel or SurviveArms.Names.Charged => (SurviveArms.Names.ChargeHold, 0, SurviveArms.Names.Idle),
-			SurviveArms.Names.Combo1 or SurviveArms.Names.Combo2 or SurviveArms.Names.Combo3 => (SurviveArms.Names.Idle, 0, SurviveArms.Names.Idle),
+			SurviveArms.Names.ChargeCancel or SurviveArms.Names.Charged or SurviveArms.Names.ChargedStruck => (SurviveArms.Names.ChargeHold, 0, SurviveArms.Names.Idle),
+			_ when clip.StartsWith( "combo", StringComparison.Ordinal ) => (SurviveArms.Names.Idle, 0, SurviveArms.Names.Idle),
 			SurviveArms.Names.BowDraw => (SurviveArms.Names.Idle, 0, SurviveArms.Names.BowHold),
 			SurviveArms.Names.BowRelease => (SurviveArms.Names.BowHold, 0, SurviveArms.Names.BowRecover),
 			SurviveArms.Names.BowRecover => (null, 0, SurviveArms.Names.Idle),
@@ -879,6 +897,8 @@ namespace FoxEngine.Formats
 			var (cock, cross, through, settled) = (poses[0], poses[1], poses[2], poses[3]);
 			var back = new SurviveFpPose( ( settled.At + ready.At ) * 0.5f - new Vector3( 0f, 0f, dip ), Unit( settled.Along + ready.Along, ready.Along ), Unit( settled.Facing + ready.Facing, ready.Facing ),
 				( settled.Twist + ready.Twist ) * 0.5f, ( settled.Lean + ready.Lean ) * 0.5f, ( settled.Slide + ready.Slide ) * 0.5f );
+			// Straight back, when the next blow only follows from rest
+			if ( t.Next >= t.End ) return new[] { K( 0, start ), K( t.Cock, cock ), K( t.Cross, cross, true ), K( t.Through, through, true ), K( t.Settle, settled ), K( ( t.Settle + t.End ) / 2, back, true ), K( t.End, ready ) };
 			return new[] { K( 0, start ), K( t.Cock, cock ), K( t.Cross, cross, true ), K( t.Through, through, true ), K( t.Settle, settled ), K( t.Next, settled.Moved( new Vector3( -0.6f, 0f, -0.5f ) ) ),
 				K( ( t.Next + t.End ) / 2, back, true ), K( t.End, ready ) };
 		}
@@ -1065,6 +1085,114 @@ namespace FoxEngine.Formats
 					break;
 			}
 			return s;
+		}
+
+		/// <summary>
+		/// How fast each swung class plays the crowbar's swings (a heavier weapon slower), and where it's held from the
+		/// crowbar's place: up, so the fist shows at rest, and a weapon in both hands a little further in.
+		/// </summary>
+		static (float Speed, Vector3 Move) SwungAs( SurviveArmsKind kind ) => kind switch
+		{
+			SurviveArmsKind.TwoHanded => (0.75f, new Vector3( 0f, 3f, 3.5f )),
+			SurviveArmsKind.Hammer => (0.58f, new Vector3( 0f, 3f, 3.5f )),
+			_ => (1f, new Vector3( 0f, 0f, 3.5f )),
+		};
+
+		/// <summary>Seconds into a swing where the charged strike picks it up (raised, about to cut).</summary>
+		const float ChargedFrom = 0.045f;
+
+		/// <summary>
+		/// A swung class's clips from the crowbar's: its rest, draw, three swings and their hits, each also following on from
+		/// the swing before (from below the view, where that one left the weapon). The crowbar has no charge: the weapon is
+		/// raised from the top of a swing and let go into the rest of it.
+		/// </summary>
+		static List<SurviveFpClip> SwungClips( SurviveArmsKind kind, SurviveFpMotion motion )
+		{
+			var list = new List<SurviveFpClip>();
+			var (speed, move) = SwungAs( kind );
+			var free = StyleOf( SurviveArmsKind.OneHanded ).Free;
+			bool two = OffGrip.ContainsKey( kind );
+			float down = HandDown( kind );
+			float Ease( float t ) { t = Math.Clamp( t, 0f, 1f ); return t * t * ( 3f - 2f * t ); }
+			// The grip's own place on the weapon is up its handle from the hand (a hammer's)
+			SurviveFpMotion.Moment Hold( SurviveFpMotion.Moment m )
+			{
+				// The shoulder a little back and down from the crowbar's, or the arm's cut end shows at the view's edge
+				var shoulder = m.Shoulder + new Vector3( -2.5f, 0f, -1.5f );
+				m = m.Moved( move );
+				m = new SurviveFpMotion.Moment( m.Grip, shoulder, m.Elbow );
+				// Both hands on it: the body turned so the left shoulder comes round to reach
+				if ( two ) m = new SurviveFpMotion.Moment( new SurviveFpPose( m.Grip.At, m.Grip.Along, m.Grip.Facing, -30f ), m.Shoulder, m.Elbow );
+				return down == 0f ? m : new SurviveFpMotion.Moment( m.Grip.Moved( m.Grip.Along * down ), m.Shoulder, m.Elbow );
+			}
+			// A hammer rests tipped forward, or its head is above the view: tipped out of it as a swing starts, and back into it as it ends
+			float tip = kind == SurviveArmsKind.Hammer ? 0.8f : 0f;
+			SurviveFpMotion.Moment At( string clip, float seconds )
+			{
+				var m = motion.At( clip, seconds );
+				// Out of the view a long weapon still reached up into it
+				if ( two && m.Grip.At.X < 6f ) m = m.Moved( new Vector3( 0f, 0f, -18f ) );
+				bool blow = clip != SurviveFpMotion.Idle && clip != SurviveFpMotion.Deploy;
+				float still = !blow ? 1f : Math.Max( 1f - Ease( seconds / 0.05f ), Ease( ( seconds - motion.Seconds( clip ) * 0.5f ) / 0.15f ) );
+				if ( tip > 0f && still > 0f )
+				{
+					var turn = Quaternion.CreateFromAxisAngle( Vector3.UnitY, tip * still );
+					m = new SurviveFpMotion.Moment( new SurviveFpPose( m.Grip.At, Vector3.Transform( m.Grip.Along, turn ), Vector3.Transform( m.Grip.Facing, turn ) ), m.Shoulder, m.Elbow );
+				}
+				return Hold( m );
+			}
+			SurviveFpClip Add( string name, int frames, Func<int, SurviveFpMotion.Moment> at, bool looping = false, float breath = 0f, float tremble = 0f )
+			{
+				var clip = new SurviveFpClip { Name = name, Frames = frames, Looping = looping, Track = Enumerable.Range( 0, frames ).Select( at ).ToArray(), Breath = breath, Tremble = tremble,
+					Free = two ? null : new[] { K( 0, free ), K( Math.Max( 1, frames - 1 ), free ) } };
+				list.Add( clip );
+				return clip;
+			}
+			const float Fps = SurviveClip.FramesPerSecond;
+			var rest = At( SurviveFpMotion.Idle, 0f );
+			var below = rest.Moved( new Vector3( 0f, 2f, two ? -55f : -24f ) );
+			Add( SurviveArms.Names.Idle, 120, f => rest, true, breath: 0.3f );
+			// Drawn in the time a weapon takes, and put away by the same way back
+			int draw = DrawFrames( kind );
+			float deploy = motion.Seconds( SurviveFpMotion.Deploy );
+			Add( SurviveArms.Names.Draw, draw, f => f == draw - 1 ? rest : At( SurviveFpMotion.Deploy, deploy * f / ( draw - 1 ) ) );
+			Add( SurviveArms.Names.Holster, draw, f => f == 0 ? rest : At( SurviveFpMotion.Deploy, deploy * ( draw - 1 - f ) / ( draw - 1 ) ) );
+			// The charge: from the top of the second swing, drawn further back
+			var top = At( SurviveFpMotion.Swings[1], ChargedFrom );
+			var back = Quaternion.CreateFromAxisAngle( Vector3.UnitY, -0.5f );
+			var (leaned, hand) = (Vector3.Transform( top.Grip.Along, back ), top.Grip.At - top.Grip.Along * down);
+			var held = new SurviveFpMotion.Moment( new SurviveFpPose( hand + new Vector3( -3f, -1.5f, 1f ) + leaned * down, leaned, Vector3.Transform( top.Grip.Facing, back ), top.Grip.Twist ), top.Shoulder, top.Elbow + new Vector3( -2f, -1.5f, 0f ) );
+			int charge = ChargeFrames( kind ), hold = 60, cancel = 14, raise = Math.Min( 12, charge - 2 );
+			Add( SurviveArms.Names.ChargeStart, charge, f => SurviveFpMotion.Moment.Lerp( rest, held, Ease( f / (float)raise ) ) );
+			Add( SurviveArms.Names.ChargeLoop, hold, f => held, true, tremble: 0.12f );
+			Add( SurviveArms.Names.ChargeHold, hold, f => held, true, tremble: 0.12f );
+			Add( SurviveArms.Names.ChargeCancel, cancel, f => SurviveFpMotion.Moment.Lerp( held, rest, Ease( f / ( cancel - 1f ) ) ) );
+			void Blow( string name, int blow, string clip, Func<int, SurviveFpMotion.Moment> at, string from = null, int fromFrame = 0 )
+			{
+				var t = TimingOf( kind, blow );
+				var made = Add( name, t.End + 1, f => f == t.End ? rest : at( f ) );
+				made.HitStart = t.Cock + 1;
+				made.HitEnd = t.Through;
+				made.From = from;
+				made.FromFrame = fromFrame;
+			}
+			foreach ( bool hit in new[] { false, true } )
+			{
+				string Named( string name ) => hit ? SurviveArms.Names.Struck( name ) : name;
+				var swings = hit ? SurviveFpMotion.Hits : SurviveFpMotion.Swings;
+				for ( int i = 0; i < 3; i++ )
+				{
+					string swing = swings[i], combo = $"combo{i + 1}";
+					Blow( Named( combo ), i, swing, f => At( swing, f / Fps * speed ) );
+					// Following the swing before, which left the weapon below the view: brought up into this one
+					int before = ( i + 2 ) % 3, next = TimingOf( kind, before ).Next;
+					float into = TimingOf( kind, i ).Cock + 1f;
+					Blow( Named( SurviveArms.Names.Chained( combo ) ), i, swing, f => SurviveFpMotion.Moment.Lerp( below, At( swing, f / Fps * speed ), Ease( f / into ) ), $"combo{before + 1}", next );
+				}
+				float loose = TimingOf( kind, 3 ).Cock + 1f;
+				Blow( Named( SurviveArms.Names.Charged ), 3, swings[1], f => SurviveFpMotion.Moment.Lerp( held, At( swings[1], ChargedFrom + f / Fps * speed ), Ease( f / loose ) ) );
+			}
+			return list;
 		}
 
 		static List<SurviveFpClip> MeleeClips( SurviveArmsKind kind )
@@ -1259,13 +1387,19 @@ namespace FoxEngine.Formats
 			}
 		}
 
+		/// <summary>Where the right shoulder is and its elbow leads (view space) for the next solves, instead of the body's; null as usual.</summary>
+		public Vector3? RightShoulder, RightElbow;
+
+		/// <summary>How much an elbow swung off the way <see cref="RightElbow"/> leads costs (per 15°, squared).</summary>
+		const float LedWeight = 12f;
+
 		/// <summary>Where the shoulders are (view space) with the body turned and leaned (right, left).</summary>
 		public (Vector3 Right, Vector3 Left) Shoulders( float twist, float lean )
 		{
 			var turn = Quaternion.CreateFromAxisAngle( Vector3.UnitZ, twist * MathF.PI / 180f );
 			var pivot = ( arms[0].Shoulder + arms[1].Shoulder ) * 0.5f;
 			var shift = new Vector3( lean, 0f, -0.3f * Math.Abs( lean ) );
-			return (pivot + Vector3.Transform( arms[0].Shoulder - pivot, turn ) + shift, pivot + Vector3.Transform( arms[1].Shoulder - pivot, turn ) + shift);
+			return (RightShoulder ?? pivot + Vector3.Transform( arms[0].Shoulder - pivot, turn ) + shift, pivot + Vector3.Transform( arms[1].Shoulder - pivot, turn ) + shift);
 		}
 
 		/// <summary>
@@ -1304,8 +1438,13 @@ namespace FoxEngine.Formats
 			if ( arm == null ) return costs;
 			var shoulders = Shoulders( twist, lean );
 			var reached = Reach( arm, side == 0 ? shoulders.Right : shoulders.Left, target.Position );
+			// The way the elbow is led, about the same line
+			float led = side == 0 && RightElbow is { } elbow ? MathF.Atan2( Vector3.Dot( elbow - reached.Shoulder, reached.E2 ), Vector3.Dot( elbow - reached.Shoulder, reached.E1 ) ) : float.NaN;
 			for ( int i = 0; i < SwingSteps; i++ )
+			{
 				costs[i] = Swing( arm, reached.Shoulder, reached.N, reached.X, reached.R, reached.D, reached.E1, reached.E2, target, SwingAngle( i ), out _, out _, out _, out _, out _ );
+				if ( !float.IsNaN( led ) ) costs[i] += LedWeight * Sq( Wrap( SwingAngle( i ) - led ) / ( 15f * Degree ) );
+			}
 			return costs;
 		}
 

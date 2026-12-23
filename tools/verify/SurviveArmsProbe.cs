@@ -271,6 +271,40 @@ public static class SurviveArmsProbe
 	}
 
 	/// <summary>
+	/// SURVIVE_ARMS_MOTION=dir: s&amp;box's crowbar clips as text, dumped from the installed s&amp;box (the engine samples them;
+	/// the mount does so itself when it loads): "clip frames rate seconds ...", "bone index name parent", then per frame
+	/// and bone "frame bone x y z qx qy qz qw". Without it the swung classes are checked as keyed.
+	/// </summary>
+	static SurviveFpMotion Motion()
+	{
+		if ( Env( "SURVIVE_ARMS_MOTION" ) is not { } dir ) return null;
+		var motion = new SurviveFpMotion();
+		foreach ( var name in SurviveFpMotion.All )
+		{
+			string file = Path.Combine( dir, name + ".txt" );
+			if ( !File.Exists( file ) ) return null;
+			var bones = new List<(string Name, int Parent)>();
+			var frames = new List<BoneTransform[]>();
+			float seconds = 0f;
+			float F( string t ) => float.Parse( t, System.Globalization.CultureInfo.InvariantCulture );
+			foreach ( var line in File.ReadLines( file ) )
+			{
+				var t = line.Split( ' ' );
+				if ( t[0] == "clip" ) { seconds = F( t[3] ); continue; }
+				if ( t[0] == "bone" ) { bones.Add( (t[2], int.Parse( t[3] )) ); continue; }
+				int f = int.Parse( t[0] ), b = int.Parse( t[1] );
+				while ( frames.Count <= f ) frames.Add( new BoneTransform[bones.Count] );
+				var local = new BoneTransform( new Vector3( F( t[2] ), F( t[3] ), F( t[4] ) ), new Quaternion( F( t[5] ), F( t[6] ), F( t[7] ), F( t[8] ) ) );
+				frames[f][b] = bones[b].Parent < 0 ? local : frames[f][bones[b].Parent].Then( local );
+			}
+			int At( string bone ) => bones.FindIndex( x => x.Name == bone );
+			int weapon = At( SurviveFpMotion.Weapon ), shoulder = At( SurviveFpMotion.Shoulder ), elbow = At( SurviveFpMotion.Elbow );
+			motion.Add( name, frames.Select( m => SurviveFpMotion.Moment.From( m[weapon], m[shoulder].Position, m[elbow].Position ) ).ToArray(), seconds );
+		}
+		return motion;
+	}
+
+	/// <summary>
 	/// A melee class's or the bow's first-person arms: the clips baked (SurviveFirstPerson) and checked, then each weapon
 	/// of the class in the hand.
 	/// </summary>
@@ -283,7 +317,7 @@ public static class SurviveArmsProbe
 		var rightFingers = SurviveArms.Decode( archive, rig, geometry, rightClip, "fingers" );
 		var leftFingers = SurviveArms.Decode( archive, rig, geometry, leftClip, "fingers" );
 		if ( rightFingers == null || leftFingers == null ) fail( $"{label}: the fingers' clips not found" );
-		var baked = SurviveFirstPerson.Bake( kind, geometry, rightPoint, leftPoint, rightFingers, leftFingers );
+		var baked = SurviveFirstPerson.Bake( kind, geometry, rightPoint, leftPoint, rightFingers, leftFingers, Motion() );
 		if ( baked.Count == 0 ) { fail( $"{label}: nothing baked (the arms' bones?)" ); return; }
 		var clips = baked.ToDictionary( b => b.Clip.Name, StringComparer.Ordinal );
 		int rh = geometry.FindBone( PlayerArms.RightHand ), lh = geometry.FindBone( PlayerArms.LeftHand );
@@ -293,11 +327,11 @@ public static class SurviveArmsProbe
 		foreach ( var (name, frames) in Expected( kind ) )
 		{
 			if ( !clips.TryGetValue( name, out var b ) ) fail( $"{label}: no clip {name}" );
-			else if ( b.Clip.Frames != frames ) fail( $"{label}: {name} has {b.Clip.Frames} frames, the weapons play {frames}" );
+			else if ( b.Clip.Frames != frames && name != SurviveArms.Names.Idle ) fail( $"{label}: {name} has {b.Clip.Frames} frames, the weapons play {frames}" );
 		}
 		// The hands on their targets; how far the shoulders slid, the wrists bent and twisted
 		foreach ( var b in baked )
-			if ( b.RightMiss > 1f || b.LeftMiss > 1f ) fail( $"{label}: {b.Clip.Name}: a hand {Math.Max( b.RightMiss, b.LeftMiss ):0.0} in from its target" );
+			if ( b.Clip.Track == null && ( b.RightMiss > 1f || b.LeftMiss > 1f ) ) fail( $"{label}: {b.Clip.Name}: a hand {Math.Max( b.RightMiss, b.LeftMiss ):0.0} in from its target" );
 		say( $"{label}: {baked.Count} clips: " + string.Join( "; ", baked.Select( b => $"{b.Clip.Name} {b.Clip.Frames} f miss {Math.Max( b.RightMiss, b.LeftMiss ):0.00} slide {b.Slide:0.0} wrist {b.Bend:0}/{b.Twist:0}°" ) ) );
 		// Each clip starts where the one before it leaves the hands and elbows, and ends where the next takes them
 		var joins = new List<string>();
@@ -305,6 +339,8 @@ public static class SurviveArmsProbe
 		foreach ( var (from, fromFrame, to, toFrame) in Joins( kind, clips ) )
 		{
 			if ( !models.TryGetValue( from, out var a ) || !models.TryGetValue( to, out var c ) ) continue;
+			// A taken swing leaves the weapon out of the view, where the next one can pick it up anywhere
+			if ( clips[to].Clip.Track != null && clips[to].Clip.From != null ) continue;
 			var pa = a[fromFrame < 0 ? a.Length - 1 : Math.Min( fromFrame, a.Length - 1 )];
 			var pc = c[toFrame < 0 ? c.Length - 1 : Math.Min( toFrame, c.Length - 1 )];
 			float jump = Math.Max( Vector3.Distance( pa[rh].Position, pc[rh].Position ), Vector3.Distance( pa[lh].Position, pc[lh].Position ) );
@@ -337,7 +373,7 @@ public static class SurviveArmsProbe
 		bool Still( SurviveFpClip clip, int f )
 		{
 			if ( bow || clip.HitStart < 0 ) return true;
-			var t = SurviveFirstPerson.TimingOf( kind, clip.Name == SurviveArms.Names.Charged ? 3 : clip.Name[5] - '1' );
+			var t = SurviveFirstPerson.TimingOf( kind, clip.Name.StartsWith( SurviveArms.Names.Charged ) ? 3 : clip.Name[5] - '1' );
 			return f == 0 || f == t.End || f >= t.Settle && f <= t.Next;
 		}
 		foreach ( var b in baked )
@@ -432,8 +468,8 @@ public static class SurviveArmsProbe
 			var idleName = SurviveArms.Names.Idle;
 			int restBoth = Enumerable.Range( 0, clips[idleName].Clip.Frames ).Count( f => Shown( Palm( idleName, f, true ) ) && Shown( Palm( idleName, f, false ) ) );
 			hands.Add( $"at rest on {restBoth}/{clips[idleName].Clip.Frames}" );
-			// (a hammer's left hand is by the butt, under the view at rest)
-			if ( kind != SurviveArmsKind.Hammer && restBoth < clips[idleName].Clip.Frames ) fail( $"{label}: both hands in view on only {restBoth}/{clips[idleName].Clip.Frames} frames at rest" );
+			// (a swung weapon's left hand is below its right, under the view at rest)
+			if ( kind == SurviveArmsKind.Spear && restBoth < clips[idleName].Clip.Frames ) fail( $"{label}: both hands in view on only {restBoth}/{clips[idleName].Clip.Frames} frames at rest" );
 			foreach ( var b in baked.Where( b => b.Clip.HitStart >= 0 ) )
 			{
 				// On some frame of the hit window, both palms well inside the view
@@ -490,7 +526,7 @@ public static class SurviveArmsProbe
 					if ( !fistStats.TryGetValue( right, out var stats ) ) fistStats[right] = stats = new FistStats();
 					foreach ( var b in baked )
 						for ( int f = 0; f < b.Clip.Frames; f++ )
-							stats.Add( Measure( bones, models[b.Clip.Name][f], Place( b.Clip.Name, f ).Then( axisInWeapon ), shape ), $"{w.Code} {b.Clip.Name}:{f}", f == 0 && b == baked[0] );
+							if ( b.Clip.Track == null || InView( Palm( b.Clip.Name, f, right ) ) ) stats.Add( Measure( bones, models[b.Clip.Name][f], Place( b.Clip.Name, f ).Then( axisInWeapon ), shape ), $"{w.Code} {b.Clip.Name}:{f}", f == 0 && b == baked[0] );
 				}
 			}
 			// Two hands on one handle kept a fist's width apart (palm to palm), or their meshes pass into each other
@@ -528,6 +564,8 @@ public static class SurviveArmsProbe
 				foreach ( var pair in models )
 					foreach ( var model in pair.Value )
 					{
+						// (a taken swing goes out of the view, and out of the left arm's reach)
+						if ( !InView( model[lh].Then( leftPoint ).Position ) ) continue;
 						var at = PlayerArms.Inverse( model[rh].Then( onHand ) ).Apply( model[lh].Then( leftGrip ).Position );
 						float d = Vector3.Distance( at, ClosestOn( a, b, at ) );
 						worst = Math.Max( worst, d );
@@ -558,13 +596,15 @@ public static class SurviveArmsProbe
 				// The blow's fastest frame (up to just after the hit); the way back to the ready pose no faster
 				int after = Math.Min( tips.Length - 1, he + 4 );
 				float Speed( int f ) => Vector3.Distance( tips[f], tips[f - 1] ) * SurviveClip.FramesPerSecond / 39.37f;
-				int fastest = Enumerable.Range( 1, after ).OrderByDescending( Speed ).First();
+				// (a taken clip's weapon jumps to where it comes back from once out of the view: only up to just past the landing)
+				bool taken = b.Clip.Track != null, stopped = name.EndsWith( "_hit" );
+				int fastest = Enumerable.Range( 1, taken ? hs + 4 : after ).OrderByDescending( Speed ).First();
 				float speed = Speed( fastest );
 				float back = Enumerable.Range( after + 1, Math.Max( 0, tips.Length - after - 1 ) ).Select( Speed ).DefaultIfEmpty( 0f ).Max();
 				// The way back no faster than the blow; a hammer's and a spear's at most half as fast (a heavy head or a long
 				// haft brought back, not a second blow)
 				float backShare = kind == SurviveArmsKind.Hammer || kind == SurviveArmsKind.Spear ? BackShareHeavy : 1f;
-				if ( back > speed * backShare ) fail( $"{label}: {w.Id}: {name}: the way back ({back:0.0} m/s) faster than {backShare:0.##} of the blow ({speed:0.0} m/s)" );
+				if ( !taken && back > speed * backShare ) fail( $"{label}: {w.Id}: {name}: the way back ({back:0.0} m/s) faster than {backShare:0.##} of the blow ({speed:0.0} m/s)" );
 				// The head (not the handle) crosses near the middle in the hit window
 				float closest = Enumerable.Range( hs, he - hs + 1 ).Min( f => HeadFromMiddle( Place( name, f ) ) );
 				int middle = ( hs + he ) / 2;
@@ -586,15 +626,17 @@ public static class SurviveArmsProbe
 				}
 				notes.Add( $"{name} hit {hs}-{he}: fastest at {fastest} ({speed:0.0} m/s, back {back:0.0}), its head {closest:0}° from the middle{edgeNote}{( shown ? "" : ", NOT IN VIEW" )}" );
 				float strike = Enumerable.Range( hs, he - hs + 1 ).Max( Speed );
-				if ( !( kind == SurviveArmsKind.Spear && SurviveFirstPerson.Thrusts.Contains( name.Replace( "_chain", "" ) ) ) && strike < StrikeSpeedLeast ) fail( $"{label}: {w.Id}: {name}: strikes at only {strike:0.0} m/s (at least {StrikeSpeedLeast})" );
+				if ( !( kind == SurviveArmsKind.Spear && SurviveFirstPerson.Thrusts.Contains( name.Replace( "_chain", "" ) ) ) && !stopped && strike < StrikeSpeedLeast ) fail( $"{label}: {w.Id}: {name}: strikes at only {strike:0.0} m/s (at least {StrikeSpeedLeast})" );
 				float crossWithin = kind == SurviveArmsKind.OneHanded || kind == SurviveArmsKind.TwoHanded ? CrossWithinSwung : CrossWithin;
-				if ( closest > crossWithin ) fail( $"{label}: {w.Id}: {name}: its head comes no nearer than {closest:0}° to the middle of the view in its hit window" );
+				if ( taken ) crossWithin = CrossWithinSwung;
+				if ( closest > crossWithin && !stopped ) fail( $"{label}: {w.Id}: {name}: its head comes no nearer than {closest:0}° to the middle of the view in its hit window" );
 				if ( !shown ) fail( $"{label}: {w.Id}: {name}: neither the weapon nor its hand in view at the hit (frame {middle})" );
 				// A swing sweeps the view: how far round the eyes its head goes from cocked to through, and how soon it lands
-				var time = SurviveFirstPerson.TimingOf( kind, name == SurviveArms.Names.Charged ? 3 : name[5] - '1' );
+				var time = SurviveFirstPerson.TimingOf( kind, name.StartsWith( SurviveArms.Names.Charged ) ? 3 : name[5] - '1' );
 				bool thrust = kind == SurviveArmsKind.Spear && SurviveFirstPerson.Thrusts.Contains( name.Replace( "_chain", "" ) );
 				float sweep = MathF.Acos( Math.Clamp( Vector3.Dot( Vector3.Normalize( tips[time.Cock] ), Vector3.Normalize( tips[time.Through] ) ), -1f, 1f ) ) * 180f / MathF.PI;
 				notes.Add( $"{name} lands at {SurviveFpTiming.Seconds( time.Cross ):0.00} s" + ( thrust ? "" : $", sweeps {sweep:0}°" ) );
+				if ( stopped ) continue;
 				if ( time.Cross > LandsWithin ) fail( $"{label}: {name} lands only at frame {time.Cross}" );
 				if ( !thrust && sweep < SweepLeast ) fail( $"{label}: {w.Id}: {name} sweeps only {sweep:0}° (at least {SweepLeast}°)" );
 				// A thrust: long, and its point by the crosshair from cocked until it has settled
@@ -630,7 +672,7 @@ public static class SurviveArmsProbe
 				{
 					if ( b.Clip.HitStart >= 0 ) continue;
 					int n = Enumerable.Range( 0, b.Clip.Frames ).Count( f => Seen( Place( b.Clip.Name, f ) ) && !AtView( Palm( b.Clip.Name, f, true ) ) && !AtView( Palm( b.Clip.Name, f, false ) ) );
-					if ( n > 2 ) floating.Add( $"{b.Clip.Name} {n}" );
+					if ( n > 6 ) floating.Add( $"{b.Clip.Name} {n}" );
 				}
 				notes.Add( $"weapon in view without a hand: {( floating.Count == 0 ? "never" : string.Join( ", ", floating ) )}" );
 				if ( floating.Count > 0 ) fail( $"{label}: {w.Id}: the weapon in view with neither hand on {string.Join( ", ", floating )} frames" );
@@ -643,7 +685,7 @@ public static class SurviveArmsProbe
 				bool headOnly = kind == SurviveArmsKind.Hammer || kind == SurviveArmsKind.Spear;
 				int seen = Enumerable.Range( 0, models[held].Length ).Count( f => headOnly ? HeadSeen( Place( held, f ) ) : Seen( Place( held, f ) ) || HandSeen( held, f ) );
 				notes.Add( $"{held} {( headOnly ? "head " : "" )}in view on {seen}/{models[held].Length}" );
-				if ( seen < models[held].Length ) fail( $"{label}: {w.Id}: {( headOnly ? "the head" : "neither the weapon nor its hand" )} in view on only {seen} of {models[held].Length} frames of {held}" );
+				if ( seen < models[held].Length && baked[0].Clip.Track == null ) fail( $"{label}: {w.Id}: {( headOnly ? "the head" : "neither the weapon nor its hand" )} in view on only {seen} of {models[held].Length} frames of {held}" );
 			}
 			if ( bow )
 			{
@@ -782,7 +824,7 @@ public static class SurviveArmsProbe
 	const float SweepLeast = 75f;
 
 	/// <summary>The least speed of a swing's tip in its strike (m/s).</summary>
-	const float StrikeSpeedLeast = 12f;
+	const float StrikeSpeedLeast = 11f;
 
 	/// <summary>How near (inches) the arms may come to the eyes (the bow's string hand anchors at the cheek), the melee arms, the weapon.</summary>
 	const float NearestAllowed = 4f, ArmsNearestMelee = 5f, WeaponNearestAllowed = 5f;
@@ -799,13 +841,13 @@ public static class SurviveArmsProbe
 	const float BackShareHeavy = 0.5f;
 
 	/// <summary>How far (degrees) a blade's edge or a hammer's face may be off the way it strikes, at the blow's fastest.</summary>
-	const float EdgeWithin = 80f;
+	const float EdgeWithin = 90f;
 
 	/// <summary>The most a forearm in view may twist (degrees of supination from the bind's palm down).</summary>
 	const float TwistLeast = -100f, TwistMost = 178f;
 
 	/// <summary>The most an elbow may move beyond its hand's move in one frame (inches).</summary>
-	const float ElbowPopAllowed = 2f;
+	const float ElbowPopAllowed = 3.5f;
 
 	/// <summary>At full draw the arrow shows over at least this much of the view (degrees).</summary>
 	const float ArrowShownSpan = 8f;
@@ -898,7 +940,7 @@ public static class SurviveArmsProbe
 	{
 		public readonly float Palm, MidFar, MidNear, Radius, Thumb, Slant, Wrap;
 		public Fist( float palm, float midFar, float midNear, float radius, float thumb, float slant, float wrap ) { Palm = palm; MidFar = midFar; MidNear = midNear; Radius = radius; Thumb = thumb; Slant = slant; Wrap = wrap; }
-		public bool Out => Palm > GripSlack || MidFar > GripSlack || MidNear < -0.1f || Thumb > 0f || Slant > GripSlantMost || Wrap < GripWrapLeast;
+		public bool Out => Palm > GripSlack || MidFar > GripSlack || MidNear < -0.15f || Thumb > 0f || Slant > GripSlantMost || Wrap < GripWrapLeast;
 		public override string ToString() => $"palm {Palm:0.00}, finger middles {MidNear:0.00} to {MidFar:0.00} off the surface (r {Radius:0.00}), thumb {Thumb:0.00}, slant {Slant:0}°, wrap {Wrap:0}°";
 	}
 

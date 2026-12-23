@@ -14,7 +14,8 @@ namespace FoxEngine.Npc;
 /// plays the game's swing, hit and charge sounds and the weapon's own swing effect. In first person the survivor's arms
 /// play the class's clips for each of these (the combo blow's own clip at the move's speed, so the blade crosses the
 /// view as the blow lands, or its chained one, running on from where the blow before it ended; the charge's start and
-/// hold; the charged strike; the draw on taking it out); without arms the weapon swings on its own.
+/// hold; the charged strike; the draw on taking it out), a blow that will land on something its own clip, stopped short
+/// on it (the swung classes: <see cref="SurviveFpMotion"/>); without arms the weapon swings on its own.
 /// </summary>
 [Title( "Survive Melee Weapon" ), Category( "Metal Gear Survive" ), Icon( "hardware" )]
 public sealed class SurviveMelee : SurviveHeldWeapon
@@ -39,7 +40,7 @@ public sealed class SurviveMelee : SurviveHeldWeapon
 	SurviveMeleeMove move;
 	float rate = 1f;
 	TimeSince swingTime;
-	bool struck, strong, swinging, chained, queued;
+	bool struck, strong, swinging, chained, queued, landing;
 	int comboStep = -1;
 	TimeSince sinceSwing;
 	bool charging, chargeFull;
@@ -50,7 +51,7 @@ public sealed class SurviveMelee : SurviveHeldWeapon
 	float windEnd, landAt, strikeEnd, nextAt, recoverEnd;
 
 	// Whether the swing cut another short, and how long after that one's next could first follow (seconds)
-	bool cutShort;
+	bool cutShort, landed;
 	float sinceNext;
 
 	// The swing the arms last started (each swing has its own number), so a new one plays its clip from the start
@@ -116,6 +117,9 @@ public sealed class SurviveMelee : SurviveHeldWeapon
 		swinging = true;
 		queued = false;
 		Shape( isStrong ? 3 : comboStep );
+		// Whether it will land on something, as things stand: the arms then stop short on it
+		landing = Reached().Hit;
+		if ( landing && HasArmsClip( SurviveArms.Names.Struck( SurviveArms.Names.Combo1 ) ) ) landAt *= SurviveFpMotion.ContactShare;
 		SetNextPrimaryFire( nextAt );
 	}
 
@@ -183,17 +187,21 @@ public sealed class SurviveMelee : SurviveHeldWeapon
 		comboStep = -1;
 	}
 
-	/// <summary>The blow: along the aim as far as the weapon reaches, then wider by the move's hit radius; the game's damage, its kind's tags.</summary>
-	void Strike()
+	/// <summary>What the blow under way reaches: along the aim as far as the weapon does, then wider by the move's hit radius.</summary>
+	SceneTraceResult Reached()
 	{
 		var ray = EyeAimRay;
 		float reach = Reach( move );
 		var tr = BulletTrace( ray, reach, 0f ).Run();
-		if ( !tr.Hit )
-		{
-			float radius = Math.Clamp( ( move?.Radius ?? 0.4f ) * SoldierSettings.Metre * 0.6f, 2f, 14f );
-			tr = BulletTrace( ray, reach, radius ).Run();
-		}
+		if ( tr.Hit ) return tr;
+		float radius = Math.Clamp( ( move?.Radius ?? 0.4f ) * SoldierSettings.Metre * 0.6f, 2f, 14f );
+		return BulletTrace( ray, reach, radius ).Run();
+	}
+
+	/// <summary>The blow: along the aim as far as the weapon reaches, then wider by the move's hit radius; the game's damage, its kind's tags.</summary>
+	void Strike()
+	{
+		var tr = Reached();
 		var lead = new ShotEffect( default, false, strong ? Vector3.Up : Vector3.Zero, null, null );
 		if ( !tr.Hit )
 		{
@@ -249,9 +257,11 @@ public sealed class SurviveMelee : SurviveHeldWeapon
 			{
 				armsSwing = swingNumber;
 				string combo = $"combo{Math.Clamp( comboStep, 0, 2 ) + 1}", clipName = strong ? SurviveArms.Names.Charged : chained ? SurviveArms.Names.Chained( combo ) : combo;
-				// Faded in only where the arms aren't where it starts (a chained blow late, the weapon already on its way back; a first one after a charged strike)
-				bool apart = !strong && ( chained ? sinceNext > 0.05f : cutShort );
-				PlayArms( clipName, rate, blend: apart );
+				// Faded in only where the arms aren't where it starts (a chained blow late, the weapon already on its way back; a first one after a charged strike;
+				// ... or after one that landed, whose weapon stayed up)
+				bool apart = !strong && ( chained ? sinceNext > 0.05f || landed : cutShort );
+				if ( !landing || !PlayArms( SurviveArms.Names.Struck( clipName ), rate, blend: apart ) ) PlayArms( clipName, rate, blend: apart );
+				landed = landing;
 			}
 			return;
 		}

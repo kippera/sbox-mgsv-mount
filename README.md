@@ -1475,7 +1475,7 @@ Blades, Glaives and Jet Hammers, the Jet Axe, the Crossline Bow). Names are the 
 when the mount loads (86 named; the rest, mostly the launchers and submachine guns, named from their ids).
 - **Melee** (`SurviveMelee`): the primary button swings the game's three-blow combo, the secondary held charges and let
   go brings down the charged strike. Each blow lands a moment after the click (0.12 s with a blade or spear,
-  0.17 s with a bat or two-handed axe, 0.25 s with a hammer) and the next can follow after 0.4, 0.53 and 0.73 s, at the
+  0.15 s with a bat or two-handed axe, 0.2 s with a hammer) and the next can follow after 0.4, 0.53 and 0.7 s, at the
   move's speed (`survive_melee_speed` scales it); a click during a blow is kept for the next. This is the mount's own
   timing: the game's third-person clips wind up for 0.3-2.7 s before each blow. A blow does the
   weapon's attack × the move's damage rate (a Rusty Machete 82, 98, 107 and 139 charged), reaching as far as the arm
@@ -1512,12 +1512,14 @@ when the mount loads (86 named; the rest, mostly the launchers and submachine gu
   that holds a handle closes a fist round it: the handle through the fist across the palm, as a hand grips (no more
   than about 17° off the knuckles' line), the fingers curled until they lie on it without passing into it, the thumb
   over them; one handle size per class, the bow's riser through the left fist. Melee
-  keeps the arms up to the shoulder, so an elbow in the view shows an arm, not a cut end. Every swing goes from off
-  one edge of the view, through the middle, off the other: a cut from the right down to the left, a backhand back to
-  the right, then one brought down from overhead, and the charged strike the widest. A combo runs on: each blow
-  starts from where the one before it ended. The hammer is held like a bat, both hands low on the handle, its head
-  swinging far out. The spear points at the crosshair at rest, with its charge held and all through its thrusts: one
-  from the hip, one from over the shoulder, then a sweep across the view; its charged strike is a lunge from over the
+  keeps the arms up to the shoulder, so an elbow in the view shows an arm, not a cut end. The
+  swung weapons (one-handed, two-handed, hammers) move as s&box's own first-person crowbar does (`SurviveFpMotion`):
+  its rest, draw, three swings and their hits are read from the installed s&box when the arms load, not kept in the
+  mount, and the survivor's arms follow them. The weapon rests low and upright at the right; a swing flicks up, cuts
+  down through the middle and out of the view, and comes up again from below; one that will land stops on what it
+  strikes and recoils. Heavier weapons play them slower, with the left hand below the right. Where the sandbox's
+  crowbar isn't there (another game) the mount's own keyed swings play instead. The spear points at the crosshair at rest, with its charge held and all through its thrusts: one
+  from the hip, one from over the shoulder, then a sweep across the view, each straight back to rest; its charged strike is a lunge from over the
   shoulder. The bow stands upright in the left hand at the
   left; drawing raises it at arm's length (about 27 in out), canted with its top to the left so the riser stays left
   of the crosshair, while the right hand takes the string (the arrow appears on it then) and pulls it to under the

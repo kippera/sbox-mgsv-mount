@@ -256,6 +256,7 @@ public abstract class SurviveHeldWeapon : BaseCombatWeapon
 		viewArms = null;
 		armsInfo = null;
 		if ( armsPathUsed is not { } path ) return false;
+		Resource.SurviveArmsLoader.SwingMotion();
 		if ( Model.Load( path ) is not { IsError: false, AnimationCount: > 0 } armsModel ) return false;
 		if ( Resource.SurviveArmsLoader.InfoOf( path ) is not { } info || !PlaceInHand( info, model, out weaponInHand, out weaponOnLeft ) ) return false;
 		armsInfo = info;

@@ -295,9 +295,10 @@ What the mount infers or chooses (flagged):
   missed line trace is retried with 0.6 × the move's `radius` (our choice).
 - **Melee timing** (ours since 2026-12-22, `SurviveFirstPerson.TimingOf`): the game's clips land their blows 20-175
   frames after they start (a hammer's combo up to 2.7 s), a wait after every click in first person. In frames at 60 a
-  second (cocked, landing, through, settled, next blow, back at rest): one-handed 4, 7, 11, 14, 23, 38; two-handed 5,
-  10, 14, 19, 32, 50; hammer 8, 15, 20, 25, 44, 68; spear 4, 7, 9, 13, 24, 38 (its sweep 4, 8, 12, 16, 27, 43); the
-  charged strikes land at 6, 8, 10 and 6 from the held charge, which fills in 24, 32, 40 and 24. Damage a blow is
+  second (cocked, landing, through, settled, next blow, back at rest): one-handed 3, 7, 11, 14, 24, 42; two-handed 4,
+  9, 15, 19, 32, 56; hammer 5, 12, 19, 24, 42, 72; spear 4, 7, 9, 11, 24, 24 (its sweep 4, 8, 12, 14, 30, 30); the
+  charged strikes land at 5, 6, 8 and 6 from the held charge, which fills in 24, 32, 40 and 24. A swing that will land
+  (traced as it starts) does its damage at 0.7 of that, when its clip makes contact. Damage a blow is
   unchanged, so damage over time is higher than the game's (about 1.7 times one-handed, 2.1 two-handed, 2.3 spear, 3.1
   hammer). Playback rate 1 + the move's `baseSpeed` (the backswing, swing, rigor and afterswing offsets are not
   applied: how they split a clip isn't known); 0.8 s to continue the combo; the combo is the game's three moves
@@ -363,10 +364,24 @@ Survive has no first-person clips: its player is a third-person avatar. The moun
   - *The first blows were too slow (seen in s&box 2026-12-22)*: they kept the game clips' lengths and hit windows, so
     every blow had a long wind-up, and most of the swing was small on the screen. The timing and every melee pose were
     redone.
+  - *The swung weapons move as s&box's crowbar* (`SurviveFpMotion`, since 2026-12-23; the user found the keyed swings
+    "quite awkward"). The sandbox game ships an animated first-person crowbar (weapons/crowbar/animations: idle, deploy,
+    swing_01-03, hit_01-03; 69 frames a second). The mount samples them with `Sandbox.Animation.Clip.GetLocalTransform`
+    when the arms load and keeps nothing of them. Its shaft is `weapon_root`'s +Z, struck along +X, the fist 4.5 in below
+    the bone; its arm is 10.9 and 10.4 in to the survivor's 11.2 and 10.0, so the grip goes across as it is and the
+    elbow is led by its elbow. What made the keyed ones awkward, against it: the hand rested high and near (it rests
+    low), the weapon stopped and hung at the far edge and was carried back across the view (it leaves the view at the
+    bottom, jumps while out of it, and comes up from below), and a blow looked the same on a hit (it stops and recoils).
+    Ours: up 3.5 in so the fist shows; two-handed at 0.75 and hammers at 0.58 of its speed, 3 in further in, the left
+    hand below; a hammer tipped forward at rest so its head shows; long weapons dropped further while out of the view;
+    the charge, which it has none of, drawn back from the top of the second swing. Two-handed swings are not animated for
+    two hands (inferred, checked by eye). Offline the clips were read by starting the engine as its own build tools do
+    (`ToolAppSystem`); `SURVIVE_ARMS_MOTION=dir` gives the probe such a dump. The keyed swings stay for games without the
+    sandbox's clips.
   - *The spear* (`Aimed`): its point is put on the line of sight just under the crosshair wherever the rear hand is, at
     rest, with the charge held and through each thrust (1.8-2.7° off over the class's weapons): combo1 from the hip,
     combo2 and the charged strike from over the shoulder (the rear hand above the eye line), the rear hand going 15-18
-    in forward. Combo3 is a sweep from the right edge to the left. The body leans no more than 7.5 in on the high thrusts
+    in forward, then straight back to rest. Combo3 is a sweep from the right edge to the left. The body leans no more than 7.5 in on the high thrusts
     (at 12-15 in the arm's cut end at the shoulder came into the view).
   - *Hands apart*: a left hand sliding along a haft stops 4 in short of the right (`HandsApart`), so the two fists
     never pass into each other.
@@ -457,11 +472,11 @@ Survive has no first-person clips: its player is a third-person avatar. The moun
 `SURVIVE_ARMS=1 GAME=survive` builds both bodies' arms for every melee class, the bow and every gun family offline.
 Melee and bow: every clip the weapons play is there at its length; each hand reaches its target (within 1 in); the
 clips meet where one hands over to the next, chained blows too (the hands within 0.75 in, the elbows within 1.25); each
-blow lands by its 15th frame, its tip at 12 m/s or more in the strike; each swing's tip goes at least 75° round the eyes
-from cocked to through and its head comes within 32° (hammer and spear 20°) of the middle, the edge or face within 80°
+blow lands by its 15th frame, its tip at 11 m/s or more in the strike; each swing's tip goes at least 75° round the eyes
+from cocked to through and its head comes within 32° (hammer and spear 20°) of the middle, the edge or face within 90°
 of its way; a spear's point stays within 4° of the crosshair at rest, with the charge held and from cocked to settled in
 each thrust, reaching at least 16 in, the rear hand above the eye line on the overhand ones; wrists in view bend at most
-75° where a pose is held and 115° in the few frames of a move, forearms twist -100° to 178°; no elbow jumps 2 in more
+75° where a pose is held and 115° in the few frames of a move, forearms twist -100° to 178°; no elbow jumps 3.5 in more
 than its hand outside a strike; every hand on a handle is closed on it on every frame for every weapon; two hands on one
 handle at least 3.8 in apart; the arms stay 5 in and the weapon 5 in from the eyes. For the bow at full draw: the string drawn, the nock under the chin, the riser 24-28 in out, canted 15-25° and at
 least 5° left of the crosshair, the arrow's head within 6° of it and not hidden, the arrow on the string only once the

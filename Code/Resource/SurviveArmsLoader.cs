@@ -219,12 +219,62 @@ internal sealed class SurviveArmsLoader( SurviveArmsKind kind, string family, bo
 		catch ( Exception e ) when ( e is System.IO.InvalidDataException or InvalidOperationException ) { problems.Add( $"the fingers' clips: {e.Message}" ); }
 		if ( rightFingers is null || leftFingers is null ) problems.Add( "the fingers' clips not found; the hands open" );
 		if ( kind == SurviveArmsKind.Bow ) info.BowGrip = AnimationBaker.ToEngine( SurviveFirstPerson.BowGrip( leftPoint, geometry ) );
-		foreach ( var clip in SurviveFirstPerson.Bake( kind, geometry, rightPoint, leftPoint, rightFingers, leftFingers ) )
+		foreach ( var clip in SurviveFirstPerson.Bake( kind, geometry, rightPoint, leftPoint, rightFingers, leftFingers, SwingMotion() ) )
 		{
 			var locals = clip.Locals;
 			baked.Add( new Baked( clip.Clip.Name, clip.Clip.Frames, SurviveClip.FramesPerSecond, clip.Clip.Looping, ( f, into ) => Array.Copy( locals[Math.Clamp( f, 0, locals.Length - 1 )], into, into.Length ) ) );
 		}
 		if ( baked.Count == 0 ) problems.Add( "the arms' bones not found" );
+	}
+
+	static SurviveFpMotion swings;
+
+	/// <summary>
+	/// The swings of s&amp;box's own crowbar (<see cref="SurviveFpMotion"/>), sampled from its installed clips once; null where
+	/// they aren't there (they come with the sandbox game), and the swung weapons then play the mount's keyed swings.
+	/// The engine loads clips on the main thread only, so a weapon asks for them before it loads its arms.
+	/// </summary>
+	public static SurviveFpMotion SwingMotion()
+	{
+		if ( swings is not null ) return swings.Complete ? swings : null;
+		var motion = new SurviveFpMotion();
+		try
+		{
+			foreach ( var name in SurviveFpMotion.All )
+			{
+				var clip = Sandbox.Animation.Clip.Load( $"{SurviveFpMotion.Folder}{name}.anim" );
+				if ( clip is null || clip.IsError || !clip.IsBound || clip.Skeleton is not { IsError: false } skeleton ) return null;
+				var bones = skeleton.Bones.ToArray();
+				Transform At( string bone, float time )
+				{
+					var at = bones.First( b => b.Name == bone );
+					var place = clip.GetLocalTransform( time, at.Index );
+					while ( at.ParentIndex >= 0 )
+					{
+						at = bones[at.ParentIndex];
+						place = clip.GetLocalTransform( time, at.Index ).ToWorld( place );
+					}
+					return place;
+				}
+				var frames = new SurviveFpMotion.Moment[Math.Max( 1, clip.FrameCount )];
+				for ( int f = 0; f < frames.Length; f++ )
+				{
+					float time = frames.Length < 2 ? 0f : f / ( frames.Length - 1f );
+					var weapon = At( SurviveFpMotion.Weapon, time );
+					frames[f] = SurviveFpMotion.Moment.From( new BoneTransform( weapon.Position, new System.Numerics.Quaternion( weapon.Rotation.x, weapon.Rotation.y, weapon.Rotation.z, weapon.Rotation.w ) ),
+						At( SurviveFpMotion.Shoulder, time ).Position, At( SurviveFpMotion.Elbow, time ).Position );
+				}
+				motion.Add( name, frames, clip.Duration );
+			}
+		}
+		catch ( Exception e )
+		{
+			Log.Warning( e, "FoxEngine: s&box's crowbar swings couldn't be read; Survive's melee weapons play the mount's own" );
+			return null;
+		}
+		swings = motion;
+		Log.Info( $"FoxEngine: Survive's swung weapons move as s&box's crowbar ({motion.Seconds( SurviveFpMotion.Swings[0] ):0.00} s a swing)" );
+		return motion.Complete ? motion : null;
 	}
 
 	/// <summary>A gun family's clips (The Phantom Pain's, Survive's copies; the slingshot's own) placed as Snake's are.</summary>

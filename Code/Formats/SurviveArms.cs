@@ -119,6 +119,10 @@ namespace FoxEngine.Formats
 
 			/// <summary>A combo blow's clip when it follows on from the blow before it (from where that one ended, not from rest).</summary>
 			public static string Chained( string combo ) => combo + "_chain";
+
+			/// <summary>A blow's clip when it lands on something: stopped short, where the arms have one.</summary>
+			public static string Struck( string blow ) => blow + "_hit";
+			public const string ChargedStruck = Charged + "_hit";
 			public const string BowDraw = "bow_draw", BowHold = "bow_hold", BowRelease = "bow_release", BowRecover = "bow_recover";
 		}
 
