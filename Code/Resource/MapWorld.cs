@@ -938,8 +938,8 @@ internal sealed partial class MapWorld( FoxMount host, MapEntry map, string path
 		return new FtexSource[3];
 	}
 
-	/// <summary>A picture of the land from above and what it covers: its corner's x and y in inches, then 1 / its size.</summary>
-	internal sealed record FarPicture( Texture Texture, Vector4 Area );
+	/// <summary>A picture of the land from above and what it covers: its corner's x and y in inches, then 1 / its size. Everywhere: seen from near too.</summary>
+	internal sealed record FarPicture( Texture Texture, Vector4 Area, bool Everywhere = false );
 
 	/// <summary>Inches from where to where the picture takes over from the ground's own materials; the game's 230 and 256 m, but softer.</summary>
 	const float FarFrom = 150 * FmdlCoordinates.Scale, FarTo = 256 * FmdlCoordinates.Scale;
@@ -960,7 +960,7 @@ internal sealed partial class MapWorld( FoxMount host, MapEntry map, string path
 		material.Set( "g_bHasFar", far is not null );
 		material.Set( "g_tFar", far?.Texture ?? Texture.White );
 		material.Set( "g_vFarArea", far?.Area ?? default );
-		material.Set( "g_vFarFade", new Vector4( FarFrom, FarTo, 0, 0 ) );
+		material.Set( "g_vFarFade", far is { Everywhere: true } ? new Vector4( -2, -1, 0, 0 ) : new Vector4( FarFrom, FarTo, 0, 0 ) );
 		if ( rain is null ) material.Set( "g_bWet", false );
 		else rain.Set( material );
 		return material;

@@ -145,22 +145,22 @@ internal sealed partial class MapWorld
 	public async Task BuildGround( GameObject root, OpenWorld world, WorldBlock block )
 	{
 		var cells = block.Cells;
-		var patches = await Aside( () => cells.SelectMany( c => world.Ground.Patches( c.X, c.Z ) ).Select( p => (Patch: p, Vertices: GroundVertices( p )) ).ToList() );
+		var patches = await Aside( () => cells.SelectMany( c => world.Ground.Patches( c.X, c.Z ).Select( p => (Patch: p, Vertices: GroundVertices( p ), Fine: world.HasFine( c.X, c.Z )) ) ).ToList() );
 		var parent = Begin( root, $"Ground {block.Name}" );
 		Root = parent;
 		var picture = PictureOf( world, cells[0].X, cells[0].Z );
 		int across = world.PictureCells;
 		var common = world.Common;
-		foreach ( var (patch, vertices) in patches )
+		foreach ( var (patch, vertices, fine) in patches )
 		{
 			await Rest();
-			var key = $"{cells[0].X / across} {cells[0].Z / across} {string.Join( ",", patch.Materials )}";
-			if ( !shared.Ground.TryGetValue( key, out var look ) ) shared.Ground[key] = look = GroundLook( patch.Materials.Select( id => GroundTextures( common, id ) ).ToList(), null, picture );
+			var key = $"{cells[0].X / across} {cells[0].Z / across} {( fine || picture is null ? string.Join( ",", patch.Materials ) : "far" )}";
+			if ( !shared.Ground.TryGetValue( key, out var look ) ) shared.Ground[key] = look = GroundLook( ( fine || picture is null ? patch.Materials : patch.Materials.Take( 1 ) ).Select( id => GroundTextures( common, id ) ).ToList(), null, fine || picture is null ? picture : picture with { Everywhere = true } );
 			AddPatch( parent, patch, vertices, look, "Ground" );
 		}
 		await Aside( () =>
 		{
-			foreach ( var (patch, _) in patches )
+			foreach ( var (patch, _, _) in patches )
 			{
 				var kinds = patch.Materials.Select( id => GroundSurface( common, id ) ).ToArray();
 				var (points, indices, surfaces) = solid.At( ToEngine( patch.Positions[patch.Positions.Length / 2] ) );
@@ -214,13 +214,20 @@ internal sealed partial class MapWorld
 		End();
 	}
 
-	/// <summary>A model that stands for a block from afar.</summary>
-	public async Task BuildFar( GameObject root, string model )
+	/// <summary>A model that stands for a block from afar, or something always seen.</summary>
+	public async Task BuildFar( GameObject root, WorldFar far )
 	{
+		var model = far.Model;
 		var source = await Aside( () => MapModel.Read( model, null, MapLook.Off, host.Packages, FoxMount.ModelNames ) );
 		if ( await LookModel( source.Parts.Select( p => (p.Batch, source.Package) ) ) is not { } look ) return;
 		Root = new GameObject( false, System.IO.Path.GetFileNameWithoutExtension( model ) ) { Parent = root, NetworkMode = NetworkMode.Never };
 		Root.Flags |= GameObjectFlags.NotSaved;
+		if ( far.Place is { } place )
+		{
+			Root.LocalPosition = ToEngine( place.Position );
+			Root.LocalRotation = ToEngine( place.Rotation );
+			Root.LocalScale = ToEngine( place.Scale );
+		}
 		var renderer = Root.AddComponent<ModelRenderer>();
 		renderer.Model = look;
 		renderer.RenderType = ModelRenderer.ShadowRenderType.Off;

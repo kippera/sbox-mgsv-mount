@@ -108,6 +108,9 @@ namespace FoxEngine.Formats
 			return tile;
 		}
 
+		/// <summary>A tile, read if it has to be; null where there is none.</summary>
+		public TerrainGrid TileAt( int column, int row ) => column >= 0 && row >= 0 && column < Columns && row < Rows ? At( column, row ) : null;
+
 		static int Place( float metres ) => (int)MathF.Round( metres / TerrainFile.TileSize );
 
 		public bool HasTile( int column, int row ) => column >= 0 && row >= 0 && column < Columns && row < Rows && At( column, row ) != null;

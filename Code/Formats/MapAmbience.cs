@@ -157,7 +157,7 @@ namespace FoxEngine.Formats
 		{
 			// The bare land's wind is silent below 20, and its insects by noon
 			(Breeze, Quarter) = (24, 2.5f);
-			foreach ( var file in OpenWorld.FilesOf( map.Location, packages, "fox2", "_sound_se.fox2" ) )
+			foreach ( var file in OpenWorld.FilesOf( map, packages, "fox2", "_sound_se.fox2" ) )
 			{
 				try { Add( FoxDataSet.Read( packages.ReadMemory( file ).Span, names ) ); }
 				catch ( InvalidDataException e ) { Problems.Add( $"{file.Path}: {e.Message}" ); }
@@ -165,7 +165,7 @@ namespace FoxEngine.Formats
 			squares = new Grid[OpenWorld.Side * OpenWorld.Side];
 			for ( int row = 0; row < OpenWorld.Side; row++ )
 				for ( int column = 0; column < OpenWorld.Side; column++ )
-					if ( packages.TryGet( $"/Assets/tpp/sound/ambient/{map.Location}/{map.Location}_{column + OpenWorld.First}_{row + OpenWorld.First}.adm", out var file ) )
+					if ( packages.TryGet( $"{map.SoundGrids ?? $"/Assets/tpp/sound/ambient/{map.Location}/{map.Location}"}_{column + OpenWorld.First}_{row + OpenWorld.First}.adm", out var file ) )
 						squares[row * OpenWorld.Side + column] = ReadGrid( packages.Read( file ) );
 		}
 

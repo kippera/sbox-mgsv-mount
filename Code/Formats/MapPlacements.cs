@@ -634,7 +634,9 @@ namespace FoxEngine.Formats
 			var kind = entity.GetString( "modelFile" ) is { } own ? Parts( parts ).With( own, entity.GetString( "geomFile" ), entity.GetString( "breakedModelFile" ), entity.GetString( "breakedGeomFile" ) ) : Parts( parts );
 			if ( kind.Model is not { } model )
 			{
-				Problems.Add( $"{parts} names no model" );
+				// Places Survive's scripts put chests and portals at
+				if ( Path.GetFileName( parts ).StartsWith( "gim_null_", StringComparison.Ordinal ) ) Hidden++;
+				else Problems.Add( $"{parts} names no model" );
 				return;
 			}
 			// The first byte is taken for what breaks it: 1 anything (agaves), 2 only what is stronger than bullets (concrete)

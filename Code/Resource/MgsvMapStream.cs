@@ -189,7 +189,7 @@ public sealed class MgsvMapStream : Component
 				int number = model++;
 				var one = new MapWorld( mount, map, $"maps/{Map}/far{number}", pace, looks );
 				kept.Add( one );
-				try { await one.BuildFar( root, world.Far[number].Model ); }
+				try { await one.BuildFar( root, world.Far[number] ); }
 				catch ( Exception e ) when ( e is InvalidDataException or IOException or ArgumentException or IndexOutOfRangeException ) { Tell( $"{world.Far[number].Model}: {e.Message}" ); }
 				farModels[number] = one.Root;
 			}

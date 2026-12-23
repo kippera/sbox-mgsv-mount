@@ -54,6 +54,9 @@ namespace FoxEngine.Formats
 		/// <summary>The game's code for the location ("gntn").</summary>
 		public string Location;
 
+		/// <summary>Where an open world's packages and what is in them lie, and its sound grids ("/Assets/tpp/sound/ambient/afgh/afgh"). Metal Gear Survive's differ (<see cref="SurviveMaps"/>).</summary>
+		public string PackFolder = "/Assets/tpp/pack/", LevelFolder = "/Assets/tpp/level/", SoundGrids;
+
 		/// <summary>The data packages (.fpkd) whose DataSets place the level.</summary>
 		public string[] Packages;
 
@@ -62,6 +65,9 @@ namespace FoxEngine.Formats
 
 		/// <summary>Too large to be whole: <see cref="Packages"/> has what all of it shares, and the rest is loaded round the players (<see cref="OpenWorld"/>).</summary>
 		public bool Open;
+
+		/// <summary>An open world with fine ground on some of its squares only; the others get theirs from the coarse one.</summary>
+		public bool Partial;
 
 		/// <summary>DataSets of a mission's that belong to the level all the same: its package and the file inside.</summary>
 		public (string Package, string File)[] MissionSets = Array.Empty<(string, string)>();
@@ -323,10 +329,10 @@ namespace FoxEngine.Formats
 		}
 
 		/// <summary>The levels a game can have.</summary>
-		public static MapEntry[] Of( FoxGame game ) => game switch { FoxGame.Gz => GroundZeroes, FoxGame.Tpp => ThePhantomPain, _ => Array.Empty<MapEntry>() };
+		public static MapEntry[] Of( FoxGame game ) => game switch { FoxGame.Gz => GroundZeroes, FoxGame.Tpp => ThePhantomPain, FoxGame.Survive => SurviveMaps.All, _ => Array.Empty<MapEntry>() };
 
-		/// <summary>The level of that name in either game; null when there is none.</summary>
-		public static MapEntry Find( string id ) => Array.Find( GroundZeroes, m => m.Id == id ) ?? Array.Find( ThePhantomPain, m => m.Id == id );
+		/// <summary>The level of that name in any of the games; null when there is none.</summary>
+		public static MapEntry Find( string id ) => Array.Find( GroundZeroes, m => m.Id == id ) ?? Array.Find( ThePhantomPain, m => m.Id == id ) ?? Array.Find( SurviveMaps.All, m => m.Id == id );
 
 		/// <summary>The levels of <paramref name="maps"/> whose packages are all in the archives.</summary>
 		public static IEnumerable<MapEntry> Available( IEnumerable<MapEntry> maps, PackageIndex packages )

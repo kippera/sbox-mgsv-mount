@@ -44,7 +44,10 @@ namespace FoxEngine.Formats
 	{
 		public string Model;
 
-		/// <summary>The blocks that, all loaded, take its place.</summary>
+		/// <summary>Where it stands, if not where its own points say.</summary>
+		public MapPlacement Place;
+
+		/// <summary>The blocks that, all loaded, take its place; none for what is always seen.</summary>
 		public List<int> Blocks = new List<int>();
 	}
 
@@ -104,9 +107,9 @@ namespace FoxEngine.Formats
 		}
 
 		/// <summary>Files of a kind that all the world's blocks have, each once ("_sound_se.fox2").</summary>
-		internal static List<PackagedFile> FilesOf( string location, PackageIndex packages, string extension, string ending )
+		internal static List<PackagedFile> FilesOf( MapEntry map, PackageIndex packages, string extension, string ending )
 		{
-			string start = $"/Assets/tpp/level/location/{location}/block_";
+			string start = $"{map.LevelFolder}location/{map.Location}/block_";
 			var found = new SortedDictionary<string, PackagedFile>( StringComparer.OrdinalIgnoreCase );
 			foreach ( var file in packages.WithExtension( extension ) )
 				if ( file.Path.StartsWith( start, StringComparison.OrdinalIgnoreCase ) && file.Path.EndsWith( ending, StringComparison.OrdinalIgnoreCase ) ) found.TryAdd( file.Path, file );
@@ -123,7 +126,7 @@ namespace FoxEngine.Formats
 		/// <param name="files">Where the scripts all missions share are: without it the soldiers' uniforms aren't known.</param>
 		public static OpenWorld Read( MapEntry map, PackageIndex packages, FoxDataNames names, FileIndex files = null )
 		{
-			string code = map.Location, root = $"/Assets/tpp/pack/location/{code}/", far = $"/Assets/tpp/pack/environ/stagelow/{code}/";
+			string code = map.Location, root = $"{map.PackFolder}location/{code}/", far = $"{map.PackFolder}environ/stagelow/{code}/";
 			var world = new OpenWorld( map, packages, names );
 			world.Common = MapCatalog.Read( map, packages, names );
 			world.Problems.AddRange( world.Common.Problems );
@@ -152,7 +155,7 @@ namespace FoxEngine.Formats
 				return found.Files.FirstOrDefault( f => f.Extension == "fmdl" )?.Path;
 			}
 
-			string list = $"/Assets/tpp/level/location/{code}/block_common/{code}_common_packages.fstb";
+			string list = $"{map.LevelFolder}location/{code}/block_common/{code}_common_packages.fstb";
 			if ( !packages.TryGet( list, out var file ) ) throw new FileNotFoundException( $"{list} isn't in the archives" );
 			foreach ( var (path, cells) in ReadList( packages.ReadMemory( file ).Span ) )
 			{
@@ -165,6 +168,7 @@ namespace FoxEngine.Formats
 			}
 
 			if ( world.Common.WorldTerrain != null && packages.TryGet( world.Common.WorldTerrain, out var coarse ) ) world.Coarse = TerrainFile.ReadWorld( packages.ReadMemory( coarse ).Span );
+			if ( map.Partial ) SurviveMaps.Complete( world );
 			world.Ground = new TerrainMesh( Side, Side, new Vector2( Edge ), world.ReadTile, world.Coarse, world.Common.GroundRepeat );
 			world.ReadPeople( files );
 			return world;
@@ -173,11 +177,12 @@ namespace FoxEngine.Formats
 		TerrainGrid ReadTile( int column, int row )
 		{
 			int x = column + First, z = row + First;
-			string code = Map.Location, path = $"/Assets/tpp/level/location/{code}/block_small/{x}/{x}_{z}/{code}_{x}_{z}_terrain.htre";
+			string code = Map.Location, path = $"{Map.LevelFolder}location/{code}/block_small/{x}/{x}_{z}/{code}_{x}_{z}_terrain.htre";
 			var origin = new Vector2( Edge + column * Cell, Edge + row * Cell );
 			try
 			{
 				if ( packages.TryGet( path, out var file ) ) return TerrainFile.ReadTile( packages.ReadMemory( file ).Span, origin );
+				if ( Map.Partial && Coarse != null ) return SurviveMaps.TileFrom( Coarse, origin, ( c, r ) => HasFine( column + c, row + r ) ? Ground.TileAt( column + c, row + r ) : null );
 				lock ( Problems ) Problems.Add( $"{path} not found" );
 			}
 			catch ( InvalidDataException e )
@@ -186,6 +191,16 @@ namespace FoxEngine.Formats
 			}
 			return null;
 		}
+
+		/// <summary>Whether the game has fine ground for a square; if not it is made from the coarse one, and looks as it does from afar.</summary>
+		public bool HasFine( int column, int row )
+		{
+			int x = column + First, z = row + First;
+			return !Map.Partial || column >= 0 && row >= 0 && column < Side && row < Side && packages.TryGet( $"{Map.LevelFolder}location/{Map.Location}/block_small/{x}/{x}_{z}/{Map.Location}_{x}_{z}_terrain.htre", out _ );
+		}
+
+		/// <summary>Things of the common package that belong to a block, by its number (Metal Gear Survive's base).</summary>
+		internal readonly Dictionary<int, List<MapPlacement>> Shared = new Dictionary<int, List<MapPlacement>>();
 
 		/// <summary>Squares under one of the pictures of the land from above.</summary>
 		public int PictureCells => Common.WorldTileColumns > 0 ? Side / Common.WorldTileColumns : Side;
@@ -204,17 +219,24 @@ namespace FoxEngine.Formats
 		public IEnumerable<string> GroundPackages( WorldBlock block )
 		{
 			int x = block.Cells[0].X + First - 1, z = block.Cells[0].Z + First - 1;
-			string path = $"/Assets/tpp/pack/environ/stagelow/{Map.Location}/small_lod0/{x}/{Map.Location}_slod0_{x}_{z}.fpkd";
+			string path = $"{Map.PackFolder}environ/stagelow/{Map.Location}/small_lod0/{x}/{Map.Location}_slod0_{x}_{z}.fpkd";
 			if ( packages.TryGetPackage( path, out _ ) ) yield return path;
 		}
 
 		/// <summary>Everything a block places but grass and bushes. Reads files: for a worker, as the next two.</summary>
-		public MapPlacements ReadBlock( WorldBlock block ) => MapCatalog.ReadPackages( Map, packages, names, block.Packages, Common, onlyNear: false );
+		public MapPlacements ReadBlock( WorldBlock block )
+		{
+			var placements = MapCatalog.ReadPackages( Map, packages, names, block.Packages, Common, onlyNear: false );
+			if ( Shared.TryGetValue( block.Number, out var more ) ) placements.Models.AddRange( more );
+			// Where the ground is only the coarse one a swamp's water lies over it whole, not in its hollows
+			if ( Map.Partial && block.Cells.Count > 0 && !block.Cells.Exists( c => HasFine( c.X, c.Z ) ) ) placements.Models.RemoveAll( m => m.Water > 0 || m.Model.Contains( "_swmp", StringComparison.OrdinalIgnoreCase ) );
+			return placements;
+		}
 
 		/// <summary>The grass and bushes of a square.</summary>
 		public MapPlacements ReadPlants( int column, int row )
 		{
-			string path = $"/Assets/tpp/pack/location/{Map.Location}/pack_small/{column + First}/{Map.Location}_{column + First}_{row + First}.fpkd";
+			string path = $"{Map.PackFolder}location/{Map.Location}/pack_small/{column + First}/{Map.Location}_{column + First}_{row + First}.fpkd";
 			return MapCatalog.ReadPackages( Map, packages, names, packages.TryGetPackage( path, out _ ) ? new[] { path } : Array.Empty<string>(), Common, onlyNear: true );
 		}
 

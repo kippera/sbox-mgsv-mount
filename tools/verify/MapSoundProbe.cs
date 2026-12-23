@@ -25,7 +25,7 @@ static class MapSoundProbe
 	{
 		var ambience = MapAmbience.Read( map, packages, names );
 		if ( ambience == null ) return;
-		library ??= SoundLibrary.Build( TppSounds.Sources( index ) );
+		library ??= SoundLibrary.Build( map.Partial ? SurviveSounds.Sources( index ) : TppSounds.Sources( index ) );
 		var nodes = new WwiseNodes( library );
 		var events = ambience.Events().ToDictionary( e => e, e => AmbientEvent.Read( library, nodes, e ) );
 		expect( ambience.Problems.Count == 0 && (ambience.Cells > 0 || map.SoundGrid == null) && ambience.Areas.Count > 0 && (ambience.Sources.Count > 0 && ambience.Situation != null || map.SoundGrid == null),
@@ -41,6 +41,11 @@ static class MapSoundProbe
 			foreach ( var part in shown.Parts ) { foreach ( var above in part.Chain.Skip( 1 ) ) Console.WriteLine( $"     in {above.Id} volume {above.Volume}" ); Show( part.Target, part.Target.Id, 0 ); }
 		}
 		var none = events.Where( e => e.Value == null ).Select( e => e.Key ).ToList();
+		if ( map.Partial && none.Count == events.Count )
+		{
+			Console.WriteLine( $"     {map.Id}: Metal Gear Survive's sound banks are of a later version, which WwiseNodes doesn't read: it is silent" );
+			return;
+		}
 		using var stream = File.OpenRead( Path.Combine( Program.GameDir( "gz" ), VoiceLines.Executable( true ) ) );
 		var books = new WwiseCodebooks( WwiseCodebooks.Find( stream, out _ ) );
 		var bad = new List<string>();

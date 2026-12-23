@@ -73,7 +73,7 @@ namespace FoxEngine.Formats
 			}
 			if ( map.Base is { } ours ) foreach ( var (_, set) in MotherBase.Read( ours.Layout, ours.Cluster, packages, names, result.Problems ) ) sets.Add( set );
 			if ( map.Open )
-				foreach ( var file in OpenWorld.FilesOf( map.Location, packages, "fox2", "_effect.fox2" ) )
+				foreach ( var file in OpenWorld.FilesOf( map, packages, "fox2", "_effect.fox2" ) )
 				{
 					try { sets.Add( FoxDataSet.Read( packages.ReadMemory( file ).Span, names ) ); }
 					catch ( InvalidDataException e ) { result.Problems.Add( $"{file.Path}: {e.Message}" ); }

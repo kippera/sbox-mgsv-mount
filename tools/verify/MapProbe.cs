@@ -114,6 +114,7 @@ static class MapProbe
 			if ( map.Open )
 			{
 				failures += OpenWorldProbe.Check( game, map, packages, strings, index );
+				failures += CheckSky( game, map, index );
 				continue;
 			}
 			failures += Check( game, map, packages, strings, textures );
@@ -1193,7 +1194,8 @@ static class MapProbe
 				var target = Path.Combine( root, file.Path.TrimStart( '/' ).Replace( '\t', '_' ) );
 				Directory.CreateDirectory( Path.GetDirectoryName( target ) );
 				var data = packages.Read( file );
-				File.WriteAllBytes( target, data );
+				// Scripts in packages are stored scrambled
+				File.WriteAllBytes( target, file.Extension == "lua" ? FpkFile.ReadScript( data, file.Path ) : data );
 				count++;
 				if ( !FoxDataSet.IsDataSet( data ) ) continue;
 				using var text = new StreamWriter( target + ".txt" );

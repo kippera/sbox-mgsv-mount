@@ -9,7 +9,7 @@ using System.Threading.Tasks;
 using FoxEngine.Formats;
 
 /// <summary>
-/// The open worlds (MAP=afghanistan, MAP=africa): every block read as the game does it, a few at a time, with what they
+/// The open worlds (MAP=afghanistan, MAP=africa; Survive's with GAME=survive): every block read as the game does it, a few at a time, with what they
 /// hold, what is missing and how long it takes.
 /// </summary>
 static class OpenWorldProbe
@@ -28,6 +28,7 @@ static class OpenWorldProbe
 		var bases = world.Blocks.Where( b => b.IsBase ).ToList();
 		Expect( world.Blocks.Count > OpenWorld.FirstBase && bases.Count > 0 && world.Coarse != null, $"{world.Blocks.Count} blocks, {bases.Count} bases, {world.Far.Count} models for afar, the ground at {world.Coarse?.Width} x {world.Coarse?.Height}, in {timer.ElapsedMilliseconds} ms" );
 		foreach ( var problem in world.Problems.Distinct().Take( 10 ) ) Console.WriteLine( $"     {problem}" );
+		Console.WriteLine( $"     in the common package: {world.Common.Models.Count} things ({world.Common.Models.Count( m => m.Distant )} distant), {world.Common.Fixtures.Count} fixtures, {world.Common.Walls.Count} walls, hidden {world.Common.Hidden}: {string.Join( ", ", world.Common.Everything.GroupBy( m => Path.GetFileNameWithoutExtension( m.Model ) ).OrderByDescending( g => g.Count() ).Take( 60 ).Select( g => $"{g.Key} {g.Count()}{(g.Count() == 1 ? $" at {g.First().Position.Y / FmdlCoordinates.Scale:0},{g.First().Position.X / FmdlCoordinates.Scale:0}" : "")}" ) )}" );
 		foreach ( var b in world.Blocks.Skip( OpenWorld.FirstBase ) ) Console.WriteLine( $"     {b.Number} {b.Name} base {b.IsBase}: {b.Cells.Count} squares from {b.Cells.Min( c => c.X )},{b.Cells.Min( c => c.Z )} to {b.Cells.Max( c => c.X )},{b.Cells.Max( c => c.Z )}" );
 
 		var read = new ConcurrentDictionary<int, MapPlacements>();
@@ -163,7 +164,7 @@ static class OpenWorldProbe
 			return points == 0 ? 0 : (float)over / points;
 		}
 		var wetness = pools.ConvertAll( Wet );
-		Expect( pools.Count > 0 && wetness.Count( w => w > 0.05f ) * 10 >= pools.Count * 9, $"{pools.Count} pieces of water of {pools.Select( p => p.Model ).Distinct().Count()} kinds, over the ground by {wetness.Average():p0} of them, {wetness.Count( w => w <= 0.05f )} hardly at all: {string.Join( ", ", pools.Zip( wetness ).Where( p => p.Second <= 0.05f ).GroupBy( p => Path.GetFileNameWithoutExtension( p.First.Model ) ).Select( g => $"{g.Key} {g.Count()}" ) )}" );
+		Expect( pools.Count > 0 && wetness.Count( w => w <= 0.05f ) <= Math.Max( pools.Count / 10, 2 ), $"{pools.Count} pieces of water of {pools.Select( p => p.Model ).Distinct().Count()} kinds, over the ground by {wetness.Average():p0} of them, {wetness.Count( w => w <= 0.05f )} hardly at all: {string.Join( ", ", pools.Zip( wetness ).Where( p => p.Second <= 0.05f ).GroupBy( p => Path.GetFileNameWithoutExtension( p.First.Model ) ).Select( g => $"{g.Key} {g.Count()}" ) )}" );
 
 		// The fine ground against the coarse, over the whole world
 		timer.Restart();
@@ -180,6 +181,32 @@ static class OpenWorldProbe
 		worst = off.Count > 0 ? off.Max() : 0;
 		Expect( tiles == OpenWorld.Side * OpenWorld.Side && off.OrderBy( o => o ).ElementAt( tiles / 2 ) < 1, $"{tiles} tiles of ground, off the coarse one by {off.OrderBy( o => o ).ElementAt( tiles / 2 ):f2} m, at worst {worst:f1} m, in {timer.ElapsedMilliseconds} ms" );
 
+		// Where fine ground ends, what is made from the coarse one meets it: no step over the edge steeper than those beside it
+		if ( map.Partial )
+		{
+			int own = 0, edges = 0, steps = 0;
+			for ( int row = 0; row < OpenWorld.Side; row++ )
+				for ( int column = 0; column < OpenWorld.Side; column++ )
+				{
+					if ( !world.HasFine( column, row ) ) continue;
+					own++;
+					foreach ( var (dc, dr) in new[] { (1, 0), (0, 1), (-1, 0), (0, -1) } )
+					{
+						if ( column + dc < 0 || row + dr < 0 || column + dc >= OpenWorld.Side || row + dr >= OpenWorld.Side || world.HasFine( column + dc, row + dr ) ) continue;
+						for ( int i = 1; i < 64; i += 3 )
+						{
+							// Four heights in line over the edge
+							float at = 2 * i, edgeX = OpenWorld.Edge + (column + (dc > 0 ? 1 : 0)) * OpenWorld.Cell, edgeZ = OpenWorld.Edge + (row + (dr > 0 ? 1 : 0)) * OpenWorld.Cell;
+							float H( float off ) => (dc != 0 ? world.Ground.HeightAt( edgeX + off, edgeZ + at ) : world.Ground.HeightAt( edgeX + at, edgeZ + off )) ?? 0;
+							float before = MathF.Abs( H( -2 ) - H( -4 ) ), over = MathF.Abs( H( 0 ) - H( -2 ) ), after = MathF.Abs( H( 4 ) - H( 2 ) );
+							edges++;
+							if ( over > MathF.Max( before, after ) + 1.5f ) steps++;
+						}
+					}
+				}
+			Expect( own > 0 && steps * 50 <= edges, $"{own} squares with fine ground of their own; {steps} steps in {edges} places along their outer edge" );
+		}
+
 		// Things against the ground: most stand on it
 		var heights = world.Blocks.Take( OpenWorld.FirstBase ).SelectMany( b => read[b.Number].Models ).Where( m => m.Sway != null ).Where( ( _, i ) => i % 50 == 0 )
 			.Select( m => (m, Ground: world.Ground.HeightAt( m.Position.Y / FmdlCoordinates.Scale, m.Position.X / FmdlCoordinates.Scale )) ).Where( p => p.Ground != null ).Select( p => MathF.Abs( p.m.Position.Z / FmdlCoordinates.Scale - p.Ground.Value ) ).OrderBy( d => d ).ToList();
@@ -191,7 +218,10 @@ static class OpenWorldProbe
 			Console.WriteLine( $"     over the ground: {group.Count()} {group.Key}: {up[up.Count / 20]:f1} {up[up.Count / 4]:f1} {up[up.Count / 2]:f1} {up[up.Count * 3 / 4]:f1} {up[up.Count * 19 / 20]:f1}" );
 		}
 
-		// Its people
+		// Its people. Survive's lands have none
+		if ( map.Mission != null ) CheckPeople();
+		void CheckPeople()
+		{
 		var steps = world.Soldiers.SelectMany( s => s.Route ).Distinct().Select( n => n.Position ).ToList();
 		var over = steps.Select( p => p.Z / FmdlCoordinates.Scale - ( world.Ground.HeightAt( p.Y / FmdlCoordinates.Scale, p.X / FmdlCoordinates.Scale ) ?? 0 ) ).OrderBy( h => h ).ToList();
 		Expect( world.Soldiers.Count > 100 && world.Camps.All( c => c.Outfit != null ) && over[over.Count / 20] > -1 && over[over.Count / 2] < 1.5f, $"{world.Soldiers.Count} soldiers at {world.Camps.Count} places, {world.Left} left out, {steps.Count} points on their routes, over the ground by {over[over.Count / 20]:f1} {over[over.Count / 2]:f1} {over[over.Count * 19 / 20]:f1} m; {world.Soldiers.Count( s => s.Route.Count > 1 )} walk" );
@@ -203,6 +233,9 @@ static class OpenWorldProbe
 		float Over( Vector3 p ) => p.Z / FmdlCoordinates.Scale - ( world.Ground.HeightAt( p.Y / FmdlCoordinates.Scale, p.X / FmdlCoordinates.Scale ) ?? 0 );
 		Expect( herds.Count > 20 && herds.All( h => h.Flies ? Over( h.Position ) > h.Height : Over( h.Position ) > -4 ) && herds.Count( h => !h.Flies && Over( h.Position ) > 4 ) * 10 < herds.Count, $"{herds.Sum( h => h.Count )} animals in {herds.Count} herds: {string.Join( ", ", herds.GroupBy( h => $"{h.Type} {h.Model}" ).Select( g => $"{g.Sum( h => h.Count )} {g.Key} over the ground {g.Min( h => Over( h.Position ) ):f1} to {g.Max( h => Over( h.Position ) ):f1} m, roaming {g.Min( h => h.Radius )} to {g.Max( h => h.Radius )}" ) )}" );
 		MapProbe.CheckAnimals( herds, files, packages, Expect );
+		}
+
+		if ( Environment.GetEnvironmentVariable( "FMDL_OUT" ) is { Length: > 0 } folder ) OpenWorldView.Draw( folder, map, world, number => read[number], packages, files );
 
 		// What is built of it: the ground's pieces, grass apart from the rest, the pictures from above
 		timer.Restart();

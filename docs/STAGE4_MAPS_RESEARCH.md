@@ -4,7 +4,7 @@ How Ground Zeroes stores Camp Omega and how an s&box mount can show it. Six rese
 collision, lighting, fixtures and people, the s&box side), each then checked by a second pass that wrote its own readers
 and tried to prove the first one wrong. Nothing in here has been seen in s&box unless it says so.
 
-Marks: **[C]** confirmed by the second pass, **[L]** likely, **[?]** open.
+Marks: **[C]** confirmed by the second pass, **[L]** likely, **[?]** open. Metal Gear Survive's levels: `SURVIVE_MAPS_RESEARCH.md`.
 
 ## Scope (the user's answers, 2026-12-22)
 
