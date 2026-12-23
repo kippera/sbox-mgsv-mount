@@ -117,6 +117,10 @@ namespace FoxEngine.Formats
 		/// <summary>The coarse ground of the whole location (.tre2), and the picture of it seen from above; null when unnamed.</summary>
 		public string WorldTerrain, WorldTexture;
 
+		/// <summary>The same picture of an open world in squares, row by row, and how many there are in a row; empty when it is one.</summary>
+		public List<string> WorldTiles = new List<string>();
+		public int WorldTileColumns;
+
 		/// <summary>Metres over which a ground texture repeats.</summary>
 		public float GroundRepeat = 4;
 
@@ -146,11 +150,29 @@ namespace FoxEngine.Formats
 		readonly Func<string, ReadOnlyMemory<byte>?> read;
 		readonly bool night;
 
+		/// <summary>What the whole of an open world has, for a block of it; else null.</summary>
+		readonly MapPlacements common;
+
+		/// <summary>For a block of an open world: only what grows and is seen from near (true), or everything but that (false).</summary>
+		public bool? OnlyNear;
+
+		/// <summary>The kinds of plants of an open world, whose blocks say where they grow.</summary>
+		Brushes brushes;
+
+		sealed class Brushes
+		{
+			public FoxDataEntity[] Kinds;
+			public MapSway[] Sways;
+			public List<(string Model, Matrix4x4 Place)>[] Together;
+		}
+
 		/// <param name="read">Any file by path; null when there is none.</param>
 		/// <param name="open">Reads a DataSet (.parts) by path; null when there is none.</param>
 		/// <param name="night">Whether the lamps that only burn at night do.</param>
-		public MapPlacements( Func<string, FoxDataSet> open, Func<string, ReadOnlyMemory<byte>?> read, bool night )
+		/// <param name="common">For a block of an open world: what the world has.</param>
+		public MapPlacements( Func<string, FoxDataSet> open, Func<string, ReadOnlyMemory<byte>?> read, bool night, MapPlacements common = null )
 		{
+			this.common = common;
 			this.open = open;
 			this.read = read;
 			this.night = night;
@@ -217,6 +239,14 @@ namespace FoxEngine.Formats
 
 					case "ChCharacterLocatorData":
 						if ( entity.GetEntity( "params" ) is { } settings && entity.GetValue( "enable", true ) ) AddLocator( entity, settings );
+						break;
+
+					case "ObjectBrushBlock":
+						if ( entity.GetString( "obrbFile" ) is { } square && common?.brushes is { } kinds )
+						{
+							if ( read( square ) is { } plants ) Plant( kinds, ObjectBrushFile.Read( plants.Span, (OpenWorld.Side, OpenWorld.Side, OpenWorld.Cell) ) );
+							else Problems.Add( $"{square} not found" );
+						}
 						break;
 
 					case "ObjectBrush":
@@ -319,21 +349,23 @@ namespace FoxEngine.Formats
 		public void SortDecals()
 		{
 			// A link names its file, or a name some file goes by; a look's own name is enough
-			string Known( string key ) => key != null && identified.TryGetValue( key, out var known ) ? known : key;
+			string Known( string key ) => key != null && (identified.TryGetValue( key, out var known ) || common != null && common.identified.TryGetValue( key, out known )) ? known : key;
 			string NameOf( string key ) => Known( key ) is { } link ? link.Substring( link.IndexOf( '|' ) + 1 ) : null;
 			foreach ( var material in GroundMaterials )
 				if ( material != null && groundSurfaces.TryGetValue( material.Name, out var surface ) ) material.Surface = surface;
+			MapDecalLook LookOf( string name ) => name != null && (looks.TryGetValue( name, out var look ) || common != null && common.looks.TryGetValue( name, out look )) && look.Color != null ? look : null;
 			foreach ( var (decal, link, links) in waiting )
 			{
 				string look = NameOf( link );
 				foreach ( var key in links.ConvertAll( Known ) )
-					if ( grounds.Contains( key ) ) decal.OnGround = true;
+					if ( grounds.Contains( key ) || common != null && common.grounds.Contains( key ) ) decal.OnGround = true;
 					else if ( named.TryGetValue( key, out var target ) ) decal.On.Add( target );
-				if ( look != null && looks.TryGetValue( look, out decal.Look ) && decal.Look.Color != null && (decal.OnGround || decal.On.Count > 0) ) Decals.Add( decal );
+				decal.Look = LookOf( look );
+				if ( decal.Look != null && (decal.OnGround || decal.On.Count > 0) ) Decals.Add( decal );
 				else LostDecals++;
 			}
 			foreach ( var (road, link) in waitingRoads )
-				if ( NameOf( link ) is { } look && looks.TryGetValue( look, out road.Look ) && road.Look.Color != null ) Roads.Add( road );
+				if ( (road.Look = LookOf( NameOf( link ) )) != null ) Roads.Add( road );
 				else LostDecals++;
 			waiting.Clear();
 			waitingRoads.Clear();
@@ -447,14 +479,35 @@ namespace FoxEngine.Formats
 				Problems.Add( $"{path} not found" );
 				return;
 			}
-			var brushes = new FoxDataEntity[handles.Count];
-			for ( int i = 0; i < brushes.Length; i++ ) brushes[i] = handles.Values[i] is ulong handle && handle != 0 && entity.DataSet.TryGetEntity( handle, out var brush ) ? brush : null;
-			var sways = Array.ConvertAll( brushes, b => b == null ? null : MapSway.Of( b ) );
-			// A bush put together from others: each one's model and places
-			var together = Array.ConvertAll( brushes, b => b == null ? null : Together( b ) );
-			foreach ( var item in ObjectBrushFile.Read( data.Span ) )
+			var kinds = new FoxDataEntity[handles.Count];
+			for ( int i = 0; i < kinds.Length; i++ ) kinds[i] = handles.Values[i] is ulong handle && handle != 0 && entity.DataSet.TryGetEntity( handle, out var brush ) ? brush : null;
+			brushes = new Brushes
+			{
+				Kinds = kinds, Sways = Array.ConvertAll( kinds, b => b == null ? null : MapSway.Of( b ) ),
+				// A bush put together from others: each one's model and places
+				Together = Array.ConvertAll( kinds, b => b == null ? null : Together( b ) ),
+			};
+			// An open world's are drawn as far as the game's own soldiers can be told from them; only trees and rocks are landmarks
+			if ( entity.Get( "blockDataName" ) is { Count: > 0 } )
+				for ( int i = 0; i < kinds.Length; i++ )
+					if ( brushes.Sways[i] is { Reach: 0 } sway && !IsLandmark( kinds[i] ) ) sway.Reach = OpenWorld.PlantReach;
+			Plant( brushes, ObjectBrushFile.Read( data.Span ) );
+		}
+
+		static bool IsLandmark( FoxDataEntity brush )
+		{
+			var models = brush.GetStrings( "modelFile" );
+			string name = models.Count > 0 && models[0] != null ? Path.GetFileNameWithoutExtension( models[0] ) : "";
+			return name.Contains( "_tree" ) || !name.Contains( "_grss" ) && !name.Contains( "_leaf" ) && !brush.ClassName.StartsWith( "TppObjectBrushPluginBush", StringComparison.Ordinal );
+		}
+
+		void Plant( Brushes kinds, List<ObjectBrushFile.Item> items )
+		{
+			var (brushes, sways, together) = (kinds.Kinds, kinds.Sways, kinds.Together);
+			foreach ( var item in items )
 			{
 				if ( item.Plugin >= brushes.Length || brushes[item.Plugin] is not { } brush || !brush.GetValue( "visibility", true ) ) continue;
+				if ( OnlyNear is { } near && near != sways[item.Plugin].Reach > 0 ) continue;
 				float size = brush.GetValue( "minSize", 1f );
 				size += (brush.GetValue( "maxSize", 1f ) - size) * item.Size;
 				var place = Matrix4x4.CreateScale( size ) * Matrix4x4.CreateFromQuaternion( item.Rotation ) * Matrix4x4.CreateTranslation( item.Position );
@@ -806,6 +859,8 @@ namespace FoxEngine.Formats
 			WorldTerrain = entity.GetString( "filePtr" );
 			if ( entity.GetString( "packedAlbedoTexturePath" ) is { } sheet ) GroundSheets = new[] { sheet, entity.GetString( "packedNormalTexturePath" ), entity.GetString( "packedSrmTexturePath" ) };
 			WorldTexture = entity.GetString( "baseColorTexture" );
+			WorldTiles = entity.GetStrings( "worldTextureTilePathes" );
+			WorldTileColumns = (int)entity.GetValue( "worldTextureDividedNumX", 0u );
 			GroundRepeat = entity.GetValue( "meterPerOneRepeat", 4f );
 			if ( !(GroundRepeat > 0) ) GroundRepeat = 4;
 			if ( entity.Get( "materials" ) is not { } links ) return;

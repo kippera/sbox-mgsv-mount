@@ -52,12 +52,15 @@ namespace FoxEngine.Formats
 
 		// height, x and z from the middle of the item's block in 1/255 m, a turn in halves, the block (row by row), the
 		// plugin, the size, then a number of its own
-		public static List<Item> Read( ReadOnlySpan<byte> data )
+		public static List<Item> Read( ReadOnlySpan<byte> data ) => Read( data, null );
+
+		/// <param name="grid">For the plants of one square of an open world (.obrb), which doesn't say how the world is cut: columns, rows and the metres across a square.</param>
+		public static List<Item> Read( ReadOnlySpan<byte> data, (int Columns, int Rows, float Size)? grid )
 		{
 			var file = FoxNodeFile.Read( data );
 			var node = file.Nodes.Find( n => n.Parameters.ContainsKey( "numObjects" ) ) ?? throw new InvalidDataException( "no objects in the brush file" );
-			int count = (int)node.Parameters["numObjects"], columns = (int)node.Parameters["numBlocksW"], rows = (int)node.Parameters["numBlocksH"];
-			float width = (float)node.Parameters["blockSizeW"], height = (float)node.Parameters["blockSizeH"];
+			int count = (int)node.Parameters["numObjects"], columns = grid?.Columns ?? (int)node.Parameters["numBlocksW"], rows = grid?.Rows ?? (int)node.Parameters["numBlocksH"];
+			float width = grid?.Size ?? (float)node.Parameters["blockSizeW"], height = grid?.Size ?? (float)node.Parameters["blockSizeH"];
 			if ( columns <= 0 || node.DataOffset + (long)count * Stride > data.Length ) throw new InvalidDataException( $"{count} brush objects don't fit the file" );
 			var result = new List<Item>( count );
 			for ( int i = 0; i < count; i++ )

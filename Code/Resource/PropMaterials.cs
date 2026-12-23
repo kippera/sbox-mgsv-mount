@@ -16,6 +16,39 @@ internal sealed class RainOnMap( Texture roofs, Vector4 area )
 }
 
 /// <summary>
+/// The materials of a level loaded piece by piece: shared among its pieces, and gone with the last that uses them.
+/// </summary>
+internal sealed class MaterialScope
+{
+	readonly Dictionary<string, WeakReference<Material>> materials = new();
+	readonly Dictionary<string, WeakReference<Texture>> textures = new();
+	readonly System.Runtime.CompilerServices.ConditionalWeakTable<Material, List<Texture>> of = new();
+
+	/// <summary>A material's textures live as long as it does, so that others find them.</summary>
+	public void Hold( Material material, List<Texture> its ) => of.AddOrUpdate( material, its );
+
+	public Material Find( string key )
+	{
+		lock ( materials ) return materials.TryGetValue( key, out var known ) && known.TryGetTarget( out var material ) && material.IsValid() ? material : null;
+	}
+
+	public void Keep( string key, Material material )
+	{
+		lock ( materials ) materials[key] = new( material );
+	}
+
+	public Texture FindTexture( string key )
+	{
+		lock ( textures ) return textures.TryGetValue( key, out var known ) && known.TryGetTarget( out var texture ) && texture.IsValid() ? texture : null;
+	}
+
+	public void Keep( string key, Texture texture )
+	{
+		lock ( textures ) textures[key] = new( texture );
+	}
+}
+
+/// <summary>
 /// Materials for prop surfaces, made from the mount's own shader (Assets/shaders/fox.shader), which reads the game's
 /// colour ("_bsm"), normal ("_nrm") and specular ("_srm") textures as they are stored. One material per distinct look,
 /// shared by every model that uses it. A texture the game doesn't have, or that fails to load, is replaced by a neutral
@@ -41,7 +74,24 @@ internal sealed class PropMaterials( FoxMount mount )
 	static readonly Dictionary<string, Texture> flats = new();
 	int made;
 
-	public Material Get( PropSurface surface, PackageInfo package, List<string> problems, RainOnMap rain = null, Vector4 sway = default )
+	/// <summary>The textures a surface has, found but not loaded, and what tells its material from others.</summary>
+	sealed class Found
+	{
+		public FtexSource Color, Normal, Specular, Layer, LayerMask, Iris, Lens;
+		public bool Layered;
+		public string Key;
+
+		public IEnumerable<FtexSource> All => new[] { Color, Normal, Specular, Layered ? Layer : null, Layered ? LayerMask : null, Iris, Lens }.Where( s => s is not null );
+	}
+
+	/// <summary>On a worker: the textures a surface's material will want, none when the level has that material.</summary>
+	public IEnumerable<FtexSource> Wanted( PropSurface surface, PackageInfo package, Vector4 sway, MaterialScope scope )
+	{
+		var found = Find( surface, package, new(), sway );
+		return scope?.Find( found.Key ) is not null ? Array.Empty<FtexSource>() : found.All.Where( s => scope?.FindTexture( s.Key ) is null );
+	}
+
+	Found Find( PropSurface surface, PackageInfo package, List<string> problems, Vector4 sway )
 	{
 		var library = mount.Textures;
 		var color = surface.Override( "Base_Tex_SRGB" ) ?? library.Find( surface.Color, package );
@@ -75,11 +125,25 @@ internal sealed class PropMaterials( FoxMount mount )
 
 		var key = $"{color?.Key}|{normal?.Key}|{specular?.Key}|{(int)surface.Blend}|{surface.TwoSided}|{surface.Unlit}|{surface.Emissive}|{surface.SelfColor}|{layerKey}|{surface.Eye}|{iris?.Key}|{lens?.Key}|{sway}";
 		// A level's own stay with the level: its loader holds what draws with them
+		return new Found { Color = color, Normal = normal, Specular = specular, Layer = layer, LayerMask = layerMask, Iris = iris, Lens = lens, Layered = layered, Key = key };
+	}
+
+	public Material Get( PropSurface surface, PackageInfo package, List<string> problems, RainOnMap rain = null, Vector4 sway = default, MaterialScope scope = null )
+	{
+		var found = Find( surface, package, problems, sway );
+		var (color, normal, specular, layer, layerMask, iris, lens) = (found.Color, found.Normal, found.Specular, found.Layer, found.LayerMask, found.Iris, found.Lens);
+		bool layered = found.Layered;
+		var uv = surface.LayerUv;
+		var key = found.Key;
+		if ( scope?.Find( key ) is { } shared ) return shared;
+		var its = new List<Texture>();
+		Texture Load( FtexSource source, List<string> problems ) => this.Load( source, problems, scope, its );
 		var materials = rain is null ? this.materials : ofRain.GetOrCreateValue( rain );
-		lock ( materials )
-		{
-			if ( materials.TryGetValue( key, out var cached ) ) return cached;
-		}
+		if ( scope is null )
+			lock ( materials )
+			{
+				if ( materials.TryGetValue( key, out var cached ) ) return cached;
+			}
 
 		var material = Material.Create( $"foxengine/{mount.Ident}/material{System.Threading.Interlocked.Increment( ref made )}", Shader );
 		material.SetFeature( "F_ALPHA_TEST", surface.Blend == PropBlend.AlphaTest ? 1 : 0 );
@@ -118,6 +182,12 @@ internal sealed class PropMaterials( FoxMount mount )
 		material.Set( "g_flAlphaTestReference", 0.5f );
 		if ( rain is null ) material.Set( "g_bWet", false );
 		else rain.Set( material );
+		if ( scope is not null )
+		{
+			scope.Keep( key, material );
+			scope.Hold( material, its );
+			return material;
+		}
 
 		lock ( materials )
 		{
@@ -131,8 +201,10 @@ internal sealed class PropMaterials( FoxMount mount )
 	/// The material of a decal or a road. One of its own every time: those made earlier are drawn earlier, so a level asks
 	/// for them in the order they lie on each other.
 	/// </summary>
-	public Material Decal( FtexSource color, FtexSource normal, FtexSource specular, List<string> problems, RainOnMap rain )
+	public Material Decal( FtexSource color, FtexSource normal, FtexSource specular, List<string> problems, RainOnMap rain, MaterialScope scope = null )
 	{
+		var its = new List<Texture>();
+		Texture Load( FtexSource source, List<string> problems ) => this.Load( source, problems, scope, its );
 		var material = Material.Create( $"foxengine/{mount.Ident}/decal{System.Threading.Interlocked.Increment( ref made ):d6}", "shaders/fox_decal.shader" );
 		material.SetFeature( "F_TRANSLUCENT", 1 );
 		material.Set( "g_tColor", Load( color, problems ) ?? Texture.Transparent );
@@ -140,6 +212,7 @@ internal sealed class PropMaterials( FoxMount mount )
 		material.Set( "g_tSpecular", Load( specular, problems ) ?? Flat( "specular", new Color32( 128, 170, 0, 255 ) ) );
 		if ( rain is null ) material.Set( "g_bWet", false );
 		else rain.Set( material );
+		scope?.Hold( material, its );
 		return material;
 	}
 
@@ -147,10 +220,16 @@ internal sealed class PropMaterials( FoxMount mount )
 	/// A texture through its registered resource (so models and the asset browser share one copy), or made here for
 	/// textures that only exist inside a .pftxs bundle. Null when it can't be loaded (the reason goes into problems).
 	/// </summary>
-	Texture Load( FtexSource source, List<string> problems )
+	Texture Load( FtexSource source, List<string> problems, MaterialScope scope, List<Texture> its )
 	{
 		if ( source is null ) return null;
-		if ( mount.TextureLoaderFor( source ) is { } loader )
+		if ( scope?.FindTexture( source.Key ) is { } shared )
+		{
+			its.Add( shared );
+			return shared;
+		}
+		// Those with a loader are kept for good: too many in a level that is walked through piece by piece
+		if ( scope is null && mount.TextureLoaderFor( source ) is { } loader )
 		{
 			var texture = Texture.Load( loader.Path );
 			if ( texture is { IsValid: true, IsError: false } ) return texture;
@@ -158,14 +237,21 @@ internal sealed class PropMaterials( FoxMount mount )
 			return null;
 		}
 
-		lock ( direct )
-		{
-			if ( direct.TryGetValue( source.Key, out var cached ) ) return cached;
-		}
+		if ( scope is null )
+			lock ( direct )
+			{
+				if ( direct.TryGetValue( source.Key, out var cached ) ) return cached;
+			}
 		try
 		{
 			var texture = mount.CreateTexture( source );
-			lock ( direct ) direct[source.Key] = texture;
+			if ( scope is not null )
+			{
+				if ( texture is null ) return null;
+				scope.Keep( source.Key, texture );
+				its.Add( texture );
+			}
+			else lock ( direct ) direct[source.Key] = texture;
 			return texture;
 		}
 		catch ( Exception e )

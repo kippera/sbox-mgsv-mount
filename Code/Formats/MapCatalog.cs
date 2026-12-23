@@ -60,6 +60,9 @@ namespace FoxEngine.Formats
 		/// <summary>The Phantom Pain's Mother Base: its layout, and which group of platforms is built whole. Null for other levels.</summary>
 		public (string Layout, int Cluster)? Base;
 
+		/// <summary>Too large to be whole: <see cref="Packages"/> has what all of it shares, and the rest is loaded round the players (<see cref="OpenWorld"/>).</summary>
+		public bool Open;
+
 		/// <summary>DataSets of a mission's that belong to the level all the same: its package and the file inside.</summary>
 		public (string Package, string File)[] MissionSets = Array.Empty<(string, string)>();
 
@@ -228,7 +231,28 @@ namespace FoxEngine.Formats
 			Platforms( "command_night", "Command, Night", 0, 9f, -42.5f, -12, night: true ),
 			Platforms( "quarantine", "Quarantine Platform", 7, -162.6f, -2105f, -12 ), QuarantineFacility(),
 			Platforms( "animals", "Animal Conservation Platform", 0, 9f, -42.5f, -12, layout: MotherBase.Animals ),
+			Land( "afghanistan", "Afghanistan", "afgh", 616, 1123, -72 ), Land( "africa", "Africa", "mafr", 869, -82, 148 ),
 		};
+
+		/// <summary>An open world on a clear day. One starts at x, z, on whatever ground is there.</summary>
+		static MapEntry Land( string id, string title, string code, float x, float z, float yaw )
+		{
+			string common = $"/Assets/tpp/pack/location/{code}/pack_common/{code}_common.fpkd";
+			return new MapEntry
+			{
+				Id = id, Title = title, Location = code, Open = true, Packages = new[] { common }, Start = new System.Numerics.Vector3( x, float.NaN, z ), StartYaw = yaw,
+				Lighting = new MapLighting
+				{
+					SunPitch = 48, SunYaw = 125, Sun = new System.Numerics.Vector3( 3.2f, 2.9f, 2.4f ), Ambient = new System.Numerics.Vector3( 0.46f, 0.52f, 0.62f ),
+					Painted = new MapSky
+					{
+						Zenith = new System.Numerics.Vector3( 0.15f, 0.28f, 0.55f ), Horizon = new System.Numerics.Vector3( 0.72f, 0.78f, 0.86f ), Glow = new System.Numerics.Vector3( 0.9f, 0.8f, 0.6f ),
+						CloudLit = new System.Numerics.Vector3( 1.5f, 1.48f, 1.42f ), CloudDark = new System.Numerics.Vector3( 0.6f, 0.62f, 0.66f ), Cover = 0.35f, Disc = 1.2f,
+					},
+					SkyTint = System.Numerics.Vector3.One, FogDistance = 5000,
+				},
+			};
+		}
 
 		/// <summary>A moonlit night of The Phantom Pain's, its brightness picked by hand.</summary>
 		static MapLighting ClearNight( float fog ) => new MapLighting
@@ -311,27 +335,8 @@ namespace FoxEngine.Formats
 		/// <summary>Reads everything a level places. A DataSet that can't be read is a problem, not a failure.</summary>
 		public static MapPlacements Read( MapEntry map, PackageIndex packages, FoxDataNames names )
 		{
-			var placements = new MapPlacements( path => packages.TryGet( path, out var file ) ? FoxDataSet.Read( packages.ReadMemory( file ).Span, names ) : null,
-				path => packages.TryGet( path, out var file ) ? packages.ReadMemory( file ) : (ReadOnlyMemory<byte>?)null, map.Lighting.Night );
-			foreach ( var path in map.Packages )
-			{
-				if ( !packages.TryGetPackage( path, out var package ) ) throw new FileNotFoundException( $"{path} isn't in the archives" );
-				foreach ( var file in package.Files )
-				{
-					if ( file.Extension != "fox2" ) continue;
-					try
-					{
-						// The Phantom Pain's list has every light of the DataSet that is meant for a PC
-						bool all = packages.TryGet( file.Path.Replace( ".fox2", "_fox2_grxla_win.grxla" ), out var lights );
-						placements.Add( file.Path, FoxDataSet.Read( packages.ReadMemory( file ).Span, names ), withLights: !all );
-						if ( map.Lighting.Night && (all || packages.TryGet( LightList( file.Path ), out lights )) ) placements.Lights.AddRange( LightArrayFile.Read( packages.ReadMemory( lights ).Span ) );
-					}
-					catch ( InvalidDataException e )
-					{
-						placements.Problems.Add( $"{file.Path}: {e.Message}" );
-					}
-				}
-			}
+			var placements = Start( map, packages, names, null );
+			AddPackages( placements, map, packages, names, map.Packages );
 			foreach ( var (package, path) in map.MissionSets )
 			{
 				if ( !packages.TryGet( package, path, out var file ) )
@@ -363,12 +368,57 @@ namespace FoxEngine.Formats
 			placements.SortFixtures();
 			placements.SortDecals();
 			AddRoutes( map, packages, placements );
+			Finish( placements, map );
+			return placements;
+		}
+
+		/// <summary>Reads some of an open world's packages; what they refer to across them is in <paramref name="common"/>.</summary>
+		public static MapPlacements ReadPackages( MapEntry map, PackageIndex packages, FoxDataNames names, IEnumerable<string> paths, MapPlacements common, bool onlyNear )
+		{
+			var placements = Start( map, packages, names, common );
+			placements.OnlyNear = onlyNear;
+			AddPackages( placements, map, packages, names, paths );
+			if ( onlyNear ) return placements;
+			placements.SortFixtures();
+			placements.SortDecals();
+			Finish( placements, map );
+			return placements;
+		}
+
+		static MapPlacements Start( MapEntry map, PackageIndex packages, FoxDataNames names, MapPlacements common ) =>
+			new MapPlacements( path => packages.TryGet( path, out var file ) ? FoxDataSet.Read( packages.ReadMemory( file ).Span, names ) : null,
+				path => packages.TryGet( path, out var file ) ? packages.ReadMemory( file ) : (ReadOnlyMemory<byte>?)null, map.Lighting.Night, common );
+
+		static void AddPackages( MapPlacements placements, MapEntry map, PackageIndex packages, FoxDataNames names, IEnumerable<string> paths )
+		{
+			foreach ( var path in paths )
+			{
+				if ( !packages.TryGetPackage( path, out var package ) ) throw new FileNotFoundException( $"{path} isn't in the archives" );
+				foreach ( var file in package.Files )
+				{
+					if ( file.Extension != "fox2" || placements.OnlyNear == true && !file.Path.EndsWith( "_objBrush.fox2", StringComparison.Ordinal ) ) continue;
+					try
+					{
+						// The Phantom Pain's list has every light of the DataSet that is meant for a PC
+						bool all = packages.TryGet( file.Path.Replace( ".fox2", "_fox2_grxla_win.grxla" ), out var lights );
+						placements.Add( file.Path, FoxDataSet.Read( packages.ReadMemory( file ).Span, names ), withLights: !all );
+						if ( map.Lighting.Night && (all || packages.TryGet( LightList( file.Path ), out lights )) ) placements.Lights.AddRange( LightArrayFile.Read( packages.ReadMemory( lights ).Span ) );
+					}
+					catch ( InvalidDataException e )
+					{
+						placements.Problems.Add( $"{file.Path}: {e.Message}" );
+					}
+				}
+			}
+		}
+
+		static void Finish( MapPlacements placements, MapEntry map )
+		{
 			placements.Models.RemoveAll( m => Array.Exists( map.Replaced, r => m.Model.StartsWith( r, StringComparison.OrdinalIgnoreCase ) ) );
 			if ( map.Filmed ) foreach ( var model in placements.Models ) model.Lit = true;
 			// Some are switched off in the data, and a few too small to matter
 			if ( map.Lighting.Night ) placements.Lights.RemoveAll( l => !l.Enabled || l.OuterRange < 0.3f || l.Lumen <= 0 || l.Spot && l.OuterAngle <= 0 || Array.Exists( map.CutsceneLights, c => l.Name != null && l.Name.StartsWith( c, StringComparison.Ordinal ) ) );
 			else placements.Lights.Clear();
-			return placements;
 		}
 
 		static void AddRoutes( MapEntry map, PackageIndex packages, MapPlacements placements )

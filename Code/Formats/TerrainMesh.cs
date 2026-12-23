@@ -22,6 +22,9 @@ namespace FoxEngine.Formats
 
 		public int[] Indices;
 
+		/// <summary>How many of <see cref="Indices"/>, from the first, are ground rather than what hangs down at its edges.</summary>
+		public int GroundIndices;
+
 		/// <summary>The ground materials this patch blends, as indices into the location's list.</summary>
 		public readonly List<byte> Materials = new List<byte>();
 
@@ -42,6 +45,9 @@ namespace FoxEngine.Formats
 		const float SkirtDepth = 14;
 
 		readonly TerrainGrid[,] tiles;
+
+		/// <summary>Reads a tile when it is first asked for; null where all are given.</summary>
+		readonly Func<int, int, TerrainGrid> read;
 		readonly TerrainGrid world;
 		readonly Vector2 origin;
 		readonly float repeat;
@@ -68,9 +74,43 @@ namespace FoxEngine.Formats
 			foreach ( var grid in grids ) tiles[Place( grid.Origin.X - min.X ), Place( grid.Origin.Y - min.Y )] = grid;
 		}
 
+		/// <summary>A ground whose tiles are read as they are needed, by any thread; it lies whole from <paramref name="origin"/> on.</summary>
+		public TerrainMesh( int columns, int rows, Vector2 origin, Func<int, int, TerrainGrid> read, TerrainGrid world, float repeat )
+		{
+			this.world = world;
+			this.repeat = repeat;
+			this.origin = origin;
+			this.read = read;
+			Columns = columns;
+			Rows = rows;
+			tiles = new TerrainGrid[columns, rows];
+			missing = new bool[columns, rows];
+		}
+
+		readonly bool[,] missing;
+
+		/// <summary>Lets go of the tiles that aren't wanted, to be read again when they are.</summary>
+		public void Forget( Func<int, int, bool> wanted )
+		{
+			for ( int row = 0; row < Rows; row++ )
+				for ( int column = 0; column < Columns; column++ )
+					if ( tiles[column, row] != null && !wanted( column, row ) ) tiles[column, row] = null;
+		}
+
+		TerrainGrid At( int column, int row )
+		{
+			var tile = tiles[column, row];
+			if ( tile != null || read == null || missing[column, row] ) return tile;
+			// Two threads may both read it: the same twice
+			tile = read( column, row );
+			if ( tile == null ) missing[column, row] = true;
+			else tiles[column, row] = tile;
+			return tile;
+		}
+
 		static int Place( float metres ) => (int)MathF.Round( metres / TerrainFile.TileSize );
 
-		public bool HasTile( int column, int row ) => column >= 0 && row >= 0 && column < Columns && row < Rows && tiles[column, row] != null;
+		public bool HasTile( int column, int row ) => column >= 0 && row >= 0 && column < Columns && row < Rows && At( column, row ) != null;
 
 		/// <summary>The ground's height in metres at a Fox X, Z, from the tiles; null where there is none.</summary>
 		public float? HeightAt( float x, float z )
@@ -88,10 +128,10 @@ namespace FoxEngine.Formats
 		/// <summary>The height at a sample of the joined grid; one past a tile's edge is the neighbour's, or the coarse ground's.</summary>
 		float Height( int column, int row )
 		{
-			if ( column >= 0 && row >= 0 && HasTile( column / Tile, row / Tile ) ) return tiles[column / Tile, row / Tile].HeightAt( column % Tile, row % Tile );
+			if ( column >= 0 && row >= 0 && column < Columns * Tile && row < Rows * Tile && At( column / Tile, row / Tile ) is { } tile ) return tile.HeightAt( column % Tile, row % Tile );
 			if ( world?.Sample( origin.X + column * TerrainFile.TileStep, origin.Y + row * TerrainFile.TileStep ) is { } coarse ) return coarse;
 			Nearest( ref column, ref row );
-			return tiles[column / Tile, row / Tile].HeightAt( column % Tile, row % Tile );
+			return At( column / Tile, row / Tile ).HeightAt( column % Tile, row % Tile );
 		}
 
 		/// <summary>Moves a sample onto the closest one a tile holds (at most a step away for the mesh).</summary>
@@ -132,7 +172,9 @@ namespace FoxEngine.Formats
 			var positions = new List<Vector3>();
 			var normals = new List<Vector3>();
 			var uvs = new List<Vector2>();
-			var shares = new List<float[]>();
+			// Four materials a corner and how much of each
+			var ids = new List<byte>();
+			var shares = new List<float>();
 			var totals = new float[256];
 
 			void Corner( int column, int row, float drop )
@@ -143,20 +185,18 @@ namespace FoxEngine.Formats
 				// From the patch's own corner, which lies on a whole repeat: small numbers keep the texture sharp
 				uvs.Add( new Vector2( column - firstColumn, row - firstRow ) * TerrainFile.TileStep / repeat );
 				Nearest( ref column, ref row );
-				var tile = tiles[column / Tile, row / Tile];
+				var tile = At( column / Tile, row / Tile );
 				int c = column % Tile, r = row % Tile;
-				var share = new float[256];
 				float sum = 0;
 				for ( int k = 0; k < 4; k++ ) sum += tile.WeightAt( c, r, k );
 				for ( int k = 0; k < 4; k++ )
 				{
 					// An unpainted sample shows its first material
 					float weight = sum > 0 ? tile.WeightAt( c, r, k ) / sum : k == 0 ? 1 : 0;
-					if ( weight <= 0 ) continue;
-					share[tile.MaterialAt( c, r, k )] += weight;
+					ids.Add( tile.MaterialAt( c, r, k ) );
+					shares.Add( weight );
 					totals[tile.MaterialAt( c, r, k )] += weight;
 				}
-				shares.Add( share );
 			}
 
 			for ( int r = 0; r < side; r++ )
@@ -171,7 +211,9 @@ namespace FoxEngine.Formats
 					indices.AddRange( new[] { a, b, d, d, b, e } );
 				}
 
-			// Skirts where no tile follows
+			patch.GroundIndices = indices.Count;
+
+			// Skirts where no tile follows, or one that may not be there yet
 			void Skirt( bool wanted, Func<int, (int Column, int Row, int Index)> at, bool flip )
 			{
 				if ( !wanted ) return;
@@ -185,10 +227,10 @@ namespace FoxEngine.Formats
 			}
 			int column = firstColumn / Tile, row = firstRow / Tile;
 			bool low = firstColumn % Tile == 0, high = firstColumn % Tile != 0, near = firstRow % Tile == 0, far = firstRow % Tile != 0;
-			Skirt( low && !HasTile( column - 1, row ), i => (0, i, i * side), true );
-			Skirt( high && !HasTile( column + 1, row ), i => (Cluster, i, i * side + Cluster), false );
-			Skirt( near && !HasTile( column, row - 1 ), i => (i, 0, i), false );
-			Skirt( far && !HasTile( column, row + 1 ), i => (i, Cluster, Cluster * side + i), true );
+			Skirt( low && (read != null || !HasTile( column - 1, row )), i => (0, i, i * side), true );
+			Skirt( high && (read != null || !HasTile( column + 1, row )), i => (Cluster, i, i * side + Cluster), false );
+			Skirt( near && (read != null || !HasTile( column, row - 1 )), i => (i, 0, i), false );
+			Skirt( far && (read != null || !HasTile( column, row + 1 )), i => (i, Cluster, Cluster * side + i), true );
 
 			// The materials that show, most first; the shader blends eight at most
 			for ( int id = 0; id < 256; id++ )
@@ -197,6 +239,12 @@ namespace FoxEngine.Formats
 			if ( patch.Materials.Count > TerrainPatch.MostMaterials ) patch.Materials.RemoveRange( TerrainPatch.MostMaterials, patch.Materials.Count - TerrainPatch.MostMaterials );
 
 			int count = positions.Count;
+			float ShareOf( int corner, byte material )
+			{
+				float share = 0;
+				for ( int k = corner * 4; k < corner * 4 + 4; k++ ) if ( ids[k] == material ) share += shares[k];
+				return share;
+			}
 			patch.Positions = positions.ToArray();
 			patch.Normals = normals.ToArray();
 			patch.Uvs = uvs.ToArray();
@@ -205,7 +253,7 @@ namespace FoxEngine.Formats
 			patch.Weights1 = new Vector4[count];
 			for ( int i = 0; i < count; i++ )
 			{
-				float Share( int slot ) => slot < patch.Materials.Count ? shares[i][patch.Materials[slot]] : 0;
+				float Share( int slot ) => slot < patch.Materials.Count ? ShareOf( i, patch.Materials[slot] ) : 0;
 				float sum = 0;
 				for ( int slot = 0; slot < patch.Materials.Count; slot++ ) sum += Share( slot );
 				float scale = sum > 0 ? 1 / sum : 0;
@@ -219,12 +267,37 @@ namespace FoxEngine.Formats
 				for ( int slot = 0; slot < patch.Materials.Count; slot++ )
 				{
 					float share = 0;
-					for ( int k = 0; k < 3; k++ ) share += shares[patch.Indices[t * 3 + k]][patch.Materials[slot]];
+					for ( int k = 0; k < 3; k++ ) share += ShareOf( patch.Indices[t * 3 + k], patch.Materials[slot] );
 					if ( share <= best ) continue;
 					best = share;
 					patch.TriangleMaterials[t] = (byte)slot;
 				}
 			}
+			return patch;
+		}
+
+		/// <summary>
+		/// A square of <paramref name="across"/> tiles for looking at from afar: one sample in <paramref name="step"/>, no weights,
+		/// and texture coordinates over a picture that covers <paramref name="picture"/> tiles from a multiple of as many on.
+		/// </summary>
+		public TerrainPatch Far( int column, int row, int across, int step, int picture )
+		{
+			int side = across * Tile / step + 1;
+			var patch = new TerrainPatch { Positions = new Vector3[side * side], Normals = new Vector3[side * side], Uvs = new Vector2[side * side], Indices = new int[(side - 1) * (side - 1) * 6] };
+			for ( int r = 0; r < side; r++ )
+				for ( int c = 0; c < side; c++ )
+				{
+					int x = column * Tile + c * step, z = row * Tile + r * step, i = r * side + c;
+					patch.Positions[i] = FmdlCoordinates.Position( new Vector3( origin.X + x * TerrainFile.TileStep, Height( x, z ), origin.Y + z * TerrainFile.TileStep ) );
+					patch.Normals[i] = Vector3.Normalize( new Vector3( Height( x, z - step ) - Height( x, z + step ), Height( x - step, z ) - Height( x + step, z ), 2 * step * TerrainFile.TileStep ) );
+					patch.Uvs[i] = new Vector2( column % picture + (float)(c * step) / Tile, row % picture + (float)(r * step) / Tile ) / picture;
+				}
+			for ( int r = 0, i = 0; r + 1 < side; r++ )
+				for ( int c = 0; c + 1 < side; c++ )
+				{
+					int a = r * side + c, b = a + side;
+					foreach ( int corner in new[] { a, b, a + 1, a + 1, b, b + 1 } ) patch.Indices[i++] = corner;
+				}
 			return patch;
 		}
 

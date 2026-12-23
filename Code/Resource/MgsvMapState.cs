@@ -152,25 +152,59 @@ public sealed class MgsvMapState : Component
 		}
 	}
 
+	int version = -1;
+
+	/// <summary>In an open world: takes in the blocks that came, as they must look by now, and forgets those that went.</summary>
+	void Follow( MgsvMapStream stream )
+	{
+		if ( stream.Version == version ) return;
+		version = stream.Version;
+		var (oldFixtures, oldDoors) = (fixtures.Values.ToHashSet(), doors.Values.ToHashSet());
+		fixtures.Clear();
+		doors.Clear();
+		foreach ( var fixture in stream.Fixtures ) if ( fixture.IsValid() ) fixtures[fixture.Index] = fixture;
+		foreach ( var door in stream.Doors ) if ( door.IsValid() ) doors[door.Index] = door;
+		foreach ( var (index, door) in doors ) if ( !oldDoors.Contains( door ) ) door.Move( SideOf( index ), true );
+		var arrived = fixtures.Values.Where( f => !oldFixtures.Contains( f ) ).ToList();
+		foreach ( var fixture in arrived )
+		{
+			if ( shown.Contains( fixture.Index ) ) fixture.SetPower( false, true );
+			if ( hidden.Contains( fixture.Index ) ) fixture.GameObject.Enabled = false;
+		}
+		// Only those whose turn has been: the rest are to be seen breaking
+		for ( int i = 0; i < done; i++ ) if ( fixtures.TryGetValue( Broken[i], out var fixture ) && !oldFixtures.Contains( fixture ) ) fixture.Break( true );
+		foreach ( int index in passing.Keys.Where( i => !doors.ContainsKey( i ) ).ToArray() ) passing.Remove( index );
+		GetReady( arrived, doors.Values.Where( d => !oldDoors.Contains( d ) ) );
+	}
+
+	int SideOf( int index ) => Open.Contains( index + 1 ) ? 1 : Open.Contains( -index - 1 ) ? -1 : 0;
+
+	void GetReady( IEnumerable<MgsvMapFixture> newFixtures, IEnumerable<MgsvMapDoor> newDoors )
+	{
+		sounds = ( sounds ?? new() ).Concat( newDoors.Select( d => d.Sound ).Distinct().SelectMany( MapSounds.Of ) )
+			.Concat( new[] { MapSounds.Picking, MapSounds.Unlock, MapSounds.Switch, MapSounds.PowerOn, MapSounds.PowerOff, MapSounds.SearchlightOn, MapSounds.SearchlightHum, MapSounds.SearchlightOff } ).Distinct().ToList();
+		var effects = newFixtures.SelectMany( f => new[] { f.Effect, f.Smoke, f.Parts.Count > 0 ? MgsvMapSearchlight.Beam : null } ).Where( e => e is not null ).Distinct().ToList();
+		if ( effects.Count > 0 ) Effects.MgsvEffects.Preload( effects );
+	}
+
 	protected override void OnUpdate()
 	{
 		bool first = false;
-		if ( fixtures.Count == 0 )
+		if ( MgsvMapStream.Of( Scene ) is { } stream ) Follow( stream );
+		else if ( fixtures.Count == 0 )
 		{
 			// The level may come after this does
 			foreach ( var fixture in Scene.GetAllComponents<MgsvMapFixture>() ) fixtures[fixture.Index] = fixture;
 			if ( fixtures.Count == 0 ) return;
 			foreach ( var door in Scene.GetAllComponents<MgsvMapDoor>() ) doors[door.Index] = door;
 			first = true;
-			sounds = doors.Values.Select( d => d.Sound ).Distinct().SelectMany( MapSounds.Of )
-				.Concat( new[] { MapSounds.Picking, MapSounds.Unlock, MapSounds.Switch, MapSounds.PowerOn, MapSounds.PowerOff, MapSounds.SearchlightOn, MapSounds.SearchlightHum, MapSounds.SearchlightOff } ).ToList();
-			Effects.MgsvEffects.Preload( fixtures.Values.SelectMany( f => new[] { f.Effect, f.Smoke, f.Parts.Count > 0 ? MgsvMapSearchlight.Beam : null } ).Where( e => e is not null ).Distinct().ToList() );
+			GetReady( fixtures.Values, doors.Values );
 		}
 
 		if ( sounds is not null && MgsvMapSounds.Prepare( MgsvMapSounds.GameOf( Scene ), sounds ) ) sounds = null;
 
 		foreach ( var (index, door) in doors )
-			if ( door.IsValid() ) door.Move( Open.Contains( index + 1 ) ? 1 : Open.Contains( -index - 1 ) ? -1 : 0, first );
+			if ( door.IsValid() ) door.Move( SideOf( index ), first );
 
 		foreach ( int index in Thrown ) if ( shown.Add( index ) ) SetPower( index, false, first );
 		if ( shown.Count > Thrown.Count )

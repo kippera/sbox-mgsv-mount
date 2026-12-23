@@ -920,7 +920,7 @@ Stage 4, started 2026-12-22. First seen in s&box that day with one ground tile o
 heaped at the map's middle (positions read as zero, see the research notes); fixed since. Then with things breaking without
 effects, the gate silent until it had shut and no soldiers. Since then seen working there: the soldiers appear, the lamps are on
 at night, locks can be picked and soldiers open doors. Checked offline only: effects and pieces of what breaks, the gate's sound,
-the power switch, the vehicles, the guns, the searchlights, the background sound, the placed effects, the rain, the wet surfaces, the lightning, the other hours, both Mother Bases and the Cyprus hospital. See `docs/STAGE4_MAPS_RESEARCH.md`.
+the power switch, the vehicles, the guns, the searchlights, the background sound, the placed effects, the rain, the wet surfaces, the lightning, the other hours, both Mother Bases, the Cyprus hospital, and Afghanistan and Africa with everything about streaming them. See `docs/STAGE4_MAPS_RESEARCH.md`.
 
 - **Camp Omega** (`mount://mgsvgz/maps/camp_omega.scene`) is on the maps page under Ground Zeroes: the whole camp at once,
   at two in the afternoon under cloud. You start on the cliffs where the main mission does.
@@ -956,6 +956,13 @@ the power switch, the vehicles, the guns, the searchlights, the background sound
 - **Quarantine Facility** (`mount://mgsvtpp/maps/quarantine_facility.scene`): the hospital inside the Quarantine Platform, which the game keeps apart: five floors
   as they are before the outbreak, 24 doors, 77 lamps. Nobody is there; the blood, fire and water its mission turns on are left out. Which doors are locked is
   guessed from a number in the files.
+- **Afghanistan** and **Africa** (`mount://mgsvtpp/maps/afghanistan.scene`, `maps/africa.scene`): the open worlds, each 8 km across, by a clear day whose sun, haze
+  and sky were picked by hand. The scene holds only light, sky and start; `MgsvMapStream` builds the rest from your files as you play. While loading: all the land at 8 m
+  under the game's pictures from above, its models for afar (391 and 354), and everything round the start, a road by a village (Afghanistan) or a base in the
+  savannah (Africa). From then on, a few milliseconds a frame: fine ground at 2 m with its roads and collision, things, doors and breakables within `mgsv_map_distance`
+  metres of you (350, saved, 150 to 1000; the ground 120 m more), grass and bushes within 130 m, and they go again 70 m further out. The fine ground fades into the picture from
+  150 to 256 m. What was broken or opened stays so when you come back. The host also builds what is round the other players; ground under
+  somebody who comes too fast is made at once. Not there yet: soldiers, vehicles, background sound, effects, rivers.
 - **Things** (`MapCatalog`, `MapPlacements`, `MapModel`): 7,590 of 337 models, placed by the level's DataSets. Copies that
   share a material are one `AggregateRenderer` (`MapWorld`); see-through ones are objects of their own. By day the
   lamps are off but for the few that always burn. Everything is drawn at full detail.
@@ -1578,7 +1585,7 @@ weapon and body part.
   `VFX_SHAPES=1` adds each shape's emitter, life, cells and material, `VFX_SIM=dir` writes per-frame particle CSVs);
   for maps `MAP=1` (`GAME=gz`: every model, texture and collision found and read, the ground without cracks, the start on
   solid ground, the night's lights sound and at their lamps, everything breakable with its looks, collision, effect and pieces, the
-  switch's lamps; with `FMDL_OUT=dir` the level drawn from above; `MAP_EXTRACT=package MAP_OUT=dir` unpacks a package);
+  switch's lamps; with `FMDL_OUT=dir` the level drawn from above; `MAP_EXTRACT=package MAP_OUT=dir` unpacks a package; `MAP=afghanistan` or `africa` with `GAME=tpp` reads every block of an open world);
   for weapons `WEAPONS=1` (the tables read, the catalogue and every weapon assembled: problems, muzzles, effects;
   `WEAPONS_LIST=text`, `WEAPONS_SHOW=text` for one weapon's parts and points, `WEAPONS_RENDER=a,b WEAPONS_OUT=dir`
   exports renders with `WEAPONS_PAINT=n`, `WEAPONS_HIDDEN=1` lists the parts' hidden mesh groups, `WEAPONS_PHYSICS=1` each one's collision, `WEAPONS_STATS=<id>` a gun's stat rows, `WEAPONS_ARMS=<family>|1` the first-person arms: clips picked, where the gun rests, an OBJ from the eye with `WEAPONS_ARMS_OUT` (the gun posed by its own clip, `WEAPONS_ARMS_GUNSPACE=1` in the gun's space, `WEAPONS_ARMS_MAGAZINE=1` the magazine's path), `WEAPONS_ARMSEVENTS=<family>` the clips' motion events; `WEAPONS_GUNBONES=<family>` each part's bones and the gun clips' curves; `WEAPONS_GUNMOTION=<family>|1` the moving parts: rig, receiver moves, clips matched, OBJs posed at `WEAPONS_GUNMOTION_FRAMES` with `WEAPONS_GUNMOTION_OUT`).
@@ -1631,7 +1638,7 @@ backup exists, so mods don't leak into the mount. See `docs/STAGE0_RESEARCH.md`.
    - the Mother Base scene (`ombs`, built);
    - The Phantom Pain's Cyprus hospital (built) and Mother Base by groups of platforms (built, without staff);
    - its Quarantine Platform and Facility and the Animal Conservation Platform (built, without animals);
-   - Afghanistan and Africa with streaming.
+   - Afghanistan and Africa with streaming (built: land, things, plants, doors, breakables).
 5. Weapons (see `docs/STAGE5_WEAPONS_RESEARCH.md`):
    - 5a: assembled weapon models with points and paints (built);
    - 5b: soldiers hold their real gun, with its muzzle flash and the game's gunshots (built);

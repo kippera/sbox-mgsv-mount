@@ -247,7 +247,22 @@ Worked out on the Cyprus hospital (`/Assets/tpp/level/location/cypr`, packages i
 - **`FxLocatorGroup`** with a `groupInstanceName` waits for a script.
 - **Links by handle:** a decal's material and targets may name an asset file; the link's handle leads to the copy in the same DataSet.
 - **`.lba`** flags: 1 a scale after each place's quaternion, 2 names.
-- **The open worlds** (not started): Afghanistan has about 8,455 small blocks, 2,096 smaller, 45 large and 12 larger; Africa 8,556 and 1,694.
+
+### The open worlds (`OpenWorld`) **[C]** unless marked
+
+`afgh` and `mafr`: 64 x 64 squares of 128 m, numbered 101 to 164 along x and z; square i begins at (i - 101) x 128 - 4096 m. The game keeps 5 x 5 round the player.
+
+- **What is in a square:** `pack_common/<loc>_common.fpkd` has `<loc>_common_packages.fstb`: at 24 two tables (bases, quarters); an entry's squares are at +24, their
+  count at +28, its package's name at +40. A square's own package is `pack_small/<x>/<loc>_<x>_<z>.fpkd`.
+- **Fine ground:** `/Assets/tpp/pack/environ/stagelow/<loc>/small_lod0/<n>/<loc>_slod0_<n>_<m>.fpk(d)`, n and m even, holds squares n+1, n+2 by m+1, m+2: the
+  `.htre` tiles (64 x 64 samples, 2 m), the roads, and for some a model for afar. `small_lod1` has 4 x 4 squares, `large_lod1/<base>` a base from afar.
+- **Coarse ground** (`.tre2`): 256 x 256 samples every 32 m, the same heights as every 16th fine one.
+- **Pictures from above:** `worldTextureTilePathes`, 8 x 8 of 1024 m, 2048 across, row by row. Colours match the ground materials', so the near ground fades into them;
+  the game does between 230 and 256 m (`materialLodNearOffset`, `FarOffset`).
+- **Plants:** `ObjectBrushBlock` names an `.obrb`, laid out as an `.obr`, with the block's number (row x 64 + column) in each item; the kinds are the common
+  package's `ObjectBrush0000`. 2.0 million of grass and bushes in Afghanistan, 2.1 in Africa, at most 6,400 on a square; trees and rocks beside them, some on cliffs.
+- **Numbers:** Afghanistan 1,024 pairs of squares, 15 bases, 4 quarters with nothing to see; 75,000 things, 5,300 fixtures, 151 doors, 2,000 decals, 1,460 roads.
+  Africa 10 bases, 5 quarters; 59,800 things, 4,200 fixtures. All lists of all blocks read in 2 s on eight threads.
 
 ## The s&box side
 

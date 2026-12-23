@@ -317,10 +317,38 @@ public abstract class FoxMount : BaseGameMount
 	}
 
 	/// <summary>The material a prop surface is drawn with (shared by every model that draws the same way).</summary>
-	internal Material GetMaterial( PropSurface surface, PackageInfo package, List<string> problems, RainOnMap rain = null, Vector4 sway = default ) => materials.Get( surface, package, problems, rain, sway );
+	internal Material GetMaterial( PropSurface surface, PackageInfo package, List<string> problems, RainOnMap rain = null, Vector4 sway = default, MaterialScope scope = null ) => materials.Get( surface, package, problems, rain, sway, scope );
+
+	/// <summary>On a worker: the textures that material will want (<see cref="PropMaterials.Wanted"/>).</summary>
+	internal IEnumerable<FtexSource> TexturesOf( PropSurface surface, PackageInfo package, Vector4 sway, MaterialScope scope ) => materials.Wanted( surface, package, sway, scope );
+
+	/// <summary>Textures read ahead on a worker, by key, for when the engine asks for them.</summary>
+	readonly Dictionary<string, byte[]> readAhead = new();
+
+	/// <summary>On a worker: reads a texture that will be wanted soon. False when it is waiting already.</summary>
+	internal bool ReadAhead( FtexSource source )
+	{
+		lock ( readAhead )
+			if ( !readAhead.TryAdd( source.Key, null ) ) return false;
+		byte[] dds = null;
+		try { dds = Textures.ToDds( source, MaxTextureSize, out _ ); }
+		catch ( Exception e ) when ( e is InvalidDataException or IOException or ArgumentException or IndexOutOfRangeException ) { }
+		lock ( readAhead )
+		{
+			if ( dds is null ) readAhead.Remove( source.Key );
+			else readAhead[source.Key] = dds;
+		}
+		return dds is not null;
+	}
+
+	/// <summary>Lets go of what was read ahead and nobody asked for.</summary>
+	internal void ForgetAhead( IEnumerable<string> keys )
+	{
+		lock ( readAhead ) foreach ( var key in keys ) readAhead.Remove( key );
+	}
 
 	/// <summary>A level's decal or road (<see cref="PropMaterials.Decal"/>).</summary>
-	internal Material GetDecal( FtexSource color, FtexSource normal, FtexSource specular, List<string> problems, RainOnMap rain ) => materials.Decal( color, normal, specular, problems, rain );
+	internal Material GetDecal( FtexSource color, FtexSource normal, FtexSource specular, List<string> problems, RainOnMap rain, MaterialScope scope = null ) => materials.Decal( color, normal, specular, problems, rain, scope );
 
 	/// <summary>
 	/// Converts a texture to an engine texture (largest levels above <see cref="MaxTextureSize"/> left out). Null for cube
@@ -328,7 +356,9 @@ public abstract class FoxMount : BaseGameMount
 	/// </summary>
 	internal Texture CreateTexture( FtexSource source )
 	{
-		var dds = Textures.ToDds( source, MaxTextureSize, out _ );
+		byte[] dds;
+		lock ( readAhead ) if ( readAhead.TryGetValue( source.Key, out dds ) && dds is not null ) readAhead.Remove( source.Key );
+		dds ??= Textures.ToDds( source, MaxTextureSize, out _ );
 		return dds is null ? null : Sandbox.Mounting.TextureLoader.FromDds( dds );
 	}
 
@@ -337,6 +367,7 @@ public abstract class FoxMount : BaseGameMount
 	{
 		lock ( textureLoaders ) textureLoaders.Clear();
 		materials.Clear();
+		lock ( readAhead ) readAhead.Clear();
 		Characters = null;
 		lock ( motionsLock ) motions = null;
 		IndexStamp = null;

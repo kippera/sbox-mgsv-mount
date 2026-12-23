@@ -13,7 +13,7 @@ namespace FoxEngine.Resource;
 /// collider from the game's own collision, with a second for fences shots pass through and a third for signs people do.
 /// Holds every model and the collision: the scene knows them only by name.
 /// </summary>
-internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
+internal sealed partial class MapWorld( FoxMount host, MapEntry map, string path )
 {
 	[StructLayout( LayoutKind.Sequential )]
 	struct Vertex
@@ -47,7 +47,8 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 	/// <summary>Solid triangles gathered into one collision body: one mesh per square of the level.</summary>
 	sealed class Collision
 	{
-		const float Square = 128 * FmdlCoordinates.Scale;
+		/// <summary>Inches across one.</summary>
+		public float Square = 128 * FmdlCoordinates.Scale;
 
 		readonly Dictionary<(int, int), (List<Vector3> Points, List<uint> Indices, List<byte> Surfaces)> squares = new();
 		public int Triangles;
@@ -67,6 +68,17 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 				for ( int i = 0; i + 2 < indices.Count; i += 3 ) take( Plain( points[(int)indices[i]] ), Plain( points[(int)indices[i + 1]] ), Plain( points[(int)indices[i + 2]] ) );
 		}
 
+		/// <summary>Its squares, each as one of its own.</summary>
+		public IEnumerable<Collision> Apart()
+		{
+			foreach ( var (key, mesh) in squares )
+			{
+				var one = new Collision();
+				one.squares[key] = mesh;
+				yield return one;
+			}
+		}
+
 		public PhysicsGroupDescription Create( string name, List<Surface> surfaces )
 		{
 			var body = new PhysicsBodyBuilder { Surface = surfaces[0], Mass = 1000 };
@@ -83,9 +95,10 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 
 	readonly List<Model> models = new();
 	readonly List<PhysicsGroupDescription> physics = new();
-	readonly List<Surface> surfaces = new();
+	readonly List<string> surfaces = new();
 	readonly Dictionary<string, byte> surfaceIndex = new();
 	readonly Dictionary<uint, byte> surfaceOfMaterial = new();
+	Dictionary<string, Texture> squares = new();
 	readonly Collision solid = new(), fences = new(), shotsOnly = new();
 	readonly List<(MgsvMapFixture Component, MapFixture Fixture)> fixtures = new();
 	int placed, aggregates, single, triangles, doorCount, decals, decalMeshes;
@@ -134,8 +147,8 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 		SurfaceIndex( "default" );
 		if ( map.Rainy && ground is not null ) StartRain( ground );
 		if ( ground is not null ) AddGround( MapScene.Child( world, "Ground" ), ground, placements );
-		AddModels( MapScene.Child( world, "Models" ), placements );
-		AddDecals( MapScene.Child( world, "Decals" ), ground, placements );
+		Done( AddModels( MapScene.Child( world, "Models" ), placements ) );
+		Done( AddDecals( MapScene.Child( world, "Decals" ), () => ground is null ? new() : Land( ground ), placements ) );
 		AddCollider( world, "Solid", solid );
 		// Bullets and the mount's own shots leave out "playerclip"; people and vehicles don't
 		AddCollider( world, "Fences", fences, "playerclip" );
@@ -166,7 +179,7 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 
 		var things = new GameObject( false, "Fixtures" ) { Parent = root, NetworkMode = NetworkMode.Never };
 		things.Tags.Add( "world" );
-		AddFixtures( things, placements );
+		Done( AddFixtures( things, placements ) );
 		things.Enabled = true;
 		Problems.AddRange( placements.Problems );
 	}
@@ -206,14 +219,15 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 
 	PhysicsCollider AddCollider( GameObject world, string name, Collision collision, params string[] tags )
 	{
-		var description = collision.Create( $"{path}/{name}.vphys".ToLowerInvariant(), surfaces );
+		var description = collision.Create( $"{path}/{name}.vphys".ToLowerInvariant(), Surfaces() );
 		if ( description is null ) return null;
 		physics.Add( description );
-		var go = MapScene.Child( world, name );
+		var go = new GameObject( false, name ) { Parent = world, NetworkMode = NetworkMode.Never };
 		foreach ( var tag in tags ) go.Tags.Add( tag );
 		var collider = go.AddComponent<PhysicsCollider>();
 		collider.Static = true;
 		collider.Physics = description;
+		go.Enabled = true;
 		return collider;
 	}
 
@@ -228,11 +242,54 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 
 	// ---- Things ----
 
-	void AddModels( GameObject parent, MapPlacements placements )
+	/// <summary>A part of a model with everywhere it stands and what its material is made from.</summary>
+	sealed class Look
 	{
+		public PropSurface Surface;
+		public PackageInfo Package;
+		public Vector4 Sway;
+		public bool Distant, Shadow;
+		public Piece Piece;
+		public string Name;
+	}
+
+	/// <summary>Held here as well as by the engine, so that other pieces of the level find it.</summary>
+	readonly HashSet<Material> held = new();
+
+	Material MaterialOf( PropSurface surface, PackageInfo package, RainOnMap rain, Vector4 sway )
+	{
+		var material = host.GetMaterial( surface, package, Problems, rain, sway, scope );
+		if ( scope is not null ) held.Add( material );
+		return material;
+	}
+
+	async Task AddModels( GameObject parent, MapPlacements placements )
+	{
+		var looks = await Aside( () => Gather( placements ) );
 		// The same material and shadow go together, in the order first met
-		foreach ( var target in placements.Decals.SelectMany( d => d.On ) ) underDecals[target.Model] = null;
 		var groups = new Dictionary<(Material Material, bool Shadow), List<Piece>>();
+		for ( int i = 0; i < looks.Count; i++ )
+		{
+			var look = looks[i];
+			if ( pace is not null && i % AtOnce == 0 ) await ReadAhead( looks.Skip( i ).Take( AtOnce ).Select( l => (l.Surface, l.Package, l.Sway) ).ToList() );
+			await Rest();
+			var material = MaterialOf( look.Surface, look.Package, look.Distant ? null : rain, look.Sway );
+			if ( look.Surface.Blend is PropBlend.Translucent or PropBlend.Additive )
+			{
+				AddSingle( parent, look.Piece, material, look.Name );
+				continue;
+			}
+			if ( !groups.TryGetValue( (material, look.Shadow), out var group ) ) groups[(material, look.Shadow)] = group = new();
+			group.Add( look.Piece );
+		}
+		foreach ( var (look, pieces) in groups ) await AddGroup( parent, look.Material, look.Shadow, pieces );
+	}
+
+	/// <summary>Reads every model and puts what is solid with the rest. Touches nothing of the engine's.</summary>
+	List<Look> Gather( MapPlacements placements )
+	{
+		var looks = new List<Look>();
+		foreach ( var target in placements.Decals.SelectMany( d => d.On ) ) underDecals[target.Model] = null;
 		foreach ( var copies in placements.Models.GroupBy( m => (Model: m.Model.ToLowerInvariant(), Geom: m.Geom?.ToLowerInvariant(), m.Lit, m.Distant, m.Sway) ) )
 		{
 			MapModel model;
@@ -266,18 +323,10 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 				var piece = MakePiece( part.Batch );
 				foreach ( var copy in copies ) piece.Places.Add( new Transform( ToEngine( copy.Position ), ToEngine( copy.Rotation ) ) { Scale = ToEngine( copy.Scale ) } );
 				triangles += piece.Indices.Count / 3 * piece.Places.Count;
-				var material = host.GetMaterial( part.Batch.Surface, model.Package, Problems, first.Distant ? null : rain, sway );
-				bool shadow = part.Shadow && !first.Distant && sway.w <= 0;
-				if ( part.Batch.Surface.Blend is PropBlend.Translucent or PropBlend.Additive )
-				{
-					AddSingle( parent, piece, material, System.IO.Path.GetFileNameWithoutExtension( first.Model ) );
-					continue;
-				}
-				if ( !groups.TryGetValue( (material, shadow), out var group ) ) groups[(material, shadow)] = group = new();
-				group.Add( piece );
+				looks.Add( new Look { Surface = part.Batch.Surface, Package = model.Package, Sway = sway, Distant = first.Distant, Shadow = part.Shadow && !first.Distant && sway.w <= 0, Piece = piece, Name = System.IO.Path.GetFileNameWithoutExtension( first.Model ) } );
 			}
 		}
-		foreach ( var (look, pieces) in groups ) AddGroup( parent, look.Material, look.Shadow, pieces );
+		return looks;
 	}
 
 	static Piece MakePiece( PropBatch batch )
@@ -300,9 +349,35 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 	}
 
 	/// <summary>Each distinct piece's triangles go in once; every copy is one more draw of them, with its own place.</summary>
-	void AddGroup( GameObject parent, Material material, bool shadow, List<Piece> pieces )
+	async Task AddGroup( GameObject parent, Material material, bool shadow, List<Piece> pieces )
 	{
-		foreach ( var chunk in pieces.SelectMany( p => p.Places.Select( place => (Piece: p, Place: place) ) ).Chunk( AggregateRenderer.MaxFragments ) )
+		int most = AggregateRenderer.MaxFragments;
+		foreach ( var (chunk, vertices, indices, starts, bounds, fragments) in await Aside( () => Compose( pieces, most ) ) )
+		{
+			await Rest();
+			var mesh = new Mesh( material );
+			mesh.CreateVertexBuffer<Vertex>( vertices.Count, vertices );
+			mesh.CreateIndexBuffer( indices.Count, indices );
+			mesh.Bounds = bounds;
+			// The mesh's own draw is the first copy
+			mesh.SetVertexRange( 0, chunk[0].Piece.Vertices.Length );
+			mesh.SetIndexRange( 0, chunk[0].Piece.Indices.Count );
+			foreach ( var (piece, _) in chunk.Skip( 1 ) )
+				mesh.AddSubMesh( material, starts[piece].Index, piece.Indices.Count, starts[piece].Vertex, piece.Vertices.Length );
+
+			var go = new GameObject( false, $"Group {aggregates++}" ) { Parent = parent, NetworkMode = NetworkMode.Never };
+			var renderer = go.AddComponent<AggregateRenderer>();
+			renderer.Model = Keep( mesh, bounds );
+			renderer.Fragments = fragments;
+			renderer.RenderType = shadow ? ModelRenderer.ShadowRenderType.On : ModelRenderer.ShadowRenderType.Off;
+			go.Enabled = true;
+		}
+	}
+
+	static List<((Piece Piece, Transform Place)[] Chunk, List<Vertex> Vertices, List<int> Indices, Dictionary<Piece, (int Vertex, int Index)> Starts, BBox Bounds, List<AggregateFragmentInfo> Fragments)> Compose( List<Piece> pieces, int most )
+	{
+		var result = new List<((Piece, Transform)[], List<Vertex>, List<int>, Dictionary<Piece, (int, int)>, BBox, List<AggregateFragmentInfo>)>();
+		foreach ( var chunk in pieces.SelectMany( p => p.Places.Select( place => (Piece: p, Place: place) ) ).Chunk( most ) )
 		{
 			var vertices = new List<Vertex>();
 			var indices = new List<int>();
@@ -316,22 +391,9 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 				vertices.AddRange( piece.Vertices );
 				indices.AddRange( piece.Indices );
 			}
-
-			var mesh = new Mesh( material );
-			mesh.CreateVertexBuffer<Vertex>( vertices.Count, vertices );
-			mesh.CreateIndexBuffer( indices.Count, indices );
-			mesh.Bounds = bounds;
-			// The mesh's own draw is the first copy
-			mesh.SetVertexRange( 0, chunk[0].Piece.Vertices.Length );
-			mesh.SetIndexRange( 0, chunk[0].Piece.Indices.Count );
-			foreach ( var (piece, _) in chunk.Skip( 1 ) )
-				mesh.AddSubMesh( material, starts[piece].Index, piece.Indices.Count, starts[piece].Vertex, piece.Vertices.Length );
-
-			var renderer = MapScene.Child( parent, $"Group {aggregates++}" ).AddComponent<AggregateRenderer>();
-			renderer.Model = Keep( mesh, bounds );
-			renderer.Fragments = chunk.Select( c => new AggregateFragmentInfo( c.Piece.Bounds ) { LocalTransform = c.Place } ).ToList();
-			renderer.RenderType = shadow ? ModelRenderer.ShadowRenderType.On : ModelRenderer.ShadowRenderType.Off;
+			result.Add( (chunk, vertices, indices, starts, bounds, chunk.Select( c => new AggregateFragmentInfo( c.Piece.Bounds ) { LocalTransform = c.Place } ).ToList()) );
 		}
+		return result;
 	}
 
 	void AddSingle( GameObject parent, Piece piece, Material material, string name )
@@ -343,11 +405,12 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 		var model = Keep( mesh, piece.Bounds );
 		foreach ( var place in piece.Places )
 		{
-			var go = MapScene.Child( parent, name );
+			var go = new GameObject( false, name ) { Parent = parent, NetworkMode = NetworkMode.Never };
 			go.WorldTransform = place;
 			var renderer = go.AddComponent<ModelRenderer>();
 			renderer.Model = model;
 			renderer.RenderType = ModelRenderer.ShadowRenderType.Off;
+			go.Enabled = true;
 			single++;
 		}
 	}
@@ -376,15 +439,49 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 	/// Decals and roads, each drawn after those it lies on: of one kind of look and one place in that order, all within
 	/// <see cref="DecalSquare"/> are one mesh.
 	/// </summary>
-	void AddDecals( GameObject parent, TerrainMesh ground, MapPlacements placements )
+	async Task AddDecals( GameObject parent, Func<GroundTriangles> land, MapPlacements placements )
 	{
 		if ( placements.Decals.Count + placements.Roads.Count == 0 ) return;
-		var land = new GroundTriangles();
-		if ( ground is not null )
-			for ( int row = 0; row < ground.Rows; row++ )
-				for ( int column = 0; column < ground.Columns; column++ )
-					foreach ( var patch in ground.Patches( column, row ) ) land.Add( patch );
+		foreach ( var (look, cuts) in await Aside( () => CutDecals( land(), placements ) ) )
+		{
+			await ReadAhead( new[] { look.Color, look.Normal, look.Specular } );
+			await Rest();
+			var material = host.GetDecal( look.Color, look.Normal, look.Specular, Problems, rain, scope );
+			foreach ( var (cut, vertices, bounds) in cuts )
+			{
+				await Rest();
+				var mesh = new Mesh( material );
+				mesh.CreateVertexBuffer<Vertex>( vertices.Length, vertices );
+				mesh.CreateIndexBuffer( cut.Indices.Count, cut.Indices );
+				mesh.Bounds = bounds;
+				triangles += cut.Indices.Count / 3;
+				decalMeshes++;
+				var go = new GameObject( false, look.Name ) { Parent = parent, NetworkMode = NetworkMode.Never };
+				var renderer = go.AddComponent<ModelRenderer>();
+				renderer.Model = Keep( mesh, bounds );
+				renderer.RenderType = ModelRenderer.ShadowRenderType.Off;
+				go.Enabled = true;
+			}
+		}
+	}
 
+	static GroundTriangles Land( TerrainMesh ground )
+	{
+		var land = new GroundTriangles();
+		for ( int row = 0; row < ground.Rows; row++ )
+			for ( int column = 0; column < ground.Columns; column++ )
+				foreach ( var patch in ground.Patches( column, row ) ) land.Add( patch );
+		return land;
+	}
+
+	sealed class DecalTextures
+	{
+		public string Name;
+		public FtexSource Color, Normal, Specular;
+	}
+
+	List<(DecalTextures Look, List<(MapDecalMesh Cut, Vertex[] Vertices, BBox Bounds)> Cuts)> CutDecals( GroundTriangles land, MapPlacements placements )
+	{
 		var names = new Dictionary<string, FtexSource>();
 		FtexSource Find( string path )
 		{
@@ -416,10 +513,13 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 		underDecals.Clear();
 		decals = placements.Roads.Count + placements.Decals.Count;
 
+		var result = new List<(DecalTextures, List<(MapDecalMesh, Vertex[], BBox)>)>();
 		foreach ( var (key, squares) in meshes.OrderBy( m => m.Key.Road ? 0 : 1 ).ThenBy( m => m.Key.Priority ) )
 		{
 			if ( squares.Values.All( m => m.Indices.Count == 0 ) ) continue;
-			var material = host.GetDecal( Find( key.Look.Color ), Find( key.Look.Normal ), Find( key.Look.Specular ), Problems, rain );
+			var look = new DecalTextures { Name = key.Look.Name, Color = Find( key.Look.Color ), Normal = Find( key.Look.Normal ), Specular = Find( key.Look.Specular ) };
+			var cuts = new List<(MapDecalMesh, Vertex[], BBox)>();
+			result.Add( (look, cuts) );
 			foreach ( var cut in squares.Values )
 			{
 				if ( cut.Indices.Count == 0 ) continue;
@@ -430,18 +530,10 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 						Position = ToEngine( cut.Positions[i] ), Normal = ToEngine( cut.Normals[i] ), Tangent = new Vector4( cut.Tangents[i].X, cut.Tangents[i].Y, cut.Tangents[i].Z, cut.Tangents[i].W ),
 						Uv = new Vector2( cut.Uvs[i].X, cut.Uvs[i].Y ), Uv2 = new Vector2( cut.Alphas[i], 0 ),
 					};
-				var bounds = BBox.FromPoints( vertices.Select( v => v.Position ) );
-				var mesh = new Mesh( material );
-				mesh.CreateVertexBuffer<Vertex>( vertices.Length, vertices );
-				mesh.CreateIndexBuffer( cut.Indices.Count, cut.Indices );
-				mesh.Bounds = bounds;
-				triangles += cut.Indices.Count / 3;
-				decalMeshes++;
-				var renderer = MapScene.Child( parent, key.Look.Name ).AddComponent<ModelRenderer>();
-				renderer.Model = Keep( mesh, bounds );
-				renderer.RenderType = ModelRenderer.ShadowRenderType.Off;
+				cuts.Add( (cut, vertices, BBox.FromPoints( vertices.Select( v => v.Position ) )) );
 			}
 		}
+		return result;
 	}
 
 	/// <summary>Inches across the squares decals are gathered by.</summary>
@@ -461,8 +553,27 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 		public readonly List<(Model[] Shadowed, Model[] Clear)> Joints = new();
 	}
 
-	void AddFixtures( GameObject parent, MapPlacements placements )
+	/// <summary>Reads every kind of fixture once.</summary>
+	Dictionary<MapFixtureKind, MapFixtureModel> ReadFixtures( MapPlacements placements )
 	{
+		var sources = new Dictionary<MapFixtureKind, MapFixtureModel>();
+		foreach ( var fixture in placements.Fixtures )
+		{
+			if ( sources.ContainsKey( fixture.Kind ) ) continue;
+			sources[fixture.Kind] = null;
+			try
+			{
+				sources[fixture.Kind] = MapFixtureModel.Read( fixture.Kind, host.Packages, FoxMount.ModelNames );
+			}
+			catch ( Exception e ) when ( e is InvalidDataException or IOException or ArgumentException or IndexOutOfRangeException ) { Problems.Add( $"{fixture.Model}: {e.Message}" ); }
+		}
+		return sources;
+	}
+
+	async Task AddFixtures( GameObject parent, MapPlacements placements )
+	{
+		if ( placements.Fixtures.Count == 0 ) return;
+		var sources = await Aside( () => ReadFixtures( placements ) );
 		var kinds = new Dictionary<MapFixtureKind, FixtureParts>();
 		var byName = new Dictionary<string, MgsvMapFixture>();
 		var doors = new Dictionary<MapFixture, MgsvMapDoor>();
@@ -471,17 +582,17 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 			var fixture = placements.Fixtures[i];
 			if ( !kinds.TryGetValue( fixture.Kind, out var parts ) )
 			{
-				try { parts = BuildFixture( fixture.Kind, kinds.Count ); }
-				catch ( Exception e ) when ( e is InvalidDataException or IOException or ArgumentException or IndexOutOfRangeException ) { Problems.Add( $"{fixture.Model}: {e.Message}" ); }
+				if ( sources[fixture.Kind] is { } source ) parts = await BuildFixture( source, kinds.Count );
 				kinds[fixture.Kind] = parts;
 			}
 			if ( parts is null ) continue;
+			await Rest();
 			if ( fixture.Door is not null )
 			{
-				doors[fixture] = AddDoor( parent, fixture, parts, i );
+				Doors.Add( doors[fixture] = AddDoor( parent, fixture, parts, FirstFixture + i ) );
 				continue;
 			}
-			var component = AddFixture( parent, fixture, parts, i );
+			var component = AddFixture( parent, fixture, parts, FirstFixture + i );
 			fixtures.Add( (component, fixture) );
 			if ( fixture.Name is not null ) byName.TryAdd( fixture.Name, component );
 		}
@@ -497,22 +608,21 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 		}
 	}
 
-	FixtureParts BuildFixture( MapFixtureKind kind, int number )
+	async Task<FixtureParts> BuildFixture( MapFixtureModel source, int number )
 	{
-		var source = MapFixtureModel.Read( kind, host.Packages, FoxMount.ModelNames );
 		var parts = new FixtureParts { Source = source };
 		for ( int look = 0; look < 3; look++ )
 		{
 			if ( source.Looks[look] is not { } models ) continue;
 			var all = models.SelectMany( m => m.Parts.Select( p => (p.Batch, m.Package, Shadow: p.Shadow && p.Batch.Surface.Blend is not (PropBlend.Translucent or PropBlend.Additive)) ) ).ToList();
-			parts.Shadowed[look] = LookModel( all.Where( p => p.Shadow ).Select( p => (p.Batch, p.Package) ) );
-			parts.Clear[look] = LookModel( all.Where( p => !p.Shadow ).Select( p => (p.Batch, p.Package) ) );
+			parts.Shadowed[look] = await LookModel( all.Where( p => p.Shadow ).Select( p => (p.Batch, p.Package) ) );
+			parts.Clear[look] = await LookModel( all.Where( p => !p.Shadow ).Select( p => (p.Batch, p.Package) ) );
 		}
 		parts.Solid = FixtureSolid( source.Solid, $"{path}/fixture{number}.vphys" );
 		if ( !Stays( source ) ) parts.Wreck = FixtureSolid( source.BrokenSolid, $"{path}/fixture{number}_broken.vphys" );
 		foreach ( var piece in source.Pieces )
 		{
-			var builder = LookBuilder( piece.Look.Batches.Select( b => (Batch: b, source.Package) ) );
+			var builder = await LookBuilder( piece.Look.Batches.Select( b => (Batch: b, source.Package) ) );
 			builder.WithSurface( "wood" ).WithMass( piece.Mass );
 			if ( SafeHulls.Accepted( piece.Hull.Select( ToEngine ).ToList(), out _ ) is { } hull ) builder.AddCollisionHull( hull );
 			parts.Pieces.Add( Keep( builder ) );
@@ -523,8 +633,8 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 			for ( int look = 0; look < 3; look++ )
 			{
 				var all = joint.Looks[look].Select( p => (Part: (p.Batch, source.Package), Shadow: p.Shadow && p.Batch.Surface.Blend is not (PropBlend.Translucent or PropBlend.Additive)) ).ToList();
-				shadowed[look] = LookModel( all.Where( p => p.Shadow ).Select( p => p.Part ) );
-				clear[look] = LookModel( all.Where( p => !p.Shadow ).Select( p => p.Part ) );
+				shadowed[look] = await LookModel( all.Where( p => p.Shadow ).Select( p => p.Part ) );
+				clear[look] = await LookModel( all.Where( p => !p.Shadow ).Select( p => p.Part ) );
 			}
 			parts.Joints.Add( (shadowed, clear) );
 		}
@@ -534,16 +644,19 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 	/// <summary>Broken, it is as solid as before.</summary>
 	static bool Stays( MapFixtureModel source ) => source.BrokenSolid.Count > 0 && source.BrokenSolid.SequenceEqual( source.Solid );
 
-	Model LookModel( IEnumerable<(PropBatch Batch, PackageInfo Package)> batches ) => LookBuilder( batches ) is { } builder ? Keep( builder ) : null;
+	async Task<Model> LookModel( IEnumerable<(PropBatch Batch, PackageInfo Package)> batches ) => await LookBuilder( batches ) is { } builder ? Keep( builder ) : null;
 
-	ModelBuilder LookBuilder( IEnumerable<(PropBatch Batch, PackageInfo Package)> batches )
+	async Task<ModelBuilder> LookBuilder( IEnumerable<(PropBatch Batch, PackageInfo Package)> batches )
 	{
 		ModelBuilder builder = null;
 		BBox bounds = default;
-		foreach ( var (batch, package) in batches )
+		var all = batches.ToList();
+		if ( pace is not null ) await ReadAhead( all.Select( b => (b.Batch.Surface, b.Package, default( Vector4 )) ).ToList() );
+		foreach ( var (batch, package) in all )
 		{
+			await Rest();
 			var piece = MakePiece( batch );
-			var mesh = new Mesh( host.GetMaterial( batch.Surface, package, Problems, rain ) );
+			var mesh = new Mesh( MaterialOf( batch.Surface, package, rain, default ) );
 			mesh.CreateVertexBuffer<Vertex>( piece.Vertices.Length, piece.Vertices );
 			mesh.CreateIndexBuffer( piece.Indices.Count, piece.Indices );
 			mesh.Bounds = piece.Bounds;
@@ -565,7 +678,7 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 			foreach ( int index in shape.Indices ) indices.Add( first + (uint)index );
 			foreach ( uint material in shape.Materials ) kinds.Add( material == 0 ? (byte)0 : SurfaceOf( material ) );
 		}
-		var description = solid.Create( name.ToLowerInvariant(), surfaces );
+		var description = solid.Create( name.ToLowerInvariant(), Surfaces() );
 		if ( description is not null ) physics.Add( description );
 		return description;
 	}
@@ -573,7 +686,7 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 	/// <summary>Its object, still off. The same id on every machine: a player's shots tell the host by it what they hit.</summary>
 	GameObject Stand( GameObject parent, MapFixture fixture, int index )
 	{
-		var go = MapScene.WithId( parent, fixture.Name?.Split( '|' )[0] ?? "Fixture", $"{path}/fixture/{index}".ToGuid() );
+		var go = MapScene.WithId( parent, fixture.Name?.Split( '|' )[0] ?? "Fixture", $"{ids ?? path}/fixture/{index}".ToGuid() );
 		go.WorldTransform = new Transform( ToEngine( fixture.Position ), ToEngine( fixture.Rotation ) ) { Scale = ToEngine( fixture.Scale ) };
 		return go;
 	}
@@ -593,7 +706,7 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 		var leaf = BBox.FromPoints( source.Solid.SelectMany( s => s.Points ).Select( ToEngine ) );
 		solid.Center = leaf.Center;
 		solid.Scale = Vector3.Max( leaf.Size, 1.5f );
-		solid.Surface = surfaces[source.Solid.SelectMany( s => s.Materials ).Where( m => m != 0 ).Select( SurfaceOf ).FirstOrDefault()];
+		solid.Surface = SurfaceNamed( surfaces[source.Solid.SelectMany( s => s.Materials ).Where( m => m != 0 ).Select( SurfaceOf ).FirstOrDefault()] );
 
 		var door = go.AddComponent<MgsvMapDoor>();
 		door.Index = index;
@@ -774,7 +887,9 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 		AddPatch( parent, rest, GroundLook( new List<FtexSource[]> { new[] { picture, null, null } } ), "Ground beyond" );
 	}
 
-	void AddPatch( GameObject parent, TerrainPatch patch, Material look, string name )
+	void AddPatch( GameObject parent, TerrainPatch patch, Material look, string name ) => AddPatch( parent, patch, GroundVertices( patch ), look, name );
+
+	static GroundVertex[] GroundVertices( TerrainPatch patch )
 	{
 		var vertices = new GroundVertex[patch.Positions.Length];
 		for ( int i = 0; i < vertices.Length; i++ )
@@ -790,14 +905,22 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 				Weights1 = new Vector4( b.X, b.Y, b.Z, b.W ),
 			};
 		}
+		return vertices;
+	}
+
+	ModelRenderer AddPatch( GameObject parent, TerrainPatch patch, GroundVertex[] vertices, Material look, string name )
+	{
 		var bounds = BBox.FromPoints( vertices.Select( v => v.Position ) );
 		var mesh = new Mesh( look );
 		mesh.CreateVertexBuffer<GroundVertex>( vertices.Length, vertices );
 		mesh.CreateIndexBuffer( patch.Indices.Length, patch.Indices );
 		mesh.Bounds = bounds;
 		triangles += patch.Indices.Length / 3;
-		var renderer = MapScene.Child( parent, name ).AddComponent<ModelRenderer>();
+		var go = new GameObject( false, name ) { Parent = parent, NetworkMode = NetworkMode.Never };
+		var renderer = go.AddComponent<ModelRenderer>();
 		renderer.Model = Keep( mesh, bounds );
+		go.Enabled = true;
+		return renderer;
 	}
 
 	FtexSource[] GroundTextures( MapPlacements placements, byte id )
@@ -807,10 +930,18 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 		return new FtexSource[3];
 	}
 
+	/// <summary>A picture of the land from above and what it covers: its corner's x and y in inches, then 1 / its size.</summary>
+	internal sealed record FarPicture( Texture Texture, Vector4 Area );
+
+	/// <summary>Inches from where to where the picture takes over from the ground's own materials; the game's 230 and 256 m, but softer.</summary>
+	const float FarFrom = 150 * FmdlCoordinates.Scale, FarTo = 256 * FmdlCoordinates.Scale;
+
+	static int groundLooks;
+
 	/// <summary>Colour, normal and specular map of up to eight ground materials in one material.</summary>
-	Material GroundLook( List<FtexSource[]> layers, RainOnMap rain = null )
+	Material GroundLook( List<FtexSource[]> layers, RainOnMap rain = null, FarPicture far = null )
 	{
-		var material = Material.Create( $"foxengine/{host.Ident}/ground/{map.Id}{models.Count}", "shaders/fox_ground.shader" );
+		var material = Material.Create( $"foxengine/{host.Ident}/ground/{map.Id}{groundLooks++}", "shaders/fox_ground.shader" );
 		for ( int i = 0; i < TerrainPatch.MostMaterials; i++ )
 		{
 			var layer = i < layers.Count ? layers[i] : null;
@@ -818,6 +949,10 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 			material.Set( $"g_tNormal{i}", Load( layer?[1] ) ?? PropMaterials.Flat( "normal", new Color32( 128, 128, 128, 128 ) ) );
 			material.Set( $"g_tSpecular{i}", Load( layer?[2] ) ?? PropMaterials.Flat( "ground", new Color32( 64, 230, 0, 255 ) ) );
 		}
+		material.Set( "g_bHasFar", far is not null );
+		material.Set( "g_tFar", far?.Texture ?? Texture.White );
+		material.Set( "g_vFarArea", far?.Area ?? default );
+		material.Set( "g_vFarFade", new Vector4( FarFrom, FarTo, 0, 0 ) );
 		if ( rain is null ) material.Set( "g_bWet", false );
 		else rain.Set( material );
 		return material;
@@ -827,7 +962,11 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 	{
 		if ( source is null ) return null;
 		// A square of a sheet is no file of the game's, so nothing has it by name
-		if ( source.Square >= 0 ) return host.CreateTexture( source );
+		if ( source.Square >= 0 )
+		{
+			if ( squares.TryGetValue( source.Key, out var square ) ) return square;
+			return squares[source.Key] = host.CreateTexture( source );
+		}
 		if ( host.TextureLoaderFor( source ) is { } loader && Texture.Load( loader.Path ) is { IsValid: true, IsError: false } texture ) return texture;
 		Problems.Add( $"ground texture {source} failed to load" );
 		return null;
@@ -847,14 +986,13 @@ internal sealed class MapWorld( FoxMount host, MapEntry map, string path )
 	byte SurfaceIndex( string name )
 	{
 		if ( surfaceIndex.TryGetValue( name, out byte index ) ) return index;
-		if ( Surface.FindByName( name ) is not { } surface )
-		{
-			if ( surfaces.Count > 0 ) return surfaceIndex[name] = 0;
-			surface = Surface.FindByName( "default" );
-		}
-		surfaces.Add( surface );
+		surfaces.Add( name );
 		return surfaceIndex[name] = (byte)(surfaces.Count - 1);
 	}
+
+	static Surface SurfaceNamed( string name ) => Surface.FindByName( name ) ?? Surface.FindByName( "default" );
+
+	List<Surface> Surfaces() => surfaces.Select( SurfaceNamed ).ToList();
 
 	static Vector3 ToEngine( System.Numerics.Vector3 v ) => new( v.X, v.Y, v.Z );
 	static Rotation ToEngine( System.Numerics.Quaternion q ) => new( q.X, q.Y, q.Z, q.W );

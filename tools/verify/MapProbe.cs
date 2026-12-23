@@ -111,6 +111,11 @@ static class MapProbe
 				failures++;
 				continue;
 			}
+			if ( map.Open )
+			{
+				failures += OpenWorldProbe.Check( game, map, packages, strings, index );
+				continue;
+			}
 			failures += Check( game, map, packages, strings, textures );
 			failures += CheckSky( game, map, index );
 		}

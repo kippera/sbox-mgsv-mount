@@ -39,16 +39,18 @@ internal sealed class MapScene( MapEntry map ) : SceneLoader<FoxMount>
 		var timer = System.Diagnostics.Stopwatch.StartNew();
 		var root = new GameObject( true, map.Title ) { NetworkMode = NetworkMode.Never };
 
+		if ( map.Open )
+		{
+			BuildOpen( root );
+			Log.Info( $"{Host.LogName}: built {map.Title} in {timer.ElapsedMilliseconds} ms" );
+			return;
+		}
 		world = new MapWorld( Host, map, Path );
 		world.Build( root );
 		AddLight( root, map.Lighting );
 		if ( world.SeaLevel is { } sea ) AddSea( root, sea );
 
-		var environment = Child( root, "Environment" ).AddComponent<MgsvMapEnvironment>();
-		environment.Mount = Host.Ident;
-		environment.Sky = map.Lighting.Sky;
-		environment.SkyTint = ToEngine( map.Lighting.SkyTint );
-		environment.Map = map.Id;
+		var environment = AddEnvironment( root );
 		if ( world.Lights.Count > 0 )
 		{
 			environment.Lamps = AddLamps( root, world.Lights, map.Lighting.LampExposure );
@@ -69,21 +71,57 @@ internal sealed class MapScene( MapEntry map ) : SceneLoader<FoxMount>
 		if ( world.Vehicles.Count > 0 ) environment.GameObject.AddComponent<MgsvMapVehicles>().Set( world.Vehicles );
 		if ( world.Loose.Count > 0 ) environment.GameObject.AddComponent<MgsvMapProps>().Set( Host.Ident, world.Loose );
 
-		var start = FmdlCoordinates.Position( map.Start );
+		AddStart( root, map.Start );
+
+		Log.Info( $"{Host.LogName}: built {map.Title} in {timer.ElapsedMilliseconds} ms: {world}" );
+		foreach ( var problem in world.Problems.Distinct().Take( 12 ) ) Log.Warning( $"{Host.LogName}: {map.Title}: {problem}" );
+	}
+
+	/// <summary>An open world: its light, its sky and where one starts. The rest is built as it is played.</summary>
+	void BuildOpen( GameObject root )
+	{
+		AddLight( root, map.Lighting );
+		var environment = AddEnvironment( root );
+		// From one end of the land to the other
+		environment.FarClip = 400000;
+		var names = new FoxDataNames();
+		names.AddKnownPaths( Host.Files, Host.Packages );
+		var open = OpenWorld.Read( map, Host.Packages, names );
+		foreach ( var problem in open.Problems.Distinct().Take( 12 ) ) Log.Warning( $"{Host.LogName}: {map.Title}: {problem}" );
+		var start = map.Start;
+		start.Y = open.Ground.HeightAt( start.X, start.Z ) ?? 0;
+
+		var stream = environment.GameObject.AddComponent<MgsvMapStream>();
+		stream.Mount = Host.Ident;
+		stream.Map = map.Id;
+		stream.Start = AddStart( root, start );
+	}
+
+	MgsvMapEnvironment AddEnvironment( GameObject root )
+	{
+		var environment = Child( root, "Environment" ).AddComponent<MgsvMapEnvironment>();
+		environment.Mount = Host.Ident;
+		environment.Sky = map.Lighting.Sky;
+		environment.SkyTint = ToEngine( map.Lighting.SkyTint );
+		environment.Map = map.Id;
+		return environment;
+	}
+
+	/// <summary>Where players start, and where the engine looks from for the map's picture.</summary>
+	Vector3 AddStart( GameObject root, System.Numerics.Vector3 at )
+	{
+		var start = FmdlCoordinates.Position( at );
 		var spawn = Child( root, "Start" );
 		spawn.WorldPosition = new Vector3( start.X, start.Y, start.Z + 4 );
 		// Fox turns from +Z towards +X, which are s&box's +X and +Y
 		spawn.WorldRotation = Rotation.FromYaw( map.StartYaw );
 		spawn.AddComponent<SpawnPoint>();
 
-		// Where the engine looks from for the map's picture
 		var preview = Child( root, "Preview" );
 		preview.Tags.Add( "map_preview" );
 		preview.WorldPosition = spawn.WorldPosition + Vector3.Up * 400;
 		preview.WorldRotation = Rotation.From( 12, map.StartYaw, 0 );
-
-		Log.Info( $"{Host.LogName}: built {map.Title} in {timer.ElapsedMilliseconds} ms: {world}" );
-		foreach ( var problem in world.Problems.Distinct().Take( 12 ) ) Log.Warning( $"{Host.LogName}: {map.Title}: {problem}" );
+		return spawn.WorldPosition;
 	}
 
 	internal static GameObject Child( GameObject parent, string name ) => new( true, name ) { Parent = parent, NetworkMode = NetworkMode.Never };

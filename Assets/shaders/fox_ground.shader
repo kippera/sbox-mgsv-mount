@@ -53,6 +53,13 @@ public struct FoxGround : ISurface
 	Texture2D Specular6;
 	Texture2D Specular7;
 
+	// A picture of all the land from above, which takes over with distance (an open world's): what it covers (its corner's
+	// x and y in inches, then 1 / its size, y along the picture's U) and from how far to how far it comes in
+	bool HasFar;
+	[Srgb] Texture2D Far;
+	float4 FarArea;
+	float4 FarFade;
+
 	// A level in the rain (see fox_wet.slang)
 	bool Wet;
 	Texture2D Roofs;
@@ -104,6 +111,18 @@ public struct FoxGround : ISurface
 		o.Roughness = specular.g / total;
 		o.Metalness = 0;
 		o.SpecularScale = specular.r / total;
+		if ( HasFar )
+		{
+			float far = smoothstep( FarFade.x, FarFade.y, i.ViewDistance );
+			if ( far > 0 )
+			{
+				float2 at = ( i.Position.xy - FarArea.xy ) * FarArea.zw;
+				o.Albedo = lerp( o.Albedo, Far.Sample( LayerSampler, at.yx ).rgb, far );
+				o.Normal = normalize( lerp( o.Normal, n, far ) );
+				o.Roughness = lerp( o.Roughness, 0.9, far );
+				o.SpecularScale = lerp( o.SpecularScale, 0.25, far );
+			}
+		}
 		if ( Wet ) WetSurface( i, o, Roofs, RoofArea );
 	}
 }
