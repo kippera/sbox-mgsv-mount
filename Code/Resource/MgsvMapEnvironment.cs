@@ -59,7 +59,9 @@ public sealed class MgsvMapEnvironment : Component
 		RaiseFarClip();
 		FindLights();
 		var painted = string.IsNullOrEmpty( Sky ) ? MapCatalog.Find( Map )?.Lighting : null;
-		if ( Application.IsDedicatedServer || string.IsNullOrEmpty( Sky ) && painted?.Painted is null ) return;
+		if ( Application.IsDedicatedServer ) return;
+		LightSea();
+		if ( string.IsNullOrEmpty( Sky ) && painted?.Painted is null ) return;
 		if ( Sandbox.Mounting.Directory.Get( Mount ) is not FoxMount { Files: { } files } ) return;
 		try
 		{
@@ -102,6 +104,29 @@ public sealed class MgsvMapEnvironment : Component
 		if ( !lamp.Light.IsValid() ) return;
 		lamp.Light.Enabled = lamp.Near && lamp.Share > 0.01f;
 		lamp.Light.Intensity = lamp.Intensity * brightness * Math.Clamp( lamp.Share, 0, 1 );
+	}
+
+	/// <summary>The light from all round and above under which the engine's water has its own colour.</summary>
+	const float SeaDaylight = 2.5f;
+
+	/// <summary>
+	/// The colour of the sea's depths is one the engine draws as it is, whatever light there is: by night it would glow. It
+	/// is given the share of the level's light here (a material made in code can't be saved in the scene).
+	/// </summary>
+	void LightSea()
+	{
+		if ( MapCatalog.Find( Map )?.Lighting is not { } lighting ) return;
+		var light = lighting.Ambient + lighting.Sun * MathF.Max( lighting.ToSun.Z, 0 );
+		foreach ( var water in Scene.GetAllComponents<WaterBody>().Where( w => w.GameObject.Parent == GameObject.Parent ).ToArray() )
+		{
+			if ( water.Material is not { IsValid: true } material ) continue;
+			var depths = material.GetColor( "WaterFogColor" );
+			var own = material.CreateCopy( $"foxengine/sea/{Map}" );
+			own.Set( "WaterFogColor", new Color( Lit( depths.r, light.X ), Lit( depths.g, light.Y ), Lit( depths.b, light.Z ) ) );
+			water.Material = own;
+		}
+
+		static float Lit( float color, float light ) => color * Math.Clamp( light / SeaDaylight, 0, 1 );
 	}
 
 	void AddSky()
