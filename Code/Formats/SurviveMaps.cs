@@ -18,8 +18,37 @@ namespace FoxEngine.Formats
 			Land( "dite_afghanistan", "Dite (Afghanistan)", "afgh", -450, 2275, 180, new[] { "mission/free/f30010/f30010", "location/afgh/pack_mission/dungeon/dungeon1/afgh_dungeon1_zombieWCS01", "location/afgh/pack_mission/large/field/afgh_field_boss01", "location/afgh/pack_mission/large/village/afgh_village_boss01" } ),
 			Land( "dite_africa", "Dite (Africa)", "mafr", 2836, -900, 90, new[] { "mission/free/f30020/f30020", "location/mafr/pack_mission/dungeon/dungeon1/mafr_dungeon1_zombieWCS01", "location/mafr/pack_mission/large/diamond/mafr_diamond_boss01", "location/mafr/pack_mission/large/diamond/mafr_diamond_boss02" }, "tpp" ),
 			Land( "dite_savannah", "Dite (Savannah)", "ssav", 850, -68, 180, new[] { "mission/coop/c20710/c20710" }, dust: 160 ),
+			MotherBase(),
 			Land( "dite_airport", "Dite (Airport)", "spfc", 766, 1336, 150, new[] { "mission/coop/c20610/c20610" }, dust: 160 ),
 		};
+
+		const string Ombs = "/Assets/ssd/pack/location/ombs/pack_common/ombs_common.fpkd", OmbsBlock = "/Assets/ssd/level/location/ombs/block_common/ombs_common_";
+
+		/// <summary>
+		/// The Mother Base of Ground Zeroes' end, broken and on fire, by night: the prologue's first scenes. All of it is in one package.
+		/// Those are played as cutscenes, so where one starts is picked here: on the middle one of three platforms that bridges still join.
+		/// </summary>
+		static MapEntry MotherBase() => new MapEntry
+		{
+			Id = "ombs", Title = "Mother Base (Prologue)", Location = "ombs", Packages = new[] { Ombs }, Start = new Vector3( 164, 2.1f, 287 ), StartYaw = -120,
+			EffectSets = new[] { (Ombs, OmbsBlock + "effect.fox2") },
+			// As in Ground Zeroes, which has the same scene: solid as it looks, and lit by its fires
+			Filmed = true, Lighting = Burning(),
+		};
+
+		/// <summary>Survive hasn't the picture of Ground Zeroes' night sky, so one as dark is painted: closed clouds, lit a little from below.</summary>
+		static MapLighting Burning()
+		{
+			var lighting = MapCatalog.BurningBase();
+			lighting.Sky = null;
+			lighting.SkyTint = Vector3.One;
+			lighting.Painted = new MapSky
+			{
+				Zenith = new Vector3( 0.004f, 0.005f, 0.008f ), Horizon = new Vector3( 0.020f, 0.015f, 0.012f ), Glow = new Vector3( 0.012f, 0.008f, 0.005f ),
+				CloudLit = new Vector3( 0.022f, 0.019f, 0.018f ), CloudDark = new Vector3( 0.005f, 0.005f, 0.006f ), Cover = 0.85f,
+			};
+			return lighting;
+		}
 
 		/// <summary>Under a dusty sky, its light picked by hand. One starts at x, z, on whatever ground is there.</summary>
 		/// <param name="dust">How far one sees in the Dust (a guess, as the light): the co-op's two have no clearing on their land, and must be played in.</param>

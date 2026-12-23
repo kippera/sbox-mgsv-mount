@@ -22,7 +22,7 @@ Marks: **[C]** confirmed in the files, **[L]** likely, **[?]** open.
 | `mafr` | Dite (Africa) | 884, x 123-158, z 111-154 | diamond, lab, factory; quarters north, northEast, west | story s10040, free f30020 and f31020, flags k401xx-k403xx, co-op c20210-c20230, staging c21020 |
 | `ssav` | Dite (Savannah) | 81, x 136-144, z 127-135 | savannah; quarter north | co-op c20710, c20720, c20725, c20730, staging c21025 |
 | `spfc` | Dite (Airport) | 81, x 135-143, z 138-146 | pfCamp; quarter south | co-op c20610, c20620, c20630, staging c21019 |
-| `ombs` | none yet | | | the prologue s10010: the Mother Base of Ground Zeroes' end |
+| `ombs` | `ombs` (built) | | | the prologue s10010's cutscenes: the Mother Base of Ground Zeroes' end; all in one common package, over half of its models without collision; `warp_mb` (0.9, -49.5, -4.2) is only where the player waits, under the sea |
 
 All **[C]**. `sbri` and `afgh2` are named in scripts but aren't in the archives. `aftr` (`afgh/aftr.fpk`) is another list of
 blocks for Afghanistan that holds only `afgh_base2`. The savannah's village is the abandoned one of The Phantom Pain's Africa and

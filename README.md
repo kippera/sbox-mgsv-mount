@@ -992,6 +992,10 @@ the power switch, the vehicles, the guns, the searchlights, the background sound
   metres of you (350, saved, 150 to 1000; the ground 120 m more), grass and bushes within 130 m, and they go again 70 m further out. The fine ground fades into the picture from
   150 to 256 m. What was broken or opened stays so when you come back. The host also builds what is round the other players; ground under
   somebody who comes too fast is made at once. See "People and water of the open worlds" below.
+- **Mother Base (Prologue)** (`mount://mgsurvive/maps/ombs.scene`): the old base after its fall, 23 broken platforms, some tilted and sinking, and what floats
+  between them, on fire by night, from Survive's own files. The game only films it, so as in Ground Zeroes' it is as solid as it looks and lit by its fires;
+  the painted sky, as dark as Ground Zeroes' picture (which Survive lacks), and the start, on three platforms that bridges still join, are picked by hand. No
+  sound of its own and nobody on it; one crane material's textures aren't in Survive's files. Seen offline only.
 - **Dite** (`mount://mgsurvive/maps/dite_afghanistan.scene`, `dite_africa`, `dite_savannah`, `dite_airport`, under Metal Gear Survive; `SurviveMaps`): Survive's land, which is
   The Phantom Pain's cut to the squares the game is played on and built over with its own ruins, crystals and base camp. The first two are its Afghanistan and Africa, the
   others two corners of Africa its co-op missions use. They stream as the open worlds above, by a dusty day picked by hand, with their things, doors, breakables, grass,

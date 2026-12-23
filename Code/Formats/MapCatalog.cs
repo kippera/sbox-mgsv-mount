@@ -184,14 +184,17 @@ namespace FoxEngine.Formats
 				Filmed = true,
 				Start = new System.Numerics.Vector3( 0, 0.3f, 0 ), StartYaw = 0,
 				Replaced = new[] { "/Assets/tpp/environ/object/old_mother_base/sea/ombs_seaa001/" },
-				Lighting = new MapLighting
-				{
-					SunPitch = 52.9f, SunYaw = 12.8f, Sun = System.Numerics.Vector3.Zero,
-					Ambient = new System.Numerics.Vector3( 0.068f, 0.043f, 0.026f ),
-					Sky = "/Assets/tpp/effect/gr_pic/gr_gntn_cb_cldgnt01_cbm.ftex", SkyTint = new System.Numerics.Vector3( 0.05f, 0.055f, 0.06f ),
-					FogDistance = 500, Night = true, LampExposure = 1 / 32f,
-				},
+				Lighting = BurningBase(),
 			},
+		};
+
+		/// <summary>The old Mother Base's as it burns.</summary>
+		internal static MapLighting BurningBase() => new MapLighting
+		{
+			SunPitch = 52.9f, SunYaw = 12.8f, Sun = System.Numerics.Vector3.Zero,
+			Ambient = new System.Numerics.Vector3( 0.068f, 0.043f, 0.026f ),
+			Sky = "/Assets/tpp/effect/gr_pic/gr_gntn_cb_cldgnt01_cbm.ftex", SkyTint = new System.Numerics.Vector3( 0.05f, 0.055f, 0.06f ),
+			FogDistance = 500, Night = true, LampExposure = 1 / 32f,
 		};
 
 		const string Common = "/Assets/tpp/pack/location/gntn/pack_common/gntn_common.fpkd", Block = "/Assets/tpp/level/location/gntn/block_common/";
