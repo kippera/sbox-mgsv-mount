@@ -71,6 +71,65 @@ static class OpenWorldProbe
 		foreach ( var b in bad.Take( 10 ) ) Console.WriteLine( $"     {b}" );
 		Expect( bad.Count <= all.Count / 100, $"{all.Count} kinds of model, {bad.Count} not read, {kept.Values.Sum( m => (long)m.TriangleCount )} triangles, in {timer.ElapsedMilliseconds} ms" );
 
+		// Which techniques its models are drawn with, and what textures they name that can't be found
+		if ( Environment.GetEnvironmentVariable( "MAP_LOOKS" ) is { Length: > 0 } looks )
+		{
+			var library = new TextureLibrary( files, packages );
+			var known = FmdlNames.CreateDefault();
+			var textureNames = files.Named.Where( n => n.Key.EndsWith( ".ftex" ) ).GroupBy( n => Hashing.HashFileNameWithExtension( n.Key ) ).ToDictionary( g => g.Key, g => g.First().Key );
+			var rows = new List<(string Look, string Model, int Copies, string Detail)>();
+			foreach ( var copies in all )
+			{
+				if ( !packages.TryGet( copies.Key, out var file ) ) continue;
+				FmdlFile model;
+				try { model = FmdlFile.Read( packages.ReadMemory( file ).Span, known ); } catch ( Exception ) { continue; }
+				foreach ( var m in model.Meshes.Select( x => x.Material ).Distinct().Where( x => x >= 0 && x < model.Materials.Count ).Select( x => model.Materials[x] ) )
+				{
+					string State( FmdlMaterialTexture t )
+					{
+						var texture = model.Textures[t.Texture];
+						return $"{t.Role ?? t.RoleHash.ToString( "x" )}{( library.Find( texture, file.Package ) == null ? " LOST" : "" )}";
+					}
+					rows.Add( ($"{m.Shader ?? m.ShaderHash.ToString( "x" )} / {m.Technique ?? m.TechniqueHash.ToString( "x" )}: {string.Join( ", ", m.Textures.Select( State ) )}", Path.GetFileNameWithoutExtension( copies.Key ), copies.Count(),
+						$"{string.Join( ", ", m.Textures.Select( t => $"{t.Role}={Path.GetFileNameWithoutExtension( textureNames.GetValueOrDefault( model.Textures[t.Texture].PathHash, model.Textures[t.Texture].PathHash.ToString( "x" ) ) )}" ) )}; {string.Join( ", ", m.Parameters.Select( q => $"{q.Role}={q.Value}" ) )}") );
+				}
+			}
+			foreach ( var look in rows.GroupBy( r => r.Look ).OrderByDescending( g => g.Sum( r => r.Copies ) ) )
+				Console.WriteLine( $"     look {look.Sum( r => r.Copies )} of {look.Select( r => r.Model ).Distinct().Count()} kinds ({string.Join( ", ", look.Select( r => r.Model ).Distinct().Take( 4 ) )}): {look.Key}" );
+			foreach ( var row in rows.Where( r => r.Model.Contains( looks ) ) ) Console.WriteLine( $"     {row.Model}: {row.Look} | {row.Detail}" );
+			// A layer that is nearly white and drawn instead of the base colour is a wall painted white
+			var means = new Dictionary<ulong, float[]>();
+			float[] Mean( FmdlTexture texture, PackageInfo package )
+			{
+				if ( texture == null ) return null;
+				if ( means.TryGetValue( texture.PathHash, out var mean ) ) return mean;
+				if ( library.Find( texture, package ) is { } source && DdsDecoder.Decode( library.ToDds( source, 64, out _ ), out _, out _ ) is { } rgba )
+				{
+					mean = new float[4];
+					for ( int i = 0; i < rgba.Length; i++ ) mean[i % 4] += rgba[i] * 4f / rgba.Length;
+				}
+				return means[texture.PathHash] = mean;
+			}
+			int layers = 0, white = 0;
+			foreach ( var copies in all )
+			{
+				if ( !packages.TryGet( copies.Key, out var file ) ) continue;
+				FmdlFile model;
+				try { model = FmdlFile.Read( packages.ReadMemory( file ).Span, known ); } catch ( Exception ) { continue; }
+				foreach ( var surface in model.Meshes.Select( m => PropSurface.Of( model, m ) ).Where( s => s.LayerMode == PropLayerMode.Blend ).GroupBy( s => s.Key ).Select( g => g.First() ) )
+				{
+					layers++;
+					var layer = Mean( surface.Layer, file.Package );
+					var mask = Mean( surface.LayerMask, file.Package );
+					if ( layer == null || layer.Take( 3 ).Min() < 225 ) continue;
+					float there = (mask == null ? 1 : mask[surface.MaskInBlue ? 2 : 0] / 255) * layer[3] / 255;
+					if ( there > 0.1f ) white++;
+					Console.WriteLine( $"     white layer {there:p0} (red {mask?[0]:0}, blue {mask?[2]:0}, layer alpha {layer[3]:0}): {copies.Count()} {Path.GetFileNameWithoutExtension( copies.Key )} {surface.Technique}" );
+				}
+			}
+			Expect( white == 0, $"{layers} surfaces with a layer in place of their colour, {white} painted white by it" );
+		}
+
 		if ( Environment.GetEnvironmentVariable( "MAP_WATER" ) is { Length: > 0 } )
 		{
 			var wet = new HashSet<string>( StringComparer.OrdinalIgnoreCase );

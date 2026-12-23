@@ -121,7 +121,7 @@ internal sealed class PropMaterials( FoxMount mount )
 			if ( iris is null || lens is null ) iris = lens = null;
 		}
 		var uv = surface.LayerUv;
-		var layerKey = layered ? $"{layer.Key}|{layerMask?.Key}|{(int)surface.LayerMode}|{uv.X}|{uv.Y}|{uv.Z}|{uv.W}|{surface.LayerOnSecondUv}|{surface.MaskOnSecondUv}" : "";
+		var layerKey = layered ? $"{layer.Key}|{layerMask?.Key}|{(int)surface.LayerMode}|{uv.X}|{uv.Y}|{uv.Z}|{uv.W}|{surface.LayerOnSecondUv}|{surface.MaskOnSecondUv}|{surface.MaskInBlue}" : "";
 
 		var key = $"{color?.Key}|{normal?.Key}|{specular?.Key}|{(int)surface.Blend}|{surface.TwoSided}|{surface.Unlit}|{surface.Emissive}|{surface.SelfColor}|{layerKey}|{surface.Eye}|{iris?.Key}|{lens?.Key}|{sway}|{surface.Water}";
 		// A level's own stay with the level: its loader holds what draws with them
@@ -163,6 +163,7 @@ internal sealed class PropMaterials( FoxMount mount )
 		material.Set( "g_vSwayShape", sway );
 		material.Set( "g_bLayerOnUv2", layered && surface.LayerOnSecondUv );
 		material.Set( "g_bMaskOnUv2", layered && surface.MaskOnSecondUv );
+		material.Set( "g_bMaskInBlue", layered && surface.MaskInBlue );
 		material.Set( "g_bUnlit", surface.Unlit );
 		material.Set( "g_bEmissive", surface.Emissive );
 		material.Set( "g_vSelfColor", new Vector4( surface.SelfColor.X, surface.SelfColor.Y, surface.SelfColor.Z, surface.SelfColor.W ) );

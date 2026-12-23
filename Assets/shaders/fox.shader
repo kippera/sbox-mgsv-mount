@@ -8,7 +8,8 @@
 //   Specular  "_srm": red specular amount, green roughness (bright is rough), blue metalness (bright is metal)
 // Layered materials (F_LAYERED, the game's "LayerMul" / "LayerBl" techniques) paint a second colour over the base:
 //   Layer     "Layer_Tex_SRGB", read at uv * LayerUv.xy + LayerUv.zw (the material's repeat and shift)
-//   LayerMask "LayerMask_Tex_LIN": red is where the layer goes (its other channels steer detail normals, unused here)
+//   LayerMask "LayerMask_Tex_LIN": red is where the layer goes, or blue (MaskInBlue) in the techniques with two detail
+//   normals (the other channels steer those normals, unused here); the layer's own alpha counts too
 //   colour = lerp( base, lerp( base * layer, layer, LayerBlend ), mask ): LayerBlend 0 multiplies (camouflage, horse
 //   tack, D-Dog's coat over a near-white base), 1 replaces (dirt and wear on environment pieces)
 // Eyes (Eye, the game's "fox_3ddf_eye"): Color is the eyeball with a flat dark disc where the iris goes; Iris
@@ -45,6 +46,7 @@ public struct Fox : ISurface
 	float LayerBlend = 0;
 	bool LayerOnUv2;
 	bool MaskOnUv2;
+	bool MaskInBlue;
 
 	bool Eye;
 	bool HasIris;
@@ -94,9 +96,9 @@ public struct Fox : ISurface
 			// (on the second uv set the first set's gradients stand in: a mip off at worst)
 			float2 layerBase = SecondaryUv && LayerOnUv2 ? i.Uv2 : i.Uv;
 			float2 layerUv = layerBase * LayerUv.xy + LayerUv.zw;
-			float3 layer = i.SampleGrad( Layer, layerUv, i.UvDdx * LayerUv.xy, i.UvDdy * LayerUv.xy ).rgb;
-			float mask = i.Sample( LayerMask, SecondaryUv && MaskOnUv2 ? i.Uv2 : i.Uv ).r;
-			albedo = lerp( albedo, lerp( albedo * layer, layer, LayerBlend ), mask );
+			float4 layer = i.SampleGrad( Layer, layerUv, i.UvDdx * LayerUv.xy, i.UvDdy * LayerUv.xy );
+			float4 where = i.Sample( LayerMask, SecondaryUv && MaskOnUv2 ? i.Uv2 : i.Uv );
+			albedo = lerp( albedo, lerp( albedo * layer.rgb, layer.rgb, LayerBlend ), ( MaskInBlue ? where.b : where.r ) * layer.a );
 		}
 
 		if ( Eye && HasIris )

@@ -46,8 +46,9 @@ namespace FoxEngine.Formats
 	/// </para>
 	/// <para>
 	/// Layered techniques ("..._LayerMul_...", "..._LayerBl_...", "..._LayerSRGBBl_...") add a paint layer
-	/// ("Layer_Tex_SRGB", read at uv * repeat + shift) where the mask's red channel ("LayerMask_Tex_LIN") says: multiplied
-	/// into the base colour, or blended over it. Horse tack, D-Dog's coat and vehicle paint keep their colour there over a
+	/// ("Layer_Tex_SRGB", read at uv * repeat + shift) where the mask ("LayerMask_Tex_LIN", its red channel, or its blue one
+	/// in the techniques with two detail normals) and the layer's own alpha say: multiplied into the base colour, or
+	/// blended over it. Horse tack, D-Dog's coat and vehicle paint keep their colour there over a
 	/// near-white base. The mask's other channels belong to the detail normals. Detail normals ("SubNormal"), runtime dirt
 	/// and blood ("Dirty_Tex_LIN"), incidence and material-parameter maps are still left out.
 	/// </para>
@@ -142,6 +143,12 @@ namespace FoxEngine.Formats
 		/// tiles on the first (checked against the textures' UV islands on rocks, D-Dog's coat and Mother Base floors).
 		/// </summary>
 		public bool MaskOnSecondUv;
+
+		/// <summary>
+		/// The techniques with two detail normals ("..._2SubNorm_...") keep the layer's place in the mask's blue channel, red
+		/// and green being how much of each normal there is; all others have it in red (read from the game's own shaders).
+		/// </summary>
+		public bool MaskInBlue => Has( Technique ?? "", "2SubNorm" );
 
 		/// <summary>The technique reads the layer from the second UV set ("..._NrmUV_...", "..._NrmLyMskUV_...").</summary>
 		public bool LayerOnSecondUv;

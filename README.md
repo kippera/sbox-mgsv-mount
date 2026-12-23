@@ -56,7 +56,8 @@ See "Weapons" below and
 
 Models and Materials are static props (stage 1), checked in s&box on 2026-12-17 for both games. Materials are partial:
 "layer" materials on the second UV set (579 TPP and 107 GZ surfaces: rocks, cliffs, buildings, D-Dog's coat) are drawn
-since 2026-12-17 but not yet seen in s&box. Of the 21 TPP models whose colour stayed the white placeholder after their
+since 2026-12-17. The mask's channel follows the game's shaders since 2026-12-23: blue for materials with two detail
+normals, red for the rest; before, Afghanistan's earth banks were painted white. Of the 21 TPP models whose colour stayed the white placeholder after their
 default variation, the avatar, its hair, the chopper's photo wall and the prologue photo (a stand-in: the game renders
 that one at run time) are now dressed from the game's own data (`TableDressing`, since 2026-12-17, not yet seen in
 s&box); Mother Base light panels, mirror cracks and a glass board are white by design; five never draw their white
