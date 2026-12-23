@@ -996,7 +996,9 @@ the power switch, the vehicles, the guns, the searchlights, the background sound
   The Phantom Pain's cut to the squares the game is played on and built over with its own ruins, crystals and base camp. The first two are its Afghanistan and Africa, the
   others two corners of Africa its co-op missions use. They stream as the open worlds above, by a dusty day picked by hand, with their things, doors, breakables, grass,
   water, collision, placed effects and background sound. Past the squares with fine ground (1,368, 884 and twice 81) the coarse ground goes on for the full 8 km under the picture from
-  above. Left out: the Dust's walls but for their placed effects, chests, wormholes and creatures. Checked offline only. See `docs/SURVIVE_MAPS_RESEARCH.md`.
+  above. The Dust (`MapDust`, `MgsvMapDust`) lies where the game has it, everywhere but in its clearings (six in Afghanistan with the base camp's, four in Africa): the haze closes in to
+  some 45 m as you leave one through its walls of drifting mist (`Assets/shaders/fox_mist.shader`). The two co-op corners have no clearing and a thinner Dust. How far one sees is a guess;
+  `mgsv_map_dust` makes it thicker (above 1), thinner, or 0 none (saved). It doesn't hurt you. Left out: chests, wormholes and creatures. Checked offline only. See `docs/SURVIVE_MAPS_RESEARCH.md`.
 - **People and water of the open worlds** (`OpenWorld.Soldiers`, `MgsvMapGarrison`): the soldiers of the free missions, 251 at 38 places in Afghanistan and 243
   at 32 in Africa, on their day routes and in the uniforms of the side that holds the place (which letter of uniform is whose, and who carries what, is guessed).
   They and the parked jeeps and trucks (19 and 21) come when a player is near and go again behind them; the dead stay away until everyone has left, a vehicle is

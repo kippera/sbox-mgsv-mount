@@ -17,13 +17,14 @@ namespace FoxEngine.Formats
 			// Starts before the base camp's pad, the same in Africa, below the village, on the road to the airport
 			Land( "dite_afghanistan", "Dite (Afghanistan)", "afgh", -450, 2275, 180 ),
 			Land( "dite_africa", "Dite (Africa)", "mafr", 2836, -900, 90, "tpp" ),
-			Land( "dite_savannah", "Dite (Savannah)", "ssav", 850, -68, 180 ),
-			Land( "dite_airport", "Dite (Airport)", "spfc", 766, 1336, 150 ),
+			Land( "dite_savannah", "Dite (Savannah)", "ssav", 850, -68, 180, dust: 160 ),
+			Land( "dite_airport", "Dite (Airport)", "spfc", 766, 1336, 150, dust: 160 ),
 		};
 
 		/// <summary>Under a dusty sky, its light picked by hand. One starts at x, z, on whatever ground is there.</summary>
+		/// <param name="dust">How far one sees in the Dust (a guess, as the light): the co-op's two have no clearing on their land, and must be played in.</param>
 		/// <param name="inner">Whose folders the files inside the packages name: those of Africa kept The Phantom Pain's.</param>
-		static MapEntry Land( string id, string title, string code, float x, float z, float yaw, string inner = "ssd" ) => new MapEntry
+		static MapEntry Land( string id, string title, string code, float x, float z, float yaw, string inner = "ssd", float dust = 45 ) => new MapEntry
 		{
 			Id = id, Title = title, Location = code, Open = true, Partial = true,
 			PackFolder = "/Assets/ssd/pack/", LevelFolder = $"/Assets/{inner}/level/", SoundGrids = $"/Assets/{inner}/sound/ambient/{code}/{code}",
@@ -36,7 +37,7 @@ namespace FoxEngine.Formats
 					Zenith = new Vector3( 0.30f, 0.36f, 0.44f ), Horizon = new Vector3( 0.74f, 0.70f, 0.62f ), Glow = new Vector3( 0.9f, 0.75f, 0.5f ),
 					CloudLit = new Vector3( 1.2f, 1.13f, 1.0f ), CloudDark = new Vector3( 0.52f, 0.50f, 0.46f ), Cover = 0.55f, Disc = 1.2f,
 				},
-				SkyTint = Vector3.One, FogDistance = 1800,
+				SkyTint = Vector3.One, FogDistance = 1800, DustDistance = dust,
 			},
 		};
 

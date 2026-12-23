@@ -81,7 +81,7 @@ internal sealed class MapScene( MapEntry map ) : SceneLoader<FoxMount>
 	/// <summary>An open world: its light, its sky and where one starts. The rest is built as it is played.</summary>
 	void BuildOpen( GameObject root )
 	{
-		AddLight( root, map.Lighting );
+		var (sun, haze) = AddLight( root, map.Lighting );
 		var environment = AddEnvironment( root );
 		// From one end of the land to the other
 		environment.FarClip = 400000;
@@ -96,6 +96,12 @@ internal sealed class MapScene( MapEntry map ) : SceneLoader<FoxMount>
 		stream.Mount = Host.Ident;
 		stream.Map = map.Id;
 		stream.Start = AddStart( root, start );
+		if ( map.Partial )
+		{
+			var dust = environment.GameObject.AddComponent<MgsvMapDust>();
+			(dust.Sun, dust.Haze) = (sun, haze);
+			(dust.Clear, dust.Thick) = (map.Lighting.FogDistance, map.Lighting.DustDistance);
+		}
 		if ( open.Animals.Count > 0 ) environment.GameObject.AddComponent<MgsvMapAnimals>().Mount = Host.Ident;
 		if ( open.Soldiers.Count + open.Parked.Count + open.Animals.Count > 0 )
 		{
@@ -151,7 +157,7 @@ internal sealed class MapScene( MapEntry map ) : SceneLoader<FoxMount>
 
 	static Color ToEngine( System.Numerics.Vector3 v ) => new( v.X, v.Y, v.Z );
 
-	static void AddLight( GameObject root, MapLighting light )
+	static (DirectionalLight Sun, Fog Haze) AddLight( GameObject root, MapLighting light )
 	{
 		var sunObject = Child( root, "Sun" );
 		sunObject.WorldRotation = Rotation.From( light.SunPitch, light.SunYaw, 0 );
@@ -172,6 +178,7 @@ internal sealed class MapScene( MapEntry map ) : SceneLoader<FoxMount>
 		fog.SunLightingEnabled = false;
 		// The sky picture has its own haze
 		fog.SkyAffect = 0;
+		return (sun, fog);
 	}
 
 	/// <summary>

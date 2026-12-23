@@ -234,6 +234,54 @@ internal sealed partial class MapWorld
 		End();
 	}
 
+	public async Task<MapDust> ReadDust() => await Aside( () =>
+	{
+		var names = new FoxDataNames();
+		names.AddKnownPaths( host.Files, host.Packages );
+		return MapDust.Read( map, host.Packages, names );
+	} );
+
+	/// <summary>The sheets of drifting mist at the edge of the Dust.</summary>
+	public async Task BuildMist( GameObject root, MapDust dust )
+	{
+		var all = new GameObject( false, "Mist" ) { Parent = root, NetworkMode = NetworkMode.Never };
+		all.Flags |= GameObjectFlags.NotSaved;
+		Root = all;
+		var clouds = host.Files.TryGet( MapDust.Picture, out var file ) ? Load( TextureLibrary.FromArchive( file ) ) : null;
+		if ( clouds is null ) return;
+		var models = new Dictionary<string, Model>();
+		int number = 0;
+		foreach ( var wall in dust.Walls )
+		{
+			var material = Material.Create( $"foxengine/{host.Ident}/mist/{map.Id}{number++}", "shaders/fox_mist.shader" );
+			material.SetFeature( "F_TRANSLUCENT", 1 );
+			material.SetFeature( "F_RENDER_BACKFACES", 1 );
+			material.Set( "g_tClouds", clouds );
+			for ( int i = 0; i < 3; i++ ) material.Set( $"g_vDrift{i}", new Vector4( wall.Layers[i].X, wall.Layers[i].Y, wall.Layers[i].Z, wall.Layers[i].W ) );
+			material.Set( "g_vEdges", new Vector4( wall.Edges.X, wall.Edges.Y, wall.Edges.Z, wall.Edges.W ) );
+			material.Set( "g_vRange", new Vector4( wall.Near.X, wall.Near.Y, wall.Far.X, wall.Far.Y ) * FmdlCoordinates.Scale );
+			material.Set( "g_flSoft", wall.Soft * FmdlCoordinates.Scale );
+			foreach ( var sheet in wall.Sheets )
+			{
+				await Rest();
+				if ( !models.TryGetValue( sheet.Model, out var look ) )
+				{
+					var source = await Aside( () => MapModel.Read( sheet.Model, null, MapLook.Off, host.Packages, FoxMount.ModelNames ) );
+					models[sheet.Model] = look = await LookModel( source.Parts.Select( p => (p.Batch, source.Package) ) );
+				}
+				if ( look is null ) continue;
+				var go = new GameObject( true, "Mist" ) { Parent = all, NetworkMode = NetworkMode.Never };
+				go.LocalPosition = ToEngine( sheet.Position );
+				go.LocalRotation = ToEngine( sheet.Rotation );
+				go.LocalScale = ToEngine( sheet.Scale );
+				var renderer = go.AddComponent<ModelRenderer>();
+				renderer.Model = look;
+				renderer.MaterialOverride = material;
+				renderer.RenderType = ModelRenderer.ShadowRenderType.Off;
+			}
+		}
+	}
+
 	/// <summary>A block's ground from afar: the picture of the land on every eighth metre of it.</summary>
 	public async Task<GameObject> BuildFarGround( GameObject root, OpenWorld world, WorldBlock block )
 	{

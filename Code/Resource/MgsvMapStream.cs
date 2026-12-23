@@ -195,6 +195,22 @@ public sealed class MgsvMapStream : Component
 			}
 		} ).ToArray() );
 		foreach ( var far in farModels ) if ( far.IsValid() ) far.Enabled = true;
+		if ( GetComponent<MgsvMapDust>() is { } edge ) await Mist( edge );
+	}
+
+	/// <summary>Where the Dust of Metal Gear Survive lies, and the mist at its edge.</summary>
+	async Task Mist( MgsvMapDust edge )
+	{
+		var one = new MapWorld( mount, map, $"maps/{Map}/dust", pace, looks );
+		kept.Add( one );
+		try
+		{
+			if ( await one.ReadDust() is not { } dust ) return;
+			foreach ( var problem in dust.Problems ) Tell( problem );
+			await one.BuildMist( root, dust );
+			edge.Set( dust, one.Root );
+		}
+		catch ( Exception e ) when ( e is InvalidDataException or IOException or ArgumentException or IndexOutOfRangeException ) { Tell( $"the Dust: {e.Message}" ); }
 	}
 
 	void Tell( string problem )

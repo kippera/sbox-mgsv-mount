@@ -35,6 +35,9 @@ namespace FoxEngine.Formats
 		/// <summary>Metres after which haze hides 63% of what is behind it.</summary>
 		public float FogDistance;
 
+		/// <summary>The same in the Dust of Metal Gear Survive (<see cref="MapDust"/>).</summary>
+		public float DustDistance = 45;
+
 		/// <summary>The lamps burn and their light is drawn.</summary>
 		public bool Night;
 

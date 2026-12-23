@@ -37,7 +37,7 @@ build_mount() {
 	(cd "$sbox" && sbox_dotnet bin/managed/ShaderCompiler.dll -slang -assets "$project/Assets") 2>&1 \
 		| grep -v -E "NullStaticReferences|Source2Shutdown|ShutdownSource2Logging" || true
 	local shader
-	for shader in fox fox_ground fox_decal fox_water; do
+	for shader in fox fox_ground fox_decal fox_water fox_mist; do
 		[ -f "$project/Assets/shaders/$shader.shader_c" ] || { echo "Shader build failed ($shader)" >&2; exit 1; }
 	done
 	rm -rf "$out/Assets"

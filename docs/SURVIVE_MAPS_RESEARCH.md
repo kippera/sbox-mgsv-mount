@@ -69,9 +69,18 @@ models for afar of `afgh_ruins` and of the airport as seen from the savannah nam
 
 - The sun, sky and haze are picked by hand (`SurviveMaps.Land`): a dusty day. The game's own are in its `.atsh` and weather
   tables, not read for the open worlds of either game. **[?]**
-- The Dust: `SsdPutMistWallData` (10) and `FogWallControllerData` (4) in the common package, and placed effects:
-  `fx_ssd_smkwalfar04_m9` (walls of mist far off: 52 in Afghanistan, 35 in Africa, 20 at the airport) and `fx_ssd_smkfotgnd*` (fog on the
-  ground). The effects are placed as the maps' others; the two controllers aren't read. **[?]**
+- **The Dust** is described by where it is *not*. `<loc>_common_effect.fox2` holds `FogWallControllerData` (6 in Afghanistan, 4
+  elsewhere), each with a `fogWallPath`, a line of nodes that closes on itself, and `fogFadeStartDistance` (20 to 30 m): inside
+  the line is clear, the rest of the land lies in the Dust, which thins out over those metres inwards. One goes round the base
+  camp (`..._MB`), the others are pockets named "kirinashi" (Japanese for no fog) and `NoFogArea`. **[C]** by the lines, names and sheets.
+- `SsdPutMistWallData` (15, 14, 10, 10): sheets of one model (`ssda_fogs007`, not marked visible) with the settings of a renderer of
+  their own. 95 in Afghanistan, three in four within 8 m of a line. Picture `fx_fogwall_1k_rgb01`: three clouds, a colour each.
+  `textureParam*` read as drift and repeats, `edgeFadeRate` as from/to across and down, `camFadeParam` x and y as metres of fading in before the
+  camera, `generalParam` x and y as metres of going far off, `depthBlend` as metres before what is behind **[L]**; `lightParam`,
+  `generalParam2` and `fogWallEntryEffect*` aren't used **[?]**.
+- `ssav` and `spfc` carry Africa's lines, none of which are on their own land: co-op is played in the Dust, or its script clears it **[?]**.
+- Also placed effects: `fx_ssd_smkwalfar04_m9` (walls of mist far off: 52, 35, 20) and `fx_ssd_smkfotgnd*` (fog on the ground), played as any.
+- How thick the Dust is, its colour and how much of the sun is left are picked by hand. **[?]**
 
 ## People and creatures
 

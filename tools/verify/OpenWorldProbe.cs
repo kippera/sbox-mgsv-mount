@@ -235,6 +235,7 @@ static class OpenWorldProbe
 		MapProbe.CheckAnimals( herds, files, packages, Expect );
 		}
 
+		if ( map.Partial ) CheckDust( map, packages, files, strings, Expect );
 		if ( Environment.GetEnvironmentVariable( "FMDL_OUT" ) is { Length: > 0 } folder ) OpenWorldView.Draw( folder, map, world, number => read[number], packages, files );
 
 		// What is built of it: the ground's pieces, grass apart from the rest, the pictures from above
@@ -272,5 +273,29 @@ static class OpenWorldProbe
 		}
 		MapSoundProbe.Check( map, files, packages, strings, Expect, new Vector3( map.Start.X, ( world.Ground.HeightAt( map.Start.X, map.Start.Z ) ?? 0 ) + 1.7f, map.Start.Z ) );
 		return failures;
+	}
+
+	/// <summary>The Dust: its clearings are where the game says, its sheets of mist stand along their lines, and their picture has a layer to each colour.</summary>
+	static void CheckDust( MapEntry map, PackageIndex packages, FileIndex files, FoxDataNames names, Action<bool, string> expect )
+	{
+		var dust = MapDust.Read( map, packages, names );
+		if ( dust == null ) { expect( false, "no Dust" ); return; }
+		var off = dust.Walls.SelectMany( w => w.Sheets ).Select( s => dust.Clearings.Min( c => MathF.Abs( c.Depth( new Vector2( s.Position.Y, s.Position.X ) / FmdlCoordinates.Scale ) ) ) ).OrderBy( d => d ).ToList();
+		var middles = dust.Clearings.Select( c => c.Line.Aggregate( ( a, b ) => a + b ) / c.Line.Length ).ToList();
+		string picture = "not there";
+		if ( files.TryGet( MapDust.Picture, out var location ) && DdsDecoder.Decode( new TextureLibrary( files, packages ).ToDds( TextureLibrary.FromArchive( location ), 1024, out _ ), out int across, out int down ) is { } rgba )
+		{
+			var sum = new double[4];
+			for ( int i = 0; i < rgba.Length; i++ ) sum[i % 4] += rgba[i];
+			picture = $"{across}x{down}, mean {string.Join( " ", sum.Select( v => (v * 4 / rgba.Length).ToString( "0" ) ) )}";
+			if ( Environment.GetEnvironmentVariable( "DUST_OUT" ) is { Length: > 0 } to )
+				using ( var stream = File.Create( to ) )
+				{
+					stream.Write( System.Text.Encoding.ASCII.GetBytes( $"P6 {across} {down} 255\n" ) );
+					for ( int i = 0; i < rgba.Length; i += 4 ) stream.Write( rgba, i, 3 );
+				}
+		}
+		expect( dust.Problems.Count == 0 && dust.Clearings.Count > 0 && off.Count > 0 && off[off.Count * 3 / 4] < 60 && picture != "not there",
+			$"the Dust: {dust.Clearings.Count} clearings ({string.Join( ", ", dust.Clearings.Zip( middles ).Select( c => $"{c.First.Name} at {c.Second.X:0},{c.Second.Y:0} {c.First.Depth( c.Second ):0} m in" ) )}), {off.Count} sheets of mist, three in four within {off[off.Count * 3 / 4]:0} m of a line, the furthest {off[^1]:0}; {dust.At( map.Start.X, map.Start.Z ):0.00} at the start; picture {picture}; {string.Join( "; ", dust.Problems )}" );
 	}
 }
