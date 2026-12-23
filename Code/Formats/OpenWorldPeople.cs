@@ -38,6 +38,9 @@ namespace FoxEngine.Formats
 
 		public readonly List<MapAnimals> Animals = new List<MapAnimals>();
 
+		/// <summary>Metal Gear Survive's wanderers, creatures and bosses.</summary>
+		public readonly List<MapCreature> Creatures = new List<MapCreature>();
+
 		/// <summary>Soldiers without a route left for them, and those that travel by truck, who are left out.</summary>
 		public int Left { get; private set; }
 

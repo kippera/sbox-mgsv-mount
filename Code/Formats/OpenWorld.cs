@@ -171,6 +171,7 @@ namespace FoxEngine.Formats
 			if ( map.Partial ) SurviveMaps.Complete( world );
 			world.Ground = new TerrainMesh( Side, Side, new Vector2( Edge ), world.ReadTile, world.Coarse, world.Common.GroundRepeat );
 			world.ReadPeople( files );
+			world.Creatures.AddRange( MapCreatures.Read( map, packages, names, world.Problems ) );
 			return world;
 		}
 

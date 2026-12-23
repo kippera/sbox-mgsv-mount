@@ -51,6 +51,9 @@ public sealed partial class SurviveWanderer : BaseNpc
 	/// <summary>The jointed version of its model, left in its place when it dies.</summary>
 	[Property] public CharacterRagdollSwitch Ragdoll { get; set; }
 
+	/// <summary>Which of a level's creatures it is (<see cref="MgsvMapCreatures"/>); -1 for any other.</summary>
+	[Sync( SyncFlags.FromHost )] public int MapPlace { get; set; } = -1;
+
 	/// <summary>What it is about. Synced: every client picks its animation from it.</summary>
 	[Sync( SyncFlags.FromHost )] public WandererMood Mood { get; set; }
 

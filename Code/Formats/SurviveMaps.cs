@@ -15,18 +15,20 @@ namespace FoxEngine.Formats
 		public static readonly MapEntry[] All =
 		{
 			// Starts before the base camp's pad, the same in Africa, below the village, on the road to the airport
-			Land( "dite_afghanistan", "Dite (Afghanistan)", "afgh", -450, 2275, 180 ),
-			Land( "dite_africa", "Dite (Africa)", "mafr", 2836, -900, 90, "tpp" ),
-			Land( "dite_savannah", "Dite (Savannah)", "ssav", 850, -68, 180, dust: 160 ),
-			Land( "dite_airport", "Dite (Airport)", "spfc", 766, 1336, 150, dust: 160 ),
+			Land( "dite_afghanistan", "Dite (Afghanistan)", "afgh", -450, 2275, 180, new[] { "mission/free/f30010/f30010", "location/afgh/pack_mission/dungeon/dungeon1/afgh_dungeon1_zombieWCS01", "location/afgh/pack_mission/large/field/afgh_field_boss01", "location/afgh/pack_mission/large/village/afgh_village_boss01" } ),
+			Land( "dite_africa", "Dite (Africa)", "mafr", 2836, -900, 90, new[] { "mission/free/f30020/f30020", "location/mafr/pack_mission/dungeon/dungeon1/mafr_dungeon1_zombieWCS01", "location/mafr/pack_mission/large/diamond/mafr_diamond_boss01", "location/mafr/pack_mission/large/diamond/mafr_diamond_boss02" }, "tpp" ),
+			Land( "dite_savannah", "Dite (Savannah)", "ssav", 850, -68, 180, new[] { "mission/coop/c20710/c20710" }, dust: 160 ),
+			Land( "dite_airport", "Dite (Airport)", "spfc", 766, 1336, 150, new[] { "mission/coop/c20610/c20610" }, dust: 160 ),
 		};
 
 		/// <summary>Under a dusty sky, its light picked by hand. One starts at x, z, on whatever ground is there.</summary>
 		/// <param name="dust">How far one sees in the Dust (a guess, as the light): the co-op's two have no clearing on their land, and must be played in.</param>
+		/// <param name="creatures">Packages with the creatures that are about, and the bosses its script brings in.</param>
 		/// <param name="inner">Whose folders the files inside the packages name: those of Africa kept The Phantom Pain's.</param>
-		static MapEntry Land( string id, string title, string code, float x, float z, float yaw, string inner = "ssd", float dust = 45 ) => new MapEntry
+		static MapEntry Land( string id, string title, string code, float x, float z, float yaw, string[] creatures, string inner = "ssd", float dust = 45 ) => new MapEntry
 		{
 			Id = id, Title = title, Location = code, Open = true, Partial = true,
+			CreaturePackages = Array.ConvertAll( creatures, c => $"/Assets/ssd/pack/{c}.fpkd" ),
 			PackFolder = "/Assets/ssd/pack/", LevelFolder = $"/Assets/{inner}/level/", SoundGrids = $"/Assets/{inner}/sound/ambient/{code}/{code}",
 			Packages = new[] { $"/Assets/ssd/pack/location/{code}/pack_common/{code}_common.fpkd" }, Start = new Vector3( x, float.NaN, z ), StartYaw = yaw,
 			Lighting = new MapLighting

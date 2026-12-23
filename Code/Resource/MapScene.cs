@@ -102,6 +102,7 @@ internal sealed class MapScene( MapEntry map ) : SceneLoader<FoxMount>
 			(dust.Sun, dust.Haze) = (sun, haze);
 			(dust.Clear, dust.Thick) = (map.Lighting.FogDistance, map.Lighting.DustDistance);
 		}
+		if ( open.Creatures.Count > 0 ) environment.GameObject.AddComponent<MgsvMapCreatures>().Mount = Host.Ident;
 		if ( open.Animals.Count > 0 ) environment.GameObject.AddComponent<MgsvMapAnimals>().Mount = Host.Ident;
 		if ( open.Soldiers.Count + open.Parked.Count + open.Animals.Count > 0 )
 		{

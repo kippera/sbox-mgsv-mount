@@ -235,6 +235,17 @@ static class OpenWorldProbe
 		MapProbe.CheckAnimals( herds, files, packages, Expect );
 		}
 
+		if ( map.Partial )
+		{
+			var sorts = world.Creatures.GroupBy( c => c.Kind ).OrderByDescending( g => g.Count() ).Select( g => $"{g.Count()} {g.Key}" );
+			var above = world.Creatures.Where( c => !c.Kind.StartsWith( "SsdInsect1" ) ).Select( c => c.Position.Z / FmdlCoordinates.Scale - ( world.Ground.HeightAt( c.Position.Y / FmdlCoordinates.Scale, c.Position.X / FmdlCoordinates.Scale ) ?? float.NaN ) ).ToList();
+			int footed = above.Count( a => MathF.Abs( a ) < 1.5f ), nowhere = world.Creatures.Count( c => !world.HasFine( (int)MathF.Floor( ( c.Position.Y / FmdlCoordinates.Scale + 4096 ) / 128 ), (int)MathF.Floor( ( c.Position.X / FmdlCoordinates.Scale + 4096 ) / 128 ) ) );
+			int crowd = world.Creatures.Max( c => world.Creatures.Count( o => Vector3.Distance( o.Position, c.Position ) < 150 * FmdlCoordinates.Scale ) );
+			var people = CharacterCatalog.Build( files, packages, null, null, FoxContent.FromName( game ) ).Recipes.Where( r => r.Group is "Wanderers" or "Creatures" or "Bosses" ).Select( r => Path.GetFileName( r.Id ) ).ToList();
+			var worn = world.Creatures.Select( c => c.Body ).Distinct().OrderBy( b => b ).Select( b => (Body: b, Models: people.Where( id => MapCreatures.Wears( id, b ) ).ToList()) ).ToList();
+			Expect( worn.All( w => w.Models.Count > 0 ), $"the creatures' models: {string.Join( ", ", worn.Select( w => $"{w.Body} {w.Models.Count} ({w.Models.FirstOrDefault()})" ) )}" );
+			Expect( world.Creatures.Count > 10 && nowhere == 0 && footed * 2 > above.Count, $"{world.Creatures.Count} creatures: {string.Join( ", ", sorts )}; {footed} on the ground, {above.Count( a => a >= 1.5f )} above it, {above.Count( a => a <= -1.5f )} below, {nowhere} where there is no fine ground; at most {crowd} within 150 m of one" );
+		}
 		if ( map.Partial ) CheckDust( map, packages, files, strings, Expect );
 		if ( Environment.GetEnvironmentVariable( "FMDL_OUT" ) is { Length: > 0 } folder ) OpenWorldView.Draw( folder, map, world, number => read[number], packages, files );
 

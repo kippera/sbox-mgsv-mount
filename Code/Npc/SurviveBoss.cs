@@ -33,6 +33,9 @@ public sealed partial class SurviveBoss : Component
 	/// <summary>Its standing models: one, or a chain's segments head first.</summary>
 	[Property] public List<SkinnedModelRenderer> Parts { get; set; } = new();
 
+	/// <summary>Which of a level's creatures it is (<see cref="MgsvMapCreatures"/>); -1 for any other.</summary>
+	[Sync( SyncFlags.FromHost )] public int MapPlace { get; set; } = -1;
+
 	/// <summary>Degrees per second a one-part statue turns toward its target between attacks.</summary>
 	[Property] public float TurnRate { get; set; } = 25f;
 

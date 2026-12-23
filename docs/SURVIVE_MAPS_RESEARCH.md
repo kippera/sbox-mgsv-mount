@@ -85,10 +85,17 @@ models for afar of `afgh_ruins` and of the airport as seen from the savannah nam
 ## People and creatures
 
 - No soldiers, vehicles or animals from The Phantom Pain's free missions: Survive's are in its own missions.
-- `f30010_enemy.lua` holds `creatureDataTable` (few creatures, with routes `rt_zmb_...`), `kaijuRailList`, `spawnList` and walker gears;
-  `afgh_*.lua` list animals, bosses, chests, wormholes, waves and what the story shows when. Packaged scripts decode as The Phantom Pain's
-  do, loose ones are plain. **[C]**
-- Quest packages (`pack/mission/quest/...`, 319 for Afghanistan, 174 for Africa) are not opened yet. **[?]**
+- **Who is about** is in the package of the mission of being free (`f30010` Afghanistan, `f30020` Africa): `block_mission/spot/...`,
+  `large/...` and `dungeon/..._enemy.fox2`, a `GameObjectLocator` each with place, facing and `typeName`: SsdZombie, -Bom, -Dash, -Shell,
+  -Armor, -Event, SsdInsect1 (Siren camera), 2 (spider), 3 (Mimic). 355 and 252, all where there is fine ground. **[C]**
+- Bosses and the "event" wanderers of the dungeons are packages of their own that `SsdCreatureList.lua` loads by how far the story is:
+  SsdBoss3 (Gluttony) in the field and at the diamond mine, SsdBoss1 (Aerial) in the village and at the mine. **[C]** They are all taken at once.
+- The Lord of Dust (SsdKaiju, four locators at 0,0,0) is set on a rail of `afgh_common_kaiju.frl` (not read) by `kaijuRailList` of
+  `f30010_enemy.lua`: 9 places to set out from, one drawn by chance when the story hasn't chosen. **[C]** Africa has none.
+- Which of the common wanderer's outfits one wears isn't said; the mount picks by name, always the same. The levels (`IsMissionLevel`) aren't used.
+- Co-op lands: 16 wanderers each from `c20710` and `c20610`; their waves come from `SpawnPoint_*` (`TppCombatLocatorData`), not used.
+- Also not used: quests (about 500 more locators, by quest), the wormhole tables (`<loc>_wormholeQuest.lua`: place, kind and count),
+  the base's waves, routes (`rt_zmb_...`) and the animals (SsdSheep, SsdWolf, SsdZebra, ...: some 20 herds in `anml_*`).
 
 ## Sound
 

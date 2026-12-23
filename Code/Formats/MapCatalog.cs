@@ -81,6 +81,9 @@ namespace FoxEngine.Formats
 		/// <summary>For an open world: the mission of being free there ("f30010"), which has its people.</summary>
 		public string Mission;
 
+		/// <summary>For a land of Metal Gear Survive's: the packages that say where its creatures are (<see cref="MapCreatures"/>).</summary>
+		public string[] CreaturePackages = Array.Empty<string>();
+
 		/// <summary>The folder of the ground's textures: "name/sourceimages/name_bsm.ftex" for each material.</summary>
 		public string GroundFolder;
 
