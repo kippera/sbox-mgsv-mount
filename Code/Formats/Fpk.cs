@@ -226,6 +226,10 @@ namespace FoxEngine.Formats
 			return stored.ToArray();
 		}
 
+		/// <summary>The text of a script read from a package, whether it was stored plain or not.</summary>
+		public static byte[] ReadScript( ReadOnlySpan<byte> stored, string path ) =>
+			stored.Length > 1 && (stored[0] == 0x1B || stored[0] == 0x1C) && TryDecrypt( stored, path, out var plain ) ? plain : stored.ToArray();
+
 		/// <summary>
 		/// Scripts may be stored as: one marker byte, then the text chained through an 8-byte key. The key starts as the
 		/// complement of the legacy name hash of the lower-case file name; each byte XORs into the key slot it uses and

@@ -920,7 +920,7 @@ Stage 4, started 2026-12-22. First seen in s&box that day with one ground tile o
 heaped at the map's middle (positions read as zero, see the research notes); fixed since. Then with things breaking without
 effects, the gate silent until it had shut and no soldiers. Since then seen working there: the soldiers appear, the lamps are on
 at night, locks can be picked and soldiers open doors. Checked offline only: effects and pieces of what breaks, the gate's sound,
-the power switch, the vehicles, the guns, the searchlights, the background sound, the placed effects, the rain, the wet surfaces, the lightning, the other hours, both Mother Bases, the Cyprus hospital, and Afghanistan and Africa with everything about streaming them. See `docs/STAGE4_MAPS_RESEARCH.md`.
+the power switch, the vehicles, the guns, the searchlights, the background sound, the placed effects, the rain, the wet surfaces, the lightning, the other hours, both Mother Bases, the Cyprus hospital, and Afghanistan and Africa with their streaming, soldiers, vehicles, sounds, effects and water. See `docs/STAGE4_MAPS_RESEARCH.md`.
 
 - **Camp Omega** (`mount://mgsvgz/maps/camp_omega.scene`) is on the maps page under Ground Zeroes: the whole camp at once,
   at two in the afternoon under cloud. You start on the cliffs where the main mission does.
@@ -962,7 +962,13 @@ the power switch, the vehicles, the guns, the searchlights, the background sound
   savannah (Africa). From then on, a few milliseconds a frame: fine ground at 2 m with its roads and collision, things, doors and breakables within `mgsv_map_distance`
   metres of you (350, saved, 150 to 1000; the ground 120 m more), grass and bushes within 130 m, and they go again 70 m further out. The fine ground fades into the picture from
   150 to 256 m. What was broken or opened stays so when you come back. The host also builds what is round the other players; ground under
-  somebody who comes too fast is made at once. Not there yet: soldiers, vehicles, background sound, effects, rivers.
+  somebody who comes too fast is made at once. See "People and water of the open worlds" below.
+- **People and water of the open worlds** (`OpenWorld.Soldiers`, `MgsvMapGarrison`): the soldiers of the free missions, 251 at 38 places in Afghanistan and 243
+  at 32 in Africa, on their day routes and in the uniforms of the side that holds the place (which letter of uniform is whose, and who carries what, is guessed).
+  They and the parked jeeps and trucks (19 and 21) come when a player is near and go again behind them; the dead stay away until everyone has left, a vehicle is
+  found where it was left. Of the guns only the twin anti-aircraft gun can be manned. `mgsv_map_soldiers` and `mgsv_map_vehicles` work here too. Background sound and
+  placed effects as on the other levels. Puddles and swamps (`Assets/shaders/fox_water.shader`; 14 and 153 pieces) fade out where they are shallow; you wade
+  through them, and how they ripple is made up. Left out: patrols that drive between places, soldiers who only come with a side mission, animals, night routes.
 - **Things** (`MapCatalog`, `MapPlacements`, `MapModel`): 7,590 of 337 models, placed by the level's DataSets. Copies that
   share a material are one `AggregateRenderer` (`MapWorld`); see-through ones are objects of their own. By day the
   lamps are off but for the few that always burn. Everything is drawn at full detail.
@@ -1638,7 +1644,7 @@ backup exists, so mods don't leak into the mount. See `docs/STAGE0_RESEARCH.md`.
    - the Mother Base scene (`ombs`, built);
    - The Phantom Pain's Cyprus hospital (built) and Mother Base by groups of platforms (built, without staff);
    - its Quarantine Platform and Facility and the Animal Conservation Platform (built, without animals);
-   - Afghanistan and Africa with streaming (built: land, things, plants, doors, breakables).
+   - Afghanistan and Africa with streaming (built: land, things, plants, doors, breakables, soldiers, parked vehicles, sound, effects, water; without driving patrols and animals).
 5. Weapons (see `docs/STAGE5_WEAPONS_RESEARCH.md`):
    - 5a: assembled weapon models with points and paints (built);
    - 5b: soldiers hold their real gun, with its muzzle flash and the game's gunshots (built);

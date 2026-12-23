@@ -57,7 +57,7 @@ namespace FoxEngine.Formats
 	/// package, which is read once. Thread-safe once read.
 	/// </para>
 	/// </summary>
-	public sealed class OpenWorld
+	public sealed partial class OpenWorld
 	{
 		/// <summary>Metres across a square, squares along the side, and the number the game gives the first of them.</summary>
 		public const float Cell = TerrainFile.TileSize;
@@ -103,6 +103,16 @@ namespace FoxEngine.Formats
 			this.names = names;
 		}
 
+		/// <summary>Files of a kind that all the world's blocks have, each once ("_sound_se.fox2").</summary>
+		internal static List<PackagedFile> FilesOf( string location, PackageIndex packages, string extension, string ending )
+		{
+			string start = $"/Assets/tpp/level/location/{location}/block_";
+			var found = new SortedDictionary<string, PackagedFile>( StringComparer.OrdinalIgnoreCase );
+			foreach ( var file in packages.WithExtension( extension ) )
+				if ( file.Path.StartsWith( start, StringComparison.OrdinalIgnoreCase ) && file.Path.EndsWith( ending, StringComparison.OrdinalIgnoreCase ) ) found.TryAdd( file.Path, file );
+			return new List<PackagedFile>( found.Values );
+		}
+
 		public static float Distance( int column, int row, int cells, float x, float z )
 		{
 			float left = Edge + column * Cell, top = Edge + row * Cell, side = cells * Cell;
@@ -110,7 +120,8 @@ namespace FoxEngine.Formats
 			return MathF.Sqrt( dx * dx + dz * dz );
 		}
 
-		public static OpenWorld Read( MapEntry map, PackageIndex packages, FoxDataNames names )
+		/// <param name="files">Where the scripts all missions share are: without it the soldiers' uniforms aren't known.</param>
+		public static OpenWorld Read( MapEntry map, PackageIndex packages, FoxDataNames names, FileIndex files = null )
 		{
 			string code = map.Location, root = $"/Assets/tpp/pack/location/{code}/", far = $"/Assets/tpp/pack/environ/stagelow/{code}/";
 			var world = new OpenWorld( map, packages, names );
@@ -155,6 +166,7 @@ namespace FoxEngine.Formats
 
 			if ( world.Common.WorldTerrain != null && packages.TryGet( world.Common.WorldTerrain, out var coarse ) ) world.Coarse = TerrainFile.ReadWorld( packages.ReadMemory( coarse ).Span );
 			world.Ground = new TerrainMesh( Side, Side, new Vector2( Edge ), world.ReadTile, world.Coarse, world.Common.GroundRepeat );
+			world.ReadPeople( files );
 			return world;
 		}
 

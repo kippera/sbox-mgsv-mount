@@ -290,7 +290,7 @@ internal sealed partial class MapWorld( FoxMount host, MapEntry map, string path
 	{
 		var looks = new List<Look>();
 		foreach ( var target in placements.Decals.SelectMany( d => d.On ) ) underDecals[target.Model] = null;
-		foreach ( var copies in placements.Models.GroupBy( m => (Model: m.Model.ToLowerInvariant(), Geom: m.Geom?.ToLowerInvariant(), m.Lit, m.Distant, m.Sway) ) )
+		foreach ( var copies in placements.Models.GroupBy( m => (Model: m.Model.ToLowerInvariant(), Geom: m.Geom?.ToLowerInvariant(), m.Lit, m.Distant, m.Sway, m.Water) ) )
 		{
 			MapModel model;
 			var first = copies.First();
@@ -315,7 +315,7 @@ internal sealed partial class MapWorld( FoxMount host, MapEntry map, string path
 				if ( wind.Metres > 0 || reach > 0 ) sway = new Vector4( wind.Metres * FmdlCoordinates.Scale, wind.Speed, MathF.Max( height, 4 ), reach * FmdlCoordinates.Scale );
 			}
 
-			if ( !first.Distant )
+			if ( !first.Distant && first.Water <= 0 )
 				foreach ( var copy in copies ) AddSolid( model, copy );
 
 			foreach ( var part in model.Parts )
@@ -323,7 +323,13 @@ internal sealed partial class MapWorld( FoxMount host, MapEntry map, string path
 				var piece = MakePiece( part.Batch );
 				foreach ( var copy in copies ) piece.Places.Add( new Transform( ToEngine( copy.Position ), ToEngine( copy.Rotation ) ) { Scale = ToEngine( copy.Scale ) } );
 				triangles += piece.Indices.Count / 3 * piece.Places.Count;
-				looks.Add( new Look { Surface = part.Batch.Surface, Package = model.Package, Sway = sway, Distant = first.Distant, Shadow = part.Shadow && !first.Distant && sway.w <= 0, Piece = piece, Name = System.IO.Path.GetFileNameWithoutExtension( first.Model ) } );
+				var surface = part.Batch.Surface;
+				if ( first.Water > 0 )
+				{
+					surface = surface.Copy();
+					(surface.Water, surface.Blend) = (first.Water, PropBlend.Translucent);
+				}
+				looks.Add( new Look { Surface = surface, Package = model.Package, Sway = sway, Distant = first.Distant, Shadow = part.Shadow && !first.Distant && sway.w <= 0, Piece = piece, Name = System.IO.Path.GetFileNameWithoutExtension( first.Model ) } );
 			}
 		}
 		return looks;

@@ -24,7 +24,7 @@ static class OpenWorldProbe
 		}
 
 		var timer = Stopwatch.StartNew();
-		var world = OpenWorld.Read( map, packages, strings );
+		var world = OpenWorld.Read( map, packages, strings, files );
 		var bases = world.Blocks.Where( b => b.IsBase ).ToList();
 		Expect( world.Blocks.Count > OpenWorld.FirstBase && bases.Count > 0 && world.Coarse != null, $"{world.Blocks.Count} blocks, {bases.Count} bases, {world.Far.Count} models for afar, the ground at {world.Coarse?.Width} x {world.Coarse?.Height}, in {timer.ElapsedMilliseconds} ms" );
 		foreach ( var problem in world.Problems.Distinct().Take( 10 ) ) Console.WriteLine( $"     {problem}" );
@@ -71,6 +71,41 @@ static class OpenWorldProbe
 		foreach ( var b in bad.Take( 10 ) ) Console.WriteLine( $"     {b}" );
 		Expect( bad.Count <= all.Count / 100, $"{all.Count} kinds of model, {bad.Count} not read, {kept.Values.Sum( m => (long)m.TriangleCount )} triangles, in {timer.ElapsedMilliseconds} ms" );
 
+		if ( Environment.GetEnvironmentVariable( "MAP_WATER" ) is { Length: > 0 } )
+		{
+			var wet = new HashSet<string>( StringComparer.OrdinalIgnoreCase );
+			foreach ( var set in packages.WithExtension( "fox2" ).Where( f => f.Path.Contains( $"/location/{map.Location}/" ) ).GroupBy( f => f.Path ).Select( g => FoxDataSet.Read( packages.ReadMemory( g.First() ).Span, strings ) ) )
+			{
+				foreach ( var river in set.OfClass( "TppPrimRiverModel" ) ) Console.WriteLine( $"     river {river.GetString( "primRiverGroupName" )} raise {river.GetValue( "raise", 0f )} blend {river.GetValue( "depthBlendLength", 0f )} visible {river.GetValue( "visibility", true )} models {river.Get( "staticModels" )?.Count}: {string.Join( ", ", river.Get( "staticModels" )?.Values.OfType<FoxDataEntityLink>().Where( l => set.TryGetEntity( l.Handle, out _ ) ).Select( l => { set.TryGetEntity( l.Handle, out var it ); wet.Add( it.GetString( "modelFile" ) ?? "" ); return $"{it.ClassName} {it.Name} {Path.GetFileNameWithoutExtension( it.GetString( "modelFile" ) )} visible {it.GetValue( "isVisible", true )} placed {read.Values.Count( r => r.Everything.Any( m => string.Equals( m.Model, it.GetString( "modelFile" ), StringComparison.OrdinalIgnoreCase ) ) )}"; } ) )}" );
+			}
+			var waterNames = FmdlNames.CreateDefault();
+			var textureNames = files.Named.Where( n => n.Key.EndsWith( ".ftex" ) ).GroupBy( n => Hashing.HashFileNameWithExtension( n.Key ) ).ToDictionary( g => g.Key, g => g.First().Key );
+			foreach ( var copies in all ) if ( System.Text.RegularExpressions.Regex.IsMatch( Path.GetFileNameWithoutExtension( copies.Key ), "rivr|wtr|watr|swmp|pddl|lake|oill|strm" ) ) { Console.WriteLine( $"     placed {copies.Count()} {Path.GetFileNameWithoutExtension( copies.Key )}" ); wet.Add( copies.Key ); }
+			foreach ( var one in wet )
+			{
+				if ( !packages.TryGet( one, out var file ) ) continue;
+				var model = FmdlFile.Read( packages.ReadMemory( file ).Span, waterNames );
+				foreach ( var m in model.Materials ) Console.WriteLine( $"     water {Path.GetFileNameWithoutExtension( one )}: {m.Name} {m.Technique} {m.Shader}; {string.Join( ", ", m.Textures.Select( t => $"{t.Role}={textureNames.GetValueOrDefault( model.Textures[t.Texture].PathHash, $"{model.Textures[t.Texture].PathHash:x}" )}" ) )}; {string.Join( ", ", m.Parameters.Select( q => $"{q.Role}={q.Value}" ) )}" );
+			}
+		}
+
+		// Its water: some of every pool lies over the ground
+		var pools = read.Values.SelectMany( p => p.Models ).Where( m => m.Water > 0 ).ToList();
+		float Wet( MapPlacement pool )
+		{
+			int over = 0, points = 0;
+			foreach ( var part in MapModel.Read( pool.Model, null, MapLook.Off, packages, null, false ).Parts )
+				foreach ( var point in part.Batch.Indices.Chunk( 3 ).SelectMany( t => new[] { (1f, 1f, 1f), (6f, 1f, 1f), (1f, 6f, 1f), (1f, 1f, 6f), (1f, 4f, 4f), (4f, 1f, 4f), (4f, 4f, 1f) }.Select( w =>
+					pool.ToWorld( (part.Batch.Positions[t[0]] * w.Item1 + part.Batch.Positions[t[1]] * w.Item2 + part.Batch.Positions[t[2]] * w.Item3) / (w.Item1 + w.Item2 + w.Item3) ) ) ) )
+				{
+					points++;
+					if ( point.Z / FmdlCoordinates.Scale > ( world.Ground.HeightAt( point.Y / FmdlCoordinates.Scale, point.X / FmdlCoordinates.Scale ) ?? 0 ) ) over++;
+				}
+			return points == 0 ? 0 : (float)over / points;
+		}
+		var wetness = pools.ConvertAll( Wet );
+		Expect( pools.Count > 0 && wetness.Count( w => w > 0.05f ) * 10 >= pools.Count * 9, $"{pools.Count} pieces of water of {pools.Select( p => p.Model ).Distinct().Count()} kinds, over the ground by {wetness.Average():p0} of them, {wetness.Count( w => w <= 0.05f )} hardly at all: {string.Join( ", ", pools.Zip( wetness ).Where( p => p.Second <= 0.05f ).GroupBy( p => Path.GetFileNameWithoutExtension( p.First.Model ) ).Select( g => $"{g.Key} {g.Count()}" ) )}" );
+
 		// The fine ground against the coarse, over the whole world
 		timer.Restart();
 		float worst = 0;
@@ -96,6 +131,14 @@ static class OpenWorldProbe
 			var up = group.Select( m => m.Position.Z / FmdlCoordinates.Scale - ( world.Ground.HeightAt( m.Position.Y / FmdlCoordinates.Scale, m.Position.X / FmdlCoordinates.Scale ) ?? 0 ) ).OrderBy( d => d ).ToList();
 			Console.WriteLine( $"     over the ground: {group.Count()} {group.Key}: {up[up.Count / 20]:f1} {up[up.Count / 4]:f1} {up[up.Count / 2]:f1} {up[up.Count * 3 / 4]:f1} {up[up.Count * 19 / 20]:f1}" );
 		}
+
+		// Its people
+		var steps = world.Soldiers.SelectMany( s => s.Route ).Distinct().Select( n => n.Position ).ToList();
+		var over = steps.Select( p => p.Z / FmdlCoordinates.Scale - ( world.Ground.HeightAt( p.Y / FmdlCoordinates.Scale, p.X / FmdlCoordinates.Scale ) ?? 0 ) ).OrderBy( h => h ).ToList();
+		Expect( world.Soldiers.Count > 100 && world.Camps.All( c => c.Outfit != null ) && over[over.Count / 20] > -1 && over[over.Count / 2] < 1.5f, $"{world.Soldiers.Count} soldiers at {world.Camps.Count} places, {world.Left} left out, {steps.Count} points on their routes, over the ground by {over[over.Count / 20]:f1} {over[over.Count / 2]:f1} {over[over.Count * 19 / 20]:f1} m; {world.Soldiers.Count( s => s.Route.Count > 1 )} walk" );
+		foreach ( var camp in world.Camps ) Console.WriteLine( $"     {camp.Name} ({camp.Outfit}): {camp.Soldiers.Count}, over {( camp.Max.X - camp.Min.X ) / FmdlCoordinates.Scale:f0} x {( camp.Max.Y - camp.Min.Y ) / FmdlCoordinates.Scale:f0} m" );
+		var parked = world.Parked.Select( v => v.Position.Z / FmdlCoordinates.Scale - ( world.Ground.HeightAt( v.Position.Y / FmdlCoordinates.Scale, v.Position.X / FmdlCoordinates.Scale ) ?? 0 ) ).ToList();
+		Expect( parked.Count > 0 && parked.All( h => h > -1 && h < 3 ), $"{parked.Count} vehicles parked, {parked.Min():f1} to {parked.Max():f1} m over the ground" );
 
 		// What is built of it: the ground's pieces, grass apart from the rest, the pictures from above
 		timer.Restart();
@@ -130,6 +173,7 @@ static class OpenWorldProbe
 			var road = roads.Concat( read.Values ).SelectMany( p => p.Roads ).Where( r => r.Width > 3 ).SelectMany( r => r.Points ).Select( p => (P: p, D: MathF.Sqrt( (p.X - cx) * (p.X - cx) + (p.Z - cz) * (p.Z - cz) )) ).Where( p => p.D > 100 ).OrderBy( p => p.D ).FirstOrDefault();
 			Console.WriteLine( $"     {b.Name}: middle {cx:f0}, {cz:f0}, {things.Count} things; road {road.P.X:f0}, {road.P.Z:f0} at {road.D:f0} m, facing {MathF.Atan2( cx - road.P.X, cz - road.P.Z ) * 180 / MathF.PI:f0}" );
 		}
+		MapSoundProbe.Check( map, files, packages, strings, Expect, new Vector3( map.Start.X, ( world.Ground.HeightAt( map.Start.X, map.Start.Z ) ?? 0 ) + 1.7f, map.Start.Z ) );
 		return failures;
 	}
 }

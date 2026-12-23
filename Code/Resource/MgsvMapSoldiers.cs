@@ -58,18 +58,20 @@ public sealed class MgsvMapSoldiers : Component
 		Paths = paths;
 		Night = night;
 		Rainy = rainy;
-		static Vector3 At( System.Numerics.Vector3 v ) => new( v.X, v.Y, v.Z );
 		Posts = Json.Serialize( soldiers.Select( s => new Post
 		{
-			Position = At( s.Position ), Yaw = s.Yaw, Gun = GunOf( s.Weapon ), Start = s.Start,
-			Route = ( s.Route ?? new List<MapRouteNode>() ).Select( n => new SoldierRoutePoint
-			{
-				Position = At( n.Position ), Run = n.Run,
-				Stops = n.Stops.Select( t => new SoldierRouteStop { Seconds = t.Seconds, Forever = t.Forever, Yaw = t.Yaw, Searchlight = t.Searchlight,
-					Sweep = t.Sweep?.Select( s => new SoldierSweepPoint { Position = At( s.Position ), Seconds = s.Seconds } ).ToList() } ).ToList(),
-			} ).ToList(),
+			Position = At( s.Position ), Yaw = s.Yaw, Gun = GunOf( s.Weapon ), Start = s.Start, Route = RouteOf( s ),
 		} ).ToList() );
 	}
+
+	static Vector3 At( System.Numerics.Vector3 v ) => new( v.X, v.Y, v.Z );
+
+	internal static List<SoldierRoutePoint> RouteOf( MapSoldier soldier ) => ( soldier.Route ?? new List<MapRouteNode>() ).Select( n => new SoldierRoutePoint
+	{
+		Position = At( n.Position ), Run = n.Run,
+		Stops = n.Stops.Select( t => new SoldierRouteStop { Seconds = t.Seconds, Forever = t.Forever, Yaw = t.Yaw, Searchlight = t.Searchlight,
+			Sweep = t.Sweep?.Select( s => new SoldierSweepPoint { Position = At( s.Position ), Seconds = s.Seconds } ).ToList() } ).ToList(),
+	} ).ToList();
 
 	/// <summary>The Phantom Pain's gun of the same family, as Ground Zeroes' soldiers borrow theirs.</summary>
 	static string GunOf( string weapon ) => SoldierArms.EquipOf( weapon switch
@@ -186,9 +188,15 @@ public sealed class MgsvMapSoldiers : Component
 			Log.Warning( $"MGSV map: no soldier {Body} in {Mount}; the map stays without soldiers" );
 			return false;
 		}
-		var place = Ground( post.Position ) ?? Ground( post.Route.ElementAtOrDefault( post.Start )?.Position ?? post.Position ) ?? post.Position;
+		return Spawn( Scene, prefab, index, post.Position, post.Yaw, post.Gun, post.Start, post.Route );
+	}
+
+	/// <summary>A soldier at his post. False when it can't be done, for him or any other.</summary>
+	internal static bool Spawn( Scene scene, PrefabFile prefab, int index, Vector3 position, float yaw, string gun, int start, List<SoldierRoutePoint> route )
+	{
+		var place = Ground( scene, position ) ?? Ground( scene, route.ElementAtOrDefault( start )?.Position ?? position ) ?? position;
 		GameObject go;
-		try { go = GameObject.Clone( prefab, new global::Transform( place, Rotation.FromYaw( post.Yaw ) ), null, true, null ); }
+		try { go = GameObject.Clone( prefab, new global::Transform( place, Rotation.FromYaw( yaw ) ), null, true, null ); }
 		catch ( Exception e )
 		{
 			Log.Warning( $"MGSV map: a soldier didn't spawn: {e.Message}" );
@@ -202,10 +210,10 @@ public sealed class MgsvMapSoldiers : Component
 		}
 		go.Flags |= GameObjectFlags.NotSaved;
 		soldier.Duty = SoldierDuty.Sentry;
-		if ( string.Equals( ( SoldierArms.Override ?? "" ).Trim(), "auto", StringComparison.OrdinalIgnoreCase ) ) soldier.Gun = post.Gun;
+		if ( gun is not null && string.Equals( ( SoldierArms.Override ?? "" ).Trim(), "auto", StringComparison.OrdinalIgnoreCase ) ) soldier.Gun = gun;
 		soldier.MapPost = index;
-		soldier.RouteIndex = post.Start;
-		soldier.Route = post.Route;
+		soldier.RouteIndex = start;
+		soldier.Route = route;
 		go.NetworkSpawn();
 		return true;
 	}
@@ -220,9 +228,9 @@ public sealed class MgsvMapSoldiers : Component
 	}
 
 	/// <summary>The floor under a point, which the game has up to a foot or so above it.</summary>
-	Vector3? Ground( Vector3 point )
+	static Vector3? Ground( Scene scene, Vector3 point )
 	{
-		var hit = Scene.Trace.Ray( point + Vector3.Up * 24f, point + Vector3.Down * 60f ).WithTag( "world" ).WithoutTags( "noclip" ).Run();
+		var hit = scene.Trace.Ray( point + Vector3.Up * 24f, point + Vector3.Down * 60f ).WithTag( "world" ).WithoutTags( "noclip" ).Run();
 		return hit.Hit && !hit.StartedSolid ? hit.HitPosition : null;
 	}
 

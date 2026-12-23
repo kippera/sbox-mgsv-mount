@@ -165,11 +165,12 @@ public sealed class MgsvMapAmbience : Component
 		float outside = area?.ObjectInOut ?? map.GroundInOut[first] * (1 - share) + map.GroundInOut[second] * share;
 		inOut = inOut.Approach( outside, step * MapAmbience.Outdoors / Fade );
 		// The night's wind is a storm's; how the game has it change isn't known
-		wind = Math.Clamp( (Rainy ? 10 : 5) + 6 * (Sandbox.Utility.Noise.Perlin( RealTime.Now * 12, 7 ) - 0.5f) * 2, 0, 100 );
+		wind = Math.Clamp( (Rainy ? 10 : map.Breeze) + 6 * (Sandbox.Utility.Noise.Perlin( RealTime.Now * 12, 7 ) - 0.5f) * 2, 0, 100 );
 		values.Set( MapAmbience.Rain, Rainy ? 100 : 0 );
 		values.Set( MapAmbience.Wind, wind );
 		values.Set( MapAmbience.WindDirection, 55 );
 		values.Set( MapAmbience.Height, place.Y );
+		values.Set( MapAmbience.Clock, map.Quarter );
 
 		// Which are wanted: two kinds of ground share one loudness, a room's own sound comes on top
 		foreach ( var emitter in ground.Values ) emitter.Wanted = 0;

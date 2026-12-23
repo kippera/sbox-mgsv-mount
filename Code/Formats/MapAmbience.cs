@@ -48,7 +48,7 @@ namespace FoxEngine.Formats
 	/// inside to 25 in the open), that the sounds themselves follow, growing quieter and duller. Then there are placed sounds.
 	/// <para>
 	/// An .adm: "ADML", s16 metres a cell, s16 cells across and down, s16 x, z of the first, s16 0, then a u16 a cell in rows
-	/// along x: 3 bits a kind, 3 bits another, 4 bits how much of the other (of 15).
+	/// along x: 3 bits a kind, 3 bits another, 4 bits how much of the other (of 15). An open world has one for each square.
 	/// </para>
 	/// </summary>
 	public sealed class MapAmbience
@@ -56,7 +56,16 @@ namespace FoxEngine.Formats
 		/// <summary>The game parameters the sounds follow.</summary>
 		public const string InOut = "in_out", Rain = "rain_volume", Height = "height", Wind = "wind_volume", WindDirection = "wind_direction", Loudness = "ambient_volume";
 
+		/// <summary>
+		/// By its hash, as its name isn't known: birds at 1, insects from 2.5 on, crickets at 4 and at 0. So quarters of a day from
+		/// midnight on, it seems.
+		/// </summary>
+		public const uint Clock = 0xb4be8609;
+
 		public const float Outdoors = 25;
+
+		/// <summary>How hard it blows by itself (0-100), and what quarter of the day it is. Both are guesses: neither is in the level's files.</summary>
+		public float Breeze = 5, Quarter;
 
 		public string Situation;
 
@@ -69,18 +78,32 @@ namespace FoxEngine.Formats
 		public readonly List<MapSoundSource> Sources = new List<MapSoundSource>();
 		public readonly List<string> Problems = new List<string>();
 
-		ushort[] cells;
-		int cell = 1, across, down;
-		float left, top;
+		sealed class Grid
+		{
+			public ushort[] Cells;
+			public int Cell, Across, Down;
+			public float Left, Top;
+		}
 
-		public int Cells => cells?.Length ?? 0;
+		Grid grid;
+
+		/// <summary>An open world's, by square, row by row.</summary>
+		Grid[] squares;
+
+		public int Cells { get; private set; }
 
 		/// <summary>The ground's two kinds at a place, and how much of the second.</summary>
 		public (int First, int Second, float Share) GroundAt( Vector3 place )
 		{
-			if ( cells == null ) return (0, 0, 0);
-			int x = Math.Clamp( (int)MathF.Round( (place.X - left) / cell ), 0, across - 1 ), z = Math.Clamp( (int)MathF.Round( (place.Z - top) / cell ), 0, down - 1 );
-			int value = cells[z * across + x];
+			var on = grid;
+			if ( squares != null )
+			{
+				int column = (int)MathF.Floor( (place.X - OpenWorld.Edge) / OpenWorld.Cell ), row = (int)MathF.Floor( (place.Z - OpenWorld.Edge) / OpenWorld.Cell );
+				on = column < 0 || row < 0 || column >= OpenWorld.Side || row >= OpenWorld.Side ? null : squares[row * OpenWorld.Side + column];
+			}
+			if ( on == null ) return (0, 0, 0);
+			int x = Math.Clamp( (int)MathF.Round( (place.X - on.Left) / on.Cell ), 0, on.Across - 1 ), z = Math.Clamp( (int)MathF.Round( (place.Z - on.Top) / on.Cell ), 0, on.Down - 1 );
+			int value = on.Cells[z * on.Across + x];
 			return (value & 7, value >> 3 & 7, (value >> 6 & 15) / 15f);
 		}
 
@@ -106,8 +129,9 @@ namespace FoxEngine.Formats
 		/// <summary>Reads a level's; null when it lists no sounds.</summary>
 		public static MapAmbience Read( MapEntry map, PackageIndex packages, FoxDataNames names )
 		{
-			if ( map.SoundSets.Length == 0 ) return null;
+			if ( map.SoundSets.Length == 0 && !map.Open ) return null;
 			var result = new MapAmbience();
+			if ( map.Open ) result.AddWorld( map, packages, names );
 			foreach ( var (package, path) in map.SoundSets )
 			{
 				if ( !packages.TryGet( package, path, out var file ) )
@@ -121,29 +145,48 @@ namespace FoxEngine.Formats
 			if ( map.Base is { } ours ) foreach ( var (_, set) in MotherBase.Read( ours.Layout, ours.Cluster, packages, names, result.Problems ) ) result.Add( set );
 			if ( map.SoundGrid != null )
 			{
-				if ( packages.TryGet( map.SoundGrid, out var grid ) ) result.ReadGrid( packages.Read( grid ) );
+				if ( packages.TryGet( map.SoundGrid, out var grid ) ) result.grid = result.ReadGrid( packages.Read( grid ) );
 				else result.Problems.Add( $"{map.SoundGrid} not found" );
 			}
 			result.Areas.Sort( ( a, b ) => b.Priority.CompareTo( a.Priority ) );
 			return result;
 		}
 
-		void ReadGrid( byte[] data )
+		/// <summary>The sounds of all of an open world, and the grid of each square.</summary>
+		void AddWorld( MapEntry map, PackageIndex packages, FoxDataNames names )
+		{
+			// The bare land's wind is silent below 20, and its insects by noon
+			(Breeze, Quarter) = (24, 2.5f);
+			foreach ( var file in OpenWorld.FilesOf( map.Location, packages, "fox2", "_sound_se.fox2" ) )
+			{
+				try { Add( FoxDataSet.Read( packages.ReadMemory( file ).Span, names ) ); }
+				catch ( InvalidDataException e ) { Problems.Add( $"{file.Path}: {e.Message}" ); }
+			}
+			squares = new Grid[OpenWorld.Side * OpenWorld.Side];
+			for ( int row = 0; row < OpenWorld.Side; row++ )
+				for ( int column = 0; column < OpenWorld.Side; column++ )
+					if ( packages.TryGet( $"/Assets/tpp/sound/ambient/{map.Location}/{map.Location}_{column + OpenWorld.First}_{row + OpenWorld.First}.adm", out var file ) )
+						squares[row * OpenWorld.Side + column] = ReadGrid( packages.Read( file ) );
+		}
+
+		Grid ReadGrid( byte[] data )
 		{
 			if ( data.Length < 16 || BitConverter.ToUInt32( data, 0 ) != 0x4C4D4441 )
 			{
 				Problems.Add( "the sound grid isn't one" );
-				return;
+				return null;
 			}
 			short At( int i ) => BitConverter.ToInt16( data, 4 + i * 2 );
-			(cell, across, down, left, top) = (At( 0 ), At( 1 ), At( 2 ), At( 3 ), At( 4 ));
+			int cell = At( 0 ), across = At( 1 ), down = At( 2 );
 			if ( cell <= 0 || across <= 0 || down <= 0 || data.Length != 16 + across * down * 2 )
 			{
 				Problems.Add( $"the sound grid is {data.Length} bytes for {across} by {down}" );
-				return;
+				return null;
 			}
-			cells = new ushort[across * down];
+			var cells = new ushort[across * down];
 			Buffer.BlockCopy( data, 16, cells, 0, cells.Length * 2 );
+			Cells += cells.Length;
+			return new Grid { Cells = cells, Cell = cell, Across = across, Down = down, Left = At( 3 ), Top = At( 4 ) };
 		}
 
 		static string Named( string text ) => string.IsNullOrEmpty( text ) ? null : text;

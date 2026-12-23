@@ -74,6 +74,18 @@ public sealed class MgsvMapStream : Component
 	internal IEnumerable<MgsvMapFixture> Fixtures => pieces.Values.Where( p => p.Ready && p.Part == Part.Things ).SelectMany( p => p.World.Fixtures );
 	internal IEnumerable<MgsvMapDoor> Doors => pieces.Values.Where( p => p.Ready && p.Part == Part.Things ).SelectMany( p => p.World.Doors );
 
+	/// <summary>The guns of the blocks that are there, each with its fixture's number.</summary>
+	internal IEnumerable<(MapVehicle Gun, int Fixture)> Guns => pieces.Values.Where( p => p.Ready && p.Part == Part.Things ).SelectMany( p => p.World.Vehicles ).Where( v => v.Fixture >= 0 );
+
+	/// <summary>The world's lists; null until they are read.</summary>
+	internal OpenWorld World => world;
+
+	/// <summary>The soldiers the level's game has, by id.</summary>
+	internal List<(string Id, string Prefab)> SoldierPrefabs => mount.SoldierPrefabs;
+
+	/// <summary>How near a player must be for what is there to be made, metres.</summary>
+	internal static float Near => Math.Clamp( Sight, 150, 1000 );
+
 	internal static MgsvMapStream Of( Scene scene ) => scene.GetAllComponents<MgsvMapStream>().FirstOrDefault();
 
 	/// <summary>The ground and all things round a point are there, as far as <paramref name="metres"/>.</summary>
@@ -120,7 +132,7 @@ public sealed class MgsvMapStream : Component
 			{
 				var names = new FoxDataNames();
 				names.AddKnownPaths( mount.Files, mount.Packages );
-				return OpenWorld.Read( map, mount.Packages, names );
+				return OpenWorld.Read( map, mount.Packages, names, mount.Files );
 			} );
 			if ( !this.IsValid() ) return;
 			looks = new();
@@ -307,6 +319,7 @@ public sealed class MgsvMapStream : Component
 		while ( building < Hands && Next( views ) is { } next ) _ = Build( next );
 		if ( !nextSweep ) return;
 		nextSweep = 1;
+		Hold();
 		foreach ( var (key, piece) in pieces.ToArray() )
 		{
 			// One still being built is let finish first
@@ -318,6 +331,26 @@ public sealed class MgsvMapStream : Component
 			if ( piece.Part == Part.Things ) Version++;
 		}
 		world.Ground.Forget( ( column, row ) => views.Any( v => { var (x, z) = Fox( v.At ); return OpenWorld.Distance( column, row, 1, x, z ) < Sight + 600; } ) );
+	}
+
+	readonly HashSet<Rigidbody> held = new();
+
+	/// <summary>What was left where the land has gone stays put until it is back, instead of falling out of the world.</summary>
+	void Hold()
+	{
+		held.RemoveWhere( b => !b.IsValid() );
+		foreach ( var body in Scene.GetAllComponents<Rigidbody>().ToArray() )
+		{
+			if ( body.IsProxy || !body.MotionEnabled && !held.Contains( body ) || body.GameObject.Root.GetComponent<PlayerController>().IsValid() ) continue;
+			var (x, z) = Fox( body.WorldPosition );
+			int column = (int)MathF.Floor( ( x - OpenWorld.Edge ) / OpenWorld.Cell ) / OpenWorld.Unit, row = (int)MathF.Floor( ( z - OpenWorld.Edge ) / OpenWorld.Cell ) / OpenWorld.Unit;
+			if ( x < OpenWorld.Edge || z < OpenWorld.Edge || column >= OpenWorld.Units || row >= OpenWorld.Units ) continue;
+			bool there = Has( Part.Ground, row * OpenWorld.Units + column );
+			if ( there == body.MotionEnabled ) continue;
+			body.MotionEnabled = there;
+			if ( there ) held.Remove( body );
+			else held.Add( body );
+		}
 	}
 
 	/// <summary>Nobody falls through land that isn't there yet, however they came: the ground under them is made at once.</summary>

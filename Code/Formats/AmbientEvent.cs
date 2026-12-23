@@ -15,11 +15,14 @@ namespace FoxEngine.Formats
 			values[0x91086b61] = 1; // Slows and lowers below 1: the speed of time
 			values[0xd0b253d4] = 1; // The wind over the whole level, on or off
 			values[0x19ec4c4a] = 1; // The rain over the whole level, on or off
+			values[MapAmbience.Clock] = 0;
 			Set( MapAmbience.Loudness, 1 );
 			Set( MapAmbience.InOut, MapAmbience.Outdoors );
 		}
 
 		public void Set( string name, float value ) => values[WwiseBank.Fnv1Lower( name )] = value;
+
+		public void Set( uint parameter, float value ) => values[parameter] = value;
 
 		public float this[uint parameter] => values.TryGetValue( parameter, out float value ) ? value : 0;
 

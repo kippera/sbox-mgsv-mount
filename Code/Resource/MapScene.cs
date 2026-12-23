@@ -95,6 +95,14 @@ internal sealed class MapScene( MapEntry map ) : SceneLoader<FoxMount>
 		stream.Mount = Host.Ident;
 		stream.Map = map.Id;
 		stream.Start = AddStart( root, start );
+		if ( open.Soldiers.Count + open.Parked.Count > 0 )
+		{
+			var garrison = environment.GameObject.AddComponent<MgsvMapGarrison>();
+			garrison.Body = map.Location == "afgh" ? "svs0" : "pfs0";
+			garrison.Night = map.Lighting.Night;
+		}
+		environment.GameObject.AddComponent<MgsvMapAmbience>();
+		environment.GameObject.AddComponent<MgsvMapEffects>();
 	}
 
 	MgsvMapEnvironment AddEnvironment( GameObject root )

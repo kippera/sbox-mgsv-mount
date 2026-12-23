@@ -69,6 +69,9 @@ namespace FoxEngine.Formats
 		/// <summary>The routes of its soldiers (.frt), and the list of those in use when the mission starts.</summary>
 		public string Routes, RouteSet;
 
+		/// <summary>For an open world: the mission of being free there ("f30010"), which has its people.</summary>
+		public string Mission;
+
 		/// <summary>The folder of the ground's textures: "name/sourceimages/name_bsm.ftex" for each material.</summary>
 		public string GroundFolder;
 
@@ -231,16 +234,16 @@ namespace FoxEngine.Formats
 			Platforms( "command_night", "Command, Night", 0, 9f, -42.5f, -12, night: true ),
 			Platforms( "quarantine", "Quarantine Platform", 7, -162.6f, -2105f, -12 ), QuarantineFacility(),
 			Platforms( "animals", "Animal Conservation Platform", 0, 9f, -42.5f, -12, layout: MotherBase.Animals ),
-			Land( "afghanistan", "Afghanistan", "afgh", 616, 1123, -72 ), Land( "africa", "Africa", "mafr", 869, -82, 148 ),
+			Land( "afghanistan", "Afghanistan", "afgh", "f30010", 616, 1123, -72 ), Land( "africa", "Africa", "mafr", "f30020", 869, -82, 148 ),
 		};
 
 		/// <summary>An open world on a clear day. One starts at x, z, on whatever ground is there.</summary>
-		static MapEntry Land( string id, string title, string code, float x, float z, float yaw )
+		static MapEntry Land( string id, string title, string code, string mission, float x, float z, float yaw )
 		{
 			string common = $"/Assets/tpp/pack/location/{code}/pack_common/{code}_common.fpkd";
 			return new MapEntry
 			{
-				Id = id, Title = title, Location = code, Open = true, Packages = new[] { common }, Start = new System.Numerics.Vector3( x, float.NaN, z ), StartYaw = yaw,
+				Id = id, Title = title, Location = code, Mission = mission, Open = true, Packages = new[] { common }, Start = new System.Numerics.Vector3( x, float.NaN, z ), StartYaw = yaw,
 				Lighting = new MapLighting
 				{
 					SunPitch = 48, SunYaw = 125, Sun = new System.Numerics.Vector3( 3.2f, 2.9f, 2.4f ), Ambient = new System.Numerics.Vector3( 0.46f, 0.52f, 0.62f ),
@@ -414,6 +417,7 @@ namespace FoxEngine.Formats
 
 		static void Finish( MapPlacements placements, MapEntry map )
 		{
+			placements.AddWater();
 			placements.Models.RemoveAll( m => Array.Exists( map.Replaced, r => m.Model.StartsWith( r, StringComparison.OrdinalIgnoreCase ) ) );
 			if ( map.Filmed ) foreach ( var model in placements.Models ) model.Lit = true;
 			// Some are switched off in the data, and a few too small to matter

@@ -47,7 +47,7 @@ namespace FoxEngine.Formats
 	}
 
 	/// <summary>
-	/// Where soldiers walk (.frt, Ground Zeroes' version 2): routes by the StrCode32 of their name, each a string of points
+	/// Where soldiers walk (.frt, Ground Zeroes' version 2 and The Phantom Pain's 3): routes by the StrCode32 of their name, each a string of points
 	/// with what to do on the way to the next ("edge") and on reaching it ("node").
 	/// <para>
 	/// "ROUT", u16 version, u16 routes; at 0x10 the origin; at 0x20 where the ids, routes, points, event tables and events
@@ -55,7 +55,7 @@ namespace FoxEngine.Formats
 	/// many. A point is x, y, z in 22, 20 and 22 bits, in 1/1024 m from the origin. Its table entry says how many events it
 	/// has and which is first. An event is 48 bytes: its kind (StrCode32), whether it is a node's, what it aims at, whether it
 	/// goes on for ever, its length in 60ths of a second and the way he faces; at 16, for one that aims along a route, that
-	/// route's id.
+	/// route's id. Version 3 has no origin, so everything after the counts is 24 bytes earlier, and its points are three floats.
 	/// </para>
 	/// </summary>
 	public static class RouteFile
@@ -80,9 +80,11 @@ namespace FoxEngine.Formats
 		{
 			if ( data.Length < Head || !data.Slice( 0, 4 ).SequenceEqual( new[] { (byte)'R', (byte)'O', (byte)'U', (byte)'T' } ) ) throw new InvalidDataException( "Not a route file" );
 			int version = U16( data, 4 ), count = U16( data, 6 );
-			if ( version != 2 ) throw new InvalidDataException( $"Route file version {version}" );
-			var origin = new Vector3( F32( data, 0x10 ), F32( data, 0x14 ), F32( data, 0x18 ) );
-			long ids = U32( data, 0x20 ), routes = U32( data, 0x24 );
+			if ( version != 2 && version != 3 ) throw new InvalidDataException( $"Route file version {version}" );
+			bool plain = version == 3;
+			int pointSize = plain ? 12 : 8;
+			var origin = plain ? default : new Vector3( F32( data, 0x10 ), F32( data, 0x14 ), F32( data, 0x18 ) );
+			long ids = U32( data, plain ? 8 : 0x20 ), routes = U32( data, plain ? 12 : 0x24 );
 			if ( ids + count * 4L > data.Length || routes + count * (long)RouteSize > data.Length ) throw new InvalidDataException( $"{count} routes don't fit the file" );
 
 			var result = new Dictionary<uint, List<MapRouteNode>>();
@@ -92,12 +94,13 @@ namespace FoxEngine.Formats
 				long at = routes + r * RouteSize;
 				long points = at + U32( data, (int)at ), table = at + U32( data, (int)at + 4 ), events = at + U32( data, (int)at + 8 );
 				int nodes = U16( data, (int)at + 12 ), eventCount = U16( data, (int)at + 14 );
-				if ( points + nodes * 8L > data.Length || table + nodes * 4L > data.Length || events + eventCount * (long)EventSize > data.Length ) throw new InvalidDataException( $"Route {r} doesn't fit the file" );
+				if ( points + nodes * (long)pointSize > data.Length || table + nodes * 4L > data.Length || events + eventCount * (long)EventSize > data.Length ) throw new InvalidDataException( $"Route {r} doesn't fit the file" );
 				var route = new List<MapRouteNode>();
 				for ( int n = 0; n < nodes; n++ )
 				{
-					long bits = BinaryPrimitives.ReadInt64LittleEndian( data.Slice( (int)points + n * 8 ) );
-					var place = origin + new Vector3( (bits << 42) >> 42, (bits << 22) >> 44, bits >> 42 ) / 1024;
+					int from = (int)points + n * pointSize;
+					long bits = plain ? 0 : BinaryPrimitives.ReadInt64LittleEndian( data.Slice( from ) );
+					var place = plain ? new Vector3( F32( data, from ), F32( data, from + 4 ), F32( data, from + 8 ) ) : origin + new Vector3( (bits << 42) >> 42, (bits << 22) >> 44, bits >> 42 ) / 1024;
 					var node = new MapRouteNode { Position = FmdlCoordinates.Position( place ) };
 					int here = U16( data, (int)table + n * 4 ), first = U16( data, (int)table + n * 4 + 2 );
 					if ( first + here > eventCount ) throw new InvalidDataException( $"Route {r}, point {n}: no such events" );

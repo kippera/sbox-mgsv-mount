@@ -28,6 +28,9 @@ namespace FoxEngine.Formats
 		/// <summary>For what grows, and stones strewn about: how it moves and how far off it is drawn; else null.</summary>
 		public MapSway Sway;
 
+		/// <summary>Water (a TppPrimRiverModel's): metres of depth over which its edge comes in; 0 for anything else.</summary>
+		public float Water;
+
 		/// <summary>The class it was placed by ("StaticModel", "StaticModelArray", ...).</summary>
 		public string Class;
 
@@ -178,6 +181,29 @@ namespace FoxEngine.Formats
 			this.night = night;
 		}
 
+		readonly Dictionary<string, FoxDataEntity> unseen = new Dictionary<string, FoxDataEntity>();
+		readonly List<(string Model, float Blend)> waters = new List<(string, float)>();
+
+		/// <summary>Once all is added: puts the water where its models are, which may be listed in another file.</summary>
+		public void AddWater()
+		{
+			foreach ( var (key, blend) in waters )
+			{
+				if ( named.TryGetValue( key, out var seen ) )
+				{
+					seen.Water = blend;
+					continue;
+				}
+				if ( !unseen.TryGetValue( key, out var entity ) ) continue;
+				var water = new MapPlacement { Model = entity.GetString( "modelFile" ), Water = blend };
+				if ( !Locate( water, World( entity ), entity ) ) continue;
+				Models.Add( water );
+				Hidden--;
+			}
+			waters.Clear();
+			unseen.Clear();
+		}
+
 		/// <summary>Adds everything one .fox2 places.</summary>
 		/// <param name="withLights">False when the lights are listed in a file of their own.</param>
 		public void Add( string path, FoxDataSet set, bool withLights = true )
@@ -194,7 +220,14 @@ namespace FoxEngine.Formats
 				switch ( entity.ClassName )
 				{
 					case "StaticModel":
+						if ( IsHidden( entity ) ) unseen.TryAdd( $"{path}|{entity.Name}", entity );
 						if ( IsVisible( entity ) && Place( entity.GetString( "modelFile" ), entity.GetString( "geomFile" ), World( entity ), entity, distant ) is { } single ) named.TryAdd( $"{path}|{entity.Name}", single );
+						break;
+
+					case "TppPrimRiverModel":
+						// Draws models of its own, which are hidden for that
+						if ( !entity.GetValue( "visibility", true ) || entity.Get( "staticModels" ) is not { } pools ) break;
+						foreach ( var pool in pools.Values ) if ( LinkKey( pool, path, set ) is { } water ) waters.Add( (water, MathF.Max( entity.GetValue( "depthBlendLength", 0.2f ), 0.02f )) );
 						break;
 
 					case "StaticModelArray":

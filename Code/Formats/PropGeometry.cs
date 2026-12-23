@@ -76,6 +76,9 @@ namespace FoxEngine.Formats
 		/// <see cref="SelfColor"/> (rgb colour, w intensity). Survive's kaiju, Wanderer crystals and boss glows; TPP's lamps.
 		/// </summary>
 		public bool Emissive;
+
+		/// <summary>Water (a level's puddles and swamps): metres of depth over which its edge comes in; 0 for anything else.</summary>
+		public float Water;
 		public Vector4 SelfColor = Vector4.One;
 
 		/// <summary>The textures, or null when the material has none in that role.</summary>
@@ -97,7 +100,7 @@ namespace FoxEngine.Formats
 			Material = Material, Shader = Shader, Technique = Technique, Blend = Blend, TwoSided = TwoSided, Unlit = Unlit, Emissive = Emissive, SelfColor = SelfColor,
 			Color = Color, Normal = Normal, Specular = Specular, Layer = Layer, LayerMask = LayerMask, Overrides = Overrides,
 			LayerMode = LayerMode, LayerUv = LayerUv, MaskOnSecondUv = MaskOnSecondUv, LayerOnSecondUv = LayerOnSecondUv,
-			Eye = Eye, Iris = Iris, Lens = Lens,
+			Eye = Eye, Iris = Iris, Lens = Lens, Water = Water,
 		};
 
 		/// <summary>

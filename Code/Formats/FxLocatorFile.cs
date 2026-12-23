@@ -17,13 +17,14 @@ namespace FoxEngine.Formats
 
 	/// <summary>
 	/// The effects a level of The Phantom Pain places (.vfxlb, named by an FxLocatorArrayData). Each entry leaves out the
-	/// scale or the turn it hasn't got. Groups follow the entries; scripts switch those.
+	/// scale or the turn it hasn't got. Groups follow the entries; scripts switch those with a name, the others only give their
+	/// members settings (which aren't read).
 	/// </summary>
 	public static class FxLocatorFile
 	{
-		const uint NoScale = 0x100, NoTurn = 0x200;
+		const uint NoScale = 0x100, NoTurn = 0x200, Named = 0x10;
 
-		/// <param name="grouped">Gets the numbers of the entries that belong to a group.</param>
+		/// <param name="grouped">Gets the numbers of the entries that belong to a group with a name.</param>
 		public static List<FxPlace> Read( ReadOnlySpan<byte> data, HashSet<int> grouped = null )
 		{
 			if ( data.Length < 10 || data[0] != 'V' || data[1] != 'F' || data[2] != 'X' || data[3] != 'L' || data[4] != 'B' ) throw new InvalidDataException( "not a list of effects" );
@@ -51,7 +52,10 @@ namespace FoxEngine.Formats
 			for ( int i = 0; grouped != null && i < groups; i++ )
 			{
 				// 28 bytes, the name's hash, then how many and which
-				int at = checked( start + (int)U32( data, 10 + (count + i) * 4 ) ) + 32, members = U16( data, at );
+				int at = checked( start + (int)U32( data, 10 + (count + i) * 4 ) );
+				if ( (U32( data, at + 8 ) & Named) == 0 ) continue;
+				at += 32;
+				int members = U16( data, at );
 				for ( int m = 0; m < members; m++ ) grouped.Add( U16( data, at + 2 + m * 2 ) );
 			}
 			return result;

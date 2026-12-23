@@ -15,13 +15,13 @@ static class MapSoundProbe
 
 	static SoundLibrary library;
 
-	public static void Check( MapEntry map, FileIndex index, PackageIndex packages, FoxDataNames names, Action<bool, string> expect )
+	public static void Check( MapEntry map, FileIndex index, PackageIndex packages, FoxDataNames names, Action<bool, string> expect, Vector3? start = null )
 	{
-		CheckSounds( map, index, packages, names, expect );
+		CheckSounds( map, index, packages, names, expect, start ?? map.Start );
 		CheckEffects( map, index, packages, names, expect );
 	}
 
-	static void CheckSounds( MapEntry map, FileIndex index, PackageIndex packages, FoxDataNames names, Action<bool, string> expect )
+	static void CheckSounds( MapEntry map, FileIndex index, PackageIndex packages, FoxDataNames names, Action<bool, string> expect, Vector3 start )
 	{
 		var ambience = MapAmbience.Read( map, packages, names );
 		if ( ambience == null ) return;
@@ -30,6 +30,16 @@ static class MapSoundProbe
 		var events = ambience.Events().ToDictionary( e => e, e => AmbientEvent.Read( library, nodes, e ) );
 		expect( ambience.Problems.Count == 0 && (ambience.Cells > 0 || map.SoundGrid == null) && ambience.Areas.Count > 0 && (ambience.Sources.Count > 0 && ambience.Situation != null || map.SoundGrid == null),
 			$"sounds: {ambience.Situation}, {ambience.Ground.Count( g => g != null )} kinds of ground on {ambience.Cells} cells, {ambience.Areas.Count} areas, {ambience.Sources.Count} sources at {ambience.Sources.Sum( s => s.Shapes.Count )} places; {string.Join( "; ", ambience.Problems )}" );
+		if ( Env( "MAP_TREE" ) is { } tree && events.TryGetValue( tree, out var shown ) && shown != null )
+		{
+			void Show( WwiseNode node, uint id, int depth )
+			{
+				library.TryGetObject( id, out _, out var obj );
+				Console.WriteLine( $"     {new string( ' ', depth * 2 )}{id} type {obj.Type} {(node == null ? "not read" : $"wem {node.Wem} volume {node.Volume} continuous {node.Continuous} rounds {node.Rounds} endless {node.Endless} curves {string.Join( " ", node.Curves.Select( c => $"{c.Parameter:x}>{c.Target}[{string.Join( ";", c.Points.Select( p => $"{p.X:0.#}:{p.Y:0.##}" ) )}]" ) )}")}" );
+				if ( node != null && depth < 6 ) foreach ( var child in node.Children ) Show( nodes.Get( child ), child, depth + 1 );
+			}
+			foreach ( var part in shown.Parts ) { foreach ( var above in part.Chain.Skip( 1 ) ) Console.WriteLine( $"     in {above.Id} volume {above.Volume}" ); Show( part.Target, part.Target.Id, 0 ); }
+		}
 		var none = events.Where( e => e.Value == null ).Select( e => e.Key ).ToList();
 		using var stream = File.OpenRead( Path.Combine( Program.GameDir( "gz" ), VoiceLines.Executable( true ) ) );
 		var books = new WwiseCodebooks( WwiseCodebooks.Find( stream, out _ ) );
@@ -40,6 +50,8 @@ static class MapSoundProbe
 		var lengths = new Dictionary<uint, float>();
 		float Length( uint wem ) => lengths.TryGetValue( wem, out float seconds ) ? seconds : 1;
 		var random = new Random( 1 );
+		// Nothing but what Wwise makes itself
+		bool Made( WwiseNode node ) => node == null || (node.Type == WwiseBank.SoundType ? node.Wem == 0 : node.Children.All( c => Made( nodes.Get( c ) ) ));
 		foreach ( var (name, ev) in events )
 			foreach ( var part in ev?.Parts ?? new List<AmbientPart>() )
 			{
@@ -49,7 +61,7 @@ static class MapSoundProbe
 				for ( int i = 0; i < 60; i++ )
 				{
 					var shots = part.Choose( nodes, random, Length, out _ );
-					if ( shots.Count == 0 && part.Target.Type != WwiseBank.SoundType && i == 59 && !played ) { bad.Add( $"{name}: {part.Target.Id} plays nothing" ); break; }
+					if ( shots.Count == 0 && part.Target.Type != WwiseBank.SoundType && i == 59 && !played ) { if ( Made( part.Target ) ) { made++; break; } bad.Add( $"{name}: {part.Target.Id} plays nothing" ); break; }
 					played |= shots.Count > 0;
 					foreach ( var shot in shots )
 					{
@@ -74,8 +86,9 @@ static class MapSoundProbe
 		// What one hears: by the first checkpoint's cliffs, in the open middle, inside the boiler room
 		var values = new AmbientValues();
 		values.Set( MapAmbience.Rain, map.Lighting.Night ? 100 : 0 );
-		values.Set( MapAmbience.Wind, map.Lighting.Night ? 10 : 5 );
-		var places = new List<Vector3> { map.Start };
+		values.Set( MapAmbience.Wind, map.Lighting.Night ? 10 : ambience.Breeze );
+		values.Set( MapAmbience.Clock, ambience.Quarter );
+		var places = new List<Vector3> { start };
 		if ( map.Location == "gntn" ) places.AddRange( new[] { new Vector3( -60, 30, 100 ), new Vector3( -136.5f, 24, -18 ) } );
 		if ( Env( "MAP_HEAR" ) is { } more ) places.AddRange( more.Split( ';' ).Select( p => p.Split( ',' ).Select( float.Parse ).ToArray() ).Select( p => new Vector3( p[0], p[1], p[2] ) ) );
 		foreach ( var place in places )

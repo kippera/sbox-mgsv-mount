@@ -66,7 +66,7 @@ internal sealed class MaterialScope
 /// </summary>
 internal sealed class PropMaterials( FoxMount mount )
 {
-	const string Shader = "shaders/fox.shader";
+	const string Shader = "shaders/fox.shader", WaterShader = "shaders/fox_water.shader";
 
 	readonly Dictionary<string, Material> materials = new();
 	readonly System.Runtime.CompilerServices.ConditionalWeakTable<RainOnMap, Dictionary<string, Material>> ofRain = new();
@@ -123,7 +123,7 @@ internal sealed class PropMaterials( FoxMount mount )
 		var uv = surface.LayerUv;
 		var layerKey = layered ? $"{layer.Key}|{layerMask?.Key}|{(int)surface.LayerMode}|{uv.X}|{uv.Y}|{uv.Z}|{uv.W}|{surface.LayerOnSecondUv}|{surface.MaskOnSecondUv}" : "";
 
-		var key = $"{color?.Key}|{normal?.Key}|{specular?.Key}|{(int)surface.Blend}|{surface.TwoSided}|{surface.Unlit}|{surface.Emissive}|{surface.SelfColor}|{layerKey}|{surface.Eye}|{iris?.Key}|{lens?.Key}|{sway}";
+		var key = $"{color?.Key}|{normal?.Key}|{specular?.Key}|{(int)surface.Blend}|{surface.TwoSided}|{surface.Unlit}|{surface.Emissive}|{surface.SelfColor}|{layerKey}|{surface.Eye}|{iris?.Key}|{lens?.Key}|{sway}|{surface.Water}";
 		// A level's own stay with the level: its loader holds what draws with them
 		return new Found { Color = color, Normal = normal, Specular = specular, Layer = layer, LayerMask = layerMask, Iris = iris, Lens = lens, Layered = layered, Key = key };
 	}
@@ -145,7 +145,13 @@ internal sealed class PropMaterials( FoxMount mount )
 				if ( materials.TryGetValue( key, out var cached ) ) return cached;
 			}
 
-		var material = Material.Create( $"foxengine/{mount.Ident}/material{System.Threading.Interlocked.Increment( ref made )}", Shader );
+		var material = Material.Create( $"foxengine/{mount.Ident}/material{System.Threading.Interlocked.Increment( ref made )}", surface.Water > 0 ? WaterShader : Shader );
+		if ( surface.Water > 0 )
+		{
+			material.Set( "g_flShore", surface.Water * FmdlCoordinates.Scale );
+			material.Set( "g_flMurk", 1.2f * FmdlCoordinates.Scale );
+			material.Set( "g_bHasAlpha", surface.Shader == "tpp_3dfw_PrimRiverModel" );
+		}
 		material.SetFeature( "F_ALPHA_TEST", surface.Blend == PropBlend.AlphaTest ? 1 : 0 );
 		material.SetFeature( "F_TRANSLUCENT", surface.Blend == PropBlend.Translucent ? 1 : 0 );
 		material.SetFeature( "F_ADDITIVE", surface.Blend == PropBlend.Additive ? 1 : 0 );

@@ -39,7 +39,7 @@ public sealed class MgsvMapVehicles : Component
 	{
 		Places = Json.Serialize( vehicles.Select( v => new Place
 		{
-			Prefab = v.Fixture >= 0 ? EmplacementPrefab.PathOf( v.Vehicle.Id ) : $"entities/vehicles/{v.Vehicle.Id}",
+			Prefab = PrefabOf( v.Vehicle, v.Fixture ),
 			Position = new Vector3( v.Vehicle.Position.X, v.Vehicle.Position.Y, v.Vehicle.Position.Z ),
 			Rotation = new Rotation( v.Vehicle.Rotation.X, v.Vehicle.Rotation.Y, v.Vehicle.Rotation.Z, v.Vehicle.Rotation.W ),
 			Fixture = v.Fixture,
@@ -92,43 +92,49 @@ public sealed class MgsvMapVehicles : Component
 		Log.Info( $"MGSV map: {Out().Count()} of {places.Count} vehicles and guns out" );
 	}
 
-	void Send( MgsvMapState state, int index )
+	void Send( MgsvMapState state, int index ) => Spawn( Scene, state, index, places[index].Prefab, places[index].Position, places[index].Rotation, places[index].Fixture );
+
+	/// <summary>The prefab of a vehicle or gun of a level's.</summary>
+	internal static string PrefabOf( MapVehicle vehicle, int fixture ) => fixture >= 0 ? EmplacementPrefab.PathOf( vehicle.Id ) : $"entities/vehicles/{vehicle.Id}";
+
+	/// <summary>A vehicle on the ground, or a gun where its fixture stands (not below 0); null when it can't be made.</summary>
+	internal static MgsvVehicle Spawn( Scene scene, MgsvMapState state, int index, string prefabPath, Vector3 position, Rotation rotation, int fixture )
 	{
-		var place = places[index];
 		GameObject go;
 		// Loaded first: cloning by path only finds a prefab somebody has spawned before
-		try { go = PrefabFile.Load( $"mount://{MgsvEffects.Mount.Ident}/{place.Prefab}.prefab" ) is { } prefab ? GameObject.Clone( prefab, place.Fixture >= 0 ? new global::Transform( place.Position, place.Rotation ) : Ground( place ), null, true, null ) : null; }
+		try { go = PrefabFile.Load( $"mount://{MgsvEffects.Mount.Ident}/{prefabPath}.prefab" ) is { } prefab ? GameObject.Clone( prefab, fixture >= 0 ? new global::Transform( position, rotation ) : Ground( scene, position, rotation ), null, true, null ) : null; }
 		catch ( Exception e )
 		{
-			Log.Warning( $"MGSV map: {place.Prefab} didn't spawn: {e.Message}" );
-			return;
+			Log.Warning( $"MGSV map: {prefabPath} didn't spawn: {e.Message}" );
+			return null;
 		}
 		if ( go?.GetComponent<MgsvVehicle>() is not { } vehicle )
 		{
-			Log.Warning( $"MGSV map: {place.Prefab} made no vehicle" );
+			Log.Warning( $"MGSV map: {prefabPath} made no vehicle" );
 			go?.Destroy();
-			return;
+			return null;
 		}
 		go.Flags |= GameObjectFlags.NotSaved;
 		vehicle.MapPlace = index;
-		if ( place.Fixture >= 0 )
+		if ( fixture >= 0 )
 		{
 			// Bolted down
 			if ( go.GetComponent<Rigidbody>() is { } body ) body.MotionEnabled = false;
-			if ( !state.Replaced.Contains( place.Fixture ) ) state.Replaced.Add( place.Fixture );
+			if ( !state.Replaced.Contains( fixture ) ) state.Replaced.Add( fixture );
 		}
 		// Nobody's own: it stays when the host leaves
 		go.Network.SetOrphanedMode( NetworkOrphaned.ClearOwner );
 		go.NetworkSpawn( null );
+		return vehicle;
 	}
 
 	/// <summary>On the ground, leaning as it does, a little above so that it settles on its wheels.</summary>
-	global::Transform Ground( Place place )
+	static global::Transform Ground( Scene scene, Vector3 position, Rotation rotation )
 	{
-		var hit = Scene.Trace.Ray( place.Position + Vector3.Up * 40f, place.Position + Vector3.Down * 100f ).WithTag( "world" ).WithoutTags( "noclip" ).Run();
-		if ( !hit.Hit || hit.StartedSolid ) return new( place.Position + Vector3.Up * 8f, place.Rotation );
+		var hit = scene.Trace.Ray( position + Vector3.Up * 40f, position + Vector3.Down * 100f ).WithTag( "world" ).WithoutTags( "noclip" ).Run();
+		if ( !hit.Hit || hit.StartedSolid ) return new( position + Vector3.Up * 8f, rotation );
 		var up = hit.Normal.z > 0.85f ? hit.Normal : Vector3.Up;
-		var ahead = place.Rotation.Forward;
+		var ahead = rotation.Forward;
 		return new( hit.HitPosition + up * 4f, Rotation.LookAt( ( ahead - up * ahead.Dot( up ) ).Normal, up ) );
 	}
 

@@ -200,6 +200,7 @@ internal sealed partial class MapWorld
 		if ( AddCollider( parent, "Walls", walls, "playerclip", "nonav" ) is { } barrier ) barrier.GameObject.AddComponent<MgsvMapWalls>().Solid = barrier;
 		await AddDecals( MapScene.Child( parent, "Decals" ), () => LandUnder( world, placements ), placements );
 		await AddFixtures( MapScene.Child( parent, "Fixtures" ), placements );
+		Vehicles = placements.Vehicles.Select( v => (v, v.Fixture is null ? -1 : FirstFixture + placements.Fixtures.IndexOf( v.Fixture )) ).ToList();
 		Problems.AddRange( placements.Problems );
 		End();
 	}

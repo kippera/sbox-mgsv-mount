@@ -53,12 +53,12 @@ namespace FoxEngine.Formats
 		public readonly List<string> Problems = new List<string>();
 
 		/// <summary>Haze hundreds of metres across for a far camera: here it would be a flat sheet in one's face.</summary>
-		static bool TooLarge( string name ) => name.StartsWith( "fx_tpp_flrsct", StringComparison.Ordinal );
+		static bool TooLarge( string name ) => name.StartsWith( "fx_tpp_flrsct", StringComparison.Ordinal ) || name.StartsWith( "fx_tpp_cld", StringComparison.Ordinal );
 
 		/// <summary>Reads a level's; null when it lists none.</summary>
 		public static MapEffects Read( MapEntry map, PackageIndex packages, FoxDataNames names )
 		{
-			if ( map.EffectSets.Length == 0 && map.Base == null ) return null;
+			if ( map.EffectSets.Length == 0 && map.Base == null && !map.Open ) return null;
 			var result = new MapEffects();
 			var sets = new List<FoxDataSet>();
 			foreach ( var (package, path) in map.EffectSets )
@@ -72,21 +72,28 @@ namespace FoxEngine.Formats
 				catch ( InvalidDataException e ) { result.Problems.Add( $"{path}: {e.Message}" ); }
 			}
 			if ( map.Base is { } ours ) foreach ( var (_, set) in MotherBase.Read( ours.Layout, ours.Cluster, packages, names, result.Problems ) ) sets.Add( set );
-			foreach ( var set in sets )
+			if ( map.Open )
+				foreach ( var file in OpenWorld.FilesOf( map.Location, packages, "fox2", "_effect.fox2" ) )
+				{
+					try { sets.Add( FoxDataSet.Read( packages.ReadMemory( file ).Span, names ) ); }
+					catch ( InvalidDataException e ) { result.Problems.Add( $"{file.Path}: {e.Message}" ); }
+				}
+			// An open world's has the rain it may get, but not now
+			foreach ( var set in map.Open ? new List<FoxDataSet>() : sets )
 				if ( set.FirstOfClass( "TppWeatherRainData" ) is { } rain )
 				{
 					result.Rain = VfxCatalog.NameOf( rain.GetString( "vfxFileFallRain" ) );
 					result.Spray = VfxCatalog.NameOf( rain.GetString( "vfxFileCameraFog" ) );
 					result.Splash = VfxCatalog.NameOf( set.FirstOfClass( "TppFloorRainSplashData" )?.GetString( "vfxFile" ) );
 				}
-			foreach ( var set in sets )
+			foreach ( var set in map.Open ? new List<FoxDataSet>() : sets )
 				if ( set.FirstOfClass( "TppWaterDropsOnCameraLens" ) is { } lens && lens.GetString( "diffulseTexture" ) is { } drops )
 					result.Lens = new MapLensDrops
 					{
 						Texture = drops, SizeFrom = lens.GetValue( "sizeMin", 0.2f ), SizeTo = lens.GetValue( "sizeMax", 0.35f ), LifeFrom = lens.GetValue( "lifeMin", 0.6f ), LifeTo = lens.GetValue( "lifeMax", 0.8f ),
 						Wait = MathF.Max( lens.GetValue( "waitMax", 0.02f ), 0.01f ), Appear = lens.GetValue( "angleAppear", -30f ), All = lens.GetValue( "angleMax", 60f ),
 					};
-			foreach ( var set in sets )
+			foreach ( var set in map.Open ? new List<FoxDataSet>() : sets )
 				if ( set.FirstOfClass( "TppWeatherThunder" ) is { } thunder && thunder.GetValue( "enable", true ) )
 					result.Thunder = new MapThunder
 					{
@@ -105,7 +112,7 @@ namespace FoxEngine.Formats
 
 		Dictionary<ulong, string> byHash;
 
-		/// <summary>The Phantom Pain's effects, which lie in a list. What belongs to a group waits for a script to start it.</summary>
+		/// <summary>The Phantom Pain's effects, which lie in a list. What belongs to a named group waits for a script to start it.</summary>
 		void AddList( string list, PackageIndex packages, bool night )
 		{
 			if ( !packages.TryGet( list, out var file ) )

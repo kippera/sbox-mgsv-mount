@@ -263,6 +263,20 @@ Worked out on the Cyprus hospital (`/Assets/tpp/level/location/cypr`, packages i
   package's `ObjectBrush0000`. 2.0 million of grass and bushes in Afghanistan, 2.1 in Africa, at most 6,400 on a square; trees and rocks beside them, some on cliffs.
 - **Numbers:** Afghanistan 1,024 pairs of squares, 15 bases, 4 quarters with nothing to see; 75,000 things, 5,300 fixtures, 151 doors, 2,000 decals, 1,460 roads.
   Africa 10 bases, 5 quarters; 59,800 things, 4,200 fixtures. All lists of all blocks read in 2 s on eight threads.
+- **Soldiers:** the free missions `f30010` (Afghanistan) and `f30020` (Africa). `<mission>_enemy.lua` has `soldierDefine` (place to names); `<loc>_routeSets.lua` in
+  `<loc>_script.fpkd` the routes by place (`priority`, `sneak_day` groups). Scripts in these packages are stored obfuscated (`FpkFile.ReadScript`). `.frt` version 3
+  has no origin: all after the counts sits 24 bytes earlier, points are three floats. `quest_cp` and the crews of patrols (`_lrrp`) are left out.
+- **Which soldiers:** `subTypeOfCpTable` in the loose `/Assets/tpp/script/lib/TppEnemy.lua`: SOVIET_A, SOVIET_B, PF_A, PF_B, PF_C to places. **[?]** That the letter is
+  the one ending the models' names.
+- **Vehicles:** `veh_lv_*` and `veh_trc_*` locators in `<mission>_item.fox2`.
+- **Sound:** every square has an `.adm` of its own (17 x 17, 8 m) in `/Assets/tpp/sound/ambient/<loc>/`; sources and areas are in the blocks' `*_sound_se.fox2`.
+  Wwise parameters: 0x8cf37f5c ambient_volume, 0x3379a74d wind_direction, 0xb4be8609 a clock without a known name (birds at 1, insects from 2.5, crickets at 0 and 4).
+  Afghanistan's wind is silent below a strength of about 20.
+- **Effect lists** (`.vfxlb`): group flag 0x10 is a named group (hash, then members at +32), which scripts switch; others have members at +28 and those play. Entry
+  flag 0x20 adds 4 bytes, 0x40 28 bytes after the position (unread).
+- **Water:** `TppPrimRiverModel` links StaticModels (`staticModels`) that are hidden (`flags` 4) because it draws them itself, fading them in over `depthBlendLength`
+  metres (0.08 to 0.8). Most have ordinary opaque materials, some `tpp_3dfw_PrimRiverModel` with an alpha. Other puddle models are placed as ordinary things.
+  **[?]** Flow and ripples: not found.
 
 ## The s&box side
 
