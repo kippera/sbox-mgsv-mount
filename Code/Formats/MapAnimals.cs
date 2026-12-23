@@ -33,7 +33,9 @@ namespace FoxEngine.Formats
 		/// The animals of a DataSet: a GameObject says what a kind of them looks like (partsFile), a GameObjectLocator with the
 		/// same typeName and groupId where some of them live, how many and how far they roam.
 		/// </summary>
-		public static IEnumerable<MapAnimals> Read( FoxDataSet set )
+		/// <param name="set">The data set.</param>
+		/// <param name="looks">What each kind looks like, for a set that doesn't say (<see cref="SurviveAnimals"/>).</param>
+		public static IEnumerable<MapAnimals> Read( FoxDataSet set, IReadOnlyDictionary<string, string> looks = null )
 		{
 			var models = new Dictionary<(string, uint), string>();
 			foreach ( var kind in set.OfClass( "GameObject" ) )
@@ -41,7 +43,7 @@ namespace FoxEngine.Formats
 					models[(type, kind.GetValue( "groupId", 0u ))] = System.IO.Path.GetFileNameWithoutExtension( parts ).ToLowerInvariant();
 			foreach ( var locator in set.OfClass( "GameObjectLocator" ) )
 			{
-				if ( !(locator.GetString( "typeName" ) is { } type) || !models.TryGetValue( (type, locator.GetValue( "groupId", 0u )), out var model ) ) continue;
+				if ( !(locator.GetString( "typeName" ) is { } type) || !models.TryGetValue( (type, locator.GetValue( "groupId", 0u )), out var model ) && ( looks == null || !looks.TryGetValue( type, out model ) ) ) continue;
 				var at = MapPlacements.World( locator ).Translation;
 				// Africa's birds are all at zero, for a script to move that says nothing of where
 				if ( MathF.Abs( at.X ) < 0.01f && MathF.Abs( at.Z ) < 0.01f && at.Y < 14 ) continue;

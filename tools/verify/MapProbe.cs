@@ -1064,16 +1064,16 @@ static class MapProbe
 	static HashSet<string> animals;
 
 	/// <summary>That the catalogue has each kind of animal, and that it knows how to act.</summary>
-	internal static void CheckAnimals( List<MapAnimals> herds, FileIndex index, PackageIndex packages, Action<bool, string> expect )
+	internal static void CheckAnimals( List<MapAnimals> herds, FileIndex index, PackageIndex packages, Action<bool, string> expect, FoxGame game = FoxGame.Tpp )
 	{
 		if ( herds.Count == 0 ) return;
 		if ( animals == null )
 		{
 			var variations = new FormVariationLibrary( index, packages );
 			variations.EnsureLoaded();
-			var content = FoxContent.FromName( "tpp" );
+			var content = FoxContent.FromName( game == FoxGame.Survive ? "survive" : "tpp" );
 			var dressing = new TableDressing( index, packages, variations, new TextureLibrary( index, packages ), SoldierTables.Read( index, new List<string>(), content ), content );
-			animals = CharacterCatalog.Build( index, packages, null, dressing, content ).Recipes.Where( r => r.Group == "Animals" && AnimalProfiles.Find( MotionCatalog.SetFor( r, FoxGame.Tpp )?.Name ) != null ).Select( r => r.Id.Substring( r.Id.LastIndexOf( '/' ) + 1 ) ).ToHashSet();
+			animals = CharacterCatalog.Build( index, packages, null, dressing, content ).Recipes.Where( r => r.Group == "Animals" && AnimalProfiles.Find( MotionCatalog.SetFor( r, game )?.Name ) != null ).Select( r => r.Id.Substring( r.Id.LastIndexOf( '/' ) + 1 ) ).ToHashSet();
 		}
 		var missing = herds.Select( h => h.Model ).Distinct().Where( m => !animals.Contains( m ) ).ToList();
 		expect( missing.Count == 0, $"{herds.Sum( h => h.Count )} animals of {herds.Select( h => h.Model ).Distinct().Count()} models; not in the catalogue: {( missing.Count == 0 ? "none" : string.Join( ", ", missing ) )}" );

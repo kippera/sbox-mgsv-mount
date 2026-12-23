@@ -233,7 +233,7 @@ public sealed class MgsvMapCreatures : Component
 	}
 
 	/// <summary>Its prefab: of a wanderer's many outfits always the same one in the same place, which the game leaves to chance.</summary>
-	PrefabFile Body( string body, string name )
+	internal PrefabFile Body( string body, string name )
 	{
 		if ( !bodies.TryGetValue( body, out var choices ) )
 		{

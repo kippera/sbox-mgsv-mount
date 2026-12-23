@@ -45,6 +45,9 @@ namespace FoxEngine.Formats
 		public readonly List<MapRail> Rails = new List<MapRail>();
 		public readonly List<(int Rail, float Along)> RailStarts = new List<(int, float)>();
 
+		/// <summary>Where wormholes open on Metal Gear Survive's.</summary>
+		public readonly List<MapWormhole> Wormholes = new List<MapWormhole>();
+
 		/// <summary>Soldiers without a route left for them, and those that travel by truck, who are left out.</summary>
 		public int Left { get; private set; }
 

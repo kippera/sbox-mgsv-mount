@@ -1007,7 +1007,13 @@ the power switch, the vehicles, the guns, the searchlights, the background sound
   at most `mgsv_map_creatures_most` (30) at once, the nearest first; one killed stays away until everyone has left. `mgsv_map_creatures`: 1 those, 2 also Gluttony, the Aerial and, in Afghanistan,
   the Lord of Dust, 0 none. It walks the game's own five rails across the land (`RailFile`), setting out from one of the places the game does, there or not
   while nobody is within 600 m, standing only for its attacks, its body laid along the way it came; where a rail ends it takes one that begins there, by chance.
-  `mgsv_map_lord` (host) brings it to where its rails pass nearest to one. Both settings are saved. Left out: chests, wormholes, quests, waves and animals. Checked offline only. See `docs/SURVIVE_MAPS_RESEARCH.md`.
+  `mgsv_map_lord` (host) brings it to where its rails pass nearest to one. Both settings are saved. The **animals** (`SurviveAnimals`,
+  `MgsvMapAnimals`) are the game's 72 in Afghanistan (sheep, goats, wolves, ravens, vultures, storks, rats, rabbits, hedgehogs) and 35 in Africa (zebras, goats, donkeys, okapi, jackals,
+  wild dogs, birds, hedgehogs), out within 150 m; the co-op corners have none, and storks all have one plumage. `mgsv_map_animals` switches them. **Wormholes** (`MapWormholes`, `MgsvMapWormholes`) open in the air, 6 to 23 m up, where the
+  game has them (99 places in Afghanistan, 59 in Africa, 15 on each co-op corner), as a player comes within their radius (45 m, a few 25): four times in five, on the co-op corners always. Each drops
+  three pieces of scrap (co-op five) to within 5 m, ordinary props that are gone again once you are 180 m off. `mgsv_map_wormholes`: 1 those, 2 also the 30 places where wanderers come out,
+  which the game has only while you bring someone home, 0 none (saved). `mgsv_map_wormhole` (host) opens one before you, `mgsv_map_wormhole 2` one with wanderers. Guesses: what each piece of scrap looks like (the game's list is
+  encrypted), which of the game's effects the hole is, how fast things come out, and that a place opens again after ten minutes. The scrap can't be collected. Left out: chests, quests and waves. Checked offline only. See `docs/SURVIVE_MAPS_RESEARCH.md`.
 - **People and water of the open worlds** (`OpenWorld.Soldiers`, `MgsvMapGarrison`): the soldiers of the free missions, 251 at 38 places in Afghanistan and 243
   at 32 in Africa, on their day routes and in the uniforms of the side that holds the place (which letter of uniform is whose, and who carries what, is guessed).
   They and the parked jeeps and trucks (19 and 21) come when a player is near and go again behind them; the dead stay away until everyone has left, a vehicle is
@@ -1160,7 +1166,8 @@ game pairs with each of them:
   from where it starts, so its idle is one still pose: the last frame of its arrival (#0), crouched and settled, baked
   as a held frame (`MotionClipRef.HeldFrame`, `MotionLibrary.Hold`); S3c adds its roar (#2) as an attack.
 - **Animals**: The Phantom Pain's dog, bear, goat and zebra sets, whose archives Survive ships at the same paths; its
-  rats and birds get sets too but stay unanimated, as in The Phantom Pain (their archives aren't mapped to bones).
+  rats and birds get sets too. Without The Phantom Pain installed they act as its animals do (see "Animals"), silently: Survive's
+  banks don't have their sounds. Checked offline only.
 - The community clip dictionary names the player, wanderer, soldier and some kaiju clips; the creature, machine and crew
   clips are unnamed, so the catalogue names them by their stored hash ("0x…") and they were picked by loop flag, root
   travel and how much they move, then checked by posing them offline.

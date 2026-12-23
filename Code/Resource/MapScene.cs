@@ -103,8 +103,16 @@ internal sealed class MapScene( MapEntry map ) : SceneLoader<FoxMount>
 			(dust.Clear, dust.Thick) = (map.Lighting.FogDistance, map.Lighting.DustDistance);
 		}
 		if ( open.Creatures.Count > 0 ) environment.GameObject.AddComponent<MgsvMapCreatures>().Mount = Host.Ident;
-		if ( open.Animals.Count > 0 ) environment.GameObject.AddComponent<MgsvMapAnimals>().Mount = Host.Ident;
-		if ( open.Soldiers.Count + open.Parked.Count + open.Animals.Count > 0 )
+		if ( open.Wormholes.Count > 0 ) environment.GameObject.AddComponent<MgsvMapWormholes>().Mount = Host.Ident;
+		if ( open.Animals.Count > 0 )
+		{
+			var animals = environment.GameObject.AddComponent<MgsvMapAnimals>();
+			animals.Mount = Host.Ident;
+			// No further than the creatures' paths go
+			if ( map.Partial ) animals.Furthest = 150;
+		}
+		// Survive's have no garrison; the creatures see to the paths there
+		if ( !map.Partial && open.Soldiers.Count + open.Parked.Count + open.Animals.Count > 0 )
 		{
 			var garrison = environment.GameObject.AddComponent<MgsvMapGarrison>();
 			garrison.Body = map.Location == "afgh" ? "svs0" : "pfs0";

@@ -246,6 +246,25 @@ static class OpenWorldProbe
 			Expect( worn.All( w => w.Models.Count > 0 ), $"the creatures' models: {string.Join( ", ", worn.Select( w => $"{w.Body} {w.Models.Count} ({w.Models.FirstOrDefault()})" ) )}" );
 			Expect( world.Creatures.Count > 10 && nowhere == 0 && footed * 2 > above.Count, $"{world.Creatures.Count} creatures: {string.Join( ", ", sorts )}; {footed} on the ground, {above.Count( a => a >= 1.5f )} above it, {above.Count( a => a <= -1.5f )} below, {nowhere} where there is no fine ground; at most {crowd} within 150 m of one" );
 		}
+		if ( world.Animals.Count > 0 && map.Partial )
+		{
+			float Over( Vector3 p ) => p.Z / FmdlCoordinates.Scale - ( world.Ground.HeightAt( p.Y / FmdlCoordinates.Scale, p.X / FmdlCoordinates.Scale ) ?? float.NaN );
+			var herds = world.Animals;
+			foreach ( var herd in herds ) Console.WriteLine( $"     {herd.Name}: {herd.Count} {herd.Type} {herd.Model} at {herd.Position.Y / FmdlCoordinates.Scale:0}, {herd.Position.X / FmdlCoordinates.Scale:0}, {Over( herd.Position ):0.0} m over the ground, roaming {herd.Radius:0}{( herd.Flies ? $", up and down {herd.Height:0}, {herd.Seats.Count} seats" : "" )}" );
+			Expect( herds.Count > 10 && herds.All( h => h.Flies ? Over( h.Position ) > 0 : MathF.Abs( Over( h.Position ) ) < 4 ), $"{herds.Sum( h => h.Count )} animals in {herds.Count} herds: {string.Join( ", ", herds.GroupBy( h => h.Model ).Select( g => $"{g.Sum( h => h.Count )} {g.Key}" ) )}" );
+			MapProbe.CheckAnimals( herds, files, packages, Expect, FoxGame.Survive );
+		}
+		if ( map.Partial )
+		{
+			float Over( Vector3 p ) => p.Z / FmdlCoordinates.Scale - ( world.Ground.HeightAt( p.Y / FmdlCoordinates.Scale, p.X / FmdlCoordinates.Scale ) ?? float.NaN );
+			string Spread( IEnumerable<MapWormhole> of ) { var d = of.Select( h => Over( h.Position ) ).OrderBy( x => x ).ToList(); return d.Count == 0 ? "none" : $"{d[0]:0.0}, {d[d.Count / 4]:0.0}, {d[d.Count / 2]:0.0}, {d[d.Count * 3 / 4]:0.0}, {d[^1]:0.0} m over the ground"; }
+			var scrap = world.Wormholes.Where( h => h.Scrap.Count > 0 ).ToList();
+			var ambush = world.Wormholes.Where( h => h.Companies.Count > 0 ).ToList();
+			var missing = scrap.SelectMany( h => h.Scrap ).Distinct().Where( m => !packages.TryGet( m, out _ ) && !files.TryGet( m, out _ ) ).ToList();
+			Expect( scrap.Count >= 15 && scrap.All( h => h.Count > 0 && h.Radius > 0 && h.Chance > 0 ) && missing.Count == 0, $"{scrap.Count} wormholes with {string.Join( ", ", scrap.GroupBy( h => (h.Count, h.Chance) ).Select( g => $"{g.Key.Count} pieces, chance {g.Key.Chance}" ) )}, of {scrap.SelectMany( h => h.Scrap ).Distinct().Count()} models{( missing.Count > 0 ? ", not there: " + string.Join( ", ", missing ) : "" )}; {Spread( scrap )}" );
+			Expect( ( map.Location is "afgh" or "mafr" ) == ambush.Count > 0, $"{ambush.Count} wormholes with wanderers, {string.Join( ", ", ambush.Take( 4 ).Select( h => string.Join( "/", h.Companies.Select( c => string.Join( "+", c.Select( p => $"{p.Count} {p.Body}" ) ) ) ) ) )}; at most {( ambush.Count == 0 ? 0 : ambush.Max( h => h.Companies.Max( c => c.Sum( p => p.Count ) ) ) )} at once; {Spread( ambush )}" );
+			Expect( packages.WithExtension( "vfx" ).Any( f => f.Path?.EndsWith( "/fx_ssd_mchwhmlin06_m5.vfx", StringComparison.Ordinal ) == true ), "the effect of a wormhole is there" );
+		}
 		if ( world.Rails.Count > 0 )
 		{
 			var ground = new List<float>();

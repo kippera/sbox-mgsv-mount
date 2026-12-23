@@ -173,6 +173,11 @@ namespace FoxEngine.Formats
 			world.ReadPeople( files );
 			world.Creatures.AddRange( MapCreatures.Read( map, packages, names, world.Problems ) );
 			MapCreatures.ReadLord( map, packages, world.Rails, world.RailStarts, world.Problems );
+			if ( map.Partial )
+			{
+				world.Animals.AddRange( SurviveAnimals.Read( map, packages, names, world.Problems ) );
+				world.Wormholes.AddRange( MapWormholes.Read( map, packages, names, world.Problems ) );
+			}
 			return world;
 		}
 

@@ -6,7 +6,7 @@ namespace FoxEngine;
 
 /// <summary>
 /// The animals of an MGSV level, where the game has their herds, packs and flocks. The host has them come and go: in an open
-/// world only near a player, on the paths <see cref="MgsvMapGarrison"/> has made; elsewhere all of them as soon as there are
+/// world only near a player, on the paths <see cref="MgsvMapGarrison"/> (on Metal Gear Survive's <see cref="MgsvMapCreatures"/>) has made; elsewhere all of them as soon as there are
 /// paths. One killed stays away until everyone has left. mgsv_map_animals 0 keeps them away or removes them.
 /// </summary>
 [Title( "MGSV Map Animals" ), Category( "Metal Gear Solid V" ), Icon( "pets" )]
@@ -37,8 +37,11 @@ public sealed class MgsvMapAnimals : Component
 
 	const float Metre = FmdlCoordinates.Scale;
 
-	/// <summary>Metres: the furthest off they come out in an open world, and how much further they go again.</summary>
-	const float Furthest = 250, Beyond = 60;
+	/// <summary>Metres: the furthest off they come out in an open world.</summary>
+	[Property] public float Furthest { get; set; } = 250;
+
+	/// <summary>Metres: how much further they go again.</summary>
+	const float Beyond = 60;
 
 	List<Herd> herds;
 
@@ -98,7 +101,7 @@ public sealed class MgsvMapAnimals : Component
 		}
 	}
 
-	static float Reach => MathF.Min( MgsvMapStream.Near - 30, Furthest );
+	float Reach => MathF.Min( MgsvMapStream.Near - 30, Furthest );
 
 	bool Begin()
 	{
@@ -220,8 +223,10 @@ public sealed class MgsvMapAnimals : Component
 	{
 		if ( prefabs.TryGetValue( model, out var known ) ) return known;
 		string path = null;
-		if ( Sandbox.Mounting.Directory.Get( Mount ) is FoxMount mount )
-			lock ( mount.AnimalPrefabs ) path = mount.AnimalPrefabs.Where( p => p.Id.EndsWith( "/" + model, StringComparison.OrdinalIgnoreCase ) ).Select( p => p.Prefab ).FirstOrDefault();
+		// Where The Phantom Pain is installed too, its mount lists the animals Metal Gear Survive shares with it
+		foreach ( string ident in new[] { Mount, "mgsvtpp" } )
+			if ( path is null && Sandbox.Mounting.Directory.Get( ident ) is FoxMount mount )
+				lock ( mount.AnimalPrefabs ) path = mount.AnimalPrefabs.Where( p => p.Id.EndsWith( "/" + model, StringComparison.OrdinalIgnoreCase ) ).Select( p => p.Prefab ).FirstOrDefault();
 		var prefab = path is null ? null : PrefabFile.Load( path );
 		if ( prefab is null ) Log.Warning( $"MGSV map: no animal {model} in {Mount}" );
 		return prefabs[model] = prefab;

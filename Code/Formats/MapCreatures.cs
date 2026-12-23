@@ -38,6 +38,9 @@ namespace FoxEngine.Formats
 			["SsdInsect1"] = "isc3", ["SsdInsect2"] = "isc2", ["SsdInsect3"] = "isc0", ["SsdBoss1"] = "bss1", ["SsdBoss3"] = "bss0",
 		};
 
+		/// <summary>Whose model a kind wears, null for one that isn't known.</summary>
+		public static string BodyOf( string kind ) => Bodies.TryGetValue( kind, out var body ) ? body : null;
+
 		/// <summary>Whether a character of the catalogue (the last part of its id) is one of a kind's, in any outfit; the second body of the armoured is a gunner.</summary>
 		public static bool Wears( string id, string body ) => id.StartsWith( body + "_", StringComparison.OrdinalIgnoreCase ) && !id.StartsWith( "zmb7_main1", StringComparison.OrdinalIgnoreCase );
 

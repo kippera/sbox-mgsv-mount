@@ -36,13 +36,15 @@ public static class SurviveEffects
 	public const string MissileExplosion = "fx_ssd_expmsl01_s4";
 	public const string RexMissileExplosion = "fx_ssd_exprexmsl01_s2";
 	public const string RexLaser = "fx_ssd_mchrexplscan01_l1";
+	/// <summary>A wormhole of a map's opening. That it is this one of the digger's family is a guess, from the sound it posts ("sfx_m_mining_wormhole").</summary>
+	public const string Wormhole = "fx_ssd_mchwhmlin06_m5";
 	public const string SightLine = "fx_tpp_weplgtlinred01_s0";
 
 	/// <summary>Every effect above: the only names the broadcast plays.</summary>
 	static readonly HashSet<string> Known = new( StringComparer.Ordinal )
 	{
 		WandererHit, WandererDissolve, BomberExplosion, DustBreath, DustStamp, GluttonyBite, GluttonySweep, GatlingFlash,
-		MissileLaunch, MissileExplosion, RexMissileExplosion, RexLaser, SightLine,
+		MissileLaunch, MissileExplosion, RexMissileExplosion, RexLaser, SightLine, Wormhole,
 	};
 
 	/// <summary>
@@ -67,6 +69,9 @@ public static class SurviveEffects
 	/// <summary>The Survive mount, or null when it isn't mounted.</summary>
 	public static FoxMount Mount => Sandbox.Mounting.Directory.Get( "mgsurvive" ) as FoxMount;
 
+	/// <summary>The name <see cref="For"/> knows a map's wormholes by.</summary>
+	public const string WormholeSet = "ssd_wormhole";
+
 	/// <summary>The effects a creature of this motion set may play, loaded when it spawns so the first one isn't missed.</summary>
 	public static IEnumerable<string> For( string set )
 	{
@@ -80,6 +85,7 @@ public static class SurviveEffects
 			case "ssd_aerial": return new[] { WandererDissolve };
 			case "ssd_rex": return new[] { GatlingFlash, MissileLaunch, RexMissileExplosion, RexLaser };
 			case "ssd_shagohod": return new[] { GatlingFlash };
+			case WormholeSet: return new[] { Wormhole };
 			case "ssd_sirencamera": return new[] { SightLine, GatlingFlash };
 			default: return Array.Empty<string>();
 		}

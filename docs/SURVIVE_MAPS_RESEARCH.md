@@ -84,7 +84,7 @@ models for afar of `afgh_ruins` and of the airport as seen from the savannah nam
 
 ## People and creatures
 
-- No soldiers, vehicles or animals from The Phantom Pain's free missions: Survive's are in its own missions.
+- No soldiers, vehicles or animals of The Phantom Pain's free missions: Survive's are in its own missions.
 - **Who is about** is in the package of the mission of being free (`f30010` Afghanistan, `f30020` Africa): `block_mission/spot/...`,
   `large/...` and `dungeon/..._enemy.fox2`, a `GameObjectLocator` each with place, facing and `typeName`: SsdZombie, -Bom, -Dash, -Shell,
   -Armor, -Event, SsdInsect1 (Siren camera), 2 (spider), 3 (Mimic). 355 and 252, all where there is fine ground. **[C]**
@@ -94,8 +94,29 @@ models for afar of `afgh_ruins` and of the airport as seen from the savannah nam
   `f30010_enemy.lua`: 9 places to set out from, one drawn by chance when the story hasn't chosen. **[C]** Africa has none.
 - Which of the common wanderer's outfits one wears isn't said; the mount picks by name, always the same. The levels (`IsMissionLevel`) aren't used.
 - Co-op lands: 16 wanderers each from `c20710` and `c20610`; their waves come from `SpawnPoint_*` (`TppCombatLocatorData`), not used.
-- Also not used: quests (about 500 more locators, by quest), the wormhole tables (`<loc>_wormholeQuest.lua`: place, kind and count),
-  the base's waves, routes (`rt_zmb_...`) and the animals (SsdSheep, SsdWolf, SsdZebra, ...: some 20 herds in `anml_*`).
+- Also not used: quests (about 500 more locators, by quest), the base's waves and routes (`rt_zmb_...`).
+
+### Animals
+
+- `<loc>_animal.lua` (in `<loc>_script.fpkd`): `animalAreaSetting` lists areas (afgh 01, 04, 05, 06; mafr 01 to 04), each with its kinds and the
+  packages of its places (`anml_<loc>_NN_00.fpkd`); `animalInstancePackList` a package for each kind (`npc_gameobject_*.fpkd`). **[C]**
+- The places are `GameObjectLocator`s as in The Phantom Pain, but their sets have no `GameObject`: the model is in the kind's package
+  (`partsFile`; a "TppRat" is a rat, a rabbit or one of two hedgehogs, by area). The herds' packages name none, so those go by typeName. **[C]**
+- Afghanistan's first area has a second list for early in the story (one herd of three sheep more, and puddles): not used. Storks have three
+  plumages (`stk0_c00` to `c02`), of which only the default is worn. Co-op lands have no animals.
+
+### Wormholes
+
+- `<loc>_wormhole.lua`: `wormholePointTable`, 99 and 59 places, each with `radius` 45 (three 25), `probability` 0.8, `randomCount` 3, `randomOffset` 5 and
+  the scrap to draw from, a list for each of four areas. Co-op's are in `ssav_savannah_script_c01.lua` and `spfc_pfCamp_script_c01.lua`
+  (`wormholePointResourceTableList`): 15 each, `probability` 1, `randomCount` 5. **[C]**
+- A place is the n-th of the list (`.lba`) that the named data set gives for `gim_null_wormhole.parts`; 6 to 23 m over the ground. **[C]**
+- Read as: opens by that chance as one comes within the radius, drops so many pieces within so many metres **[L]**. `reset`, `halfSize` (always
+  false, 0) aren't used. When one opens again isn't said **[?]**.
+- `<loc>_wormholeQuest.lua`: 19 and 11 places 8 to 10 m up with kinds and counts of wanderers, by how far the story is (1 to 10 at once; the mount draws
+  one of those lists), used by quests only under `crewCarry`: while one carries a rescued crew member. **[C]**
+- No file that can be read says which model a `COL_*` name is (`.param` files are encrypted): `MapWormholes.Models` is picked by hand. **[?]**
+- The hole's effect is picked too: `fx_ssd_mchwhmlin06_m5`, one of the family of the digger's, for the sound it posts (`sfx_m_mining_wormhole`). **[?]**
 
 ## Sound
 

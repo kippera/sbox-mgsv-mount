@@ -62,6 +62,7 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 			var set = MotionCatalog.SetFor( recipe, Host.Game );
 			bool soldier = set?.Name.EndsWith( "_soldier", StringComparison.Ordinal ) == true;
 			var wanderer = WandererProfiles.Find( set?.Name );
+			var animal = AnimalProfiles.Find( set?.Name );
 			bool idle = standing is { IsError: false } && HasAnimation( standing, Idle );
 			if ( soldier && idle ) Soldier( go, title, standing, ragdoll );
 			// Huge ones first, animated or not: a standing box on a moving body is capped at a person's size. One that moves by
@@ -69,11 +70,11 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 			else if ( standing is { IsError: false } && ragdoll is { IsError: false } && ( standing.Bounds.Size.z > HugeHeight || idle && MachineProfiles.Find( set?.Name ) is not null ) )
 				Statue( go, standing, ragdoll, idle, recipe.Id, set?.Name, Host.Game == FoxGame.Survive ? SurviveVitals.Find( recipe ) : null );
 			else if ( wanderer is not null && idle && ( wanderer.Kind == WandererKind.Sentinel || HasAnimation( standing, MotionRoles.Walk ) ) ) Wanderer( go, title, standing, ragdoll, wanderer );
-			else if ( Host.Game != FoxGame.Survive && AnimalProfiles.Find( set?.Name ) is { } animal && idle ) Animal( go, title, standing, ragdoll, animal );
+			else if ( animal is not null && idle ) Animal( go, title, standing, ragdoll, animal );
 			else if ( idle ) Standing( go, standing, ragdoll );
 			else if ( ragdoll is { IsError: false } ) Ragdoll( go, ragdoll );
 			else Log.Warning( $"{Host.LogName}: character {recipe.Id}: its ragdoll model didn't load; the NPC entry spawns nothing" );
-			if ( Host.Game == FoxGame.Survive && idle && !soldier ) Sounds( go, set?.Name );
+			if ( Host.Game == FoxGame.Survive && idle && !soldier && animal is null ) Sounds( go, set?.Name );
 		}
 
 		return builder.Create();
