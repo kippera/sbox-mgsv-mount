@@ -84,7 +84,18 @@ public sealed class SurviveChain : Component
 		trail.Clear();
 		var start = head.WorldPosition;
 		var way = head.WorldRotation.Forward.WithZ( 0 ).Normal;
-		for ( float s = Length; s > 0f; s -= Step ) trail.Add( start - way * s );
+		// On a rail it came along that
+		var mover = GetComponent<SurviveMover>();
+		var rail = mover.IsValid() ? mover.Rail : null;
+		for ( float s = Length; s > 0f; s -= Step )
+		{
+			if ( rail is null ) trail.Add( start - way * s );
+			else
+			{
+				var at = rail.At( mover.RailAlong - s ).Place;
+				trail.Add( new Vector3( at.X, at.Y, at.Z ) );
+			}
+		}
 		trail.Add( start );
 	}
 

@@ -246,6 +246,24 @@ static class OpenWorldProbe
 			Expect( worn.All( w => w.Models.Count > 0 ), $"the creatures' models: {string.Join( ", ", worn.Select( w => $"{w.Body} {w.Models.Count} ({w.Models.FirstOrDefault()})" ) )}" );
 			Expect( world.Creatures.Count > 10 && nowhere == 0 && footed * 2 > above.Count, $"{world.Creatures.Count} creatures: {string.Join( ", ", sorts )}; {footed} on the ground, {above.Count( a => a >= 1.5f )} above it, {above.Count( a => a <= -1.5f )} below, {nowhere} where there is no fine ground; at most {crowd} within 150 m of one" );
 		}
+		if ( world.Rails.Count > 0 )
+		{
+			var ground = new List<float>();
+			float curve = 0, slip = 0;
+			foreach ( var rail in world.Rails )
+				for ( float s = 0; s < rail.Length; s += 10 * FmdlCoordinates.Scale )
+				{
+					var (at, way) = rail.At( s );
+					if ( world.Ground.HeightAt( at.Y / FmdlCoordinates.Scale, at.X / FmdlCoordinates.Scale ) is { } land ) ground.Add( at.Z / FmdlCoordinates.Scale - land );
+					var (next, on) = rail.At( s + 10 * FmdlCoordinates.Scale );
+					curve = MathF.Max( curve, MathF.Acos( Math.Clamp( Vector3.Dot( way, on ), -1, 1 ) ) * 180 / MathF.PI );
+					slip = MathF.Max( slip, MathF.Abs( Vector3.Distance( at, next ) / FmdlCoordinates.Scale - 10 ) );
+				}
+			ground.Sort();
+			var ends = world.Rails.Select( r => world.Rails.Min( o => Vector3.Distance( o.At( 0 ).Place, r.At( r.Length ).Place ) ) / FmdlCoordinates.Scale ).ToList();
+			var starts = world.RailStarts.Select( s => $"{s.Rail} {s.Along / FmdlCoordinates.Scale:0}" );
+			Expect( world.RailStarts.Count > 0 && ends.All( e => e < 10 ) && curve < 40, $"the Lord of Dust's {world.Rails.Count} rails, {string.Join( ", ", world.Rails.Select( r => $"{r.Length / FmdlCoordinates.Scale:0}" ) )} m; from the end of each to the start of the next at most {ends.Max():0.0} m; sets out at {string.Join( ", ", starts )}; above the ground {ground[0]:0.0} to {ground[^1]:0.0} m, half within {ground[ground.Count / 4]:0.0} and {ground[ground.Count * 3 / 4]:0.0}, a tenth above {ground[ground.Count * 9 / 10]:0.0}; at most {curve:0} degrees and {slip:0.0} m off in 10 m" );
+		}
 		if ( map.Partial ) CheckDust( map, packages, files, strings, Expect );
 		if ( Environment.GetEnvironmentVariable( "FMDL_OUT" ) is { Length: > 0 } folder ) OpenWorldView.Draw( folder, map, world, number => read[number], packages, files );
 

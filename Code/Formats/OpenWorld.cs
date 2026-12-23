@@ -172,6 +172,7 @@ namespace FoxEngine.Formats
 			world.Ground = new TerrainMesh( Side, Side, new Vector2( Edge ), world.ReadTile, world.Coarse, world.Common.GroundRepeat );
 			world.ReadPeople( files );
 			world.Creatures.AddRange( MapCreatures.Read( map, packages, names, world.Problems ) );
+			MapCreatures.ReadLord( map, packages, world.Rails, world.RailStarts, world.Problems );
 			return world;
 		}
 

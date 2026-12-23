@@ -26,9 +26,6 @@ public sealed class MgsvMapCreatures : Component
 	/// <summary>Metres: the furthest off they come out, and how much further they go again.</summary>
 	const float Furthest = 150, Beyond = 50;
 
-	/// <summary>The same for the Lord of Dust, which towers over everything.</summary>
-	const float LordFurthest = 300;
-
 	/// <summary>Metres: the side of the squares paths are made in, and how far round a player.</summary>
 	const float Square = 64, Around = 130;
 
@@ -48,11 +45,12 @@ public sealed class MgsvMapCreatures : Component
 		// Not when the scene was only being made
 		if ( !started || !Networking.IsHost ) return;
 		foreach ( var one in about.Values ) if ( one.IsValid() ) one.Destroy();
+		if ( lord.IsValid() ) lord.GameObject.Destroy();
 	}
 
 	static Vector3 At( MapCreature creature ) => new( creature.Position.X, creature.Position.Y, creature.Position.Z );
 
-	static float Reach( MapCreature creature ) => MathF.Min( MgsvMapStream.Near - 30, creature.IsLord ? LordFurthest : Furthest );
+	static float Reach => MathF.Min( MgsvMapStream.Near - 30, Furthest );
 
 	static bool Allowed( MapCreature creature ) => Wanted >= ( creature.IsBoss ? 2 : 1 );
 
@@ -64,6 +62,7 @@ public sealed class MgsvMapCreatures : Component
 		if ( stream is not { IsReady: true, World: { } world } ) return;
 		if ( all is null ) Begin( world );
 		var players = Scene.GetAllComponents<PlayerController>().Select( p => p.WorldPosition ).ToList();
+		WalkLord( players );
 		if ( players.Count == 0 ) return;
 		if ( nextLook )
 		{
@@ -81,6 +80,85 @@ public sealed class MgsvMapCreatures : Component
 		// What the host before this one had out
 		foreach ( var one in Scene.GetAllComponents<SurviveWanderer>() ) if ( one.MapPlace >= 0 ) about[one.MapPlace] = one.GameObject;
 		foreach ( var one in Scene.GetAllComponents<SurviveBoss>() ) if ( one.MapPlace >= 0 ) about[one.MapPlace] = one.GameObject;
+		rails = world.Rails;
+		lord = Scene.GetAllComponents<SurviveMover>().FirstOrDefault( m => m.RailNumber >= 0 );
+		lordOut = lord.IsValid();
+		if ( rails.Count > 0 && world.RailStarts.Count > 0 ) (rail, along) = world.RailStarts[Game.Random.Int( 0, world.RailStarts.Count - 1 )];
+	}
+
+	// ---- The Lord of Dust ----
+
+	/// <summary>Metres at which it comes into sight, and how much further off it goes again. It needs no ground: its rail has the height.</summary>
+	const float InSight = 600, OutOfSight = 100;
+
+	List<MapRail> rails;
+	SurviveMover lord;
+	int rail = -1;
+	float along;
+	TimeSince lastWalk;
+	bool noLord, lordOut, lordFell;
+
+	/// <summary>It walks its rails all the time, there to be seen or not, and is put on them where someone is near enough.</summary>
+	void WalkLord( List<Vector3> players )
+	{
+		if ( rail < 0 || noLord ) return;
+		float passed = MathF.Min( lastWalk, 5 );
+		lastWalk = 0;
+		if ( lord.IsValid() )
+		{
+			(rail, along) = (lord.RailNumber, lord.RailAlong);
+			if ( Wanted >= 2 && MgsvMapGarrison.Away( lord.WorldPosition, players ) < InSight + OutOfSight ) return;
+			lord.GameObject.Destroy();
+			lord = null;
+			lordOut = false;
+			return;
+		}
+		// Killed: another comes once nobody is near where it would be, or when it is switched off and on
+		if ( lordOut ) (lordOut, lordFell) = (false, true);
+		if ( Wanted < 2 )
+		{
+			lordFell = false;
+			return;
+		}
+		(rail, along) = SurviveMover.OnRails( rails, rail, along + SurviveMover.PaceOf( MachineProfiles.Find( "ssd_kaiju" ) ) * passed );
+		var (at, way) = rails[rail].At( along );
+		var place = new Vector3( at.X, at.Y, at.Z );
+		float away = MgsvMapGarrison.Away( place, players );
+		if ( away > InSight + OutOfSight ) lordFell = false;
+		if ( away > InSight || lordFell ) return;
+		GameObject go = null;
+		try { if ( Body( MapCreatures.Lord, "" ) is { } prefab ) go = GameObject.Clone( prefab, new global::Transform( place, Rotation.FromYaw( MathF.Atan2( way.Y, way.X ) * 180 / MathF.PI ) ), null, true, null ); }
+		catch ( Exception e ) { Log.Warning( $"MGSV map: the Lord of Dust didn't spawn: {e.Message}" ); }
+		if ( go?.GetComponent<SurviveMover>() is not { } mover )
+		{
+			go?.Destroy();
+			noLord = true;
+			return;
+		}
+		(mover.RailNumber, mover.RailAlong) = (rail, along);
+		lord = mover;
+		lordOut = true;
+		go.Flags |= GameObjectFlags.NotSaved;
+		go.NetworkSpawn();
+	}
+
+	[ConCmd( "mgsv_map_lord", Help = "Metal Gear Survive's Afghanistan: brings the Lord of Dust to where its paths come nearest to you, 150 m before that (host only; switches mgsv_map_creatures to 2)" )]
+	public static void CallLord()
+	{
+		if ( !Networking.IsHost || Game.ActiveScene is not { } scene || scene.GetAllComponents<MgsvMapCreatures>().FirstOrDefault() is not { rail: >= 0 } map )
+		{
+			Log.Info( "No Lord of Dust here: it walks Dite (Afghanistan) only" );
+			return;
+		}
+		if ( scene.GetAllComponents<PlayerController>().FirstOrDefault( p => !p.IsProxy ) is not { } player ) return;
+		var at = new System.Numerics.Vector3( player.WorldPosition.x, player.WorldPosition.y, player.WorldPosition.z );
+		var near = Enumerable.Range( 0, map.rails.Count ).Select( i => (Rail: i, Found: map.rails[i].Nearest( at )) ).MinBy( r => r.Found.Off );
+		if ( map.lord.IsValid() ) map.lord.GameObject.Destroy();
+		map.lord = null;
+		map.lordOut = map.lordFell = false;
+		(map.rail, map.along) = (near.Rail, MathF.Max( near.Found.Along - 150 * Metre, 0 ));
+		Wanted = 2;
+		Log.Info( $"The Lord of Dust passes {near.Found.Off / Metre:0} m from you{( near.Found.Off / Metre > InSight ? "; go nearer to see it" : "" )}" );
 	}
 
 	void PutAway( List<Vector3> players )
@@ -93,29 +171,27 @@ public sealed class MgsvMapCreatures : Component
 				fallen.Add( index );
 				about.Remove( index );
 			}
-			else if ( index >= all.Count || !Allowed( all[index] ) || MgsvMapGarrison.Away( one.WorldPosition, players ) > Reach( all[index] ) + Beyond )
+			else if ( index >= all.Count || !Allowed( all[index] ) || MgsvMapGarrison.Away( one.WorldPosition, players ) > Reach + Beyond )
 			{
 				one.Destroy();
 				about.Remove( index );
 			}
 		}
 		// The dead are replaced once nobody is left to see it, or all of them when they are switched off and on
-		fallen.RemoveWhere( i => !Allowed( all[i] ) || MgsvMapGarrison.Away( At( all[i] ), players ) > Reach( all[i] ) + Beyond );
+		fallen.RemoveWhere( i => !Allowed( all[i] ) || MgsvMapGarrison.Away( At( all[i] ), players ) > Reach + Beyond );
 	}
 
 	void SendNearest( List<Vector3> players )
 	{
 		if ( Scene.NavMesh is not { IsEnabled: true, IsGenerating: false } ) return;
 		int best = -1;
-		float nearest = float.MaxValue;
-		bool lord = about.Keys.Any( i => all[i].IsLord );
+		float nearest = Reach;
 		Vector3 place = default;
 		for ( int i = 0; i < all.Count; i++ )
 		{
 			if ( about.ContainsKey( i ) || fallen.Contains( i ) || !Allowed( all[i] ) ) continue;
 			float away = MgsvMapGarrison.Away( At( all[i] ), players );
-			// One Lord of Dust at a time, whichever of its places one comes near first
-			if ( away >= nearest || away > Reach( all[i] ) || all[i].IsLord && lord || Place( all[i] ) is not { } found ) continue;
+			if ( away >= nearest || Place( all[i] ) is not { } found ) continue;
 			(best, nearest, place) = (i, away, found);
 		}
 		if ( best >= 0 ) Send( best, place );
@@ -125,11 +201,10 @@ public sealed class MgsvMapCreatures : Component
 	Vector3? Place( MapCreature creature )
 	{
 		var at = At( creature );
-		if ( !stream.IsThere( at, creature.IsLord ? 40 : 10 ) ) return null;
+		if ( !stream.IsThere( at, 10 ) ) return null;
 		// A Siren camera hangs in the air, and a boss is no walker on paths
 		if ( creature.Body == "isc3" ) return at;
-		float up = creature.IsLord ? 20 : 1, down = creature.IsLord ? 40 : 3;
-		var hit = Scene.Trace.Ray( at + Vector3.Up * up * Metre, at - Vector3.Up * down * Metre ).WithTag( "world" ).WithoutTags( "noclip" ).Run();
+		var hit = Scene.Trace.Ray( at + Vector3.Up * Metre, at - Vector3.Up * 3 * Metre ).WithTag( "world" ).WithoutTags( "noclip" ).Run();
 		if ( !hit.Hit || hit.StartedSolid ) return null;
 		return creature.IsBoss ? hit.HitPosition : Scene.NavMesh.GetClosestPoint( hit.HitPosition, 100f );
 	}
@@ -137,7 +212,7 @@ public sealed class MgsvMapCreatures : Component
 	void Send( int index, Vector3 place )
 	{
 		var creature = all[index];
-		if ( Body( creature ) is not { } prefab )
+		if ( Body( creature.Body, creature.Name ) is not { } prefab )
 		{
 			fallen.Add( index );
 			return;
@@ -158,21 +233,21 @@ public sealed class MgsvMapCreatures : Component
 	}
 
 	/// <summary>Its prefab: of a wanderer's many outfits always the same one in the same place, which the game leaves to chance.</summary>
-	PrefabFile Body( MapCreature creature )
+	PrefabFile Body( string body, string name )
 	{
-		if ( !bodies.TryGetValue( creature.Body, out var choices ) )
+		if ( !bodies.TryGetValue( body, out var choices ) )
 		{
 			choices = new();
 			if ( Sandbox.Mounting.Directory.Get( Mount ) is FoxMount mount )
 				lock ( mount.CreaturePrefabs )
 					foreach ( var (id, path) in mount.CreaturePrefabs.OrderBy( p => p.Id, StringComparer.Ordinal ) )
-						if ( MapCreatures.Wears( System.IO.Path.GetFileName( id ), creature.Body ) && PrefabFile.Load( path ) is { } prefab ) choices.Add( prefab );
-			if ( choices.Count == 0 ) Log.Warning( $"MGSV map: no creature {creature.Body} in {Mount}" );
-			bodies[creature.Body] = choices;
+						if ( MapCreatures.Wears( System.IO.Path.GetFileName( id ), body ) && PrefabFile.Load( path ) is { } prefab ) choices.Add( prefab );
+			if ( choices.Count == 0 ) Log.Warning( $"MGSV map: no creature {body} in {Mount}" );
+			bodies[body] = choices;
 		}
 		if ( choices.Count == 0 ) return null;
 		uint chance = 17;
-		foreach ( char c in creature.Name ?? "" ) chance = unchecked( chance * 31 + c );
+		foreach ( char c in name ?? "" ) chance = unchecked( chance * 31 + c );
 		return choices[(int)( chance % (uint)choices.Count )];
 	}
 

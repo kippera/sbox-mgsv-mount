@@ -41,6 +41,10 @@ namespace FoxEngine.Formats
 		/// <summary>Metal Gear Survive's wanderers, creatures and bosses.</summary>
 		public readonly List<MapCreature> Creatures = new List<MapCreature>();
 
+		/// <summary>The rails the Lord of Dust walks, and where on which it may set out (inches along it).</summary>
+		public readonly List<MapRail> Rails = new List<MapRail>();
+		public readonly List<(int Rail, float Along)> RailStarts = new List<(int, float)>();
+
 		/// <summary>Soldiers without a route left for them, and those that travel by truck, who are left out.</summary>
 		public int Left { get; private set; }
 

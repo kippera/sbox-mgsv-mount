@@ -47,6 +47,27 @@ public sealed class SurviveMover : Component
 	/// <summary>True when it can't drive here: it stands as a statue (the boss turns it and leaves out the ram). Synced.</summary>
 	[Sync( SyncFlags.FromHost )] public bool Parked { get; set; }
 
+	/// <summary>
+	/// On a level with rails (<see cref="OpenWorld.Rails"/>): which it walks, -1 for none, and how far along it is, inches. It keeps to it
+	/// whatever is in the way, stands for its attacks, and at the end goes on along one that begins there. Synced, as every
+	/// machine lays the body along it.
+	/// </summary>
+	[Sync( SyncFlags.FromHost )] public int RailNumber { get; set; } = -1;
+	[Sync( SyncFlags.FromHost )] public float RailAlong { get; set; }
+
+	List<MapRail> rails;
+
+	/// <summary>The rail it walks, or null.</summary>
+	public MapRail Rail
+	{
+		get
+		{
+			if ( RailNumber < 0 ) return null;
+			rails ??= MgsvMapStream.Of( Scene )?.World?.Rails;
+			return rails is not null && RailNumber < rails.Count ? rails[RailNumber] : null;
+		}
+	}
+
 	/// <summary>Whether it moves and turns the machine now (else the boss turns it as a statue).</summary>
 	public bool Steers => Enabled && !Parked && profile is not null;
 
@@ -112,6 +133,7 @@ public sealed class SurviveMover : Component
 		if ( IsProxy || profile is null ) return;
 		// Its model (a chain's head) is gone: it stops where it is
 		if ( !Renderer.IsValid() ) { Driving = false; Boosting = false; return; }
+		if ( Rail is { } rail ) { FollowRail( rail, Time.Delta ); return; }
 		if ( !checkedGround )
 		{
 			// Once it has settled where it was put: no ground under it, or no open ground round it, and it stays a statue
@@ -160,6 +182,39 @@ public sealed class SurviveMover : Component
 			return;
 		}
 		Wander( profile.Cruise * Metre, dt );
+	}
+
+	/// <summary>One step along its rail, whose height is the ground's.</summary>
+	void FollowRail( MapRail rail, float dt )
+	{
+		Boosting = false;
+		bool attacking = boss.IsValid() && boss.Current is not null;
+		state = attacking ? "attacking on its rail" : "on its rail";
+		float want = attacking ? 0 : RailPace, accel = ( want > speed ? profile.Acceleration : profile.Braking ) * Metre;
+		speed = speed < want ? MathF.Min( want, speed + accel * dt ) : MathF.Max( want, speed - accel * dt );
+		(RailNumber, RailAlong) = OnRails( rails, RailNumber, RailAlong + speed * dt );
+		var (at, way) = Rail.At( RailAlong );
+		WorldPosition = new Vector3( at.X, at.Y, at.Z );
+		yaw = MathF.Atan2( way.Y, way.X ) * 180f / MathF.PI;
+		WorldRotation = Rotation.FromYaw( yaw );
+		Driving = speed > 0.1f * Metre;
+		gait = profile.GaitFor( speed / Metre, gait );
+		if ( gait < profile.Gaits.Length && Gait != profile.Gaits[gait].Role ) Gait = profile.Gaits[gait].Role;
+		DriveRate = profile.Playback( speed / Metre, gait );
+	}
+
+	/// <summary>Inches a second on a rail: the pace of its own walk.</summary>
+	float RailPace => PaceOf( profile );
+	internal static float PaceOf( MachineProfile profile ) => profile is { Gaits.Length: > 0 } ? profile.Gaits[0].ClipSpeed * Metre : 0;
+
+	/// <summary>Where one is that far along a rail: past its end on one that begins there, any of them when several do.</summary>
+	internal static (int Rail, float Along) OnRails( List<MapRail> rails, int number, float along )
+	{
+		var rail = rails[number];
+		if ( along < rail.Length ) return (number, along);
+		var end = rail.At( rail.Length ).Place;
+		var next = Enumerable.Range( 0, rails.Count ).Where( i => System.Numerics.Vector3.Distance( rails[i].At( 0 ).Place, end ) < 10 * Metre ).ToList();
+		return next.Count == 0 ? (number, 0) : (next[Game.Random.Int( 0, next.Count - 1 )], along - rail.Length);
 	}
 
 	/// <summary>

@@ -20,10 +20,7 @@ namespace FoxEngine.Formats
 		public Vector3 Position;
 		public float Yaw;
 
-		public bool IsBoss => IsLord || Body.StartsWith( "bss", StringComparison.Ordinal );
-
-		/// <summary>The Lord of Dust, at one of the places it may set out from: only one of these at a time.</summary>
-		public bool IsLord => Body == "kij0";
+		public bool IsBoss => Body.StartsWith( "bss", StringComparison.Ordinal );
 	}
 
 	/// <summary>
@@ -32,6 +29,9 @@ namespace FoxEngine.Formats
 	/// </summary>
 	public static class MapCreatures
 	{
+		/// <summary>The Lord of Dust's.</summary>
+		public const string Lord = "kij0";
+
 		static readonly Dictionary<string, string> Bodies = new Dictionary<string, string>
 		{
 			["SsdZombie"] = "zmb4", ["SsdZombieBom"] = "zmb2", ["SsdZombieDash"] = "zmb5", ["SsdZombieShell"] = "zmb1", ["SsdZombieArmor"] = "zmb7", ["SsdZombieEvent"] = "zmb11",
@@ -52,7 +52,6 @@ namespace FoxEngine.Formats
 					problems.Add( $"{package} not found" );
 					continue;
 				}
-				ReadLord( package, packages, all, problems );
 				foreach ( var file in packages.WithExtension( "fox2" ).Where( f => f.Package.Path == package ).OrderBy( f => f.Path, StringComparer.Ordinal ) )
 				{
 					if ( file.Path == null || !had.Add( file.Path ) ) continue;
@@ -77,25 +76,36 @@ namespace FoxEngine.Formats
 		const string Engine = "BaseFreeMissionEnemy = { CreateInstance = function() return {} end } Vector3 = function( x, y, z ) return { x, y, z } end ";
 
 		/// <summary>
-		/// Where the Lord of Dust sets out, from the mission's script ("kaijuRailList"): each with how far the story is, which is
-		/// left out here. The rail it then follows (.frl) isn't read; it walks about by itself.
+		/// The rails the Lord of Dust walks (.frl), and where on them it may set out, from the mission's script ("kaijuRailList"):
+		/// each with how far the story is, which is left out here.
 		/// </summary>
-		static void ReadLord( string package, PackageIndex packages, List<MapCreature> all, List<string> problems )
+		public static void ReadLord( MapEntry map, PackageIndex packages, List<MapRail> rails, List<(int Rail, float Along)> starts, List<string> problems )
 		{
-			string mission = Path.GetFileNameWithoutExtension( package ), script = $"/Assets/ssd/level/mission/free/{mission}/{mission}_enemy.lua";
-			if ( !packages.TryGet( package, script, out var file ) ) return;
-			try
+			foreach ( var package in map.CreaturePackages )
 			{
-				if ( !(LuaData.Run( Engine + System.Text.Encoding.UTF8.GetString( FpkFile.ReadScript( packages.ReadMemory( file ).Span, script ) ) ).Module?.Get( "kaijuRailList" ) is LuaTable rails) ) return;
-				foreach ( var rail in rails.Array.OfType<LuaTable>() )
+				string mission = Path.GetFileNameWithoutExtension( package ), script = $"/Assets/ssd/level/mission/free/{mission}/{mission}_enemy.lua";
+				string line = $"{map.LevelFolder}location/{map.Location}/block_mission/common/{map.Location}_common_kaiju.frl";
+				if ( !packages.TryGet( package, script, out var file ) || !packages.TryGet( line, out var points ) || !packages.TryGet( line + "d", out var ids ) ) continue;
+				try
 				{
-					if ( !(rail.Get( "pos" ) is LuaTable pos) || pos.Array.Count() < 3 ) continue;
-					var at = pos.Array.Take( 3 ).Select( Convert.ToSingle ).ToArray();
-					var place = FmdlCoordinates.Position( new Vector3( at[0], at[1], at[2] ) );
-					if ( !all.Exists( c => c.IsLord && c.Position == place ) ) all.Add( new MapCreature { Name = rail.Get( "railName" ) as string, Kind = "SsdKaiju", Body = "kij0", Position = place } );
+					rails.AddRange( RailFile.Read( packages.ReadMemory( points ).Span, packages.ReadMemory( ids ).Span ) );
+					if ( !(LuaData.Run( Engine + System.Text.Encoding.UTF8.GetString( FpkFile.ReadScript( packages.ReadMemory( file ).Span, script ) ) ).Module?.Get( "kaijuRailList" ) is LuaTable list) ) continue;
+					foreach ( var entry in list.Array.OfType<LuaTable>() )
+					{
+						if ( !(entry.Get( "pos" ) is LuaTable pos) || pos.Array.Count < 3 || !(entry.Get( "railName" ) is string name) ) continue;
+						int rail = rails.FindIndex( r => r.Id == RouteFile.Id( name ) );
+						if ( rail < 0 )
+						{
+							problems.Add( $"{script}: no rail {name}" );
+							continue;
+						}
+						var at = pos.Array.Take( 3 ).Select( Convert.ToSingle ).ToArray();
+						var start = (rail, rails[rail].Nearest( FmdlCoordinates.Position( new Vector3( at[0], at[1], at[2] ) ) ).Along);
+						if ( !starts.Contains( start ) ) starts.Add( start );
+					}
 				}
+				catch ( Exception e ) when ( e is InvalidDataException || e is LuaDataException ) { problems.Add( $"the Lord of Dust's rails: {e.Message}" ); }
 			}
-			catch ( Exception e ) when ( e is InvalidDataException || e is LuaDataException ) { problems.Add( $"{script}: {e.Message}" ); }
 		}
 	}
 }

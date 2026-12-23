@@ -90,7 +90,7 @@ models for afar of `afgh_ruins` and of the airport as seen from the savannah nam
   -Armor, -Event, SsdInsect1 (Siren camera), 2 (spider), 3 (Mimic). 355 and 252, all where there is fine ground. **[C]**
 - Bosses and the "event" wanderers of the dungeons are packages of their own that `SsdCreatureList.lua` loads by how far the story is:
   SsdBoss3 (Gluttony) in the field and at the diamond mine, SsdBoss1 (Aerial) in the village and at the mine. **[C]** They are all taken at once.
-- The Lord of Dust (SsdKaiju, four locators at 0,0,0) is set on a rail of `afgh_common_kaiju.frl` (not read) by `kaijuRailList` of
+- The Lord of Dust (SsdKaiju, four locators at 0,0,0) is set on a rail of `afgh_common_kaiju.frl` (below) by `kaijuRailList` of
   `f30010_enemy.lua`: 9 places to set out from, one drawn by chance when the story hasn't chosen. **[C]** Africa has none.
 - Which of the common wanderer's outfits one wears isn't said; the mount picks by name, always the same. The levels (`IsMissionLevel`) aren't used.
 - Co-op lands: 16 wanderers each from `c20710` and `c20610`; their waves come from `SpawnPoint_*` (`TppCombatLocatorData`), not used.
@@ -112,3 +112,14 @@ models for afar of `afgh_ruins` and of the airport as seen from the savannah nam
 
 `GAME=survive MAP=<id> tools/verify.sh` with `dite_afghanistan`, `dite_africa`, `dite_savannah`, `dite_airport`;
 `FMDL_OUT=<dir> MAP_VIEW="x,z,metres a pixel[,tilt[,turn]];..."` also draws the land with its textures (`tools/verify/OpenWorldView.cs`).
+
+## Rails (.frl, .frld)
+
+The Lord of Dust's ways (`afgh_common_kaiju`, five of them, `RailFile`). "RAIL", u16 version (2), u16 count, 8 bytes; then 48 bytes a rail: least and
+greatest corner (4 floats each), offsets of the points and of two tables, u16 points, u16 entries of the tables. A point is 32 bytes: x, y, z, metres along,
+then its tangent and that one's length: a Hermite curve. The tables look like footfalls (about four every 9 m) and aren't read. The `.frld` has a StrCode32 of
+each name ("rail_kaiju_area01_0000") after 8 bytes.
+
+- They are 1749 to 2018 m long, lie 0.2-0.3 m above the ground over half of the way (at most 7.6 m, over dips), and each begins where another ends.
+- The last point of two of them is wrong in the file: a tangent of 446 m and a distance far over the 30 m to it. Read straight on instead.
+- `kaijuRailList` gives nine places, by how far the story is, on four of the rails.
