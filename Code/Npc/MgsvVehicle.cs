@@ -52,8 +52,64 @@ public sealed class MgsvVehicle : Component, Component.IDamageable
 	/// <summary>Its soldiers aren't seen in it: closed in (a tank, an APC), or its body has its crew modelled (the Krokodil).</summary>
 	[Property, Group( "MGSV" )] public bool HidesCrew { get; set; }
 
-	/// <summary>How a soldier sits in this chair, or null for a passenger's way.</summary>
-	internal string PoseOf( BaseChair chair ) => chair.IsValid() && GetComponent<MgsvVehicleDrive>()?.Seat == chair ? DriverPose : null;
+	/// <summary>Its seats that have a way of sitting of their own (<see cref="SeatPoses"/>, one for one): the 4WD's rear seats, the truck's passenger's, the Blackfoot's cabin.</summary>
+	[Property, Group( "MGSV" )] public List<BaseChair> PosedSeats { get; set; } = new();
+	/// <summary>How one sits in each of <see cref="PosedSeats"/> (<see cref="Formats.MotionRoles.Seated"/>).</summary>
+	[Property, Group( "MGSV" )] public List<string> SeatPoses { get; set; } = new();
+
+	/// <summary>How one sits in this chair (<see cref="Formats.MotionRoles"/>' Sit* names), or null for a passenger's way.</summary>
+	public string PoseOf( BaseChair chair )
+	{
+		if ( !chair.IsValid() ) return null;
+		int index = PosedSeats?.IndexOf( chair ) ?? -1;
+		if ( index >= 0 && index < ( SeatPoses?.Count ?? 0 ) ) return SeatPoses[index];
+		return GetComponent<MgsvVehicleDrive>()?.Seat == chair ? DriverPose : null;
+	}
+
+	/// <summary>
+	/// For player addons: how the player sits in <paramref name="chair"/>, the player graph's "seat" (player.ag:
+	/// sit_drive, sit_ride, sit_rear_l, sit_rear_r, sit_truck, sit_truck_ride, sit_gun, sit_heli, sit_walker,
+	/// sit_horse), the 4WD passenger's for a seat with no way of its own; null when it isn't one of the game's vehicles,
+	/// or nobody is seen in it (<see cref="RiderHidden"/>).
+	/// </summary>
+	public static string PlayerSeat( BaseChair chair )
+	{
+		if ( !chair.IsValid() || chair.GetComponentInParent<MgsvVehicle>() is not { } vehicle || vehicle.HidesCrew ) return null;
+		return vehicle.PoseOf( chair ) ?? Formats.MotionRoles.SitRide;
+	}
+
+	/// <summary>For player addons: whether whoever sits in <paramref name="chair"/> is out of sight (a tank, an APC, the Krokodil, the Battle Gear): hide the player's body.</summary>
+	public static bool RiderHidden( BaseChair chair ) => chair.IsValid() && chair.GetComponentInParent<MgsvVehicle>() is { HidesCrew: true };
+
+	/// <summary>
+	/// For player addons: the pace of the machine under <paramref name="chair"/>, the player graph's "seat_gait"
+	/// (<see cref="Formats.PlayerRoles.SeatGaits"/>): a Walker Gear's idle, walk, run, roll_idle, roll or roll_fast, D-Horse's
+	/// idle, walk, trot, canter or gallop (its turns, jumps and the rest as the nearest), anything else idle.
+	/// </summary>
+	public static string SeatGait( BaseChair chair )
+	{
+		if ( !chair.IsValid() ) return "idle";
+		if ( chair.GetComponentInParent<MgsvWalker>() is { } walker )
+			return walker.Gait switch
+			{
+				Formats.WalkerRoles.RollIdle => "roll_idle",
+				Formats.WalkerRoles.Roll => "roll",
+				Formats.WalkerRoles.RollFast => "roll_fast",
+				{ } g when g.StartsWith( "run", StringComparison.Ordinal ) => "run",
+				{ } g when g.StartsWith( "walk", StringComparison.Ordinal ) => "walk",
+				_ => "idle",
+			};
+		if ( chair.GetComponentInParent<MgsvHorse>() is { } horse )
+			return horse.Gait switch
+			{
+				Formats.HorseRoles.Walk or Formats.HorseRoles.WalkBack or Formats.HorseRoles.TurnLeft or Formats.HorseRoles.TurnRight => "walk",
+				Formats.HorseRoles.Trot or Formats.HorseRoles.TrotLeft or Formats.HorseRoles.TrotRight => "trot",
+				Formats.HorseRoles.Canter or Formats.HorseRoles.CanterLeft or Formats.HorseRoles.CanterRight => "canter",
+				Formats.HorseRoles.Gallop or Formats.HorseRoles.GallopLeft or Formats.HorseRoles.GallopRight or Formats.HorseRoles.Jump => "gallop",
+				_ => "idle",
+			};
+		return "idle";
+	}
 
 	/// <summary>
 	/// An NPC (the NPCs page's entry): it always comes with its whole crew, whatever <see cref="CrewSetting"/> says, and

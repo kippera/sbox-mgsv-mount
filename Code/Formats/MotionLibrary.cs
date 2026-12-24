@@ -132,7 +132,11 @@ namespace FoxEngine.Formats
 			if ( reference.IsRange ) Cut( clip, reference.RangeStart, reference.RangeEnd );
 			if ( reference.FaceForward ) FaceForward( geometry, clip );
 			if ( reference.HeldFrame >= 0 ) Hold( clip, reference.HeldFrame );
-			if ( reference.SeatAt is { } seat ) FromSeat( geometry, clip, seat, reference.SeatPitch );
+			if ( reference.SeatAt is { } seat )
+			{
+				FromSeat( geometry, clip, seat, reference.SeatPitch, reference.SeatYaw );
+				if ( reference.SeatSteady ) HoldRoots( geometry, clip );
+			}
 			// Hovering and hanging creatures: stand the first frame on the floor the character was spawned on. Not the
 			// Mimic's buried clips: their body belongs under the floor, with only the lure showing
 			if ( animal && !reference.AsAuthored ) CharacterPose.LiftAboveFloor( geometry, clip );
@@ -144,10 +148,15 @@ namespace FoxEngine.Formats
 			return clip;
 		}
 
-		/// <summary>Moves the clip's roots into the frame of a seat at <paramref name="seat"/> (Fox metres) leaning forward by <paramref name="pitch"/> degrees.</summary>
-		static void FromSeat( CharacterGeometry geometry, AnimationClip clip, System.Numerics.Vector3 seat, float pitch )
+		/// <summary>
+		/// Moves the clip's roots into the frame of a seat at <paramref name="seat"/> (Fox metres) leaning forward by
+		/// <paramref name="pitch"/> degrees, the body turned <paramref name="yaw"/> degrees to the left about the seat.
+		/// </summary>
+		static void FromSeat( CharacterGeometry geometry, AnimationClip clip, System.Numerics.Vector3 seat, float pitch, float yaw = 0f )
 		{
-			var turn = System.Numerics.Quaternion.CreateFromAxisAngle( System.Numerics.Vector3.UnitX, -pitch * MathF.PI / 180f );
+			// (Fox: X left, Y up, Z ahead; a turn about Y takes ahead toward the left)
+			var turn = System.Numerics.Quaternion.CreateFromAxisAngle( System.Numerics.Vector3.UnitY, yaw * MathF.PI / 180f )
+				* System.Numerics.Quaternion.CreateFromAxisAngle( System.Numerics.Vector3.UnitX, -pitch * MathF.PI / 180f );
 			// Roots are stored without the ground lift they're placed with: it turns about the seat too
 			var lift = System.Numerics.Vector3.UnitY * ( geometry.GroundOffset / FmdlCoordinates.Scale );
 			foreach ( var bone in geometry.Bones )
@@ -157,6 +166,19 @@ namespace FoxEngine.Formats
 					for ( int f = 0; f < track.Positions.Length; f++ ) track.Positions[f] = System.Numerics.Vector3.Transform( track.Positions[f] + lift - seat, turn ) - lift;
 				if ( track.Rotations != null )
 					for ( int f = 0; f < track.Rotations.Length; f++ ) track.Rotations[f] = System.Numerics.Quaternion.Normalize( turn * track.Rotations[f] );
+			}
+		}
+
+		/// <summary>Holds the clip's roots at their average place (their turns still play).</summary>
+		static void HoldRoots( CharacterGeometry geometry, AnimationClip clip )
+		{
+			foreach ( var bone in geometry.Bones )
+			{
+				if ( bone.Parent >= 0 || !clip.Tracks.TryGetValue( bone.NameHash, out var track ) || track.Positions is not { Length: > 1 } positions ) continue;
+				var mean = System.Numerics.Vector3.Zero;
+				foreach ( var p in positions ) mean += p;
+				mean /= positions.Length;
+				for ( int f = 0; f < positions.Length; f++ ) positions[f] = mean;
 			}
 		}
 

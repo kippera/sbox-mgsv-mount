@@ -21,7 +21,11 @@ namespace FoxEngine.Resource;
 /// <c>acting</c> (a move played over the rest: dive, dive_fall, jump, jump_air, fall, land, land_run, dash_stop, roll_l,
 /// roll_r; fall and the rolls loop while asked for, the others play once and then hold off until <c>acting</c> drops or
 /// <c>action</c> changes, so drop <c>acting</c> for a frame to play one again; one action goes straight into the next
-/// one asked for).
+/// one asked for); <c>seat</c> (none, or how he sits in one of the game's vehicles: sit_drive, sit_ride, sit_rear_l,
+/// sit_rear_r, sit_truck, sit_truck_ride, sit_gun, sit_heli, sit_walker, sit_horse, as
+/// <see cref="Npc.MgsvVehicle.PlayerSeat"/> gives it for his chair: Snake's own loop there, placed so his origin is the
+/// chair, over everything else) with <c>seat_gait</c> (<see cref="Npc.MgsvVehicle.SeatGait"/>: the Walker Gear's and
+/// D-Horse's pace, which his loops on them follow).
 /// </para>
 /// <para>
 /// Moving blends the gaits by speed, each placed at the pace its clip's feet keep (measured from the clip's own root
@@ -159,6 +163,10 @@ internal sealed class PlayerGraphLoader( CharacterRecipe recipe ) : ResourceLoad
 		var actions = PlayerRoles.Actions.Where( clips.ContainsKey ).ToArray();
 		var action = builder.IdParameter( "action", new[] { "none" }.Concat( actions ).ToArray() );
 		var acting = builder.BoolParameter( "acting" );
+		// Sitting: the seats this set has a loop for, and the pace of the machine under him
+		var seatKinds = PlayerRoles.Seats.Where( k => k.Loops.Any( l => clips.ContainsKey( l.Loop ) ) ).ToArray();
+		var seat = builder.IdParameter( "seat", new[] { "none" }.Concat( seatKinds.Select( k => k.Seat ) ).ToArray() );
+		var seatGait = builder.IdParameter( "seat_gait", PlayerRoles.SeatGaits );
 
 		GraphBuilder.Node Loop( params string[] roles )
 		{
@@ -325,6 +333,43 @@ internal sealed class PlayerGraphLoader( CharacterRecipe recipe ) : ResourceLoad
 		}
 
 		GraphBuilder.Node output = machine;
+
+		// Seated: the seat's loop for the machine's gait (its first, at rest, for a gait it has none for), over the rest
+		// of the graph while "seat" names one; the aim, the head and the actions still play over it
+		GraphBuilder.Node Seated( (string Gait, string Loop)[] loops )
+		{
+			var present = loops.Where( l => clips.ContainsKey( l.Loop ) ).ToArray();
+			if ( present.Length == 1 ) return Loop( present[0].Loop );
+			var byGait = builder.StateMachine();
+			var when = present.Select( l => builder.IdCompare( seatGait, l.Gait ) ).ToArray();
+			var gaits = present.Select( l => byGait.AddState( Loop( l.Loop ) ) ).ToArray();
+			var atRest = builder.Not( when.Skip( 1 ).Aggregate( ( a, b ) => builder.Or( a, b ) ) );
+			for ( int i = 0; i < gaits.Length; i++ )
+			{
+				var into = i == 0 ? atRest : when[i];
+				if ( i > 0 ) byGait.SetEntryCondition( gaits[i], into );
+				for ( int j = 0; j < gaits.Length; j++ )
+					if ( j != i ) byGait.AddTransition( gaits[j], gaits[i], into, step );
+			}
+			return byGait;
+		}
+		if ( seatKinds.Length > 0 )
+		{
+			var top = builder.StateMachine();
+			var afoot = top.AddState( output );
+			var sitting = seatKinds.Select( k => (When: builder.IdCompare( seat, k.Seat ), State: top.AddState( Seated( k.Loops ) )) ).ToList();
+			var onFoot = builder.Not( sitting.Select( x => x.When ).Aggregate( ( a, b ) => builder.Or( a, b ) ) );
+			var sit = new GraphBuilder.TransitionSettings { Duration = 0.35f, BlendEasing = ease };
+			foreach ( var (when, state) in sitting )
+			{
+				top.SetEntryCondition( state, when );
+				top.AddTransition( afoot, state, when, sit );
+				top.AddTransition( state, afoot, onFoot, sit );
+				foreach ( var (otherWhen, other) in sitting )
+					if ( other != state ) top.AddTransition( state, other, otherWhen, sit );
+			}
+			output = top;
+		}
 
 		// Aim, standing or crouched: the weapon's sheet for the stance from the spine up
 		if ( sheets.Keys.Any( k => k.Stance != "prone" ) )

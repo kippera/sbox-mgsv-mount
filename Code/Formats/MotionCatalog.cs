@@ -281,14 +281,17 @@ namespace FoxEngine.Formats
 		};
 
 		/// <summary>
-		/// Sitting in a vehicle (stage 6), loops: at a 4WD's wheel, beside its driver (any other seat too), at a truck's wheel,
-		/// piloting a Walker Gear, and at an anti-aircraft gun. Baked from the mount's seats (<see cref="MotionClipRef.SeatAt"/>). The game has none for
-		/// tanks, APCs and helicopters: nobody is seen in those.
+		/// Sitting in a vehicle (stage 6), loops: at a 4WD's wheel, beside its driver, on its sideways rear seats (left and
+		/// right), at a truck's wheel and beside it, piloting a Walker Gear, at an anti-aircraft gun, and in the Blackfoot's
+		/// open cabin (Snake's own cabin loop: the game has no soldier's). Baked from the mount's seats
+		/// (<see cref="MotionClipRef.SeatAt"/>). The game has none for tanks, APCs and the Krokodil: nobody is seen in those.
+		/// <see cref="SitHorse"/> names D-Horse's saddle, which only the player's graph has a loop for.
 		/// </summary>
-		public const string SitDrive = "sit_drive", SitRide = "sit_ride", SitTruck = "sit_truck", SitWalker = "sit_walker", SitGun = "sit_gun";
+		public const string SitDrive = "sit_drive", SitRide = "sit_ride", SitTruck = "sit_truck", SitWalker = "sit_walker", SitGun = "sit_gun",
+			SitRearLeft = "sit_rear_l", SitRearRight = "sit_rear_r", SitTruckRide = "sit_truck_ride", SitHeli = "sit_heli", SitHorse = "sit_horse";
 
-		/// <summary>Every seated loop.</summary>
-		public static readonly string[] Seated = { SitDrive, SitRide, SitTruck, SitWalker, SitGun };
+		/// <summary>Every seated loop a soldier has.</summary>
+		public static readonly string[] Seated = { SitDrive, SitRide, SitTruck, SitWalker, SitGun, SitRearLeft, SitRearRight, SitTruckRide, SitHeli };
 
 		/// <summary>Loops played on the one-shot layer for as long as the soldier says (the middle of a routine, lying out cold).</summary>
 		public static readonly string[] ActionLoops = { RoutineSmoke, RoutineShade, Down, DownBack };
@@ -419,7 +422,11 @@ namespace FoxEngine.Formats
 			ReadyIdle = "ready_idle", CrouchReadyIdle = "crouch_ready_idle", ProneReadyIdle = "prone_ready_idle",
 			AimStand = "aim_sheet_stand", AimCrouch = "aim_sheet_crouch", AimProne = "aim_sheet_prone",
 			HandgunAimStand = "hg_aim_sheet_stand", HandgunAimCrouch = "hg_aim_sheet_crouch", HandgunAimProne = "hg_aim_sheet_prone",
-			HandgunReadyIdle = "hg_ready_idle", HandgunCrouchReadyIdle = "hg_crouch_ready_idle";
+			HandgunReadyIdle = "hg_ready_idle", HandgunCrouchReadyIdle = "hg_crouch_ready_idle",
+			SeatDrive = "seat_drive", SeatRide = "seat_ride", SeatRearLeft = "seat_rear_l", SeatRearRight = "seat_rear_r", SeatTruck = "seat_truck",
+			SeatWalker = "seat_walker", SeatWalkerWalk = "seat_walker_walk", SeatWalkerRun = "seat_walker_run", SeatWalkerRoll = "seat_walker_roll",
+			SeatWalkerRollIdle = "seat_walker_roll_idle", SeatWalkerRollFast = "seat_walker_roll_fast", SeatGun = "seat_gun", SeatHeli = "seat_heli",
+			SeatHorse = "seat_horse", SeatHorseWalk = "seat_horse_walk", SeatHorseTrot = "seat_horse_trot", SeatHorseCanter = "seat_horse_canter", SeatHorseGallop = "seat_horse_gallop";
 
 		/// <summary>
 		/// The aim sheets, the rifle's (snapasr) and the handgun's (snaphg01): grids of held frames, frame = row * columns +
@@ -487,6 +494,64 @@ namespace FoxEngine.Formats
 		/// snaphg01_s_fre0_ed ends on: its last frame) and crouched (q_fre0_wal_idl_0_p, one frame, kneeling, both hands low).
 		/// </summary>
 		public static readonly string[] Held = { HandgunReadyIdle, HandgunCrouchReadyIdle };
+
+		/// <summary>
+		/// The player graph's seats (its "seat" parameter: <see cref="MotionRoles"/>' Sit* names, those a vehicle's
+		/// <see cref="Npc.MgsvVehicle.PoseOf"/> gives) and Snake's loop in each by the machine's gait ("seat_gait":
+		/// <see cref="SeatGaits"/>; one loop for any gait where the seat has no others). The truck's passenger has no loop of
+		/// his own in the game: the 4WD passenger's stands in.
+		/// </summary>
+		public static readonly (string Seat, (string Gait, string Loop)[] Loops)[] Seats =
+		{
+			(MotionRoles.SitDrive, new[] { ("idle", SeatDrive) }),
+			(MotionRoles.SitRide, new[] { ("idle", SeatRide) }),
+			(MotionRoles.SitRearLeft, new[] { ("idle", SeatRearLeft) }),
+			(MotionRoles.SitRearRight, new[] { ("idle", SeatRearRight) }),
+			(MotionRoles.SitTruck, new[] { ("idle", SeatTruck) }),
+			(MotionRoles.SitTruckRide, new[] { ("idle", SeatRide) }),
+			(MotionRoles.SitGun, new[] { ("idle", SeatGun) }),
+			(MotionRoles.SitHeli, new[] { ("idle", SeatHeli) }),
+			(MotionRoles.SitWalker, new[] { ("idle", SeatWalker), ("walk", SeatWalkerWalk), ("run", SeatWalkerRun), ("roll_idle", SeatWalkerRollIdle), ("roll", SeatWalkerRoll), ("roll_fast", SeatWalkerRollFast) }),
+			(MotionRoles.SitHorse, new[] { ("idle", SeatHorse), ("walk", SeatHorseWalk), ("trot", SeatHorseTrot), ("canter", SeatHorseCanter), ("gallop", SeatHorseGallop) }),
+		};
+
+		/// <summary>The gaits a seat's loops follow ("seat_gait"): the machine's pace under him; idle at rest and on a seat that doesn't move.</summary>
+		public static readonly string[] SeatGaits = { "idle", "walk", "run", "roll_idle", "roll", "roll_fast", "trot", "canter", "gallop" };
+
+		/// <summary>
+		/// Where each of Snake's seated loops has its seat (Fox metres in the clip's space) and its lean: so that his origin is
+		/// the mount's chair, as the soldiers' clips are placed (theirs stand on the game's seat point, 4 in above the
+		/// chair). Measured from the clips (POSE=1 tracks the hips against the soldiers' on the same seats): the 4WD's front
+		/// and rear-left loops and the truck's are on the ground under the seat (its point 0.78, 0.96 and 1.60 m up), the
+		/// rear-right and cabin loops on the seat point, as the soldiers'; the Walker Gear's on the walker's origin (the
+		/// soldier's clip, placed as his; the walker's own bob and its crouch to roll already move the seat, which rides its
+		/// body, so each moving loop is held at its average height, set so that it sits on the seat as the idle does: walk
+		/// 0.5 in lower, run 4.9 higher, rolling 9.2 to 12.3 lower); the AA gun's 7.7 in below where the soldier's is;
+		/// D-Horse's on the horse's waist, the saddle 9 in above it (the saddle rides the waist; the clips are its own
+		/// already, no bob of the horse's in them).
+		/// </summary>
+		public static (System.Numerics.Vector3 At, float Pitch, bool Steady)? SeatAt( string role )
+		{
+			const float Chair = 0.1016f, Walker = 1.4318f, WalkerBack = -0.3234f, WalkerLean = 9.98f;
+			System.Numerics.Vector3 Up( float metres ) => new( 0f, metres, 0f );
+			(System.Numerics.Vector3, float, bool) OnWalker( float inches ) => (new( 0f, Walker + inches * 0.0254f, WalkerBack ), WalkerLean, inches != 0f);
+			return role switch
+			{
+				SeatDrive or SeatRide => (Up( 0.7785f - Chair ), 0f, false),
+				SeatRearLeft => (Up( 0.9611f - Chair ), 0f, false),
+				SeatTruck => (Up( 1.5951f - Chair ), 0f, false),
+				SeatRearRight or SeatHeli => (Up( -Chair ), 0f, false),
+				SeatWalker => OnWalker( 0f ),
+				SeatWalkerWalk => OnWalker( -0.52f ),
+				SeatWalkerRun => OnWalker( 4.89f ),
+				SeatWalkerRollIdle => OnWalker( -9.19f ),
+				SeatWalkerRoll => OnWalker( -12.34f ),
+				SeatWalkerRollFast => OnWalker( -12.27f ),
+				SeatGun => (Up( 0.1956f ), 0f, false),
+				SeatHorse or SeatHorseWalk or SeatHorseTrot or SeatHorseCanter or SeatHorseGallop => (Up( 0.2286f ), 0f, false),
+				_ => null,
+			};
+		}
 
 		public static bool IsOnce( string role ) => Array.IndexOf( Once, role ) >= 0;
 
@@ -612,6 +677,13 @@ namespace FoxEngine.Formats
 		/// </summary>
 		public System.Numerics.Vector3? SeatAt;
 		public float SeatPitch;
+		/// <summary>And how far it is turned to the left (degrees): a clip whose body sits turned on its root faces the seat's way.</summary>
+		public float SeatYaw;
+		/// <summary>
+		/// The seat moves him itself (it rides a bone of a machine whose clip already bobs it): his hips are held where they
+		/// are on average over the clip, so the machine's bob isn't played twice.
+		/// </summary>
+		public bool SeatSteady;
 
 		/// <summary>True when only a stretch of the clip is baked (<see cref="RangeStart"/>).</summary>
 		public bool IsRange => RangeStart >= 0 && RangeEnd > RangeStart;
@@ -797,13 +869,23 @@ namespace FoxEngine.Formats
 				( MotionRoles.SitRide, "enet/enetvcl/enetvcl_fr_idl", null ),
 				( MotionRoles.SitTruck, "enet/enetsmt/enetsmt_fl_idl", "soldier2/npc_human_common.mtar" ),
 				( MotionRoles.SitWalker, "enet/enetwkg/enetwkg_s_idl", null ),
-				( MotionRoles.SitGun, "enet/enetnad/enetnad_s_sit_idl", null ) );
+				( MotionRoles.SitGun, "enet/enetnad/enetnad_s_sit_idl", null ),
+				( MotionRoles.SitRearLeft, "enet/enetvcl/enetvcl_bl_idl", null ),
+				( MotionRoles.SitRearRight, "enet/enetvcl/enetvcl_br_idl", null ),
+				( MotionRoles.SitTruckRide, "enet/enetsmt/enetsmt_fr_idl", null ),
+				( MotionRoles.SitHeli, "snap/snaputh/snaputh_q_seat_idl_lp", "player2/player2_resident.mtar" ) );
 			// The car clips stand on the game's seat point (CNP_ppos_*), 4 in above the mount's seats; the walker's on the
 			// walker's own origin, its seat (CNP_ppos_a, 4 in lower) here in its idle, leaning 10 degrees (VEHICLES=1 prints it)
 			foreach ( var clip in byName["tpp_soldier"].Clips )
 				if ( clip.Role == MotionRoles.SitGun ) clip.SeatAt = GunSeat;
 				else if ( clip.Role == MotionRoles.SitWalker ) { clip.SeatAt = new System.Numerics.Vector3( 0f, 1.4318f, -0.3234f ); clip.SeatPitch = 9.98f; }
-				else if ( Array.IndexOf( MotionRoles.Seated, clip.Role ) >= 0 ) clip.SeatAt = new System.Numerics.Vector3( 0f, -0.1016f, 0f );
+				else if ( Array.IndexOf( MotionRoles.Seated, clip.Role ) >= 0 )
+				{
+					clip.SeatAt = new System.Numerics.Vector3( 0f, -0.1016f, 0f );
+					// The rear left seat's body sits turned 111 degrees right on its root (the right one's faces ahead, as
+					// Snake's both do): turned back, so he faces the way his seat does
+					if ( clip.Role == MotionRoles.SitRearLeft ) clip.SeatYaw = 111f;
+				}
 			Add( "tpp_unarmed", false, HumanRig, null, "player2/player2_resident.mtar",
 				"TPP player, no weapon (snapnon): stand and crouch idles, walk, run",
 				( MotionRoles.Idle, "snap/snapnon/snapnon_s_idl_l", null ),
@@ -880,6 +962,9 @@ namespace FoxEngine.Formats
 			Add( "gz_player", true, HumanRig, null, "player/TppGzPlayer_layers.mtar",
 				"GZ player moveset (snapnon, snaprdy, snapdiv): the player graph",
 				PlayerClips( true ) );
+			foreach ( var set in new[] { "tpp_player", "gz_player" } )
+				foreach ( var clip in byName[set].Clips )
+					if ( PlayerRoles.SeatAt( clip.Role ) is { } seat ) { clip.SeatAt = seat.At; clip.SeatPitch = seat.Pitch; clip.SeatSteady = seat.Steady; }
 
 			// Named people's own idle and walk, from the archives their .fox2 pairs them with; the rest from the unarmed set
 			Add( "tpp_ocelot", false, HumanRig, "tpp_unarmed", "ocelot2/Ocelot2_layers.mtar", "Ocelot's own idle and walk (TppHostage2Parameter)",
@@ -1533,6 +1618,30 @@ namespace FoxEngine.Formats
 				( PlayerRoles.HandgunAimProne, Hg + prone, null ),
 			};
 			if ( !groundZeroes ) clips.Add( ( PlayerRoles.DiveFall, Div + "s_f_fall", null ) );
+			// Seats: Snake's own in The Phantom Pain's vehicles; the AA gun's in both games
+			const string Vehicle = "player2/player2_vehicle.mtar", Horse = "player2/player2_horse.mtar";
+			clips.Add( ( PlayerRoles.SeatGun, "snap/snapnad0/snapnad0_s_rde_idl", groundZeroes ? null : "player2/player2_gimmick.mtar" ) );
+			if ( !groundZeroes )
+				clips.AddRange( new (string, string, string)[]
+				{
+					( PlayerRoles.SeatDrive, "snap/snapplv/snapplv_s_dve_lp", null ),
+					( PlayerRoles.SeatRide, "snap/snapplv/snapplv_s_rde_sid_sit_lp", Vehicle ),
+					( PlayerRoles.SeatRearLeft, "snap/snapplv/snapplv_s_rde_rear_sit_lp_l", Vehicle ),
+					( PlayerRoles.SeatRearRight, "snap/snapplv/snapplv_s_rde_rear_sit_lp_r", Vehicle ),
+					( PlayerRoles.SeatTruck, "snap/snapnmt/snapnmt_s_dve_lp_p", Vehicle ),
+					( PlayerRoles.SeatWalker, "enet/enetwkg/enetwkg_s_idl", null ),
+					( PlayerRoles.SeatWalkerWalk, "enet/enetwkg/enetwkg_s_walk_lp", Vehicle ),
+					( PlayerRoles.SeatWalkerRun, "enet/enetwkg/enetwkg_s_run_lp", Vehicle ),
+					( PlayerRoles.SeatWalkerRollIdle, "enet/enetwkg/enetwkg_s_rol_idl_lp", Vehicle ),
+					( PlayerRoles.SeatWalkerRoll, "enet/enetwkg/enetwkg_s_rol_mov_lp", Vehicle ),
+					( PlayerRoles.SeatWalkerRollFast, "enet/enetwkg/enetwkg_s_rol_mov_high_lp", Vehicle ),
+					( PlayerRoles.SeatHeli, "snap/snaputh/snaputh_q_seat_idl_lp", null ),
+					( PlayerRoles.SeatHorse, "snak/snakadsn/snakadsn_idl", null ),
+					( PlayerRoles.SeatHorseWalk, "snak/snakadsn/snakadsn_wlk_0trnlp_l_lp", Horse ),
+					( PlayerRoles.SeatHorseTrot, "snak/snakadsn/snakadsn_trot_lp", Horse ),
+					( PlayerRoles.SeatHorseCanter, "snak/snakadsn/snakadsn_canter_lp", Horse ),
+					( PlayerRoles.SeatHorseGallop, "snak/snakadsn/snakadsn_gllp_idl", Horse ),
+				} );
 			string crawl = groundZeroes ? Rdy : Asr;
 			foreach ( int d in PlayerRoles.Directions )
 			{

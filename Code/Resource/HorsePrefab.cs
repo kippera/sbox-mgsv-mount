@@ -138,5 +138,6 @@ internal sealed class HorsePrefab( VehicleDef def, string modelPath ) : Resource
 		life.Resistance = 300f;
 		life.ArmourFactor = 1f;
 		life.Explodes = false;
+		life.DriverPose = MotionRoles.SitHorse;
 	}
 }

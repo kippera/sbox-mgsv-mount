@@ -273,7 +273,7 @@ Props page, or pick it on the menu's maps page. The log (`logs/sbox.log`) then s
 - **The player graph** (`player.ag` below every person's model, `Code/Resource/PlayerGraphLoader.cs`, `PlayerRoles` in
   `MotionCatalog`, since 2026-12-24, checked offline only, not yet seen in s&box): Snake's own moveset as an animation
   graph, for player addons to drive (the soldiers keep `soldier.ag`, which it doesn't change). The Phantom Pain and Ground
-  Zeroes only (Survive has no such set); 70 clips in TPP, 69 in GZ, plus the held aim sheets and the handgun's ready
+  Zeroes only (Survive has no such set); 88 clips in TPP, 70 in GZ, plus the held aim sheets and the handgun's ready
   poses, decoded for the body it's under:
   - stances `stand`, `crouch` and `prone`, each standing still or moving; with `armed`, the ready idles and the ready
     walk, run and crawl in eight directions facing forward (on `move_x`, `move_y`: forward, left);
@@ -303,7 +303,19 @@ Props page, or pick it on the menu's maps page. The log (`logs/sbox.log`) then s
   - `action` while `acting`: `dive` (1.8 s, travels 5.4 m), `dive_fall` (TPP), `jump`, `jump_air`, `fall` (loops),
     `land`, `land_run`, `dash_stop`, `roll_l` and `roll_r` (prone, loop); one goes straight into the next one asked for;
     a one-shot plays once, then holds off until `acting` drops or `action` changes (drop `acting` for a frame to replay
-    it). A graph made while he is crouched, prone or armed starts in that stance.
+    it). A graph made while he is crouched, prone or armed starts in that stance;
+  - `seat` (built 2026-12-24, checked offline only, not yet seen in s&box): sitting in one of the game's vehicles, on
+    Snake's own loop for that seat, over everything else (aim, head and actions still play over it): `sit_drive` and
+    `sit_ride` (a 4WD's wheel and passenger seat), `sit_rear_l` and `sit_rear_r` (its sideways rear seats), `sit_truck`
+    (a truck's wheel, the game's one held pose) and `sit_truck_ride` (beside it: the 4WD passenger's loop stands in, the
+    game has none), `sit_gun` (the anti-aircraft gun, both games), `sit_heli` (the Blackfoot's cabin, every seat: there
+    is no pilot's loop), `sit_walker` and `sit_horse`. With `seat_gait` the Walker Gear's pilot follows the walker
+    (`idle`, `walk`, `run`, `roll_idle`, `roll`, `roll_fast`) and D-Horse's rider the horse (`idle`, `walk`, `trot`,
+    `canter`, `gallop`). Each loop is moved so his origin is the chair, measured against the soldiers' on the same
+    seats (his hips 8 to 11 in above it); the Walker Gear's moving loops are held at their average height, as its seat
+    already bobs with its body. For addons, on the `MgsvVehicle` component: `PlayerSeat(chair)` gives the seat (null
+    off the game's vehicles and where nobody is seen), `SeatGait(chair)` the gait, `RiderHidden(chair)` whether to hide
+    him (tanks, APCs, the Krokodil, the Battle Gear). TPP only but for the gun: Ground Zeroes has no vehicles.
   Every clip plays in place: the addon moves him. For the moves that travel, the graph's log line gives where the
   game's root goes over each, ten samples of seconds and inches ahead/left from the start (`POSE_PLAYER` prints the
   same). On Snake: the dive 64 in by 0.2 s, 155 by 0.6, 200 by 1.0, 211 from 1.2 s to its end at 1.78 s (Ground
@@ -864,10 +876,12 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
     driver and, armed, a gunner, whatever `mgsv_vehicle_crew` says. The land vehicles wait where they're put until the crew
     notice someone; there are no road patrols. Removed, they take those still aboard with them.
   - **How crews sit** (built 2026-12-22, checked offline only, not yet seen in s&box): on the game's own seated soldier
-    clips (`MotionRoles.Seated`): at a 4WD's wheel, at a truck's, beside the driver (every other seat too) and piloting a
-    Walker Gear, each moved to the mount's seat (`MotionClipRef.SeatAt`; `VEHICLES_BODIES=<dir>` writes the bodies and
+    clips (`MotionRoles.Seated`): at a 4WD's wheel, beside it and on its sideways rear seats (the left one's clip sits
+    turned 111 degrees on its root and is turned back), at a truck's wheel and beside it, piloting a Walker Gear, at the
+    anti-aircraft gun, and in the Blackfoot's cabin on Snake's own cabin loop (since 2026-12-24: before, every seat but
+    the driver's played the 4WD passenger's), each moved to the mount's seat (`MotionClipRef.SeatAt`; `VEHICLES_BODIES=<dir>` writes the bodies and
     seats to check them against). Their gun is put away and nothing plays over the loop. No seated clip was found for
-    tanks, APCs or the Krokodil, so there the crew isn't drawn and can't be hit through the hull
+    tanks, APCs, the Krokodil or the Battle Gear, so there the crew isn't drawn and can't be hit through the hull
     (`MgsvVehicle.HidesCrew`): the hatch seats would leave them sitting on the roof, and the Krokodil's body has its two
     pilots modelled in. Thrown out, they're seen again.
   - What a crew sees: the game's own sight sets for them (`Soldier2ParameterTables`: `vehicle`, `armoredVehicle`,

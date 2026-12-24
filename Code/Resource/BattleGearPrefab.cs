@@ -203,6 +203,8 @@ internal sealed class BattleGearPrefab : ResourceLoader<FoxMount>
 		life.DamageSmokePoint = new Vector3( 0f, 0f, 110f );
 		life.BrokenSmokePoint = new Vector3( 0f, 0f, 110f );
 		life.CrewKind = null;
+		// Its pilot sits inside the body
+		life.HidesCrew = true;
 	}
 
 	/// <summary>The pilot's seat, inside the body under the turret; the eye over the turret's back, turning with it.</summary>

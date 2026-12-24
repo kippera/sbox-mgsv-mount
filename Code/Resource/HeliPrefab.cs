@@ -308,6 +308,13 @@ internal sealed class HeliPrefab( VehicleDef def, string modelPath ) : ResourceL
 		life.CrewSight = "armoredVehicle";
 		// The Krokodil's body has its two pilots modelled in the cockpit
 		life.HidesCrew = !uth;
+		// The Blackfoot's open cabin: everyone, the pilot too (the game has no pilot's loop), sits as Snake does in it
+		if ( uth ) life.DriverPose = MotionRoles.SitHeli;
+		if ( uth && go.GetComponent<MgsvVehicleSeats>() is { } seated )
+		{
+			life.PosedSeats = seated.Seats.Where( c => c.IsValid() ).ToList();
+			life.SeatPoses = life.PosedSeats.Select( _ => MotionRoles.SitHeli ).ToList();
+		}
 		life.Crewed = Crewed;
 	}
 

@@ -210,6 +210,8 @@ internal sealed class VehiclePrefab( VehicleDef def, string modelPath ) : Resour
 		var driverKey = seats.MinBy( s => s.Value.Position.Distance( wheelAt ) ).Key;
 		var bounds = model.Bounds;
 		var chairs = new List<BaseChair>();
+		bool truck = def.Id.EndsWith( "_trc", StringComparison.OrdinalIgnoreCase );
+		var posed = new List<(BaseChair Chair, string Pose)>();
 		foreach ( var (key, place) in seats )
 		{
 			bool driver = key == driverKey;
@@ -245,6 +247,12 @@ internal sealed class VehiclePrefab( VehicleDef def, string modelPath ) : Resour
 			chair.ExitPoints = new[] { exit, back };
 			if ( driver ) drive.Seat = chair;
 			else chairs.Add( chair );
+			// How one sits there: beside the driver (a truck's cab has its own), or on a 4WD's sideways rear seats, the
+			// left's and the right's
+			if ( !driver )
+				posed.Add( (chair, truck ? MotionRoles.SitTruckRide
+					: MathF.Abs( place.Rotation.Yaw() ) > 45f ? ( place.Position.y >= 0f ? MotionRoles.SitRearLeft : MotionRoles.SitRearRight )
+					: MotionRoles.SitRide) );
 		}
 		go.AddComponent<MgsvVehicleSeats>().Seats = chairs.Prepend( drive.Seat ).ToList();
 
@@ -304,7 +312,9 @@ internal sealed class VehiclePrefab( VehicleDef def, string modelPath ) : Resour
 		life.BrokenSmokePoint = Point( rig, broken, bounds );
 		life.CrewKind = def.Id.StartsWith( "east", StringComparison.OrdinalIgnoreCase ) ? "svs0" : "pfs0";
 		life.CrewSight = Open( def ) ? "vehicle" : "armoredVehicle";
-		life.DriverPose = def.Id.EndsWith( "_trc", StringComparison.OrdinalIgnoreCase ) ? MotionRoles.SitTruck : MotionRoles.SitDrive;
+		life.DriverPose = truck ? MotionRoles.SitTruck : MotionRoles.SitDrive;
+		life.PosedSeats = posed.Select( p => p.Chair ).ToList();
+		life.SeatPoses = posed.Select( p => p.Pose ).ToList();
 		life.HidesCrew = !Open( def );
 		life.Crewed = Crewed;
 	}
