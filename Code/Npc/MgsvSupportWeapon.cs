@@ -33,6 +33,12 @@ public sealed class MgsvSupportWeapon : BaseCombatWeapon
 	[Property, Group( "MGSV" )] public float GameFireDamage { get; set; }
 	[Property, Group( "MGSV" )] public string ActiveEffect { get; set; }
 	[Property, Group( "MGSV" )] public string LampEffect { get; set; }
+
+	/// <summary>Its .parts' BreakGimmick effect (a decoy popping).</summary>
+	[Property, Group( "MGSV" )] public string BreakEffect { get; set; }
+
+	/// <summary>A placed decoy's durability (game life; the table's 300/500/700 by grade): it stands till shot down. 0: none.</summary>
+	[Property, Group( "MGSV" )] public float Durability { get; set; }
 	[Property, Group( "MGSV" )] public Vector3 LampPoint { get; set; }
 
 	/// <summary>The model as it lies in the world, shown only while nobody holds it.</summary>
@@ -56,7 +62,7 @@ public sealed class MgsvSupportWeapon : BaseCombatWeapon
 	{
 		base.OnAwake();
 		if ( Application.IsDedicatedServer ) return;
-		var names = new[] { ActiveEffect, LampEffect }.Where( n => n is not null ).ToArray();
+		var names = new[] { ActiveEffect, LampEffect, BreakEffect }.Where( n => n is not null ).ToArray();
 		if ( names.Length > 0 ) MgsvEffects.Preload( names );
 		MgsvEffects.AllowBroadcast( names );
 	}
@@ -184,6 +190,8 @@ public sealed class MgsvSupportWeapon : BaseCombatWeapon
 		item.FireDamage = Kind == SupportKind.Fire && GameFireDamage > 0 ? GameDamage.Sandbox( GameFireDamage, GameDamageScale.Soldier ) : 0f;
 		item.ActiveEffect = ActiveEffect;
 		item.LampEffect = LampEffect;
+		item.BreakEffect = BreakEffect;
+		item.Durability = Durability;
 		item.LampPoint = LampPoint;
 		item.Owner = Attacker;
 		item.Weapon = GameObject;

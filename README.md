@@ -814,7 +814,9 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
   - C-4 and the dark matter generators stick where they're put (C-4 flat on walls); secondary sets off all of yours.
   - The D-mine (2.5 m) and the LLG sleep mine (4 m) arm after their time and go off when anyone but their placer
     comes within 1.5 m; the anti-tank and net mines only under something heavy (a vehicle's body) or the UAV.
-  - The decoys draw soldiers who can see them within 40 m for their time (300 s); the FOM decoy for 60 s.
+  - The decoys draw soldiers who can see them within 40 m. A placed decoy stands until it is shot or blasted down: its
+    durability (the table's 300, 500, 700 by grade) is game life, taken as the soldiers take damage. At none it plays the
+    game's pop (its .parts' BreakGimmick, fx_tpp_itmdcybrk01_s2) and nearby soldiers come to see. The FOM decoy lasts its time (80 s).
   - The capture cage and the wormhole generator are only put down.
 - **Shields** (`ShieldPrefab`, `MgsvShield`; built 2026-12-21, not yet seen in s&box): the PB shield is usable from the
   Weapons page. Held, it stands in front of the holder and stops rounds (a slab its model's size on the host, its own

@@ -37,6 +37,12 @@ public sealed class MgsvSupportItem : Component, Component.IDamageable
 	[Property, Sync] public string LampEffect { get; set; }
 	[Property, Sync] public Vector3 LampPoint { get; set; }
 
+	/// <summary>Its .parts' BreakGimmick effect (a decoy popping), where it is destroyed.</summary>
+	[Property] public string BreakEffect { get; set; }
+
+	/// <summary>A placed decoy's life left (game life, as soldiers take it): it stands till that is shot away. 0: no life of its own.</summary>
+	[Property] public float Durability { get; set; }
+
 	/// <summary>Who threw or placed it.</summary>
 	[Property, Sync] public GameObject Owner { get; set; }
 
@@ -115,7 +121,8 @@ public sealed class MgsvSupportItem : Component, Component.IDamageable
 				break;
 			case SupportKind.Decoy:
 				DrawEyes();
-				if ( since >= MathF.Max( Lasting, 5f ) ) GameObject.Destroy();
+				// A placed decoy stands till it is shot down; a timed one (the FOM decoy) goes at its time
+				if ( Durability <= 0f && since >= MathF.Max( Lasting, 5f ) ) GameObject.Destroy();
 				break;
 		}
 
@@ -130,11 +137,26 @@ public sealed class MgsvSupportItem : Component, Component.IDamageable
 	}
 
 	/// <summary>A placed petrol bomb bursts when it is shot, caught in a blast or in fire (host).</summary>
+	/// <summary>A placed decoy loses its life to it, and pops at none (host).</summary>
 	void Component.IDamageable.OnDamage( in DamageInfo damage )
 	{
-		if ( IsProxy || done || !Placed || Kind != SupportKind.Fire || damage.Damage <= 0f ) return;
-		if ( damage.Attacker.IsValid() ) Owner = damage.Attacker;
-		GoOff();
+		if ( IsProxy || done || !Placed || damage.Damage <= 0f ) return;
+		if ( Kind == SupportKind.Fire )
+		{
+			if ( damage.Attacker.IsValid() ) Owner = damage.Attacker;
+			GoOff();
+			return;
+		}
+		if ( Kind != SupportKind.Decoy || Durability <= 0f ) return;
+		// Its durability is game life: the sandbox's damage over the soldiers' scale, as they take it
+		Durability -= damage.Damage * SoldierSettings.DamageTaken;
+		if ( Durability > 0f ) return;
+		done = true;
+		var at = WorldPosition + Vector3.Up * 20f;
+		if ( !string.IsNullOrEmpty( BreakEffect ) ) Play( BreakEffect, at );
+		// The soldiers nearby come to see what that was
+		Heard( at, NoiseReach, urgent: false );
+		GameObject.Destroy();
 	}
 
 	/// <summary>A thrown body lands: a petrol bomb bursts, a noise maker is heard.</summary>

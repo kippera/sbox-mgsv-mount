@@ -88,6 +88,10 @@ internal sealed class SupportPrefab( WeaponRecipe recipe, SupportWeaponStats sta
 
 			var active = info?.Effects.FirstOrDefault( e => e.Name == "Active" )?.Effect;
 			var lamp = info?.Effects.FirstOrDefault( e => e.Name == "ActiveLamp" );
+			var broken = info?.Effects.FirstOrDefault( e => e.Name == "BreakGimmick" )?.Effect;
+			item.BreakEffect = broken is not null ? System.IO.Path.GetFileNameWithoutExtension( broken ) : null;
+			// A placed decoy: the table's second number is its durability (Durability Up by grade), not a time; it stands till shot down
+			if ( stats.Kind == SupportKind.Decoy && stats.Use == SupportUse.Placed ) item.Durability = MathF.Max( stats.Fuse, 1f );
 			item.ActiveEffect = active is not null ? System.IO.Path.GetFileNameWithoutExtension( active ) : null;
 			if ( lamp?.Effect is not null )
 			{
