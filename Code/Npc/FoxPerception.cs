@@ -69,8 +69,8 @@ public static class FoxPerception
 		var profile = MgsvStealthProfile.Find( player );
 		float visibility = MgsvStealthProfile.StanceOf( player, profile ) switch
 		{
-			MgsvStance.Prone => 0.3f,
-			MgsvStance.Crouch => 0.55f,
+			MgsvStealthProfile.Stances.Prone => 0.3f,
+			MgsvStealthProfile.Stances.Crouch => 0.55f,
 			_ => 1f,
 		};
 		float speed = player.Velocity.WithZ( 0 ).Length;
@@ -91,7 +91,7 @@ public static class FoxPerception
 		float speed = player.Velocity.WithZ( 0 ).Length;
 		if ( speed < 30f ) return null;
 		// Crawling and crouch-walking are the quietest class
-		if ( MgsvStealthProfile.StanceOf( player, MgsvStealthProfile.Find( player ) ) != MgsvStance.Stand ) return "ss";
+		if ( MgsvStealthProfile.StanceOf( player, MgsvStealthProfile.Find( player ) ) != MgsvStealthProfile.Stances.Stand ) return "ss";
 		if ( speed < 150f ) return "hs";
 		if ( speed < 260f ) return "s";
 		return "m";
