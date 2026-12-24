@@ -6,8 +6,9 @@ namespace FoxEngine.Resource;
 /// <summary>
 /// An .ftex texture (with its .ftexs side files) as an s&amp;box texture: converted to a DDS in memory and handed to the
 /// engine's DDS reader, which takes the games' BC1/BC3, BGRA and greyscale formats as they are. Levels larger than
-/// <see cref="FoxMount.MaxTextureSize"/> are left out. Cube maps and colour-grading volumes aren't 2D textures and load
-/// as a plain grey stand-in.
+/// <see cref="FoxMount.MaxTextureSize"/> are left out. A small colour-grading volume (the NVG's 16 x 16 x 16 lookup)
+/// loads as the 2D strip s&amp;box's ColorGrading takes as its LookupTexture (256 x 16, the slices side by side; see
+/// <see cref="Formats.TextureLibrary.VolumeStrip"/>). Cube maps and other volumes load as a plain grey stand-in.
 /// </summary>
 internal sealed class FtexLoader( FtexSource source ) : ResourceLoader<FoxMount>
 {

@@ -870,6 +870,11 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
   first set: carried, shown and dropped, not used. A held box is worn over its holder, the cigar held in the right hand;
   the NVG, camos and drugs are their icon only. Counts are the mount's (the game keeps them in its executable). Left
   out: the Parasites, the Energy Wall, the TDG, the limited and DLC boxes, and the tools (Int-Scope, iDroid, Fulton).
+  Using them is the player addon's (it does the NVG view, camo look, cigar time and drugs); the mount gives it what it
+  can't make: hiding in a box or camo (`MgsvStealthProfile`), and the NVG's colour lookups as textures. Those are 16 x 16
+  x 16 volumes in the game, served as the 256 x 16 strip s&box's `ColorGrading` takes as its LookupTexture (slices side
+  by side), at their own paths: `Assets/tpp/effect/gr_pic/lut/common_nvg_a_FILTERLUT.vtex` (every game) and, in Ground
+  Zeroes, `Assets/fox/effect/gr_pic/lut/nv_and_thermal_16_FILTERLUT.vtex` (since 2026-12-24, checked offline only).
 
 ### Vehicles
 

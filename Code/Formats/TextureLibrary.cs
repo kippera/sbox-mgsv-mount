@@ -93,7 +93,8 @@ namespace FoxEngine.Formats
 
 		/// <summary>
 		/// The texture as a DDS file (header plus mip chain), its largest levels left out down to <paramref name="maxSize"/>
-		/// pixels (0: all). Null for cube maps and volume textures, which props don't use. Throws
+		/// pixels (0: all). A small 32-bit colour lookup volume (the NVG's) comes as a strip (<see cref="VolumeStrip"/>);
+		/// null for cube maps and other volume textures, which props don't use. Throws
 		/// <see cref="InvalidDataException"/> on damaged data.
 		/// </summary>
 		public byte[] ToDds( FtexSource source, int maxSize, out FtexFile ftex )
@@ -132,10 +133,41 @@ namespace FoxEngine.Formats
 			else throw new InvalidOperationException( "Texture source has nothing to read" );
 
 			ftex = FtexFile.Read( bytes );
-			if ( ftex.TextureType != FtexTextureType.Texture2D ) return null;
 			int skipped;
+			// A small colour lookup volume (the NVG's, 16 x 16 x 16) as the strip s&box's ColorGrading takes
+			if ( ftex.TextureType == FtexTextureType.Volume && ftex.PixelFormat == FtexPixelFormat.B8G8R8A8 && ftex.MipCount <= 1 && ftex.Width * ftex.Depth <= 4096 )
+				return VolumeStrip( ftex.ToDds( sides, 0, out skipped ) );
+			if ( ftex.TextureType != FtexTextureType.Texture2D ) return null;
 			if ( source.Square >= 0 ) return CutSquare( ftex.ToDds( sides, maxSize * 4, out skipped ), source.Square );
 			return ftex.ToDds( sides, maxSize, out skipped );
+		}
+
+		/// <summary>
+		/// An uncompressed 32-bit volume DDS as a 2D one with its slices side by side (width x depth wide, height high): the
+		/// layout s&amp;box's colour grading reads a lookup table in (blue picks the cell, red runs across it, green down it).
+		/// Null when it isn't such a volume.
+		/// </summary>
+		public static byte[] VolumeStrip( byte[] dds )
+		{
+			if ( dds is null || dds.Length < 128 ) return null;
+			int Int( int at ) => BitConverter.ToInt32( dds, at );
+			int height = Int( 12 ), width = Int( 16 ), depth = Int( 24 ), bits = Int( 88 );
+			const int header = 128;
+			if ( System.Text.Encoding.ASCII.GetString( dds, 84, 4 ) == "DX10" || bits != 32 || depth < 1 || dds.Length < header + width * height * depth * 4 ) return null;
+			var strip = new byte[header + width * height * depth * 4];
+			Array.Copy( dds, strip, header );
+			void Put( int at, int value ) => BitConverter.GetBytes( value ).CopyTo( strip, at );
+			Put( 8, Int( 8 ) & ~0x800000 & ~0x20000 ); // no depth, no mips
+			Put( 16, width * depth );
+			Put( 20, width * depth * 4 );
+			Put( 24, 0 );
+			Put( 28, 0 );
+			Put( 108, 0x1000 ); // a plain texture
+			Put( 112, 0 );
+			for ( int z = 0; z < depth; z++ )
+				for ( int y = 0; y < height; y++ )
+					Array.Copy( dds, header + ( ( z * height + y ) * width ) * 4, strip, header + ( y * width * depth + z * width ) * 4, width * 4 );
+			return strip;
 		}
 
 		/// <summary>One square of a 4 x 4 sheet in blocks of 4 x 4 pixels, at every size down to one block.</summary>

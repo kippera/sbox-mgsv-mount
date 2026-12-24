@@ -265,6 +265,12 @@ public static class FtexProbe
 			var target = Path.Combine( outDir, game + "_" + path.TrimStart( '/' ).Replace( '/', '_' ) + ".dds" );
 			File.WriteAllBytes( target, dds );
 			Console.WriteLine( $"  wrote {target}" );
+			// A colour lookup volume as the mount serves it (TextureLibrary.VolumeStrip)
+			if ( ftex.TextureType == FtexTextureType.Volume && TextureLibrary.VolumeStrip( dds ) is { } strip )
+			{
+				File.WriteAllBytes( Path.ChangeExtension( target, ".strip.dds" ), strip );
+				Console.WriteLine( $"  wrote the strip {Path.ChangeExtension( target, ".strip.dds" )} ({strip.Length} bytes)" );
+			}
 		}
 		return 0;
 	}

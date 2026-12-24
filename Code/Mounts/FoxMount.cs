@@ -376,7 +376,8 @@ public abstract class FoxMount : BaseGameMount
 
 	/// <summary>
 	/// Converts a texture to an engine texture (largest levels above <see cref="MaxTextureSize"/> left out). Null for cube
-	/// maps and volume textures, which props don't use. Throws on damaged data.
+	/// maps and volume textures, which props don't use, but for a small colour lookup volume, which comes as a 2D strip
+	/// (<see cref="TextureLibrary.VolumeStrip"/>). Throws on damaged data.
 	/// </summary>
 	internal Texture CreateTexture( FtexSource source )
 	{
