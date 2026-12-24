@@ -408,7 +408,8 @@ namespace FoxEngine.Formats
 	/// ("player.ag", Resource.PlayerGraphLoader) that player addons drive; never baked into a model, never picked for an
 	/// NPC by <see cref="MotionCatalog.SetFor(CharacterRecipe, FoxGame)"/>. Stances stand, crouch and prone, each still or
 	/// moving, unarmed or with a weapon ready (then in eight directions facing forward), the game's own moves between the
-	/// stances, the dash, the dive, the prone roll, jumps and the fall, and the rifle's aim sheet standing and crouched.
+	/// stances, the dash, the dive, the prone roll, jumps and the fall, and the rifle's aim sheet standing and crouched;
+	/// in The Phantom Pain also the cardboard box's moveset and the Phantom Cigar's.
 	/// </summary>
 	public static class PlayerRoles
 	{
@@ -427,6 +428,45 @@ namespace FoxEngine.Formats
 			SeatWalker = "seat_walker", SeatWalkerWalk = "seat_walker_walk", SeatWalkerRun = "seat_walker_run", SeatWalkerRoll = "seat_walker_roll",
 			SeatWalkerRollIdle = "seat_walker_roll_idle", SeatWalkerRollFast = "seat_walker_roll_fast", SeatGun = "seat_gun", SeatHeli = "seat_heli",
 			SeatHorse = "seat_horse", SeatHorseWalk = "seat_horse_walk", SeatHorseTrot = "seat_horse_trot", SeatHorseCanter = "seat_horse_canter", SeatHorseGallop = "seat_horse_gallop";
+
+		/// <summary>
+		/// In the cardboard box (the player graph's "item" box; The Phantom Pain only, player2_cbox with the crouched idle and
+		/// the move in from player2_resident): his loops standing, crouched and prone in it (the c_* clips, measured prone:
+		/// POSE_PLAYER gives each clip's waist height), the moves between those stances, and the one-shots the graph plays
+		/// as actions: in and out, the dives, popping up out of it to aim, and smoking in it.
+		/// </summary>
+		public const string BoxIdle = "box_idle", BoxWalk = "box_walk", BoxRun = "box_run",
+			BoxCrouchIdle = "box_crouch_idle", BoxCrouchWalk = "box_crouch_walk", BoxCrouchRun = "box_crouch_run",
+			BoxProneIdle = "box_prone_idle", BoxCrawl = "box_crawl",
+			BoxStandToCrouch = "box_stand_to_crouch", BoxCrouchToStand = "box_crouch_to_stand", BoxCrouchToProne = "box_crouch_to_prone", BoxProneToCrouch = "box_prone_to_crouch",
+			BoxIn = "box_in", BoxOut = "box_out", BoxDive = "box_dive", BoxDiveSlide = "box_dive_slide", BoxDiveLand = "box_dive_land",
+			BoxCrouchDive = "box_crouch_dive", BoxProneDive = "box_prone_dive", BoxPopOut = "box_pop_out", BoxCrouchPopOut = "box_crouch_pop_out",
+			BoxSmokeStart = "box_smoke_start", BoxSmoke = "box_smoke", BoxSmokeEnd = "box_smoke_end";
+
+		/// <summary>
+		/// The Phantom Cigar (the player graph's "item" cigar; The Phantom Pain only): lighting it standing and crouched
+		/// (player2_resident), the smoking loop and putting it away (player2_timecigarette).
+		/// </summary>
+		public const string CigarStart = "cigar_start", CigarCrouchStart = "cigar_crouch_start", CigarIdle = "cigar_idle", CigarCrouchIdle = "cigar_crouch_idle",
+			CigarEnd = "cigar_end", CigarCrouchEnd = "cigar_crouch_end";
+
+		/// <summary>The items the player graph's "item" plays ("none" besides), each offered only where the set has its clips.</summary>
+		public const string ItemBox = "box", ItemCigar = "cigar";
+
+		/// <summary>The box's loops by stance (stand, crouch, prone): still, then its gaits slowest first.</summary>
+		public static readonly (string Stance, string Idle, string[] Gaits)[] BoxStances =
+		{
+			("stand", BoxIdle, new[] { BoxWalk, BoxRun }),
+			("crouch", BoxCrouchIdle, new[] { BoxCrouchWalk, BoxCrouchRun }),
+			("prone", BoxProneIdle, new[] { BoxCrawl }),
+		};
+
+		/// <summary>The cigar's start, loop and end by stance (standing and crouched: the game has none prone).</summary>
+		public static readonly (string Stance, string Start, string Idle, string End)[] CigarStances =
+		{
+			("stand", CigarStart, CigarIdle, CigarEnd),
+			("crouch", CigarCrouchStart, CigarCrouchIdle, CigarCrouchEnd),
+		};
 
 		/// <summary>
 		/// The aim sheets, the rifle's (snapasr) and the handgun's (snaphg01): grids of held frames, frame = row * columns +
@@ -466,13 +506,25 @@ namespace FoxEngine.Formats
 		public static readonly string[] Once =
 		{
 			DashStop, StandToCrouch, CrouchToStand, CrouchToProne, ProneToCrouch, StandToProne, ProneToStand, Dive, DiveFall, Jump, JumpAir, Land, LandRun,
+			BoxStandToCrouch, BoxCrouchToStand, BoxCrouchToProne, BoxProneToCrouch, BoxIn, BoxOut, BoxDive, BoxDiveLand, BoxCrouchDive, BoxProneDive,
+			BoxPopOut, BoxCrouchPopOut, BoxSmokeStart, BoxSmokeEnd, CigarStart, CigarCrouchStart, CigarEnd, CigarCrouchEnd,
 		};
 
-		/// <summary>The one-shots the graph plays when asked ("action"), over whatever the stance is doing.</summary>
-		public static readonly string[] Actions = { Dive, DiveFall, Jump, JumpAir, Fall, Land, LandRun, DashStop, RollLeft, RollRight };
+		/// <summary>
+		/// The one-shots the graph plays when asked ("action"), over whatever the stance is doing: the box's own among them
+		/// (in and out, the dives, popping up to aim, smoking in it).
+		/// </summary>
+		public static readonly string[] Actions =
+		{
+			Dive, DiveFall, Jump, JumpAir, Fall, Land, LandRun, DashStop, RollLeft, RollRight,
+			BoxIn, BoxOut, BoxDive, BoxDiveSlide, BoxDiveLand, BoxCrouchDive, BoxProneDive, BoxPopOut, BoxCrouchPopOut, BoxSmokeStart, BoxSmoke, BoxSmokeEnd,
+		};
 
-		/// <summary>Actions that loop for as long as they're asked for (falling, rolling over and over).</summary>
-		public static readonly string[] ActionLoops = { Fall, RollLeft, RollRight };
+		/// <summary>
+		/// Actions that loop for as long as they're asked for (falling, rolling over and over, the box's dive sliding along,
+		/// smoking in the box).
+		/// </summary>
+		public static readonly string[] ActionLoops = { Fall, RollLeft, RollRight, BoxDiveSlide, BoxSmoke };
 
 		public static readonly string[] Sheets = { AimStand, AimCrouch, AimProne, HandgunAimStand, HandgunAimCrouch, HandgunAimProne };
 
@@ -957,7 +1009,7 @@ namespace FoxEngine.Formats
 			// game lacks (Ground Zeroes' prone idle and its moves in and out are the right-foot ones, its ready crawl is
 			// snaprdy's, it has no dive from a fall); The Phantom Pain keeps its jumps in an archive of their own
 			Add( "tpp_player", false, HumanRig, null, "player2/player2_resident.mtar",
-				"TPP player moveset (snapnon, snaprdy, snapasr, snapdiv; jumps from player2_jump): the player graph",
+				"TPP player moveset (snapnon, snaprdy, snapasr, snapdiv; jumps from player2_jump; snapbox from player2_cbox, snapcig from player2_timecigarette): the player graph",
 				PlayerClips( false ) );
 			Add( "gz_player", true, HumanRig, null, "player/TppGzPlayer_layers.mtar",
 				"GZ player moveset (snapnon, snaprdy, snapdiv): the player graph",
@@ -1642,6 +1694,45 @@ namespace FoxEngine.Formats
 					( PlayerRoles.SeatHorseCanter, "snak/snakadsn/snakadsn_canter_lp", Horse ),
 					( PlayerRoles.SeatHorseGallop, "snak/snakadsn/snakadsn_gllp_idl", Horse ),
 				} );
+			// The cardboard box and the Phantom Cigar: The Phantom Pain only (Ground Zeroes' player archive has no snapbox or
+			// snapcig clip; MOTION=1 MOTION_NAMES with their names finds none)
+			if ( !groundZeroes )
+			{
+				const string Box = "snap/snapbox/snapbox_", Cig = "snap/snapcig/snapcig_", CardBox = "player2/player2_cbox.mtar", TimeCig = "player2/player2_timecigarette.mtar";
+				clips.AddRange( new (string, string, string)[]
+				{
+					( PlayerRoles.BoxIdle, Box + "s_idl", CardBox ),
+					( PlayerRoles.BoxWalk, Box + "s_wk_lp", CardBox ),
+					( PlayerRoles.BoxRun, Box + "s_rn_lp", CardBox ),
+					( PlayerRoles.BoxCrouchIdle, Box + "q_idl", null ),
+					( PlayerRoles.BoxCrouchWalk, Box + "q_wk_lp", CardBox ),
+					( PlayerRoles.BoxCrouchRun, Box + "q_rn_lp", CardBox ),
+					( PlayerRoles.BoxProneIdle, Box + "c_idl", CardBox ),
+					( PlayerRoles.BoxCrawl, Box + "c_lp", CardBox ),
+					( PlayerRoles.BoxStandToCrouch, Box + "s_2q", CardBox ),
+					( PlayerRoles.BoxCrouchToStand, Box + "q_2s", CardBox ),
+					( PlayerRoles.BoxCrouchToProne, Box + "q_2c", CardBox ),
+					( PlayerRoles.BoxProneToCrouch, Box + "2c_q", CardBox ),
+					( PlayerRoles.BoxIn, Box + "q_st", null ),
+					( PlayerRoles.BoxOut, Box + "q_ed", CardBox ),
+					( PlayerRoles.BoxDive, Box + "s_div_st", CardBox ),
+					( PlayerRoles.BoxDiveSlide, Box + "s_div_lp", CardBox ),
+					( PlayerRoles.BoxDiveLand, Box + "s_div_ed", CardBox ),
+					( PlayerRoles.BoxCrouchDive, Box + "q_div", CardBox ),
+					( PlayerRoles.BoxProneDive, Box + "c_div", CardBox ),
+					( PlayerRoles.BoxPopOut, Box + "s_fre_st", CardBox ),
+					( PlayerRoles.BoxCrouchPopOut, Box + "q_fre_st", CardBox ),
+					( PlayerRoles.BoxSmokeStart, Box + "q_smk_st", CardBox ),
+					( PlayerRoles.BoxSmoke, Box + "q_smk_lp", CardBox ),
+					( PlayerRoles.BoxSmokeEnd, Box + "q_smk_ed", CardBox ),
+					( PlayerRoles.CigarStart, Cig + "s_st", null ),
+					( PlayerRoles.CigarCrouchStart, Cig + "q_st", null ),
+					( PlayerRoles.CigarIdle, Cig + "s_idl", TimeCig ),
+					( PlayerRoles.CigarCrouchIdle, Cig + "q_idl", TimeCig ),
+					( PlayerRoles.CigarEnd, Cig + "s_ed", TimeCig ),
+					( PlayerRoles.CigarCrouchEnd, Cig + "q_ed", TimeCig ),
+				} );
+			}
 			string crawl = groundZeroes ? Rdy : Asr;
 			foreach ( int d in PlayerRoles.Directions )
 			{

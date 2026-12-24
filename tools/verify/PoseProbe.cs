@@ -35,7 +35,8 @@ using FoxEngine.Formats;
 ///                         CharacterProbe's layout. Never into the project: game data stays private
 ///   POSE_PLAYER=text     the player set (the player graph's clips) decoded for the first recipe whose id contains text:
 ///                        each clip's length, pace and direction, and each aim sheet's frames as the graph measures them
-///                        (POSE_PLAYER_SHEETS=1: every frame's grid turn and measured turn and pitch)
+///                        (POSE_PLAYER_SHEETS=1: every frame's grid turn and measured turn and pitch); the item clips
+///                        (box, cigar): waist and head height, and the frames the cigar hand is at the mouth
 ///   POSE_PACE=text       each clip of the first recipe whose id contains text: length, how fast the body moves (cm per
 ///                        frame, averaged over its bones) in its first and last quarter second and between, and how far
 ///                        its first and last frames are from the standing, ready and crouched idles (cm)
@@ -647,6 +648,7 @@ public static class PoseProbe
 				failures++;
 			}
 		}
+		failures += PlayerItems( game, geometry, clips );
 		// The aim sheets: where each frame points the right hand's barrel (PlayerSheets, from the weapon's standing sheet):
 		// each row should hold one pitch, falling row by row, and on the rows short of straight up or down each frame's
 		// turn should be its column's (PlayerRoles.SheetYaw). POSE_PLAYER_SHEETS=1 prints every frame
@@ -688,6 +690,53 @@ public static class PoseProbe
 					foreach ( var c in frames )
 						Console.WriteLine( $"{game}: pose: player:     #{c.Frame,-3} grid {c.Yaw,5:0}  measured {c.MeasuredYaw,5:0}/{c.Pitch,4:0}" );
 			}
+		}
+		return failures;
+	}
+
+	/// <summary>
+	/// POSE_PLAYER, the items (the player graph's "item": the box, the cigar): each item clip the set lists decoded or
+	/// not; the waist's and head's height above the feet (inches) at its first, middle and last frames against the
+	/// normal idle, crouched idle and prone idle (which stance a box clip is); and for the cigar clips the frames where the
+	/// right wrist (SKL_023_RHAND) is within 10 in of the head (SKL_004_HEAD), the cigar at the mouth, with the
+	/// distance every 15 frames. Fails an item clip the set lists that doesn't decode.
+	/// </summary>
+	static int PlayerItems( string game, CharacterGeometry geometry, List<AnimationClip> clips )
+	{
+		int Bone( string name ) => geometry.Bones.FindIndex( b => string.Equals( b.Name, name, StringComparison.OrdinalIgnoreCase ) );
+		int waist = Bone( "SKL_000_WAIST" ), head = Bone( "SKL_004_HEAD" ), hand = Bone( "SKL_023_RHAND" );
+		if ( waist < 0 || head < 0 || hand < 0 ) { Console.WriteLine( $"{game}: pose: player: items: ! no waist, head or right hand bone" ); return 1; }
+		var fox = FoxContent.FromName( game ).Game;
+		var listed = ( fox == FoxGame.Tpp ? MotionCatalog.Find( "tpp_player" ) : MotionCatalog.Find( "gz_player" ) ).Clips
+			.Select( c => c.Role ).Where( r => r.StartsWith( "box_", StringComparison.Ordinal ) || r.StartsWith( "cigar_", StringComparison.Ordinal ) ).ToList();
+		Console.WriteLine( $"{game}: pose: player: items: {listed.Count} item clips listed, {clips.Count( c => listed.Contains( c.Name ) )} decoded" );
+		int failures = 0;
+		foreach ( var role in listed.Where( r => !clips.Any( c => c.Name == r ) ) ) { Console.WriteLine( $"{game}: pose: player: items: ! {role} didn't decode" ); failures++; }
+		string Heights( AnimationClip clip, int frame )
+		{
+			var model = new CharacterPose( geometry, clip, CharacterPose.RootMotion.InPlace ).Model( Math.Min( frame, clip.FrameCount - 1 ) );
+			return $"waist {model[waist].Position.Z,4:0} head {model[head].Position.Z,4:0}";
+		}
+		foreach ( var reference in new[] { PlayerRoles.Idle, PlayerRoles.CrouchIdle, PlayerRoles.ProneIdle } )
+			if ( clips.FirstOrDefault( c => c.Name == reference ) is { } stance )
+				Console.WriteLine( $"{game}: pose: player: items:   (for comparison) {reference,-18} {Heights( stance, 0 )}" );
+		foreach ( var clip in clips.Where( c => listed.Contains( c.Name ) ) )
+		{
+			int last = clip.FrameCount - 1;
+			Console.WriteLine( $"{game}: pose: player: items:   {clip.Name,-22} {clip.FrameCount,4} frames {clip.Duration,5:0.00} s {( clip.Looping ? "loop" : "once" )}  first {Heights( clip, 0 )}, middle {Heights( clip, last / 2 )}, last {Heights( clip, last )}" );
+			if ( !clip.Name.StartsWith( "cigar_", StringComparison.Ordinal ) ) continue;
+			var pose = new CharacterPose( geometry, clip, CharacterPose.RootMotion.InPlace );
+			var apart = Enumerable.Range( 0, pose.FrameCount ).Select( f => { var m = pose.Model( f ); return Vector3.Distance( m[hand].Position, m[head].Position ); } ).ToArray();
+			var windows = new List<string>();
+			for ( int f = 0; f < apart.Length; f++ )
+			{
+				if ( apart[f] >= 10f ) continue;
+				int start = f;
+				while ( f + 1 < apart.Length && apart[f + 1] < 10f ) f++;
+				windows.Add( $"{start}-{f}" );
+			}
+			Console.WriteLine( $"{game}: pose: player: items:     right wrist within 10 in of the head: frames {( windows.Count > 0 ? string.Join( ", ", windows ) : "none" )}; closest {apart.Min():0.0} in at {Array.IndexOf( apart, apart.Min() )}" );
+			Console.WriteLine( $"{game}: pose: player: items:     wrist to head every 15 frames (in): {string.Join( " ", apart.Where( ( _, i ) => i % 15 == 0 ).Select( d => d.ToString( "0" ) ) )}" );
 		}
 		return failures;
 	}

@@ -19,13 +19,34 @@ namespace FoxEngine.Resource;
 /// <see cref="PlayerRoles.SheetColumns"/>); <c>weapon</c> (rifle, the default, or handgun: which sheets, and the
 /// handgun's own ready poses, held, still and from the spine up over the ready moves); <c>look</c>, <c>look_yaw</c>, <c>look_pitch</c> (the head turn, as on the soldiers); <c>action</c> and
 /// <c>acting</c> (a move played over the rest: dive, dive_fall, jump, jump_air, fall, land, land_run, dash_stop, roll_l,
-/// roll_r; fall and the rolls loop while asked for, the others play once and then hold off until <c>acting</c> drops or
+/// roll_r, and in The Phantom Pain the box's own, box_in to box_smoke_end, below with <c>item</c>; fall, the rolls,
+/// box_dive_slide and box_smoke loop while asked for, the others play once and then hold off until <c>acting</c> drops or
 /// <c>action</c> changes, so drop <c>acting</c> for a frame to play one again; one action goes straight into the next
 /// one asked for); <c>seat</c> (none, or how he sits in one of the game's vehicles: sit_drive, sit_ride, sit_rear_l,
 /// sit_rear_r, sit_truck, sit_truck_ride, sit_gun, sit_heli, sit_walker, sit_horse, as
 /// <see cref="Npc.MgsvVehicle.PlayerSeat"/> gives it for his chair: Snake's own loop there, placed so his origin is the
 /// chair, over everything else) with <c>seat_gait</c> (<see cref="Npc.MgsvVehicle.SeatGait"/>: the Walker Gear's and
 /// D-Horse's pace, which his loops on them follow).
+/// </para>
+/// <para>
+/// <c>item</c> (none, box or cigar, those the set has clips for: The Phantom Pain both, Ground Zeroes neither, its player
+/// archive having no snapbox or snapcig clip), over the stance machine as the seat is (a seat over it; aim, head and
+/// actions still over both; aim is the addon's to drop). The box (snapbox, player2_cbox and player2_resident): by
+/// <c>stance</c>, still and moving on <c>speed</c>, standing (s_idl, s_wk_lp, s_rn_lp), crouched (q_idl, sitting
+/// lower than his own crouch, the waist 7 in up; q_wk_lp, q_rn_lp) and prone (c_idl, c_lp: measured prone, the waist 7 in up and the
+/// head 13 as his own prone idle), each gait at the pace its feet keep (his own gaits': 49 and 190, 29 and 129, 55 in a
+/// second), the game's moves between stand and crouch and crouch and prone standing still (s_2q, q_2s, q_2c, 2c_q);
+/// <c>armed</c> doesn't change it. Its moves are actions: box_in (q_st, 0.55 s, from his crouch), box_out (q_ed,
+/// 0.67 s, to his crouch), box_dive and box_dive_land (s_div_st, s_div_ed: 0.67, 1.08 s, standing to flat and back up)
+/// with box_dive_slide between them (s_div_lp, a 1.33 s loop, flat and in place, for as long as the game slides him),
+/// box_crouch_dive (q_div, 1.92 s, ends prone), box_prone_dive (c_div, 2 s), box_pop_out and
+/// box_crouch_pop_out (s_fre_st, q_fre_st: 0.33, 0.43 s, standing up out of it), box_smoke_start, box_smoke (a loop) and
+/// box_smoke_end (q_smk_*: 1.17, 3, 1 s). The cigar (snapcig, player2_resident and player2_timecigarette), standing or
+/// crouched: set to cigar, the lighting (s_st, q_st, 2.5 s), then the loop (s_idl, q_idl, 10.08 s); back to none while
+/// still, putting it away (s_ed, q_ed, 5.08 s), then the stance machine (moving off cuts it short). Prone the cigar plays
+/// nothing of its own. Clips run at 60 frames a second; the right wrist (SKL_023_RHAND) is at the mouth (within 10 in
+/// of the head) in frames 0-68, 293-381 and 560-604 of the standing loop, 0-68, 293-380 and 560-604 crouched, from 122
+/// (standing) and 127 (crouched) to the end of the lighting, and only in the first 5 frames of putting it away crouched.
 /// </para>
 /// <para>
 /// Moving blends the gaits by speed, each placed at the pace its clip's feet keep (measured from the clip's own root
@@ -53,6 +74,13 @@ internal sealed class PlayerGraphLoader( CharacterRecipe recipe ) : ResourceLoad
 
 	/// <summary>Whether a character gets the player graph: a person (a human set) in a game that has the player set.</summary>
 	internal static bool Offers( CharacterRecipe recipe, FoxGame game ) => SetFor( game ) is not null && MotionCatalog.ForPeople( MotionCatalog.SetFor( recipe, game ) );
+
+	/// <summary>A box gait's fallback pace: his own gait's.</summary>
+	static float BoxFallback( string role ) => role switch
+	{
+		PlayerRoles.BoxWalk => WalkFallback, PlayerRoles.BoxRun => RunFallback, PlayerRoles.BoxCrouchWalk => CrouchWalkFallback,
+		PlayerRoles.BoxCrouchRun => CrouchRunFallback, _ => CrawlFallback,
+	};
 
 	static readonly string[] Stances = { "stand", "crouch", "prone" };
 
@@ -131,7 +159,7 @@ internal sealed class PlayerGraphLoader( CharacterRecipe recipe ) : ResourceLoad
 
 		Log.Info( $"FoxEngine: player graph for {model}: {clips.Count} clips of {set.Clips.Count} ({set.Name}), aim sheets {string.Join( ", ", sheets.Select( s => $"{s.Key.Weapon} {s.Key.Stance} {s.Value.Count}" ) )}, handgun ready poses {string.Join( " ", handgunReady.Keys )}; paces (in/s) "
 			+ string.Join( ", ", new[] { PlayerRoles.Walk, PlayerRoles.Run, PlayerRoles.Dash, PlayerRoles.CrouchWalk, PlayerRoles.CrouchRun, PlayerRoles.Crawl }
-				.Where( paces.ContainsKey ).Select( r => $"{r} {paces[r].Length:0}" ) ) );
+				.Concat( PlayerRoles.BoxStances.SelectMany( b => b.Gaits ) ).Where( paces.ContainsKey ).Select( r => $"{r} {paces[r].Length:0}" ) ) );
 		// The moves the addon carries him through itself (every clip plays in place): where the game's root goes over
 		// each, ten samples "seconds:ahead/left" in inches, so the addon can move him as the feet do
 		var travels = new List<string>();
@@ -167,6 +195,13 @@ internal sealed class PlayerGraphLoader( CharacterRecipe recipe ) : ResourceLoad
 		var seatKinds = PlayerRoles.Seats.Where( k => k.Loops.Any( l => clips.ContainsKey( l.Loop ) ) ).ToArray();
 		var seat = builder.IdParameter( "seat", new[] { "none" }.Concat( seatKinds.Select( k => k.Seat ) ).ToArray() );
 		var seatGait = builder.IdParameter( "seat_gait", PlayerRoles.SeatGaits );
+		// Items: those this set has their loops for
+		var boxStances = PlayerRoles.BoxStances.Where( b => clips.ContainsKey( b.Idle ) ).ToArray();
+		var cigarStances = PlayerRoles.CigarStances.Where( c => clips.ContainsKey( c.Idle ) ).ToArray();
+		var itemKinds = new List<string>();
+		if ( boxStances.Length > 0 ) itemKinds.Add( PlayerRoles.ItemBox );
+		if ( cigarStances.Length > 0 ) itemKinds.Add( PlayerRoles.ItemCigar );
+		var item = builder.IdParameter( "item", new[] { "none" }.Concat( itemKinds ).ToArray() );
 
 		GraphBuilder.Node Loop( params string[] roles )
 		{
@@ -273,66 +308,153 @@ internal sealed class PlayerGraphLoader( CharacterRecipe recipe ) : ResourceLoad
 		GraphBuilder.Node CrouchGaits() => Gaits( (PlayerRoles.CrouchWalk, CrouchWalkFallback), (PlayerRoles.CrouchRun, CrouchRunFallback) );
 		GraphBuilder.Node ProneGaits() => Gaits( (PlayerRoles.Crawl, CrawlFallback) );
 
-		var machine = builder.StateMachine();
-		// One state per stance, unarmed and armed
-		var states = new Dictionary<(string Stance, bool Armed), GraphBuilder.StateMachineBuilder.State>
-		{
-			[("stand", false)] = machine.AddState( Moves( Loop( PlayerRoles.Idle ), StandGaits() ) ),
-			[("stand", true)] = machine.AddState( Ready( "stand", PlayerRoles.ReadyIdle, StandGaits, PlayerRoles.ReadyWalk, PlayerRoles.ReadyRun ) ),
-			[("crouch", false)] = machine.AddState( Moves( Loop( PlayerRoles.CrouchIdle ), CrouchGaits() ) ),
-			[("crouch", true)] = machine.AddState( Ready( "crouch", PlayerRoles.CrouchReadyIdle, CrouchGaits, PlayerRoles.CrouchReadyWalk, PlayerRoles.CrouchReadyRun ) ),
-			[("prone", false)] = machine.AddState( Moves( Loop( PlayerRoles.ProneIdle, PlayerRoles.CrouchIdle ), ProneGaits() ) ),
-			[("prone", true)] = machine.AddState( Ready( "prone", PlayerRoles.ProneReadyIdle, ProneGaits, PlayerRoles.ProneReadyCrawl ) ),
-		};
 		var notArmed = builder.Not( armed );
 		var inStance = Stances.ToDictionary( s => s, s => builder.IdCompare( stance, s ) );
-		GraphBuilder.Node Wanted( string s, bool withWeapon ) => builder.And( inStance[s], withWeapon ? armed : notArmed );
-		// A graph made while he is already crouched, prone or armed (a late joiner's view of him) starts there, not standing
-		foreach ( var ((s, withWeapon), state) in states ) machine.SetEntryCondition( state, Wanted( s, withWeapon ) );
+		var across = new GraphBuilder.TransitionSettings { Duration = 0.4f, BlendEasing = ease };
+		var into = new GraphBuilder.TransitionSettings { Duration = 0.2f, BlendEasing = ease };
 
+		// A state per stance (and, with byArms, per armed or not), the game's moves between stances played standing still
+		GraphBuilder.Node StanceMachine( Dictionary<(string Stance, bool Armed), GraphBuilder.Node> nodes, Dictionary<(string From, string To), string> moves, bool byArms )
+		{
+			var machine = builder.StateMachine();
+			var states = nodes.ToDictionary( n => n.Key, n => machine.AddState( n.Value ) );
+			GraphBuilder.Node Wanted( string s, bool withWeapon ) => byArms ? builder.And( inStance[s], withWeapon ? armed : notArmed ) : inStance[s];
+			// A graph made while he is already crouched, prone or armed (a late joiner's view of him) starts there, not standing
+			foreach ( var ((s, withWeapon), state) in states ) machine.SetEntryCondition( state, Wanted( s, withWeapon ) );
+
+			var between = new Dictionary<(string From, string To), GraphBuilder.StateMachineBuilder.State>();
+			foreach ( var ((from, to), role) in moves )
+				if ( clips.TryGetValue( role, out var clip ) && states.Keys.Any( k => k.Stance == from ) && states.Keys.Any( k => k.Stance == to ) )
+					between[(from, to)] = machine.AddState( builder.Clip( clip, new() { Looping = false, SampleRootMotion = false } ) );
+
+			foreach ( var ((fromStance, fromArmed), from) in states )
+				foreach ( var ((toStance, toArmed), to) in states )
+				{
+					if ( from == to ) continue;
+					var wanted = Wanted( toStance, toArmed );
+					if ( fromStance == toStance ) { machine.AddTransition( from, to, wanted, step ); continue; }
+					if ( between.TryGetValue( (fromStance, toStance), out var move ) )
+					{
+						// Still: through the game's move (entered once, whichever way he'll hold the weapon after it); moving: straight across
+						if ( toArmed == fromArmed ) machine.AddTransition( from, move, builder.And( inStance[toStance], stopped ), into );
+						machine.AddTransition( from, to, builder.And( wanted, moving ), across );
+					}
+					else machine.AddTransition( from, to, wanted, across );
+				}
+			foreach ( var ((fromStance, toStance), move) in between )
+			{
+				// The move done: into the stance it ends in; moving off meanwhile, or asked for another stance: straight there
+				foreach ( var ((s, withWeapon), state) in states )
+				{
+					if ( s == toStance )
+					{
+						machine.AddTransition( move, state, builder.And( Wanted( s, withWeapon ), moving ), across );
+						machine.AddTransition( move, state, builder.And( Wanted( s, withWeapon ), machine.Completed( move, 0.2f ) ), into );
+					}
+					else machine.AddTransition( move, state, Wanted( s, withWeapon ), across );
+				}
+			}
+			return machine;
+		}
+
+		// One state per stance, unarmed and armed
+		var afootStates = new Dictionary<(string Stance, bool Armed), GraphBuilder.Node>
+		{
+			[("stand", false)] = Moves( Loop( PlayerRoles.Idle ), StandGaits() ),
+			[("stand", true)] = Ready( "stand", PlayerRoles.ReadyIdle, StandGaits, PlayerRoles.ReadyWalk, PlayerRoles.ReadyRun ),
+			[("crouch", false)] = Moves( Loop( PlayerRoles.CrouchIdle ), CrouchGaits() ),
+			[("crouch", true)] = Ready( "crouch", PlayerRoles.CrouchReadyIdle, CrouchGaits, PlayerRoles.CrouchReadyWalk, PlayerRoles.CrouchReadyRun ),
+			[("prone", false)] = Moves( Loop( PlayerRoles.ProneIdle, PlayerRoles.CrouchIdle ), ProneGaits() ),
+			[("prone", true)] = Ready( "prone", PlayerRoles.ProneReadyIdle, ProneGaits, PlayerRoles.ProneReadyCrawl ),
+		};
 		// The game's moves between stances, played standing still
-		var moves = new Dictionary<(string From, string To), string>
+		var afootMoves = new Dictionary<(string From, string To), string>
 		{
 			[("stand", "crouch")] = PlayerRoles.StandToCrouch, [("crouch", "stand")] = PlayerRoles.CrouchToStand,
 			[("crouch", "prone")] = PlayerRoles.CrouchToProne, [("prone", "crouch")] = PlayerRoles.ProneToCrouch,
 			[("stand", "prone")] = PlayerRoles.StandToProne, [("prone", "stand")] = PlayerRoles.ProneToStand,
 		};
-		var across = new GraphBuilder.TransitionSettings { Duration = 0.4f, BlendEasing = ease };
-		var into = new GraphBuilder.TransitionSettings { Duration = 0.2f, BlendEasing = ease };
-		var between = new Dictionary<(string From, string To), GraphBuilder.StateMachineBuilder.State>();
-		foreach ( var ((from, to), role) in moves )
-			if ( clips.TryGetValue( role, out var clip ) )
-				between[(from, to)] = machine.AddState( builder.Clip( clip, new() { Looping = false, SampleRootMotion = false } ) );
-
-		foreach ( var ((fromStance, fromArmed), from) in states )
-			foreach ( var ((toStance, toArmed), to) in states )
-			{
-				if ( from == to ) continue;
-				var wanted = Wanted( toStance, toArmed );
-				if ( fromStance == toStance ) { machine.AddTransition( from, to, wanted, step ); continue; }
-				if ( between.TryGetValue( (fromStance, toStance), out var move ) )
-				{
-					// Still: through the game's move (entered once, whichever way he'll hold the weapon after it); moving: straight across
-					if ( toArmed == fromArmed ) machine.AddTransition( from, move, builder.And( inStance[toStance], stopped ), into );
-					machine.AddTransition( from, to, builder.And( wanted, moving ), across );
-				}
-				else machine.AddTransition( from, to, wanted, across );
-			}
-		foreach ( var ((fromStance, toStance), move) in between )
-		{
-			// The move done: into the stance it ends in; moving off meanwhile, or asked for another stance: straight there
-			foreach ( bool withWeapon in new[] { false, true } )
-			{
-				machine.AddTransition( move, states[(toStance, withWeapon)], builder.And( Wanted( toStance, withWeapon ), moving ), across );
-				machine.AddTransition( move, states[(toStance, withWeapon)], builder.And( Wanted( toStance, withWeapon ), machine.Completed( move, 0.2f ) ), into );
-			}
-			foreach ( var other in Stances )
-				if ( other != toStance )
-					foreach ( bool withWeapon in new[] { false, true } )
-						machine.AddTransition( move, states[(other, withWeapon)], Wanted( other, withWeapon ), across );
-		}
+		var machine = StanceMachine( afootStates, afootMoves, true );
 
 		GraphBuilder.Node output = machine;
+
+		// Items, over the stance machine while "item" names one (the seat over them; the aim, the head and the actions
+		// still over both): in the box, its own stance machine (its loops still and moving by stance, its gaits blended by
+		// speed as his own, the game's moves between its stances; armed or not alike); with the cigar, standing or
+		// crouched, the stance's lighting, then its loop, and once "item" is none again, standing still, the move putting
+		// it away, then the stance machine (moving off, then or during it: straight there). Prone with the cigar, the
+		// stance machine plays
+		if ( itemKinds.Count > 0 )
+		{
+			var top = builder.StateMachine();
+			var afoot = top.AddState( output );
+			var change = new GraphBuilder.TransitionSettings { Duration = 0.3f, BlendEasing = ease };
+			var withBox = builder.IdCompare( item, PlayerRoles.ItemBox );
+			var withCigar = builder.IdCompare( item, PlayerRoles.ItemCigar );
+			GraphBuilder.StateMachineBuilder.State boxed = null;
+			if ( boxStances.Length > 0 )
+			{
+				var boxNodes = boxStances.ToDictionary( b => (b.Stance, false), b => Moves( Loop( b.Idle ),
+					Gaits( b.Gaits.Select( g => (g, BoxFallback( g )) ).ToArray() ) ) );
+				var boxMoves = new Dictionary<(string From, string To), string>
+				{
+					[("stand", "crouch")] = PlayerRoles.BoxStandToCrouch, [("crouch", "stand")] = PlayerRoles.BoxCrouchToStand,
+					[("crouch", "prone")] = PlayerRoles.BoxCrouchToProne, [("prone", "crouch")] = PlayerRoles.BoxProneToCrouch,
+				};
+				boxed = top.AddState( StanceMachine( boxNodes, boxMoves, false ) );
+				top.SetEntryCondition( boxed, withBox );
+				top.AddTransition( afoot, boxed, withBox, change );
+				top.AddTransition( boxed, afoot, builder.Not( withBox ), change );
+			}
+			if ( cigarStances.Length > 0 )
+			{
+				var smokingIn = cigarStances.ToDictionary( c => c.Stance, c => builder.And( withCigar, inStance[c.Stance] ) );
+				var proneWithCigar = builder.And( withCigar, builder.Not( smokingIn.Values.Aggregate( ( x, y ) => builder.Or( x, y ) ) ) );
+				var noItem = boxed is null ? builder.Not( withCigar ) : builder.Not( builder.Or( withCigar, withBox ) );
+				var lit = new Dictionary<string, GraphBuilder.StateMachineBuilder.State>();
+				var lighting = new Dictionary<string, GraphBuilder.StateMachineBuilder.State>();
+				var ending = new Dictionary<string, GraphBuilder.StateMachineBuilder.State>();
+				GraphBuilder.StateMachineBuilder.State Once( string role ) => clips.TryGetValue( role, out var clip ) ? top.AddState( builder.Clip( clip, new() { Looping = false, SampleRootMotion = false } ) ) : null;
+				foreach ( var (s, start, idle, end) in cigarStances )
+				{
+					lit[s] = top.AddState( Loop( idle ) );
+					// (a graph made while he smokes starts on the loop)
+					top.SetEntryCondition( lit[s], smokingIn[s] );
+					if ( Once( start ) is { } lighted ) lighting[s] = lighted;
+					if ( Once( end ) is { } ended ) ending[s] = ended;
+				}
+				foreach ( var (s, _, _, _) in cigarStances )
+				{
+					// Lit from the stance machine (the box goes there first): the lighting, then the loop
+					top.AddTransition( afoot, lighting.GetValueOrDefault( s ) ?? lit[s], smokingIn[s], change );
+					if ( lighting.TryGetValue( s, out var lighted ) )
+					{
+						top.AddTransition( lighted, lit[s], builder.And( smokingIn[s], top.Completed( lighted, 0.3f ) ), change );
+						top.AddTransition( lighted, afoot, noItem, change );
+					}
+					// Lighting or lit: another stance's loop, the box, or prone the stance machine
+					foreach ( var from in new[] { lit[s], lighting.GetValueOrDefault( s ) } )
+					{
+						if ( from is null ) continue;
+						foreach ( var (other, _, _, _) in cigarStances )
+							if ( other != s ) top.AddTransition( from, lit[other], smokingIn[other], across );
+						if ( boxed is not null ) top.AddTransition( from, boxed, withBox, change );
+						top.AddTransition( from, afoot, proneWithCigar, across );
+					}
+					// Put away standing still: the end, then the stance machine; moving off (then or during it): straight there
+					if ( ending.TryGetValue( s, out var ended ) )
+					{
+						top.AddTransition( lit[s], ended, builder.And( noItem, stopped ), change );
+						top.AddTransition( lit[s], afoot, builder.And( noItem, moving ), change );
+						top.AddTransition( ended, afoot, builder.Or( moving, top.Completed( ended, 0.3f ) ), change );
+						foreach ( var (other, _, _, _) in cigarStances ) top.AddTransition( ended, lit[other], smokingIn[other], change );
+						if ( boxed is not null ) top.AddTransition( ended, boxed, withBox, change );
+					}
+					else top.AddTransition( lit[s], afoot, noItem, change );
+				}
+			}
+			output = top;
+		}
 
 		// Seated: the seat's loop for the machine's gait (its first, at rest, for a gait it has none for), over the rest
 		// of the graph while "seat" names one; the aim, the head and the actions still play over it

@@ -293,7 +293,7 @@ Props page, or pick it on the menu's maps page. The log (`logs/sbox.log`) then s
 - **The player graph** (`player.ag` below every person's model, `Code/Resource/PlayerGraphLoader.cs`, `PlayerRoles` in
   `MotionCatalog`, since 2026-12-24, checked offline only, not yet seen in s&box): Snake's own moveset as an animation
   graph, for player addons to drive (the soldiers keep `soldier.ag`, which it doesn't change). The Phantom Pain and Ground
-  Zeroes only (Survive has no such set); 88 clips in TPP, 70 in GZ, plus the held aim sheets and the handgun's ready
+  Zeroes only (Survive has no such set); 124 clips in TPP, 76 in GZ, plus the held aim sheets and the handgun's ready
   poses, decoded for the body it's under:
   - stances `stand`, `crouch` and `prone`, each standing still or moving; with `armed`, the ready idles and the ready
     walk, run and crawl in eight directions facing forward (on `move_x`, `move_y`: forward, left);
@@ -321,7 +321,8 @@ Props page, or pick it on the menu's maps page. The log (`logs/sbox.log`) then s
     hand to hand, which slides along the gun;
   - `look`, `look_yaw`, `look_pitch`: the head turn, as on the soldiers;
   - `action` while `acting`: `dive` (1.8 s, travels 5.4 m), `dive_fall` (TPP), `jump`, `jump_air`, `fall` (loops),
-    `land`, `land_run`, `dash_stop`, `roll_l` and `roll_r` (prone, loop); one goes straight into the next one asked for;
+    `land`, `land_run`, `dash_stop`, `roll_l` and `roll_r` (prone, loop), and in TPP the box's actions (`box_in` to `box_smoke_end`, under `item`
+    below; `box_dive_slide` and `box_smoke` loop); one goes straight into the next one asked for;
     a one-shot plays once, then holds off until `acting` drops or `action` changes (drop `acting` for a frame to replay
     it). A graph made while he is crouched, prone or armed starts in that stance;
   - `seat` (built 2026-12-24, checked offline only, not yet seen in s&box): sitting in one of the game's vehicles, on
@@ -336,6 +337,29 @@ Props page, or pick it on the menu's maps page. The log (`logs/sbox.log`) then s
     already bobs with its body. For addons, on the `MgsvVehicle` component: `PlayerSeat(chair)` gives the seat (null
     off the game's vehicles and where nobody is seen), `SeatGait(chair)` the gait, `RiderHidden(chair)` whether to hide
     him (tanks, APCs, the Krokodil, the Battle Gear). TPP only but for the gun: Ground Zeroes has no vehicles.
+  - `item` (built 2026-12-24, checked offline only, not yet seen in s&box): `none`, `box` or `cigar`, over the stances
+    as `seat` is (a seat over it; aim, head and actions still over both, so drop `aim` yourself). TPP only: Ground
+    Zeroes' player archive has neither (no snapbox or snapcig clip in it), so there `item` offers only `none`. 30 clips,
+    all decoded on Snake (`POSE_PLAYER`, which also prints each one's waist and head height and the cigar's frames).
+    - `box` (snapbox, `player2_cbox` and `player2_resident`): its own stances by `stance`, still and moving on `speed`:
+      standing (`s_idl`, `s_wk_lp`, `s_rn_lp`), crouched (`q_idl`, sitting lower than his own crouch, the waist 7 in up;
+      `q_wk_lp`, `q_rn_lp`) and prone (`c_idl`, `c_lp`: prone, measured: the waist 7 in up and the head 13, as his own
+      prone idle). The paces are his own gaits': walk 49 and run 190, crouched 29 and 129, crawl 55 in/s. Standing
+      still, a stance change plays the game's move (`s_2q`, `q_2s`, `q_2c`, `2c_q`, 0.5 to 0.67 s; stand to prone has
+      none and fades across). `armed` doesn't change it. Its moves are actions: `box_in` (`q_st`, 0.55 s, from his
+      crouch into the box's) and `box_out` (`q_ed`, 0.67 s, back to his crouch); `box_dive` (`s_div_st`, 0.67 s,
+      standing to flat, 177 in), `box_dive_slide` (`s_div_lp`, a 1.33 s loop, flat, in place, played while asked for: the game slides him) and
+      `box_dive_land` (`s_div_ed`, 1.08 s, back up standing, 39 in); `box_crouch_dive` (`q_div`, 1.92 s, ends prone,
+      222 in) and `box_prone_dive` (`c_div`, 2 s, 93 in); `box_pop_out` and `box_crouch_pop_out` (`s_fre_st`,
+      `q_fre_st`, 0.33 and 0.43 s, up out of it standing); `box_smoke_start`, `box_smoke` (a loop) and `box_smoke_end`
+      (`q_smk_*`, 1.17, 3 and 1 s, crouched in it).
+    - `cigar` (snapcig, `player2_resident` and `player2_timecigarette`), standing or crouched: set to `cigar`, the
+      lighting (`s_st`, `q_st`, 2.5 s), then the loop (`s_idl`, `q_idl`, 10.08 s); back to `none` standing still, the
+      move putting it away (`s_ed`, `q_ed`, 5.08 s), then the stances (moving off cuts it short). Prone it plays nothing
+      of its own. A graph made while he smokes starts on the loop. The clips run at 60 frames a second; the right wrist
+      (`SKL_023_RHAND`) is at the mouth (within 10 in of the head) in frames 0-68, 293-381 and 560-604 of the standing
+      loop (0-68, 293-380, 560-604 crouched), from frame 122 (crouched 127) to the end of the lighting, and in the end
+      only crouched, its first 5 frames.
   Every clip plays in place: the addon moves him. For the moves that travel, the graph's log line gives where the
   game's root goes over each, ten samples of seconds and inches ahead/left from the start (`POSE_PLAYER` prints the
   same). On Snake: the dive 64 in by 0.2 s, 155 by 0.6, 200 by 1.0, 211 from 1.2 s to its end at 1.78 s (Ground
