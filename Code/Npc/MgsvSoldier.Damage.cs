@@ -106,6 +106,9 @@ public sealed partial class MgsvSoldier : Component.IDamageable
 	/// <summary>Since a round or blast last reached him (host): under fire, he gets out of the open.</summary>
 	internal TimeSince SinceShotAt { get; private set; } = 1e6f;
 
+	/// <summary>Since a burn tick last reached him (host): ticks closer together than that are one fire.</summary>
+	TimeSince sinceBurnHit = 1e6f;
+
 	protected override void OnDamaged( IDamageable.DamageEvent damage )
 	{
 		base.OnDamaged( damage );
@@ -134,6 +137,15 @@ public sealed partial class MgsvSoldier : Component.IDamageable
 		{
 			KnockOut( front );
 			return;
+		}
+		// Burning (a fire pool's or being alight, a tick at a time): only the first tick makes him react, the rest just take health,
+		// or the flinch restarting each tick would pin him in the fire
+		bool burn = tags is not null && tags.Has( "burn" );
+		if ( burn )
+		{
+			bool burning = sinceBurnHit < 2f;
+			sinceBurnHit = 0;
+			if ( burning ) return;
 		}
 		// He knows where that came from: up, and on whoever did it
 		Attacked( damage.Instigator ?? info.Attacker, info.Origin );
