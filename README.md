@@ -797,7 +797,20 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
   (Snake has no clips for them). Primary throws (held longer, further) or puts it down where the eye is on within 3 m.
   - Hand grenade: bursts after 3 s, 7 m. Smoke grenade: after 3 s an 8 m cloud for 30 s that hides (the UAV's smoke
     cloud). Flare grenades: their red smoke. Stun grenade: knocks out within 10 m. Sleep-gas grenade: an 8 m cloud of
-    gas. Petrol bomb: flames where it lands. The empty magazine and the bait bottle: a noise soldiers come to check.
+    gas. The empty magazine: a noise soldiers come to check.
+  - Petrol bomb (thrown or placed): it bursts where it lands (the game's ATK_MolotovCocktail within 1 m) and leaves a
+    2.5 m pool of burning fuel for 20 s (the game's fire effect, which runs 20 s and spreads about 5 m, plus s&box's own
+    fire emitter over it). Whoever stands in it burns (ATK_MolotovCocktailFire, 1000 life a second, about 33 sandbox
+    damage a second: a soldier lasts 2 to 3 s in it) and anyone but a player who stays in it catches: s&box's own fire on
+    the body (core ignite.prefab, so the Sandbox's extinguish puts it out) for 10 s, at the game's ATK_FireBurn every 0.2 s.
+    The kill is the thrower's. A flammable prop in it catches (Prop.Ignite). It dies down over its last 4 s. Animals
+    run from it (and from being burnt) and won't go to a bait in it.
+  - Bait bottle: no damage. Where it breaks, wild animals within 30 m (ours: the game gives no reach) smell it for its
+    time (the game's 60 s): grazers, rats and predators leave what they were doing (a chase too, not a bite under way),
+    walk to a spot round it and feed there (graze, or sniff and fidget). While they feed they mind nobody: people walking
+    up, being seen and footsteps don't move them, and a predator goes for no one. A gunshot still bolts a grazer, and a
+    hit breaks it (it runs, or turns on whoever hit it, and keeps off bait for 20 s). Birds, D-Dog and the puppy aren't
+    drawn, and soldiers don't come to it.
   - C-4 and the dark matter generators stick where they're put (C-4 flat on walls); secondary sets off all of yours.
   - The D-mine (2.5 m) and the LLG sleep mine (4 m) arm after their time and go off when anyone but their placer
     comes within 1.5 m; the anti-tank and net mines only under something heavy (a vehicle's body) or the UAV.

@@ -154,6 +154,7 @@ public sealed partial class MgsvAnimal : BaseNpc
 	void Calm()
 	{
 		if ( State != AnimalState.Calm && State != AnimalState.Following ) State = AnimalState.Calm;
+		if ( Feeding() ) return;
 		if ( Wary() ) return;
 		if ( RunStep() ) return;
 		if ( interest is { } point )
@@ -261,6 +262,9 @@ public sealed partial class MgsvAnimal : BaseNpc
 	internal void Flee( Vector3 from )
 	{
 		if ( Profile.Kind is AnimalKind.Bird ) { Disturb( from ); return; }
+		lure = null;
+		// Spooked off a bait, it keeps away a little before it comes back
+		if ( nextBaitCheck < 6f ) nextBaitCheck = 6f;
 		bool fresh = State != AnimalState.Fleeing;
 		fleeFrom = from;
 		fleeEnds = Profile.FleeTime;
@@ -294,8 +298,9 @@ public sealed partial class MgsvAnimal : BaseNpc
 		bool stuck = sinceFleePath > 0.5f && ( Movement?.Status == Sandbox.Npcs.Layers.MovementLayer.MovementStatus.Failed || Speed < 5f );
 		if ( stuck && fleeEnds > 0 ) PickFleePath();
 		if ( fleeEnds > 0 ) return;
-		// Still close to what it ran from: on, again
-		if ( Nearest( out var near ) is { } who && near < Profile.Alarm * 2f * Metre ) { Flee( who.WorldPosition ); return; }
+		// Still close to what it ran from: on, again (not with a bait to go to, unless it was hurt)
+		bool baited = Lurable && MgsvSupportItem.BaitNear( Scene, WorldPosition, except: failedLure ) is not null;
+		if ( !baited && Nearest( out var near ) is { } who && near < Profile.Alarm * 2f * Metre ) { Flee( who.WorldPosition ); return; }
 		Movement?.Stop();
 		State = AnimalState.Calm;
 		ClearRoutine();
@@ -320,6 +325,7 @@ public sealed partial class MgsvAnimal : BaseNpc
 			nextScan = ScanInterval;
 			Look( MathF.Min( dt, 0.6f ) );
 			Listen();
+			SeekBait();
 		}
 		base.Think();
 	}
@@ -355,6 +361,8 @@ public sealed partial class MgsvAnimal : BaseNpc
 	void Look( float dt )
 	{
 		if ( Profile.Kind == AnimalKind.Companion ) { LookForEnemies(); return; }
+		// Feeding at a bait: nobody coming near or seen moves it
+		if ( Fixated && State != AnimalState.Hunting ) { notice = 0; watched = null; return; }
 		Gather();
 		if ( Profile.Kind == AnimalKind.Predator )
 		{
@@ -428,6 +436,8 @@ public sealed partial class MgsvAnimal : BaseNpc
 		if ( Senses?.Disturbance is not { } stimulus || stimulus == heardStimulus ) return;
 		heardStimulus = stimulus;
 		bool gunshot = stimulus.Kind == StimulusKinds.Gunshot;
+		// Feeding, it hears nothing but a gunshot (and a predator not even that: it eats on)
+		if ( Fixated && ( !gunshot || Profile.Kind == AnimalKind.Predator ) ) return;
 		float range = ( gunshot ? Profile.Gunshot : Profile.Alarm * 2f ) * Metre;
 		if ( range <= 0 || stimulus.Position.Distance( WorldPosition ) > range ) return;
 		switch ( Profile.Kind )

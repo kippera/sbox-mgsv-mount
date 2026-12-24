@@ -17,7 +17,7 @@ namespace FoxEngine.Npc;
 /// </list>
 /// </summary>
 [Title( "MGSV Support Item" ), Category( "Metal Gear Solid V" ), Icon( "brightness_high" )]
-public sealed class MgsvSupportItem : Component
+public sealed class MgsvSupportItem : Component, Component.IDamageable
 {
 	[Property] public SupportKind Kind { get; set; }
 
@@ -42,6 +42,11 @@ public sealed class MgsvSupportItem : Component
 
 	/// <summary>The support weapon it came from (the kill feed shows its icon), or null.</summary>
 	[Property, Sync] public GameObject Weapon { get; set; }
+
+	/// <summary>An incendiary's pool of fire: radius (engine units), seconds, sandbox damage a second inside it.</summary>
+	[Property] public float FireRadius { get; set; } = 2.5f * SoldierSettings.Metre;
+	[Property] public float FireTime { get; set; } = 20f;
+	[Property] public float FireDamage { get; set; } = 33f;
 
 	/// <summary>Placed and fixed (not a thrown body).</summary>
 	[Property] public bool Placed { get; set; }
@@ -88,6 +93,14 @@ public sealed class MgsvSupportItem : Component
 
 	protected override void OnFixedUpdate()
 	{
+		// A bait used up goes; one whose landing was missed (it touched down too soon) breaks open once it lies still
+		if ( !IsProxy && Kind == SupportKind.Bait )
+		{
+			if ( baitDown && baitEnds <= 0 ) { GameObject.Destroy(); return; }
+			if ( !baitDown && since > 1f && ( GetComponent<Rigidbody>() is not { } rest || rest.Velocity.Length < 8f ) ) Landed( WorldPosition );
+		}
+		// Anything still lying about after a long while goes (a magazine, a cage), landed or not
+		if ( !IsProxy && !Placed && since > MathF.Max( 120f, Lasting + 10f ) ) { GameObject.Destroy(); return; }
 		if ( IsProxy || done ) return;
 		switch ( Kind )
 		{
@@ -105,8 +118,23 @@ public sealed class MgsvSupportItem : Component
 				if ( since >= MathF.Max( Lasting, 5f ) ) GameObject.Destroy();
 				break;
 		}
-		// Anything still lying about after a long while goes (a magazine, a cage)
-		if ( !Placed && since > 120f ) GameObject.Destroy();
+
+	}
+
+	/// <summary>Host: every placed petrol bomb within <paramref name="reach"/> of <paramref name="at"/> goes up (caught in a fire).</summary>
+	internal static void SetOffPlacedFire( Scene scene, Vector3 at, float reach, GameObject by )
+	{
+		List<MgsvSupportItem> near;
+		lock ( live ) near = live.Where( i => i.IsValid() && i.Scene == scene && i.Placed && !i.done && i.Kind == SupportKind.Fire && i.WorldPosition.Distance( at ) < reach ).ToList();
+		foreach ( var item in near ) { if ( by.IsValid() ) item.Owner = by; item.GoOff(); }
+	}
+
+	/// <summary>A placed petrol bomb bursts when it is shot, caught in a blast or in fire (host).</summary>
+	void Component.IDamageable.OnDamage( in DamageInfo damage )
+	{
+		if ( IsProxy || done || !Placed || Kind != SupportKind.Fire || damage.Damage <= 0f ) return;
+		if ( damage.Attacker.IsValid() ) Owner = damage.Attacker;
+		GoOff();
 	}
 
 	/// <summary>A thrown body lands: a petrol bomb bursts, a noise maker is heard.</summary>
@@ -119,7 +147,34 @@ public sealed class MgsvSupportItem : Component
 			done = true;
 			Heard( at, NoiseReach, urgent: false );
 		}
+		else if ( Kind == SupportKind.Bait && !baitDown && since > 0.1f )
+		{
+			// Broken open where it lands: its smell draws wild animals for its time (60 s, more for the better grades)
+			done = true;
+			baitDown = true;
+			baitEnds = MathF.Max( Lasting, 30f );
+		}
 	}
+
+	/// <summary>How far animals smell a bait bottle (ours; the game gives no reach).</summary>
+	public const float BaitReach = 30f * SoldierSettings.Metre;
+
+	bool baitDown;
+	TimeUntil baitEnds;
+
+	/// <summary>A bait bottle broken open and still drawing animals.</summary>
+	public bool BaitActive => Kind == SupportKind.Bait && baitDown && baitEnds > 0;
+
+	/// <summary>The nearest bait still drawing within <paramref name="reach"/> of <paramref name="at"/> (not in a fire), or null.</summary>
+	public static MgsvSupportItem BaitNear( Scene scene, Vector3 at, float reach = BaitReach, MgsvSupportItem except = null )
+	{
+		lock ( live )
+			return live.Where( i => i.IsValid() && i != except && i.Scene == scene && i.BaitActive && i.WorldPosition.Distance( at ) < reach && !FireNear( scene, i.WorldPosition ) )
+				.OrderBy( i => i.WorldPosition.DistanceSquared( at ) ).FirstOrDefault();
+	}
+
+	/// <summary>Whether a fire burns near enough <paramref name="at"/> that animals keep off it.</summary>
+	static bool FireNear( Scene scene, Vector3 at ) => MgsvFirePool.BurnsAt( scene, at, MgsvFirePool.FleeMargin + 40f );
 
 	/// <summary>Someone near: anyone but the placer (a soldier, a player, the UAV), or for a vehicle mine something heavy.</summary>
 	bool SomeoneNear( float reach, bool heavyOnly )
@@ -180,6 +235,8 @@ public sealed class MgsvSupportItem : Component
 			case SupportKind.Fire:
 				Blast( at, BlastDamage, stamina: NonLethal );
 				Play( ActiveEffect ?? MgsvEffects.MolotovFire, at );
+				// The fuel burns on where it splashed
+				if ( FireTime > 0 && FireDamage > 0 ) MgsvFirePool.Spawn( Scene, at, Owner, Weapon, FireRadius, FireTime, FireDamage );
 				Heard( at, NoiseReach, urgent: true );
 				GameObject.Destroy();
 				return;
@@ -224,7 +281,7 @@ public sealed class MgsvSupportItem : Component
 	protected override void OnUpdate()
 	{
 		// A thrown body's landing: the first touch after it leaves the hand
-		if ( IsProxy || done || Placed || Kind is not (SupportKind.Fire or SupportKind.Noise) ) return;
+		if ( IsProxy || done || Placed || Kind is not (SupportKind.Fire or SupportKind.Noise or SupportKind.Bait) ) return;
 		if ( Components.Get<Rigidbody>() is { } body && since > 0.08f )
 		{
 			var velocity = body.Velocity;

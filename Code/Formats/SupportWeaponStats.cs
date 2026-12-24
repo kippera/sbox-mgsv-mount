@@ -34,6 +34,8 @@ namespace FoxEngine.Formats
 		SleepMine,
 		/// <summary>Only put down (the capture cage, the wormhole generator).</summary>
 		Prop,
+		/// <summary>Draws wild animals in to feed where it lands, and holds them there (the bait bottle).</summary>
+		Bait,
 	}
 
 	/// <summary>
@@ -62,6 +64,9 @@ namespace FoxEngine.Formats
 
 		/// <summary>Its damage row's life, stamina and impact (the game's points).</summary>
 		public float Lethal, Stamina, Impact;
+
+		/// <summary>The fire an incendiary leaves (ATK_&lt;name&gt;Fire, the placed petrol bomb the thrown one's): game life per second inside it; 0 for none.</summary>
+		public float FireLethal;
 
 		/// <summary>The equip menu's damage tag (its ATK_ row; <see cref="EquipRules.DamageOf"/>); none for one without (smoke, decoys).</summary>
 		public EquipDamage Damage;
@@ -104,6 +109,10 @@ namespace FoxEngine.Formats
 				stats.Impact = Number( damage, 3 );
 				stats.Damage = EquipRules.DamageOf( damage );
 			}
+			if ( stats.Kind == SupportKind.Fire && tables != null )
+				stats.FireLethal = tables.Damage.TryGetValue( "ATK_" + name + "Fire", out var fire ) || tables.Damage.TryGetValue( "ATK_MolotovCocktailFire", out fire ) ? Number( fire, 1 ) : 1000f;
+			// The bait bottle draws animals in, it hurts nobody (its attack row's few points are the bottle's knock)
+			if ( name == "Kibidango" ) { stats.Lethal = stats.Stamina = stats.Impact = 0f; stats.Damage = EquipDamage.None; }
 			return stats;
 		}
 
@@ -116,7 +125,8 @@ namespace FoxEngine.Formats
 			"StunGrenade" => SupportKind.Stun,
 			"SleepingGusGrenade" => SupportKind.SleepGas,
 			"MolotovCocktail" or "MolotovCocktailPlaced" => SupportKind.Fire,
-			"Magazine" or "Kibidango" => SupportKind.Noise,
+			"Magazine" => SupportKind.Noise,
+			"Kibidango" => SupportKind.Bait,
 			"Decoy" or "ActiveDecoy" or "ShockDecoy" or "FakeSign" => SupportKind.Decoy,
 			"C4" or "DarkMatter" or "StunDarkMatter" => SupportKind.Remote,
 			"DMine" => SupportKind.Mine,
@@ -138,6 +148,6 @@ namespace FoxEngine.Formats
 			_ => 0f,
 		};
 
-		public override string ToString() => $"{Id}: {Use} {Kind}, {Carried} carried, fuse {Fuse:0.#} s, lasts {Lasting:0} s, blast {BlastRadius:0.#} m, damage {Lethal:0} lethal {Stamina:0} stamina {Impact:0} impact";
+		public override string ToString() => $"{Id}: {Use} {Kind}, {Carried} carried, fuse {Fuse:0.#} s, lasts {Lasting:0} s, blast {BlastRadius:0.#} m, damage {Lethal:0} lethal {Stamina:0} stamina {Impact:0} impact" + ( FireLethal > 0 ? $", fire {FireLethal:0} life a second" : "" );
 	}
 }

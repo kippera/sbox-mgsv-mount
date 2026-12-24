@@ -26,6 +26,11 @@ public sealed class MgsvSupportWeapon : BaseCombatWeapon
 	[Property, Group( "MGSV" )] public float GameBlastDamage { get; set; }
 	[Property, Group( "MGSV" )] public GameDamageScale DamageScale { get; set; }
 	[Property, Group( "MGSV" )] public bool NonLethal { get; set; }
+
+	/// <summary>An incendiary's pool of fire (<see cref="MgsvFirePool"/>): radius (engine units), seconds, and the game's life a second inside it (0: none).</summary>
+	[Property, Group( "MGSV" )] public float FireRadius { get; set; } = 2.5f * SoldierSettings.Metre;
+	[Property, Group( "MGSV" )] public float FireTime { get; set; } = 20f;
+	[Property, Group( "MGSV" )] public float GameFireDamage { get; set; }
 	[Property, Group( "MGSV" )] public string ActiveEffect { get; set; }
 	[Property, Group( "MGSV" )] public string LampEffect { get; set; }
 	[Property, Group( "MGSV" )] public Vector3 LampPoint { get; set; }
@@ -173,6 +178,10 @@ public sealed class MgsvSupportWeapon : BaseCombatWeapon
 		item.BlastRadius = BlastRadius;
 		item.BlastDamage = DamageScale == GameDamageScale.None ? BlastDamage : GameDamage.Sandbox( GameBlastDamage, DamageScale );
 		item.NonLethal = NonLethal;
+		item.FireRadius = FireRadius;
+		item.FireTime = FireTime;
+		// The game's petrol bombs (a fire row of their own); Survive's burst is the whole of its burning, and leaves none
+		item.FireDamage = Kind == SupportKind.Fire && GameFireDamage > 0 ? GameDamage.Sandbox( GameFireDamage, GameDamageScale.Soldier ) : 0f;
 		item.ActiveEffect = ActiveEffect;
 		item.LampEffect = LampEffect;
 		item.LampPoint = LampPoint;

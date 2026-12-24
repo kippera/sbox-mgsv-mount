@@ -37,6 +37,7 @@ public sealed partial class MgsvAnimal
 		if ( !who.IsValid() ) return;
 		if ( Profile.Attacks.Count == 0 ) { if ( Profile.Kind != AnimalKind.Companion ) Flee( who.WorldPosition ); return; }
 		if ( State == AnimalState.Hunting && quarry == who ) return;
+		lure = null;
 		State = AnimalState.Hunting;
 		quarry = who;
 		lastSeen = who.WorldPosition;

@@ -37,8 +37,16 @@ public sealed partial class MgsvAnimal
 		lastHitImpulse = info.Impulse ?? Vector3.Zero;
 		var at = info.Position.LengthSquared > 1f ? info.Position : WorldPosition + Vector3.Up * MathF.Max( EyeHeight * 0.7f, 4f );
 		var back = info.Origin - at;
-		MgsvEffects.Broadcast( HitEffectName, at, back.LengthSquared > 1f ? Rotation.LookAt( back.Normal ) : WorldRotation );
+		// Burning (a fire pool's or being alight, a tick at a time): no blood, and it runs from the fire rather than flinching each tick
+		bool burn = info.Tags.Has( "burn" );
+		if ( !burn ) MgsvEffects.Broadcast( HitEffectName, at, back.LengthSquared > 1f ? Rotation.LookAt( back.Normal ) : WorldRotation );
 		if ( Health < 1f ) return; // dying: OnDeath leaves the ragdoll
+		Hurt();
+		if ( burn )
+		{
+			if ( State != AnimalState.Fleeing && Profile.Kind != AnimalKind.Companion ) Flee( info.Origin.LengthSquared > 1f ? info.Origin : WorldPosition - WorldRotation.Forward * 40f );
+			return;
+		}
 		Struck( damage.Instigator ?? info.Attacker, info.Origin.LengthSquared > 1f ? info.Origin : info.Position );
 	}
 
