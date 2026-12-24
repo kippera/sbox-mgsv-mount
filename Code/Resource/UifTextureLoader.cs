@@ -66,7 +66,9 @@ internal sealed class UifTextureLoader( PackagedFile file, uint? node = null, bo
 			return Empty();
 		}
 		// The textures it names, decoded for this picture only (most layouts use a few, and nothing is kept)
-		var reader = new UifTextures( library );
+		// (named by the dictionary when the find has no path, so "_clp" textures are told: they're sampled clamped)
+		var names = Host switch { Mounts.Tpp.TppMount tpp => tpp.Names, Mounts.Survive.SurviveMount survive => survive.Names, _ => null };
+		var reader = new UifTextures( library, names is null ? null : h => names.TryGetQarName( h, out var name ) ? name : null );
 		try
 		{
 			var uif = UifFile.Read( packages.Read( file ) );

@@ -10,6 +10,9 @@ namespace FoxEngine.Formats
 		public int Width, Height;
 		public byte[] Rgba;
 
+		/// <summary>Sampled clamped to its edges, not wrapped, when a sprite's material shifts it (the game's "_clp" textures).</summary>
+		public bool Clamp;
+
 		public static readonly RasterTexture White = new RasterTexture { Width = 1, Height = 1, Rgba = new byte[] { 255, 255, 255, 255 } };
 	}
 
@@ -74,11 +77,17 @@ namespace FoxEngine.Formats
 								if ( !inside ) continue;
 								float u = w0 * d.U[i0] + w1 * d.U[i1] + w2 * d.U[i2];
 								float v = w0 * d.V[i0] + w1 * d.V[i1] + w2 * d.V[i2];
-								Sample( baseTexture, u, v, out float r, out float g, out float b, out float a );
+								Sample( baseTexture, u, v, d.MaterialUv && baseTexture.Clamp, out float r, out float g, out float b, out float a );
 								a *= d.A;
 								if ( mask != null )
 								{
-									Sample( mask, u, v, out float mr, out _, out _, out _ );
+									float mu = u, mv = v;
+									if ( d.MU != null && d.MV != null )
+									{
+										mu = w0 * d.MU[i0] + w1 * d.MU[i1] + w2 * d.MU[i2];
+										mv = w0 * d.MV[i0] + w1 * d.MV[i1] + w2 * d.MV[i2];
+									}
+									Sample( mask, mu, mv, d.MaterialUv && mask.Clamp, out float mr, out _, out _, out _ );
 									a *= mr;
 								}
 								a *= 0.25f;
@@ -126,13 +135,15 @@ namespace FoxEngine.Formats
 			return output;
 		}
 
-		/// <summary>Bilinear, wrapping; v = 0 is the top row.</summary>
-		static void Sample( RasterTexture t, float u, float v, out float r, out float g, out float b, out float a )
+		/// <summary>Bilinear, wrapping (or <paramref name="clamp"/>ed to the edges); v = 0 is the top row.</summary>
+		static void Sample( RasterTexture t, float u, float v, bool clamp, out float r, out float g, out float b, out float a )
 		{
 			float x = u * t.Width - 0.5f, y = v * t.Height - 0.5f;
+			if ( !float.IsFinite( x ) || !float.IsFinite( y ) ) { r = g = b = a = 0f; return; }
 			int x0 = (int)MathF.Floor( x ), y0 = (int)MathF.Floor( y );
 			float fx = x - x0, fy = y - y0;
-			int xa = Wrap( x0, t.Width ), xb = Wrap( x0 + 1, t.Width ), ya = Wrap( y0, t.Height ), yb = Wrap( y0 + 1, t.Height );
+			int Edge( int i, int n ) => clamp ? Math.Clamp( i, 0, n - 1 ) : Wrap( i, n );
+			int xa = Edge( x0, t.Width ), xb = Edge( x0 + 1, t.Width ), ya = Edge( y0, t.Height ), yb = Edge( y0 + 1, t.Height );
 			float Get( int px, int py, int c ) => t.Rgba[( py * t.Width + px ) * 4 + c] / 255f;
 			float Mix( int c ) => ( Get( xa, ya, c ) * ( 1 - fx ) + Get( xb, ya, c ) * fx ) * ( 1 - fy ) + ( Get( xa, yb, c ) * ( 1 - fx ) + Get( xb, yb, c ) * fx ) * fy;
 			r = Mix( 0 ); g = Mix( 1 ); b = Mix( 2 ); a = Mix( 3 );
@@ -155,7 +166,7 @@ namespace FoxEngine.Formats
 			float left = lens.X.Min(), right = lens.X.Max(), bottom = lens.Y.Min(), top = lens.Y.Max();
 			var square = new UifFile.Drawable
 			{
-				Node = lens.Node, Branch = -1, Triangles = lens.Triangles, U = lens.U, V = lens.V,
+				Node = lens.Node, Branch = -1, Triangles = lens.Triangles, U = lens.U, V = lens.V, MU = lens.MU, MV = lens.MV, MaterialUv = lens.MaterialUv,
 				R = lens.R, G = lens.G, B = lens.B, A = lens.A, BaseTexture = lens.BaseTexture, MaskTexture = lens.MaskTexture,
 				X = lens.X.Select( x => ( x - ( left + right ) / 2f ) / MathF.Max( right - left, 1e-3f ) * side ).ToArray(),
 				Y = lens.Y.Select( y => ( y - ( top + bottom ) / 2f ) / MathF.Max( top - bottom, 1e-3f ) * side ).ToArray(),

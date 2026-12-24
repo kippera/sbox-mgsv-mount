@@ -155,8 +155,20 @@ Props page, or pick it on the menu's maps page. The log (`logs/sbox.log`) then s
   centred at the same point and scale line up as the game lays them out, and an arc turned about its picture's centre
   turns about the layout's origin. Not read: where the game puts each layout on screen (so where separate layouts, such
   as the gauge's frame and bar, sit relative to each other is the addon's to choose), its animations and text (a layout that draws only text is an empty 1 px
-  texture), and the shift and repeat a material gives each texture slot (some icon sprites that pick one icon from a
-  sheet show the whole sheet or a flat block).
+  texture), and the shift the game sets at run time on sprites that pick one cell of a sheet (each sprite is drawn with
+  the shift and repeat its material stores, so the action icon's circle is round and the life gauge has its three
+  segments, but the weapon box's grade tags are blank at rest; the sheets themselves are textures at their game paths
+  for an addon to pick cells from: `mark_equip_tag_alp`, a 4x4 grid of grade tags, `hud_lmn_frame_b_alp`, the ammo
+  ticks in its top row, `cmn_btn_icon_a_alp`, the button prompts). The crosshairs and scopes are drawn as before,
+  without the material's shift.
+- **UI fonts** (`UiFontLoader`, `UiFonts`, `MgsvHudFonts`, since 2026-12-24, The Phantom Pain only, checked offline
+  only, not yet seen in s&box): the 42 bitmap fonts the game's UI palettes name (`*_art.fox2`: each a glyph table
+  `.fnt`, an atlas, a size on a 720-line screen and a spacing) are textures for player addons to set the HUD's numbers
+  in: `ui/font/<font>.vtex` is the atlas, `ui/font/<font>.vtex/<code point, 4 hex digits>.vtex` one glyph's whole cell
+  (e.g. `mount://mgsvtpp/ui/font/cmn-hud-art-M.vtex/0037.vtex`, a 7 in the HUD ammo count's font, white with its dark
+  halo). The `MgsvHudFonts` component's static methods give each glyph's texture path, its box from the pen, the pen's
+  step and a text's width at the font's size, so an addon lays a number out itself. Every font has the digits and
+  `/ x % : . + -`. Not read: the system fonts (`.ffnt`, the scope zoom readout's), and other languages' fonts.
 - **Materials:** the mount's own shader (`Assets/shaders/fox.shader`) reads the game's colour (`_bsm`), normal
   (`_nrm`, x in alpha, y in green) and specular (`_srm`: red specular, green roughness, blue metalness) textures as
   stored. Cut-out, alpha-blended, additive, two-sided and unlit surfaces follow the mesh's render flags.

@@ -20,7 +20,9 @@ namespace FoxEngine.Formats
 	/// corners only), scale, rotation, position, RGBA.</item>
 	/// <item>Sprite: corner and triangle counts, per-corner indices into the position and UV pools, the triangles,
 	/// and a material: texture slots by name hash (Base_Texture, Mask_Texture: alpha times the mask's red) and 30
-	/// parameters (UV centre, shift and repeat per slot; identity in every HUD layout, so not applied here).</item>
+	/// parameters by name hash: two unnamed, then centre, shift, repeat and blend per slot (Base, Layer, Mask, Screen).
+/// They aren't identity (209 sprites shift or repeat their base, 507 their mask): <see cref="Drawables"/> applies the
+/// base's and the mask's when asked (the UI textures); the HUD's crosshairs and scopes are drawn without them.</item>
 	/// </list>
 	/// Decoded for this mount from the files themselves (2026-12-21); text nodes and the animations (.uia) aren't read.
 	/// </summary>
@@ -47,6 +49,19 @@ namespace FoxEngine.Formats
 			/// <summary>A sprite's textures: (slot name hash, texture index).</summary>
 			public readonly List<(uint Slot, int Texture)> Textures = new List<(uint, int)>();
 
+			/// <summary>A sprite's material parameters by name hash (<see cref="BaseUv"/>, <see cref="MaskUv"/>), as stored.</summary>
+			public readonly Dictionary<uint, float> Parameters = new Dictionary<uint, float>();
+
+			float Parameter( uint hash, float fallback ) => Parameters.TryGetValue( hash, out var value ) && float.IsFinite( value ) ? value : fallback;
+
+			/// <summary>The base texture's UV centre, shift and repeat (U then V): u' = (u - centre) * repeat + centre + shift.</summary>
+			public (float CU, float CV, float SU, float SV, float RU, float RV) BaseUv =>
+				(Parameter( 0xf38b8e7a, 0.5f ), Parameter( 0x7377e3cf, 0.5f ), Parameter( 0x3e2ef6c2, 0f ), Parameter( 0xa1b43647, 0f ), Parameter( 0x96b29f61, 1f ), Parameter( 0x540f4165, 1f ));
+
+			/// <summary>The mask's UV centre, shift and repeat, as <see cref="BaseUv"/>.</summary>
+			public (float CU, float CV, float SU, float SV, float RU, float RV) MaskUv =>
+				(Parameter( 0x8e422b3f, 0.5f ), Parameter( 0x54c9dcea, 0.5f ), Parameter( 0xa707068b, 0f ), Parameter( 0x987bf357, 0f ), Parameter( 0x8d3c1ebc, 1f ), Parameter( 0x4ccc0901, 1f ));
+
 			public int Blend => Flags & 0x0f;
 		}
 
@@ -59,6 +74,13 @@ namespace FoxEngine.Formats
 			public int Branch = -1;
 
 			public float[] X, Y, U, V;
+
+			/// <summary>The mask's own UVs (its material's shift and repeat applied), or null: the mask is sampled at <see cref="U"/>, <see cref="V"/>.</summary>
+			public float[] MU, MV;
+
+			/// <summary>Drawn with its material's UV shift and repeat: textures named "_clp" are sampled clamped, not wrapped.</summary>
+			public bool MaterialUv;
+
 			public ushort[] Triangles;
 			public float R, G, B, A;
 			public ulong BaseTexture = WhiteTexture, MaskTexture;
@@ -147,6 +169,14 @@ namespace FoxEngine.Formats
 						int slot = U16( bindAt + 4 * k ), texture = U16( bindAt + 4 * k + 2 );
 						if ( slot < file.Names.Length ) node.Textures.Add( (file.Names[slot], texture) );
 					}
+					// Parameters: u16 0, u16 name index, f32 value each, at their own offset (not always after the binds)
+					int parameters = U16( m + 6 );
+					int parameterAt = (int)U32( m + 12 );
+					for ( int k = 0; k < parameters && parameterAt > 0 && parameterAt + 8 * ( k + 1 ) <= b.Length; k++ )
+					{
+						int name = U16( parameterAt + 8 * k + 2 );
+						if ( name < file.Names.Length ) node.Parameters[file.Names[name]] = F( parameterAt + 8 * k + 4 );
+					}
 				}
 				file.Nodes.Add( node );
 			}
@@ -157,7 +187,7 @@ namespace FoxEngine.Formats
 		/// Every sprite as drawn at rest, back to front. <paramref name="reveal"/>: elements at alpha 0 (faded in by an
 		/// animation, such as the lock-on marker) are given back their alpha.
 		/// </summary>
-		public List<Drawable> Drawables( bool reveal = false )
+		public List<Drawable> Drawables( bool reveal = false, bool materialUv = false )
 		{
 			var byId = new Dictionary<int, Node>();
 			foreach ( var node in Nodes ) byId[node.Id] = node;
@@ -218,6 +248,23 @@ namespace FoxEngine.Formats
 					d.X[k] = m[0] * lx + m[1] * ly + m[2] * lz + m[3];
 					d.Y[k] = m[4] * lx + m[5] * ly + m[6] * lz + m[7];
 					if ( node.Uvs != null && node.Uvs[k] < uvs.Length ) { d.U[k] = uvs[node.Uvs[k]][0]; d.V[k] = uvs[node.Uvs[k]][1]; }
+				}
+				if ( materialUv )
+				{
+					// Each slot's UV shift and repeat about its centre, in the stored UV space (the whole texture, v down)
+					var bu = node.BaseUv;
+					var mu = node.MaskUv;
+					d.MaterialUv = true;
+					d.MU = new float[n];
+					d.MV = new float[n];
+					for ( int k = 0; k < n; k++ )
+					{
+						float u = d.U[k], v = d.V[k];
+						d.U[k] = ( u - bu.CU ) * bu.RU + bu.CU + bu.SU;
+						d.V[k] = ( v - bu.CV ) * bu.RV + bu.CV + bu.SV;
+						d.MU[k] = ( u - mu.CU ) * mu.RU + mu.CU + mu.SU;
+						d.MV[k] = ( v - mu.CV ) * mu.RV + mu.CV + mu.SV;
+					}
 				}
 				foreach ( var (slot, texture) in node.Textures )
 				{

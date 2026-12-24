@@ -142,6 +142,9 @@ public abstract class FoxMount : BaseGameMount
 		// The UI layouts drawn as textures, for player addons' HUDs (ui/<folder>/<layout>.vtex, UifTextureLoader)
 		int layouts = Resource.UifTextureLoader.Register( this, context, taken );
 		if ( layouts > 0 ) Log.Info( $"{LogName}: registered {layouts} UI layouts as textures" );
+		// The UI fonts' atlases and glyphs, for player addons' HUD numbers (ui/font/<font>.vtex, UiFontLoader)
+		int fonts = Resource.UiFontLoader.Register( this, context, taken );
+		if ( fonts > 0 ) Log.Info( $"{LogName}: registered {fonts} UI fonts" );
 
 		// Models: the package index already keeps only the first copy of each path (copies of a model never differ)
 		int models = 0, hidden = 0, elsewhere = 0;

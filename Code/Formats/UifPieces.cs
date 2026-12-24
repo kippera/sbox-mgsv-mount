@@ -25,8 +25,8 @@ namespace FoxEngine.Formats
 			problem = null;
 			if ( node is null )
 			{
-				var rest = everything ? uif.Drawables( true ) : uif.Drawables( false );
-				if ( rest.Count == 0 && !everything ) rest = uif.Drawables( true );
+				var rest = everything ? uif.Drawables( true, materialUv: true ) : uif.Drawables( false, materialUv: true );
+				if ( rest.Count == 0 && !everything ) rest = uif.Drawables( true, materialUv: true );
 				if ( rest.Count == 0 ) problem = "the layout draws nothing (text or nodes not read)";
 				return rest;
 			}
@@ -45,7 +45,7 @@ namespace FoxEngine.Formats
 				}
 				return false;
 			}
-			var picked = uif.Drawables( true ).Where( d => Under( d.Node.Id ) ).ToList();
+			var picked = uif.Drawables( true, materialUv: true ).Where( d => Under( d.Node.Id ) ).ToList();
 			if ( picked.Count == 0 ) problem = $"node {node.Value:x8} draws nothing (a text node, or empty)";
 			return picked;
 		}

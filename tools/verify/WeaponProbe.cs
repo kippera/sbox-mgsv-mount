@@ -542,7 +542,7 @@ public static class WeaponProbe
 	public static int Run( string game, FileIndex index, NameDictionary names )
 	{
 		if ( Env( "WEAPONS" ) != "1" && Env( "WEAPONS_FIND" ) == null && Env( "WEAPONS_LIST" ) == null && Env( "WEAPONS_SHOW" ) == null
-			&& Env( "WEAPONS_RENDER" ) == null && Env( "WEAPONS_GUNS" ) == null && Env( "WEAPONS_STATS" ) == null && Env( "WEAPONS_ARMS" ) == null && Env( "WEAPONS_GUNBONES" ) == null && Env( "WEAPONS_GUNMOTION" ) == null && Env( "WEAPONS_ARMSEVENTS" ) == null && Env( "WEAPONS_BELT" ) == null && Env( "WEAPONS_ARMSCLIPS" ) == null && Env( "WEAPONS_UIF" ) == null && Env( "UI_TEX" ) == null && Env( "WEAPONS_LANG" ) == null && Env( "WEAPONS_ICONS" ) == null ) return 0;
+			&& Env( "WEAPONS_RENDER" ) == null && Env( "WEAPONS_GUNS" ) == null && Env( "WEAPONS_STATS" ) == null && Env( "WEAPONS_ARMS" ) == null && Env( "WEAPONS_GUNBONES" ) == null && Env( "WEAPONS_GUNMOTION" ) == null && Env( "WEAPONS_ARMSEVENTS" ) == null && Env( "WEAPONS_BELT" ) == null && Env( "WEAPONS_ARMSCLIPS" ) == null && Env( "WEAPONS_UIF" ) == null && Env( "UI_TEX" ) == null && Env( "UI_FONT" ) == null && Env( "WEAPONS_LANG" ) == null && Env( "WEAPONS_ICONS" ) == null ) return 0;
 		paints = null;
 		var watch = Stopwatch.StartNew();
 		var packages = PackageScanner.Build( index, game == "gz" ? names : null, out _, ( n, body ) => Parallel.For( 0, n, body ) );
@@ -586,7 +586,7 @@ public static class WeaponProbe
 		// each picture there as a PNG (<layout>.png, <layout>.all.png, <layout>.<hash>.png)
 		if ( Env( "UI_TEX" ) is { } texOf )
 		{
-			var textures = new UifTextures( new TextureLibrary( index, packages ) );
+			var textures = new UifTextures( new TextureLibrary( index, packages ), names == null ? null : h => names.TryGetQarName( h, out var named ) ? named : null );
 			var uiOut = Env( "UI_TEX_OUT" );
 			if ( uiOut != null ) Directory.CreateDirectory( uiOut );
 			int layouts = 0, unreadable = 0;
@@ -630,6 +630,86 @@ public static class WeaponProbe
 			foreach ( var problem in textures.Problems.Distinct().Take( 20 ) ) Console.WriteLine( $"{game}: ui: {problem}" );
 			Console.WriteLine( $"{game}: ui: {layouts} layouts{( unreadable > 0 ? $", {unreadable} unreadable" : "" )}" );
 			return unreadable;
+		}
+
+		// UI_FONT=1: the UI fonts as the mount registers them (UiFontCatalog, FntFile): each font's table, atlas, size and
+		// spacing, and whether it has the digits and / x % : . + -; UI_FONT_TEXT=text (default "0123456789 / x %") with
+		// UI_FONT_OUT=dir lays the text out in each font at the table's own size (the pen stepping by each glyph's
+		// advance, as MgsvHudFonts gives it, before the font's scale) and writes <font>.png there
+		if ( Env( "UI_FONT" ) != null )
+		{
+			byte[] ReadFile( string path ) => packages.TryGet( path, out var packaged ) ? packages.Read( packaged ) : index.TryGet( path, out var location ) ? location.Read() : null;
+			var fontCatalog = UiFontCatalog.Read( ReadFile );
+			var fontLibrary = new TextureLibrary( index, packages );
+			var fontOut = Env( "UI_FONT_OUT" );
+			var sample = Env( "UI_FONT_TEXT" ) ?? "0123456789 / x %";
+			if ( fontOut != null ) Directory.CreateDirectory( fontOut );
+			int bad = 0;
+			var fontTables = new Dictionary<string, FntFile>( StringComparer.OrdinalIgnoreCase );
+			var atlases = new Dictionary<string, (byte[] Rgba, int W, int H)>( StringComparer.OrdinalIgnoreCase );
+			foreach ( var font in fontCatalog.Fonts.Values.OrderBy( f => f.Name ) )
+			{
+				if ( !fontTables.TryGetValue( font.Table, out var table ) )
+				{
+					try { table = ReadFile( font.Table ) is { } data ? FntFile.Read( data ) : null; }
+					catch ( InvalidDataException e ) { Console.WriteLine( $"{game}: ui font: ! {font.Table}: {e.Message}" ); }
+					fontTables[font.Table] = table;
+				}
+				if ( table == null ) { Console.WriteLine( $"{game}: ui font: ! {font.Name}: no table {font.Table}" ); bad++; continue; }
+				if ( !atlases.TryGetValue( font.Texture, out var atlas ) )
+				{
+					var source = fontLibrary.Find( new FmdlTexture { FtexPath = font.Texture }, null );
+					int aw = 0, ah = 0;
+					var rgba = source == null ? null : DdsDecoder.Decode( fontLibrary.ToDds( source, 0, out _ ), out aw, out ah );
+					atlas = (rgba, aw, ah);
+					atlases[font.Texture] = atlas;
+				}
+				if ( Env( "UI_FONT_INK" ) != null && atlas.Rgba != null )
+					foreach ( char c in "0147/x%Wi" )
+					{
+						if ( !table.Glyphs.TryGetValue( c, out var g ) ) continue;
+						int lo = int.MaxValue, hi = -1, top = int.MaxValue, bottom = -1;
+						for ( int y = 0; y < table.CellY; y++ )
+							for ( int x = 0; x < Math.Max( table.CellX, table.SizeX ); x++ )
+							{
+								int sx = g.CellLeft + x, sy = g.CellTop + y;
+								if ( sx >= atlas.W || sy >= atlas.H ) continue;
+								int at = ( sy * atlas.W + sx ) * 4;
+								if ( atlas.Rgba[at] < 128 || atlas.Rgba[at + 3] < 128 ) continue;
+								lo = Math.Min( lo, x ); hi = Math.Max( hi, x ); top = Math.Min( top, y ); bottom = Math.Max( bottom, y );
+							}
+						Console.WriteLine( $"{game}: ui font: ink {Path.GetFileName( font.Texture )} '{c}': insets {g.Left}/{g.Right}, ink columns {lo}..{hi} rows {top}..{bottom} of the cell; size-based width {table.SizeX - g.Left - g.Right} (ends {table.SizeX - g.Right}), cell-based {table.CellX - g.Left - g.Right} (ends {table.CellX - g.Right})" );
+					}
+				string missing = new string( "0123456789/x%:.+-".Where( c => !table.Glyphs.ContainsKey( c ) ).ToArray() );
+				var seven = table.Glyphs.TryGetValue( '7', out var g7 ) ? UiFontCatalog.Layout( font, table, g7 ) : default;
+				Console.WriteLine( $"{game}: ui font: {font.Name}: {Path.GetFileName( font.Table )} ({table.Glyphs.Count} glyphs, nominal {table.SizeX}x{table.SizeY}, cell {table.CellX}x{table.CellY}) on {Path.GetFileName( font.Texture )} ({( atlas.Rgba == null ? "NOT FOUND" : atlas.W + "x" + atlas.H )}), size {font.Width}x{font.Height}, spacing {font.TextSpace}; '7' box {seven.X:0.0},{seven.Y:0.0} {seven.Width:0.0}x{seven.Height:0.0} advance {seven.Advance:0.00}{( missing.Length > 0 ? "; lacks " + missing : "" )}" );
+				if ( atlas.Rgba == null ) bad++;
+				if ( fontOut == null || atlas.Rgba == null ) continue;
+				// The sample at the table's own size (scale 1), on grey so the halo shows
+				int pen = 4, width = 8 + (int)sample.Sum( c => table.Glyphs.TryGetValue( c, out var g ) ? table.Width( g ) + font.TextSpace : 0 ) + table.CellX, height = table.CellY + 8;
+				var image = new PropProbe.Rgba( Math.Max( 8, width ), height );
+				for ( int i = 0; i < image.Pixels.Length; i += 4 ) { image.Pixels[i] = 90; image.Pixels[i + 1] = 110; image.Pixels[i + 2] = 90; image.Pixels[i + 3] = 255; }
+				float penX = pen;
+				foreach ( char c in sample )
+				{
+					if ( !table.Glyphs.TryGetValue( c, out var g ) ) continue;
+					int ox = (int)MathF.Round( penX - g.Left );
+					for ( int y = 0; y < table.CellY; y++ )
+						for ( int x = 0; x < table.CellX; x++ )
+						{
+							int sx = g.CellLeft + x, sy = g.CellTop + y, dx = ox + x, dy = 4 + y;
+							if ( sx < 0 || sy < 0 || sx >= atlas.W || sy >= atlas.H || dx < 0 || dx >= image.Width || dy >= image.Height ) continue;
+							int s = ( sy * atlas.W + sx ) * 4, d = ( dy * image.Width + dx ) * 4;
+							float a = atlas.Rgba[s + 3] / 255f;
+							for ( int k = 0; k < 3; k++ ) image.Pixels[d + k] = (byte)( image.Pixels[d + k] * ( 1 - a ) + atlas.Rgba[s + k] * a );
+						}
+					penX += table.Width( g ) + font.TextSpace;
+				}
+				image.WritePng( Path.Combine( fontOut, font.Name + ".png" ) );
+			}
+			foreach ( var problem in fontCatalog.Problems ) Console.WriteLine( $"{game}: ui font: {problem}" );
+			Console.WriteLine( $"{game}: ui font: {fontCatalog.Fonts.Count} fonts, {fontTables.Count( t => t.Value != null )} fontTables, {atlases.Count( a => a.Value.Rgba != null )} atlases" );
+			return bad;
 		}
 
 		// WEAPONS_LANG=text: the English lang entries (every *.eng.lng2) whose text contains text, with their id hashes;
