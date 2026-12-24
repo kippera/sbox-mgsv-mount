@@ -11,7 +11,8 @@ namespace FoxEngine.Npc;
 /// hitboxes, <see cref="SurviveHitboxes"/>: the head is weak, the glowing crystals and sacs very weak, the Shell's
 /// crystal arm hard).
 /// <list type="bullet">
-/// <item>A hit it lives through stops its attack and turns it on whoever did it (it has no hit clips to flinch with).</item>
+/// <item>A hit it lives through stops its attack and turns it on whoever did it (it has no hit clips to flinch with);
+/// of a fire's ticks only the first does.</item>
 /// <item>A buried Mimic takes no damage: it comes out after whoever hit it (the Burrow part).</item>
 /// <item>A Bomber goes off when it is hurt (the blast comes from its head sac, which bursts: the Combat part) and dies.</item>
 /// <item>At no life it drops as its ragdoll, pushed by the killing hit, and dissolves as the game's wanderers do (not the
@@ -36,6 +37,9 @@ public sealed partial class SurviveWanderer
 	}
 
 	Vector3 lastHitPosition, lastHitImpulse;
+
+	/// <summary>Since a burn tick last reached it (host): ticks closer together than that are one fire.</summary>
+	TimeSince sinceBurnHit = 1e6f;
 
 	/// <summary>Host, as it starts: its life at the level survive_npc_level says.</summary>
 	void ApplyVitals()
@@ -69,6 +73,14 @@ public sealed partial class SurviveWanderer
 		var info = damage.DamageInfo;
 		lastHitPosition = info.Position;
 		lastHitImpulse = info.Impulse ?? Vector3.Zero;
+		// Burning (a fire pool's or being alight, a tick at a time): only the first tick stops its attack and turns it, the rest
+		// just take health. A Bomber still goes off
+		if ( info.Tags?.Has( "burn" ) == true )
+		{
+			bool burning = sinceBurnHit < 2f;
+			sinceBurnHit = 0;
+			if ( burning && !Blows ) return;
+		}
 		CancelAttack();
 		if ( Fleshy ) HitEffect( info );
 		if ( Blows ) Explode();
