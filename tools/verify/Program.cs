@@ -52,6 +52,7 @@ using FoxEngine.Formats;
 ///                     and weak points (bone found, offset, size, mesh vertices inside), the Bomber's head sac split (VITALS_FILTER)
 ///   SURVIVE_WEAPONS=1 SurviveWeaponsProbe (GAME=survive): every Survive player weapon: name, model built, numbers, sounds
 ///                     found in the banks, its class's clips found in SsdPlayer_layers.mtar (SURVIVE_WEAPONS_FILTER, _QUIET)
+///   LANG_PROBE=1      LangProbe: the game's display text in every language as MgsvLang serves it (LANG_IDS=a,b, LANG_PLAIN=1)
 ///   SURVIVE_ARMS=1    SurviveArmsProbe (GAME=survive): the survivor's first-person arms for every melee class, the bow and
 ///                     every gun family: the melee and bow clips built in code (names, lengths, reach, joins, clear of the
 ///                     eyes, in view at rest and in the blow, the arrow and nock), the gun clips on the hand and in view
@@ -280,6 +281,7 @@ static class Program
 		failures += UavProbe.Run( game, index, names );
 		failures += VfxProbe.Run( game, index, names );
 		failures += WeaponProbe.Run( game, index, names );
+		failures += LangProbe.Run( game, index, names );
 		failures += VehicleProbe.Run( game, index, names );
 		failures += AnimalProbe.Run( game, index, names );
 		failures += VitalsProbe.Run( game, index, names );

@@ -169,6 +169,15 @@ Props page, or pick it on the menu's maps page. The log (`logs/sbox.log`) then s
   halo). The `MgsvHudFonts` component's static methods give each glyph's texture path, its box from the pen, the pen's
   step and a text's width at the font's size, so an addon lays a number out itself. Every font has the digits and
   `/ x % : . + -`. Not read: the system fonts (`.ffnt`, the scope zoom readout's), and other languages' fonts.
+- **Game text** (`MgsvLang`, `LangTables`, since 2026-12-24, checked offline only, not yet seen in s&box): the game's
+  own display text for player addons, which carry none. The `MgsvLang` component's static `Text(id)` takes a lang id
+  (`eqp_cross_item`, `name_wp_1000`, `info_it_12020`) or its StrCode32 as 8 hex digits (`83806dee`) and gives the text
+  in the player's language where the game has it (English, French, German, Italian, Japanese, Portuguese, Russian,
+  Spanish: s&box's choice, or `mgsv_text_language`), English for any other and for any entry missing in it; null when
+  the game has none. From every one of The Phantom Pain's text tables (32, about 15,900 entries a language: the
+  consoles' system tables are left out) when it is mounted, else Ground Zeroes' (16, about 4,700). Raw, with the game's
+  line breaks, `%d` and tags; `Plain(text)` turns a button glyph `<I=G=HOLD>` into `[HOLD]` and keeps a coloured
+  run's words. `LANG_PROBE=1` checks the equip menu's labels in every language.
 - **Materials:** the mount's own shader (`Assets/shaders/fox.shader`) reads the game's colour (`_bsm`), normal
   (`_nrm`, x in alpha, y in green) and specular (`_srm`: red specular, green roughness, blue metalness) textures as
   stored. Cut-out, alpha-blended, additive, two-sided and unlit surfaces follow the mesh's render flags.
