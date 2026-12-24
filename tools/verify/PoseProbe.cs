@@ -35,6 +35,7 @@ using FoxEngine.Formats;
 ///                         CharacterProbe's layout. Never into the project: game data stays private
 ///   POSE_PLAYER=text     the player set (the player graph's clips) decoded for the first recipe whose id contains text:
 ///                        each clip's length, pace and direction, and each aim sheet's frames as the graph measures them
+///                        (POSE_PLAYER_SHEETS=1: every frame's grid turn and measured turn and pitch)
 ///   POSE_PACE=text       each clip of the first recipe whose id contains text: length, how fast the body moves (cm per
 ///                        frame, averaged over its bones) in its first and last quarter second and between, and how far
 ///                        its first and last frames are from the standing, ready and crouched idles (cm)
@@ -615,9 +616,9 @@ public static class PoseProbe
 	/// <summary>
 	/// POSE_PLAYER: the player set (PlayerRoles, the player graph's clips) decoded for the first recipe whose id contains
 	/// the text: every clip decodes; each one's length and loop flag, its ground pace (inches a second, as the graph places
-	/// it) and which way it goes (forward, left); and each aim sheet's frames as the graph measures them (the right
-	/// shoulder to the left hand, degrees left and up from the stance's ready idle). Fails a clip that doesn't decode,
-	/// a ready move that doesn't travel, a sheet with fewer than three distinct frames.
+	/// it) and which way it goes (forward, left); and each aim sheet's frames as the graph measures them (PlayerSheets:
+	/// the right hand's barrel, degrees left and up). Fails a clip that doesn't decode, a ready move that doesn't travel,
+	/// a sheet missing or off its grid.
 	/// </summary>
 	static int Player( string game, FileIndex index, PackageIndex packages, List<CharacterRecipe> recipes, CharacterBuilder builder, string which )
 	{
@@ -646,40 +647,47 @@ public static class PoseProbe
 				failures++;
 			}
 		}
-		// The aim sheets: the line from the right hand to the left (the rifle's grip to its fore-grip) on every frame, from
-		// the centre frame: along the middle rows each column's turn should be its grid turn (PlayerRoles.SheetYaw), and
-		// each row should hold one pitch, rising row by row toward the first
-		int right = geometry.FindBone( "SKL_023_RHAND" ), left = geometry.FindBone( "SKL_013_LHAND" );
-		static Vector2 Direction( BoneTransform[] bones, int from, int to )
+		// The aim sheets: where each frame points the right hand's barrel (PlayerSheets, from the weapon's standing sheet):
+		// each row should hold one pitch, falling row by row, and on the rows short of straight up or down each frame's
+		// turn should be its column's (PlayerRoles.SheetYaw). POSE_PLAYER_SHEETS=1 prints every frame
+		bool dump = Env( "POSE_PLAYER_SHEETS" ) == "1";
+		foreach ( var weapon in PlayerRoles.Weapons )
 		{
-			// (pose frames are in s&box's space: X forward, Y left, Z up)
-			var d = bones[to].Position - bones[from].Position;
-			return new Vector2( MathF.Atan2( d.Y, d.X ) * 180f / MathF.PI, MathF.Atan2( d.Z, MathF.Sqrt( d.X * d.X + d.Y * d.Y ) ) * 180f / MathF.PI );
-		}
-		foreach ( var sheetRole in PlayerRoles.Sheets )
-		{
-			var sheet = clips.FirstOrDefault( c => c.Name == sheetRole );
-			int centre = PlayerRoles.SheetCentre;
-			if ( sheet is null || right < 0 || left < 0 || sheet.FrameCount <= centre ) { Console.WriteLine( $"{game}: pose: player: ! {sheetRole}: no sheet or hands" ); failures++; continue; }
-			var pose = new CharacterPose( geometry, sheet, CharacterPose.RootMotion.InPlace );
-			var level = Direction( pose.Model( centre ), right, left );
-			var measured = Enumerable.Range( 0, pose.FrameCount ).Select( f => Direction( pose.Model( f ), right, left ) - level ).ToArray();
-			float worstTurn = 0f, worstSpread = 0f;
-			var rows = new List<float>();
-			for ( int row = 0; row * PlayerRoles.SheetColumns < measured.Length; row++ )
+			var standSheet = clips.FirstOrDefault( c => c.Name == PlayerRoles.SheetFor( weapon, "stand" ) );
+			if ( standSheet is null || PlayerSheets.Barrel( geometry, standSheet ) is not { } barrel ) { Console.WriteLine( $"{game}: pose: player: ! {weapon}: no standing sheet or right hand" ); failures++; continue; }
+			foreach ( var stance in new[] { "stand", "crouch", "prone" } )
 			{
-				var pitches = Enumerable.Range( row * PlayerRoles.SheetColumns, PlayerRoles.SheetColumns ).Where( f => f < measured.Length ).Select( f => measured[f].Y ).ToArray();
-				rows.Add( pitches.Average() );
-				worstSpread = MathF.Max( worstSpread, pitches.Max() - pitches.Min() );
-				if ( row > 0 && row < PlayerRoles.SheetRows - 1 )
-					for ( int f = row * PlayerRoles.SheetColumns + 1; f < ( row + 1 ) * PlayerRoles.SheetColumns - 1; f++ )
-						worstTurn = MathF.Max( worstTurn, MathF.Abs( measured[f].X - PlayerRoles.SheetYaw( f ) ) );
+				string sheetRole = PlayerRoles.SheetFor( weapon, stance );
+				var sheet = clips.FirstOrDefault( c => c.Name == sheetRole );
+				if ( sheet is null ) { Console.WriteLine( $"{game}: pose: player: ! {sheetRole}: no sheet" ); failures++; continue; }
+				int columns = PlayerRoles.ColumnsOf( sheetRole );
+				var frames = PlayerSheets.Measure( geometry, new CharacterPose( geometry, sheet, CharacterPose.RootMotion.InPlace ), columns, barrel );
+				float worstTurn = 0f, worstSpread = 0f;
+				var rows = new List<float>();
+				for ( int row = 0; row * columns < frames.Count; row++ )
+				{
+					var cells = frames.Skip( row * columns ).Take( columns ).ToArray();
+					float pitch = cells.Average( c => c.Pitch );
+					rows.Add( pitch );
+					worstSpread = MathF.Max( worstSpread, cells.Max( c => c.Pitch ) - cells.Min( c => c.Pitch ) );
+					if ( MathF.Abs( pitch ) < 50f )
+						foreach ( var c in cells )
+						{
+							float off = MathF.Abs( ( ( c.MeasuredYaw - c.Yaw ) % 360f + 540f ) % 360f - 180f );
+							worstTurn = MathF.Max( worstTurn, off );
+						}
+				}
+				bool falling = rows.Zip( rows.Skip( 1 ), ( a, b ) => a > b ).All( x => x );
+				// (prone his whole body rolls with the turn, and the game's frames land looser: up to 14 degrees)
+				float tolerance = stance == "prone" ? 16f : 5f;
+				bool bad = worstTurn > tolerance || worstSpread > tolerance || !falling || rows.Count < 3;
+				Console.WriteLine( $"{game}: pose: player:   {sheetRole}: {sheet.FrameCount} frames, {columns} columns ({PlayerRoles.SheetYaw( 0, columns ):0} to {PlayerRoles.SheetYaw( columns - 1, columns ):0} deg); rows' pitch "
+					+ $"{string.Join( " ", rows.Select( r => r.ToString( "0.#" ) ) )} (spread in a row up to {worstSpread:0}); turn off its column's by up to {worstTurn:0} deg{( bad ? " !" : "" )}" );
+				if ( bad ) failures++;
+				if ( dump )
+					foreach ( var c in frames )
+						Console.WriteLine( $"{game}: pose: player:     #{c.Frame,-3} grid {c.Yaw,5:0}  measured {c.MeasuredYaw,5:0}/{c.Pitch,4:0}" );
 			}
-			bool rising = rows.Zip( rows.Skip( 1 ), ( a, b ) => a > b ).All( x => x );
-			bool bad = worstTurn > 10f || worstSpread > 10f || !rising;
-			Console.WriteLine( $"{game}: pose: player:   {sheetRole}: {sheet.FrameCount} frames; rows' pitch {string.Join( " ", rows.Select( r => r.ToString( "0" ) ) )} (spread in a row up to {worstSpread:0}); "
-				+ $"middle rows' turn off its column's by up to {worstTurn:0} deg{( bad ? " !" : "" )}" );
-			if ( bad ) failures++;
 		}
 		return failures;
 	}

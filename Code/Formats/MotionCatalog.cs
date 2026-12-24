@@ -417,23 +417,32 @@ namespace FoxEngine.Formats
 			Dive = "dive", DiveFall = "dive_fall", RollLeft = "roll_l", RollRight = "roll_r",
 			Jump = "jump", JumpAir = "jump_air", Fall = "fall", Land = "land", LandRun = "land_run",
 			ReadyIdle = "ready_idle", CrouchReadyIdle = "crouch_ready_idle", ProneReadyIdle = "prone_ready_idle",
-			AimStand = "aim_sheet_stand", AimCrouch = "aim_sheet_crouch";
+			AimStand = "aim_sheet_stand", AimCrouch = "aim_sheet_crouch", AimProne = "aim_sheet_prone",
+			HandgunAimStand = "hg_aim_sheet_stand", HandgunAimCrouch = "hg_aim_sheet_crouch", HandgunAimProne = "hg_aim_sheet_prone",
+			HandgunReadyIdle = "hg_ready_idle", HandgunCrouchReadyIdle = "hg_crouch_ready_idle";
 
 		/// <summary>
-		/// The aim sheets (snapasr_s/q_fre_pose_25, the assault rifle's): a 5 by 5 grid of held frames, frame = row * 5 +
-		/// column (the last, far down and right, missing). Measured on Snake (POSE_PLAYER) by the line from his right hand to
-		/// his left (the rifle's grip to its fore-grip), from the centre frame: the columns turn 90, 45, 0, -45 and -90
-		/// degrees (left positive) to the degree along the middle rows; the rows hold one pitch each across their columns,
-		/// about 63, 35, 0, -35 and -67 degrees up (steep up or down that line's turn drifts, so the turn is the column's).
-		/// The prone sheets (c_fre_pose_35, GZ's _27) make no such grid and aren't used: prone, he aims with his ready idle
-		/// and crawl.
+		/// The aim sheets, the rifle's (snapasr) and the handgun's (snaphg01): grids of held frames, frame = row * columns +
+		/// column, the last frame of the grid missing. Measured on Snake (POSE_PLAYER, POSE_PLAYER_SHEETS=1) by where each
+		/// frame points the right hand's barrel axis (<see cref="PlayerSheets"/>), the gun being held in that hand: the
+		/// columns turn by 45 degrees, the rows hold one pitch each, to the degree.
+		/// <para>
+		/// Standing and crouched (s/q_fre_pose_25, 24 frames): 5 columns, 90 to -90 degrees (left positive), and 5 rows,
+		/// 75, 37.5, 0, -37.5 and -75 degrees up. Prone (c_fre_pose: The Phantom Pain ships only the _35, 35 frames, Ground
+		/// Zeroes only the _25, 26 frames): 9 columns all the way round, 180 to -180, his whole body turning with them (on
+		/// his side at 90, on his back aiming past his feet at 180), and rows of 75, 37.5, 0 and (The Phantom Pain's only)
+		/// -30 degrees.
+		/// </para>
 		/// </summary>
-		public const int SheetColumns = 5, SheetRows = 5;
+		public const int SheetColumns = 5, SheetRows = 5, ProneSheetColumns = 9;
+
+		/// <summary>The columns of a sheet's grid.</summary>
+		public static int ColumnsOf( string sheetRole ) => sheetRole == AimProne || sheetRole == HandgunAimProne ? ProneSheetColumns : SheetColumns;
 
 		/// <summary>The turn a sheet frame's column gives it, degrees, left positive.</summary>
-		public static float SheetYaw( int frame ) => ( SheetColumns / 2 - frame % SheetColumns ) * 45f;
+		public static float SheetYaw( int frame, int columns = SheetColumns ) => ( columns / 2 - frame % columns ) * 45f;
 
-		/// <summary>The grid's centre frame (straight ahead, level).</summary>
+		/// <summary>The standing and crouched grids' centre frame (straight ahead, level).</summary>
 		public static int SheetCentre => SheetRows / 2 * SheetColumns + SheetColumns / 2;
 
 		/// <summary>The directions the ready walks, runs and crawls go, degrees from ahead (the game's own numbers; which side is left is measured).</summary>
@@ -458,11 +467,33 @@ namespace FoxEngine.Formats
 		/// <summary>Actions that loop for as long as they're asked for (falling, rolling over and over).</summary>
 		public static readonly string[] ActionLoops = { Fall, RollLeft, RollRight };
 
-		public static readonly string[] Sheets = { AimStand, AimCrouch };
+		public static readonly string[] Sheets = { AimStand, AimCrouch, AimProne, HandgunAimStand, HandgunAimCrouch, HandgunAimProne };
+
+		/// <summary>
+		/// Each weapon's aim sheets by stance (stand, crouch, prone), and the sheet its barrel is measured against (the
+		/// standing one's centre frame is level and straight ahead).
+		/// </summary>
+		public static string SheetFor( string weapon, string stance ) => ( weapon, stance ) switch
+		{
+			("handgun", "stand") => HandgunAimStand, ("handgun", "crouch") => HandgunAimCrouch, ("handgun", "prone") => HandgunAimProne,
+			(_, "stand") => AimStand, (_, "crouch") => AimCrouch, (_, "prone") => AimProne, _ => null,
+		};
+
+		/// <summary>The weapons the player graph tells apart ("weapon"): the rifle's poses are the default.</summary>
+		public static readonly string[] Weapons = { "rifle", "handgun" };
+
+		/// <summary>
+		/// Poses played as one held frame, as the sheets are: the handgun's ready poses, standing (the lowered pistol that
+		/// snaphg01_s_fre0_ed ends on: its last frame) and crouched (q_fre0_wal_idl_0_p, one frame, kneeling, both hands low).
+		/// </summary>
+		public static readonly string[] Held = { HandgunReadyIdle, HandgunCrouchReadyIdle };
 
 		public static bool IsOnce( string role ) => Array.IndexOf( Once, role ) >= 0;
 
 		public static bool IsSheet( string role ) => Array.IndexOf( Sheets, role ) >= 0;
+
+		/// <summary>A sheet or a held pose: frames to hold, not a clip to play.</summary>
+		public static bool IsPose( string role ) => IsSheet( role ) || Array.IndexOf( Held, role ) >= 0;
 
 		public static bool IsPlayerSet( string set ) => set is "tpp_player" or "gz_player";
 	}
@@ -1457,10 +1488,11 @@ namespace FoxEngine.Formats
 		/// </summary>
 		static (string Role, string Clip, string Mtar)[] PlayerClips( bool groundZeroes )
 		{
-			const string Non = "snap/snapnon/snapnon_", Rdy = "snap/snaprdy/snaprdy_", Asr = "snap/snapasr/snapasr_", Div = "snap/snapdiv/snapdiv_";
+			const string Non = "snap/snapnon/snapnon_", Rdy = "snap/snaprdy/snaprdy_", Asr = "snap/snapasr/snapasr_", Div = "snap/snapdiv/snapdiv_", Hg = "snap/snaphg01/snaphg01_";
 			string jumps = groundZeroes ? null : "player2/player2_jump.mtar";
 			// Ground Zeroes has the prone idle and the moves in and out of it from standing on the right foot only
 			string foot = groundZeroes ? "r" : "l";
+			string prone = groundZeroes ? "c_fre_pose_25" : "c_fre_pose_35";
 			var clips = new List<(string, string, string)>
 			{
 				( PlayerRoles.Idle, Non + "s_idl_l", null ),
@@ -1492,6 +1524,13 @@ namespace FoxEngine.Formats
 				( PlayerRoles.ProneReadyIdle, Rdy + "c_fre0_idl_0", null ),
 				( PlayerRoles.AimStand, Asr + "s_fre_pose_25", null ),
 				( PlayerRoles.AimCrouch, Asr + "q_fre_pose_25", null ),
+				( PlayerRoles.HandgunAimStand, Hg + "s_fre_pose_25", null ),
+				( PlayerRoles.HandgunAimCrouch, Hg + "q_fre_pose_25", null ),
+				( PlayerRoles.HandgunReadyIdle, Hg + "s_fre0_ed", null ),
+				( PlayerRoles.HandgunCrouchReadyIdle, Hg + "q_fre0_wal_idl_0_p", null ),
+				// The prone sheets: each game ships one of the two (The Phantom Pain the _35, Ground Zeroes the _25)
+				( PlayerRoles.AimProne, Asr + prone, null ),
+				( PlayerRoles.HandgunAimProne, Hg + prone, null ),
 			};
 			if ( !groundZeroes ) clips.Add( ( PlayerRoles.DiveFall, Div + "s_f_fall", null ) );
 			string crawl = groundZeroes ? Rdy : Asr;
@@ -1515,7 +1554,7 @@ namespace FoxEngine.Formats
 			foreach ( var (role, clip, otherMtar) in clips )
 				set.Clips.Add( new MotionClipRef { Role = role, Mtar = Under( Mtar, otherMtar ?? mtar ), Clip = Under( Bodies, clip ),
 					Looping = !MotionRoles.IsOneShot( role ) && role != MotionRoles.AimSheet && !( name == "tpp_dhorse" && HorseRoles.IsOnce( role ) )
-						&& !( PlayerRoles.IsPlayerSet( name ) && ( PlayerRoles.IsOnce( role ) || PlayerRoles.IsSheet( role ) ) )
+						&& !( PlayerRoles.IsPlayerSet( name ) && ( PlayerRoles.IsOnce( role ) || PlayerRoles.IsPose( role ) ) )
 						&& !( AnimalRoles.IsAnimalSet( name ) && AnimalRoles.IsOnce( role ) ),
 					AsAuthored = MotionRoles.IsUnderground( role ) || FlyerProfiles.Find( name ) != null, OwnSize = set.OwnSize } );
 			sets.Add( set );

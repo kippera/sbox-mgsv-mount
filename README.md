@@ -273,7 +273,8 @@ Props page, or pick it on the menu's maps page. The log (`logs/sbox.log`) then s
 - **The player graph** (`player.ag` below every person's model, `Code/Resource/PlayerGraphLoader.cs`, `PlayerRoles` in
   `MotionCatalog`, since 2026-12-24, checked offline only, not yet seen in s&box): Snake's own moveset as an animation
   graph, for player addons to drive (the soldiers keep `soldier.ag`, which it doesn't change). The Phantom Pain and Ground
-  Zeroes only (Survive has no such set); 70 clips in TPP, 69 in GZ, decoded for the body it's under:
+  Zeroes only (Survive has no such set); 70 clips in TPP, 69 in GZ, plus the held aim sheets and the handgun's ready
+  poses, decoded for the body it's under:
   - stances `stand`, `crouch` and `prone`, each standing still or moving; with `armed`, the ready idles and the ready
     walk, run and crawl in eight directions facing forward (on `move_x`, `move_y`: forward, left);
   - moving blends the gaits by `speed`, each placed at the pace its clip's feet keep, so moving him at any speed keeps
@@ -282,9 +283,22 @@ Props page, or pick it on the menu's maps page. The log (`logs/sbox.log`) then s
     ready walk 29, run 143 ahead to 89 back; ready crawl 34 to 48. The player graph's log line gives each body's own;
   - a stance change while standing still plays the game's own move between the two (stand, crouch and prone each way,
     0.6 to 0.9 s), then the new stance; on the move it fades straight across;
-  - `aim` with `aim_yaw` and `aim_pitch` (degrees, left and up positive, to 90): the assault rifle's aim sheet from the
-    spine up, standing or crouched (a 5 by 5 grid of held frames, its columns 45 degrees apart and its rows measured at
-    63, 35, 0, -35 and -67 degrees up). Prone has none: the game's prone sheet makes no such grid;
+  - `weapon` (`rifle`, the default, or `handgun`) picks the poses: with `handgun` and `armed`, his still pose is the
+    game's lowered pistol standing (the end of `snaphg01_s_fre0_ed`; Ground Zeroes' shorter clip ends with the pistol
+    still coming down), kneeling with both hands low crouched
+    (`snaphg01_q_fre0_wal_idl_0_p`), held out ahead prone, and on the ready moves (made for the rifle) that pose plays
+    from the spine up;
+  - `aim` with `aim_yaw` and `aim_pitch` (degrees, left and up positive): the weapon's aim sheet. Standing or crouched
+    from the spine up, a 5 by 5 grid of held frames, yaw 90 to -90 by 45 and pitch 75, 37.5, 0, -37.5 and -75. Prone,
+    over his whole body, once the move into prone is done and only while he lies still and `armed` (crawling, the
+    ready crawl carries the gun): 9 columns all the way
+    round, 180 to -180 (he rolls onto his side at 90 and onto his back at 180), pitch 75, 37.5, 0 and -30 in TPP (its
+    `c_fre_pose_35`), 75 to 0 in GZ (its `c_fre_pose_25`: each game ships one of the two). Each frame is placed where it
+    points the gun, measured from the right hand (`PlayerSheets`): the gun is held in that hand, so its barrel is one
+    direction in the hand's frame, level and straight ahead at the standing sheet's centre. This finds the game's grids
+    to the degree standing and crouched, within 14 degrees prone where his body rolls (`POSE_PLAYER`, every frame with
+    `POSE_PLAYER_SHEETS=1`). Until 2026-12-24 the rifle's rows were placed at 63, 35, 0, -35 and -67 by the line from
+    hand to hand, which slides along the gun;
   - `look`, `look_yaw`, `look_pitch`: the head turn, as on the soldiers;
   - `action` while `acting`: `dive` (1.8 s, travels 5.4 m), `dive_fall` (TPP), `jump`, `jump_air`, `fall` (loops),
     `land`, `land_run`, `dash_stop`, `roll_l` and `roll_r` (prone, loop); one goes straight into the next one asked for;
