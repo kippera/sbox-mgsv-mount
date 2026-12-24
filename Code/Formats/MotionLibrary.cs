@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 
 namespace FoxEngine.Formats
 {
@@ -126,6 +127,7 @@ namespace FoxEngine.Formats
 			if ( clip == null ) return null;
 			if ( ownRig ) SkeletonRig.MirrorMissing( clip, geometry.Bones );
 			clip.RootTravel = report.RootTravel;
+			clip.RootPath = report.RootPath;
 			clip.Name = reference.Role;
 			if ( reference.IsRange ) Cut( clip, reference.RangeStart, reference.RangeEnd );
 			if ( reference.FaceForward ) FaceForward( geometry, clip );
@@ -209,6 +211,43 @@ namespace FoxEngine.Formats
 			}
 			clip.FrameCount = 1;
 			clip.Looping = true;
+			clip.RootPath = null;
+		}
+
+		/// <summary>
+		/// The root's travel as text: <paramref name="count"/> samples "seconds:ahead/left" in units of
+		/// <paramref name="unitsPerMetre"/> (39.37: inches), or null when it doesn't travel.
+		/// </summary>
+		public static string TravelText( AnimationClip clip, int count, float unitsPerMetre )
+		{
+			var samples = Travel( clip, count );
+			if ( samples.Count == 0 ) return null;
+			var end = samples[samples.Count - 1];
+			if ( MathF.Sqrt( end.Ahead * end.Ahead + end.Left * end.Left ) * unitsPerMetre < 1f && samples.All( t => MathF.Abs( t.Ahead ) * unitsPerMetre < 1f && MathF.Abs( t.Left ) * unitsPerMetre < 1f ) ) return null;
+			// (rounded first, and plus zero, so a hair behind the start shows as 0, not -0)
+			float Inches( float metres ) => MathF.Round( metres * unitsPerMetre ) + 0f;
+			return string.Join( " ", samples.Select( t => FormattableString.Invariant( $"{t.Seconds:0.00}s:{Inches( t.Ahead ):0}/{Inches( t.Left ):0}" ) ) );
+		}
+
+		/// <summary>
+		/// The root's travel across the ground at <paramref name="count"/> evenly spaced times from the clip's start to its
+		/// end (seconds; metres ahead and to the left, Fox's level plane, from where it starts), from <see cref="AnimationClip.RootPath"/>;
+		/// empty when it isn't known.
+		/// </summary>
+		public static List<(float Seconds, float Ahead, float Left)> Travel( AnimationClip clip, int count )
+		{
+			var samples = new List<(float, float, float)>();
+			var path = clip.RootPath;
+			if ( path is not { Length: > 1 } || count < 2 || clip.FrameRate <= 0 ) return samples;
+			int last = path.Length - 1;
+			for ( int i = 0; i < count; i++ )
+			{
+				float at = last * i / (float)( count - 1 );
+				int f = Math.Min( (int)at, last - 1 );
+				var p = Vector3.Lerp( path[f], path[f + 1], at - f );
+				samples.Add( (at / clip.FrameRate, p.Z, p.X) );
+			}
+			return samples;
 		}
 
 		/// <summary>
@@ -256,6 +295,13 @@ namespace FoxEngine.Formats
 				track.Rotations = Slice( track.Rotations, start, count );
 				track.Positions = Slice( track.Positions, start, count );
 			}
+			if ( clip.RootPath is { } path && path.Length > end )
+			{
+				var cut = new Vector3[count + 1];
+				for ( int f = 0; f <= count; f++ ) cut[f] = path[start + f] - path[start];
+				clip.RootPath = cut;
+			}
+			else clip.RootPath = null;
 			clip.FrameCount = count;
 		}
 

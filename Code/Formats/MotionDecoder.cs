@@ -83,6 +83,9 @@ namespace FoxEngine.Formats
 		/// <summary>Root motion over the whole clip (metres, Fox space), whether or not it was applied.</summary>
 		public Vector3 RootTravel;
 
+		/// <summary>The root's place at each frame and at the clip's end (FrameCount + 1 points) from where it starts (metres, Fox space), or null.</summary>
+		public Vector3[] RootPath;
+
 		public readonly List<string> Notes = new List<string>();
 
 		internal void Count( Dictionary<RigUnitType, int> map, RigUnitType type ) => map[type] = map.TryGetValue( type, out int n ) ? n + 1 : 1;
@@ -313,7 +316,13 @@ namespace FoxEngine.Formats
 			}
 			int rootBone = -1;
 			for ( int i = 0; i < boneCount && rootBone < 0; i++ ) if ( skeleton[i].Parent < 0 ) rootBone = i;
-			if ( rootPosition != null ) report.RootTravel = rootPosition.SampleVector( clip.FrameCount ) - rootPosition.SampleVector( 0 );
+			if ( rootPosition != null )
+			{
+				report.RootTravel = rootPosition.SampleVector( clip.FrameCount ) - rootPosition.SampleVector( 0 );
+				var start = rootPosition.SampleVector( 0 );
+				report.RootPath = new Vector3[clip.FrameCount + 1];
+				for ( int f = 0; f <= clip.FrameCount; f++ ) report.RootPath[f] = rootPosition.SampleVector( f ) - start;
+			}
 			if ( rootBone >= 0 )
 			{
 				if ( options.ApplyRootRotation && rootRotation != null ) rotations[rootBone] ??= new Quaternion[frames];

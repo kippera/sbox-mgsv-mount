@@ -638,6 +638,8 @@ public static class PoseProbe
 			float speed = MotionLibrary.GroundSpeed( geometry, clip, out var direction ) * 39.3701f;
 			string pace = speed > 1f ? $"{speed,6:0} in/s toward ({direction.Z:0.00} ahead, {direction.X:0.00} left)" : "in place";
 			Console.WriteLine( $"{game}: pose: player:   {clip.Name,-24} {clip.FrameCount,4} frames {clip.Duration,5:0.00} s {( clip.Looping ? "loop" : "once" )}  {pace}  root travel {clip.RootTravel.Length() * 39.3701f:0} in" );
+			if ( PlayerRoles.Actions.Contains( clip.Name ) && MotionLibrary.TravelText( clip, 10, 39.3701f ) is { } travelled )
+				Console.WriteLine( $"{game}: pose: player:     root (in, s:ahead/left) {travelled}" );
 			if ( clip.Name.Contains( "ready_" ) && clip.Name.Contains( "_walk_" ) | clip.Name.Contains( "_run_" ) | clip.Name.Contains( "_crawl_" ) && speed <= 1f )
 			{
 				Console.WriteLine( $"{game}: pose: player: ! {clip.Name} doesn't travel: the graph leaves it out" );

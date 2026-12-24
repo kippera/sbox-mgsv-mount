@@ -278,7 +278,11 @@ Props page, or pick it on the menu's maps page. The log (`logs/sbox.log`) then s
     `land`, `land_run`, `dash_stop`, `roll_l` and `roll_r` (prone, loop); one goes straight into the next one asked for;
     a one-shot plays once, then holds off until `acting` drops or `action` changes (drop `acting` for a frame to replay
     it). A graph made while he is crouched, prone or armed starts in that stance.
-  Every clip plays in place: the addon moves him. Not yet: firing and reloading on the body (the first-person arms play
+  Every clip plays in place: the addon moves him. For the moves that travel, the graph's log line gives where the
+  game's root goes over each, ten samples of seconds and inches ahead/left from the start (`POSE_PLAYER` prints the
+  same). On Snake: the dive 64 in by 0.2 s, 155 by 0.6, 200 by 1.0, 211 from 1.2 s to its end at 1.78 s (Ground
+  Zeroes' dive is shorter: 200 in over 1.02 s); dash_stop 37 in by 0.18 s, 80 by 0.54, 96 by 0.9, 101 at its end at
+  1.62 s; the prone rolls 47 in left or 53 in right per 0.6 s loop, evenly; land 37 in, land_run 66 in. Not yet: firing and reloading on the body (the first-person arms play
   each gun family's own), cover, CQC, climbing, the carry.
 
 Known limits: turning clips have a bad first frame (none is baked); helper bones (`.frdv`) aren't driven, so shoulders

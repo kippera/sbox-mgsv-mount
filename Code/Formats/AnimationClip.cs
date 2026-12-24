@@ -42,6 +42,12 @@ namespace FoxEngine.Formats
 		/// <summary>The root's motion over the whole clip as the game stores it (metres, Fox space), whether or not it was applied; zero when unknown.</summary>
 		public Vector3 RootTravel;
 
+		/// <summary>
+		/// The root's place at each frame and at the clip's end (<see cref="FrameCount"/> + 1 points) from where it starts
+		/// (metres, Fox space: X left, Z ahead), as the game stores it, whether or not it was applied; null when unknown.
+		/// </summary>
+		public Vector3[] RootPath;
+
 		public float Duration => FrameRate > 0 ? FrameCount / FrameRate : 0;
 
 		public override string ToString() => $"{Name} ({FrameCount} frames at {FrameRate} fps, {Tracks.Count} bones, from {Source})";

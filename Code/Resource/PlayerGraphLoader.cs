@@ -106,6 +106,13 @@ internal sealed class PlayerGraphLoader( CharacterRecipe recipe ) : ResourceLoad
 		Log.Info( $"FoxEngine: player graph for {model}: {clips.Count} clips of {set.Clips.Count} ({set.Name}), aim sheets {string.Join( ", ", sheets.Select( s => $"{s.Key} {s.Value.Count}" ) )}; paces (in/s) "
 			+ string.Join( ", ", new[] { PlayerRoles.Walk, PlayerRoles.Run, PlayerRoles.Dash, PlayerRoles.CrouchWalk, PlayerRoles.CrouchRun, PlayerRoles.Crawl }
 				.Where( paces.ContainsKey ).Select( r => $"{r} {paces[r].Length:0}" ) ) );
+		// The moves the addon carries him through itself (every clip plays in place): where the game's root goes over
+		// each, ten samples "seconds:ahead/left" in inches, so the addon can move him as the feet do
+		var travels = new List<string>();
+		foreach ( var role in PlayerRoles.Actions )
+			if ( byRole.TryGetValue( role, out var action ) && MotionLibrary.TravelText( action, 10, Npc.SoldierSettings.Metre ) is { } text )
+				travels.Add( $"{role} ({action.Duration:0.00} s{( action.Looping ? ", a loop" : "" )}) {text}" );
+		if ( travels.Count > 0 ) Log.Info( $"FoxEngine: player graph for {model}: root travel (in): {string.Join( "; ", travels )}" );
 		return BuildGraph( skeleton, geometry, clips, paces, sheets );
 	}
 
