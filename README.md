@@ -342,6 +342,19 @@ Props page, or pick it on the menu's maps page. The log (`logs/sbox.log`) then s
   Zeroes' dive is shorter: 200 in over 1.02 s); dash_stop 37 in by 0.18 s, 80 by 0.54, 96 by 0.9, 101 at its end at
   1.62 s; the prone rolls 47 in left or 53 in right per 0.6 s loop, evenly; land 37 in, land_run 66 in. Not yet: firing and reloading on the body (the first-person arms play
   each gun family's own), cover, CQC, climbing, the carry.
+- **The person without a head** (`headless.vmdl` below every person's model wherever `player.ag` is, with its own
+  `headless.vmdl/ragdoll.vmdl`; `CharacterHead`, since 2026-12-24, checked offline only, not yet seen in s&box): for
+  player addons that put the player's own head on an MGSV body. The same bones, clips, body groups and choices, material
+  groups, ragdoll and hitboxes as the model it's under, so `player.ag` plays on it and a renderer's body groups and
+  material group carry over; only the head's triangles are cut. Gone, in every body group choice: the face, eyes, teeth,
+  hair, beard, glasses, eyepatch, horn and every cap, helmet, balaclava, beret, hood, goggles and headset. Everything
+  from the collar down stays, scarves included. A triangle goes when two of its corners are skinned more than half to the
+  head bone or a bone below it (bodies whose head is part of the body's mesh are cut the same way), as do loose bits
+  left above the neck; the seam is just under the jaw, a few inches lower on some. Its hitboxes never have a helmet. All
+  351 people in The Phantom Pain and 19 in Ground Zeroes have one (`CATALOG_HEADLESS=1`); Survive has no player set. A
+  child model rather than a "head" body group: a mesh sits in one group's choice, so the soldiers' headgear, goggles and
+  gas masks couldn't also obey a head group. Rough by eye: XOF's hose ends in mid-air; some high collars rise past the jaw
+  (rai0, sna6, wmu0, wmu3), and the plh0 prisoners keep what they wear beside the head.
 
 Known limits: turning clips have a bad first frame (none is baked); helper bones (`.frdv`) aren't driven, so shoulders
 and elbows pinch a little; soldiers' hands grip a rifle that isn't there; prisoners and hostages get the standing

@@ -23,8 +23,13 @@ namespace FoxEngine.Resource;
 /// animation graph. Characters with no motion set (rats, birds, the whale) get none. The ragdoll never carries them: it
 /// takes its first pose from the standing model (<see cref="CharacterRagdollSwitch"/>).
 /// </para>
+/// <para>
+/// With <paramref name="headless"/> it is the person without a head (<see cref="CharacterHead"/>: "headless.vmdl" below
+/// a person, for player addons that put the player's own head on the body): the same bones, clips, body groups, material
+/// groups, ragdoll and hitboxes, only the head's triangles cut, and no helmet dome in its hitboxes.
+/// </para>
 /// </summary>
-internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = false, bool animate = false ) : ResourceLoader<FoxMount>
+internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = false, bool animate = false, bool headless = false ) : ResourceLoader<FoxMount>
 {
 	struct Vertex
 	{
@@ -37,20 +42,34 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 		[VertexLayout.BlendWeight] public Color32 Weights;
 	}
 
+	/// <summary>The person without a head, below its model.</summary>
+	public const string HeadlessName = "headless.vmdl";
+
 	/// <summary>Loads slower than this are logged.</summary>
 	const long SlowMs = 500;
 
 	/// <summary>
 	/// "ragdoll.vmdl" below a character is the same character with a jointed ragdoll; "soldier.ag" below an armed
 	/// soldier is his animation graph (<see cref="SoldierGraphLoader"/>), "player.ag" below a person the player's moveset
-	/// as one (<see cref="PlayerGraphLoader"/>), and "helmet.vmdl" his helmet alone, to knock off (<see cref="SoldierHelmetLoader"/>).
+	/// as one (<see cref="PlayerGraphLoader"/>), "helmet.vmdl" his helmet alone, to knock off (<see cref="SoldierHelmetLoader"/>),
+	/// and "headless.vmdl" the person without a head, with its own "ragdoll.vmdl" (wherever "player.ag" is offered).
 	/// </summary>
 	protected override ResourceLoader ResolveChild( string name, out ResourceType type )
 	{
 		type = ResourceType.Model;
 		if ( ragdoll ) return null;
 		if ( name.Equals( "ragdoll.vmdl", StringComparison.OrdinalIgnoreCase ) )
-			return new CharacterLoader( recipe, true ) { Flags = ResourceFlags.DeveloperOnly };
+			return new CharacterLoader( recipe, true, headless: headless ) { Flags = ResourceFlags.DeveloperOnly };
+		// Nothing else below the headless model: its graph is the full body's player.ag (the same bones)
+		if ( headless ) return null;
+		if ( animate && PlayerGraphLoader.Offers( recipe, Host.Game ) )
+		{
+			if ( name.Equals( HeadlessName, StringComparison.OrdinalIgnoreCase ) )
+				return new CharacterLoader( recipe, animate: true, headless: true ) { Flags = ResourceFlags.DeveloperOnly };
+			// Asked of the body before headless.vmdl itself is registered (the nearest registered parent is handed the rest)
+			if ( name.Equals( HeadlessName + "/ragdoll.vmdl", StringComparison.OrdinalIgnoreCase ) )
+				return new CharacterLoader( recipe, true, headless: true ) { Flags = ResourceFlags.DeveloperOnly };
+		}
 		if ( animate && name.Equals( SoldierGraphLoader.ChildName, StringComparison.OrdinalIgnoreCase ) )
 		{
 			type = ResourceType.AnimationGraph;
@@ -103,6 +122,10 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 			return builder.Create();
 		}
 		long buildMs = timer.ElapsedMilliseconds;
+		var cut = headless ? CharacterHead.Plan( geometry ) : null;
+		if ( headless && cut is null ) Log.Warning( $"{Host.LogName}: character {recipe.Id} has no head bone; {HeadlessName} is the whole body" );
+		else if ( cut is not null )
+			Log.Info( $"{Host.LogName}: character {recipe.Id} headless{( ragdoll ? " ragdoll" : "" )}: cut {cut.Removed} of {cut.Removed + cut.Kept} triangles ({cut.BatchesGone} meshes gone, {cut.BatchesSplit} split)" );
 
 		// Bones: bind rotations are the identity (Fox Engine stores positions only), so each bone is its model-space position
 		foreach ( var bone in geometry.Bones )
@@ -143,6 +166,9 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 		{
 			var batch = geometry.Batches[b];
 			var source = batch.Mesh;
+			// Without its head: the triangles kept (none left: the mesh isn't drawn at all)
+			var indices = cut?.Indices[b] ?? source.Indices;
+			if ( indices.Count == 0 ) continue;
 			var vertices = new Vertex[source.Positions.Count];
 			for ( int i = 0; i < vertices.Length; i++ )
 			{
@@ -162,7 +188,7 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 			meshMaterials[b] = Host.GetMaterial( source.Surface, batch.Package, problems );
 			var mesh = new Mesh( meshMaterials[b] );
 			mesh.CreateVertexBuffer<Vertex>( vertices.Length, vertices );
-			mesh.CreateIndexBuffer( source.Indices.Count, source.Indices );
+			mesh.CreateIndexBuffer( indices.Count, indices );
 			mesh.Bounds = bounds;
 			built[b] = mesh;
 			if ( placeholder is null && vertices.Length > 0 ) placeholder = (vertices[0], meshMaterials[b]);
@@ -189,7 +215,7 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 		else AddHull( builder, geometry, layout );
 		// A soldier's hit areas (stage 3d): flesh, or metal under his helmet and armour
 		if ( !ragdoll && clips is { Count: > 0 } && clips.Any( c => c.Name == MotionRoles.Notice ) )
-			SoldierHitboxes.Add( builder, geometry, layout, recipe, Path, ToEngine );
+			SoldierHitboxes.Add( builder, geometry, layout, recipe, Path, ToEngine, bareHead: headless );
 		// A Survive creature's hit areas and weak points (its glowing crystals and sacs)
 		else if ( !ragdoll && Vitals is { } vitals )
 			SurviveHitboxes.Add( builder, geometry, layout, vitals, Path, ToEngine );

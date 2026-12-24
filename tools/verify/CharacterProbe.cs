@@ -293,10 +293,11 @@ public static class CharacterProbe
 	static string F( Vector3 v ) => string.Format( CultureInfo.InvariantCulture, "({0:0.###}, {1:0.###}, {2:0.###})", v.X, v.Y, v.Z );
 
 	/// <summary>Writes the character as OBJ (s&amp;box space) with a .mtl and PNG colours, as PropProbe's renders, plus the ragdoll as boxes.</summary>
-	internal static void Export( CharacterRecipe recipe, CharacterGeometry geometry, CharacterRagdoll ragdoll, TextureLibrary library, string outDir )
+	/// <param name="indices">Per batch, the triangles to draw instead of its own (null: its own), as "headless.vmdl" is drawn.</param>
+	internal static void Export( CharacterRecipe recipe, CharacterGeometry geometry, CharacterRagdoll ragdoll, TextureLibrary library, string outDir, List<int>[] indices = null, string suffix = "" )
 	{
 		Directory.CreateDirectory( outDir );
-		string stem = recipe.Id.Replace( '/', '_' );
+		string stem = recipe.Id.Replace( '/', '_' ) + suffix;
 		var obj = new StringBuilder();
 		var mtl = new StringBuilder();
 		var inv = CultureInfo.InvariantCulture;
@@ -326,6 +327,8 @@ public static class CharacterProbe
 				if ( !built.Choices.Contains( picked.TryGetValue( group.Name, out int want ) ? want : 0 ) ) continue;
 			}
 			var batch = built.Mesh;
+			var drawn = indices?[b] ?? batch.Indices;
+			if ( drawn.Count == 0 ) continue;
 			var package = built.Package;
 			var surface = batch.Surface;
 			if ( materialGroup != null && materialGroup.Swaps.Exists( w => w.Batch == b ) )
@@ -372,9 +375,9 @@ public static class CharacterProbe
 			foreach ( var v in batch.Positions ) obj.AppendLine( string.Format( inv, "v {0:0.####} {1:0.####} {2:0.####}", v.X, v.Y, v.Z ) );
 			foreach ( var t in batch.Uvs ) obj.AppendLine( string.Format( inv, "vt {0:0.#####} {1:0.#####}", t.X, t.Y ) );
 			foreach ( var n in batch.Normals ) obj.AppendLine( string.Format( inv, "vn {0:0.####} {1:0.####} {2:0.####}", n.X, n.Y, n.Z ) );
-			for ( int i = 0; i + 2 < batch.Indices.Count; i += 3 )
+			for ( int i = 0; i + 2 < drawn.Count; i += 3 )
 			{
-				int a = batch.Indices[i] + baseIndex, c1 = batch.Indices[i + 1] + baseIndex, c2 = batch.Indices[i + 2] + baseIndex;
+				int a = drawn[i] + baseIndex, c1 = drawn[i + 1] + baseIndex, c2 = drawn[i + 2] + baseIndex;
 				obj.AppendLine( $"f {a}/{a}/{a} {c1}/{c1}/{c1} {c2}/{c2}/{c2}" );
 			}
 			baseIndex += batch.Positions.Count;

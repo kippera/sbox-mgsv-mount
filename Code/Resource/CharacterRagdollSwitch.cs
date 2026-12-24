@@ -12,7 +12,8 @@ public sealed class CharacterRagdollSwitch : Component, Component.IDamageable
 	/// <summary>The renderer playing the idle; its bones give the ragdoll its first pose.</summary>
 	[Property] public SkinnedModelRenderer Renderer { get; set; }
 
-	/// <summary>The jointed version of the character's model ("&lt;model&gt;/ragdoll.vmdl").</summary>
+	/// <summary>The jointed version of the character's model ("&lt;model&gt;/ragdoll.vmdl"; for the person without a head,
+	/// "&lt;model&gt;/headless.vmdl/ragdoll.vmdl").</summary>
 	[Property] public Model RagdollModel { get; set; }
 
 	/// <summary>Only <see cref="ToRagdoll"/> switches it, not hits: an NPC that handles its own damage calls that itself.</summary>

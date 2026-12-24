@@ -61,21 +61,24 @@ internal static class SoldierHitboxes
 	}
 
 	/// <summary>Adds the soldier's hitbox sets to his model and remembers his gear under <paramref name="path"/>.</summary>
-	public static void Add( ModelBuilder builder, CharacterGeometry geometry, CharacterRagdoll layout, CharacterRecipe recipe, string path, Func<System.Numerics.Vector3, Vector3> toEngine )
+	/// <param name="bareHead">The person without a head (<see cref="CharacterHead"/>): another head goes on it, so no helmet
+	/// and no plate head, whatever it wears.</param>
+	public static void Add( ModelBuilder builder, CharacterGeometry geometry, CharacterRagdoll layout, CharacterRecipe recipe, string path, Func<System.Numerics.Vector3, Vector3> toEngine, bool bareHead = false )
 	{
 		if ( layout is null || !layout.Named || layout.Bodies.Count < 2 ) return;
 		bool plate = IsPlate( recipe );
 		var (helmetGroup, helmetOn) = WornBy( geometry, HelmetKind );
+		if ( bareHead ) { helmetGroup = null; helmetOn = null; }
 		var (armourGroup, armourOn) = WornBy( geometry, ArmourKind );
 		bool builtHelmet = plate || helmetOn is { Length: > 0 } && helmetOn[0];
 		bool builtArmour = plate || armourOn is { Length: > 0 } && armourOn[0];
 
 		// The default set first (as built), then every combination the body groups can make
-		AddSet( builder.AddHitboxSet( "default" ), geometry, layout, builtHelmet, builtArmour, plate, toEngine );
+		AddSet( builder.AddHitboxSet( "default" ), geometry, layout, builtHelmet && !bareHead, builtArmour, plate, toEngine, bareHead );
 		if ( !plate )
 			foreach ( bool helmet in helmetGroup is null ? new[] { builtHelmet } : new[] { false, true } )
 				foreach ( bool armour in armourGroup is null ? new[] { builtArmour } : new[] { false, true } )
-					AddSet( builder.AddHitboxSet( SetName( helmet, armour ) ), geometry, layout, helmet, armour, false, toEngine );
+					AddSet( builder.AddHitboxSet( SetName( helmet, armour ) ), geometry, layout, helmet, armour, false, toEngine, bareHead );
 
 		var head = layout.Bodies.Find( b => b.Role == "head" );
 		string headBone = head is null ? null : geometry.Bones[head.Bone].Name;
@@ -84,14 +87,14 @@ internal static class SoldierHitboxes
 
 	internal static (string Group, bool[] On) WornBy( CharacterGeometry geometry, int kind ) => SoldierGear.WornBy( geometry, kind );
 
-	static void AddSet( HitboxSetBuilder set, CharacterGeometry geometry, CharacterRagdoll layout, bool helmet, bool armour, bool plate, Func<System.Numerics.Vector3, Vector3> toEngine )
+	static void AddSet( HitboxSetBuilder set, CharacterGeometry geometry, CharacterRagdoll layout, bool helmet, bool armour, bool plate, Func<System.Numerics.Vector3, Vector3> toEngine, bool bareHead = false )
 	{
 		foreach ( var body in layout.Bodies )
 		{
 			string part = Part( body.Role );
 			if ( part is null ) continue;
 			bool torso = body.Role is "chest" or "spine";
-			bool metal = plate || armour && torso;
+			bool metal = plate && !( bareHead && body.Role == "head" ) || armour && torso;
 			string bone = geometry.Bones[body.Bone].Name;
 			var a = toEngine( body.A );
 			var b = toEngine( body.B );

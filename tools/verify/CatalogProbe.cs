@@ -27,6 +27,9 @@ using FoxEngine.Formats;
 ///                         by default, ground offset, box, solid points, ragdoll bodies and mass): diff two builds' outfits
 ///   CATALOG_RENDER=a,b    write these recipes (ids or parts of ids, first match each) as OBJ + PNG for render.py into
 ///   CATALOG_OUT=dir       CATALOG_OUT (CharacterProbe's layout, plus "&lt;id&gt;_ragdoll.obj"). Never into the project
+///   CATALOG_HEADLESS=1    with CATALOG_BUILD, cut each person's head as "headless.vmdl" is made (CharacterHead): per person
+///                         the triangles cut and kept, how deep and how high; fails on no head bone, nothing cut, a kept
+///                         triangle the rule cuts, or a changed geometry. Renders also write "&lt;id&gt;_headless.obj"
 /// Returns the number of failures.
 /// </summary>
 public static class CatalogProbe
@@ -186,6 +189,7 @@ public static class CatalogProbe
 
 			long slowest = 0;
 			string slowestId = null;
+			var headless = new HeadlessTally();
 			var tsv = Env( "CATALOG_TSV" ) != null ? new StringBuilder() : null;
 			foreach ( var recipe in picked )
 			{
@@ -227,6 +231,9 @@ public static class CatalogProbe
 							geometry.Min.ToString(), geometry.Max.ToString(), geometry.SolidPoints.Count, ragdoll.Bodies.Count, ragdoll.TotalMass.ToString( "0.0" ) ) );
 					}
 					if ( toRender.Contains( recipe ) && Env( "CATALOG_OUT" ) is { } outDir ) CharacterProbe.Export( recipe, geometry, ragdoll, library, outDir );
+					// Where the mount offers it: as player.ag, a person in a game with the player set (not Survive)
+					if ( Env( "CATALOG_HEADLESS" ) == "1" && game != "survive" && MotionCatalog.ForPeople( MotionCatalog.SetFor( recipe, FoxContent.FromName( game ).Game ) ) )
+						failures += Headless( game, recipe, geometry, ragdoll, library, toRender.Contains( recipe ) ? Env( "CATALOG_OUT" ) : null, headless );
 				}
 				catch ( Exception e )
 				{
@@ -235,6 +242,9 @@ public static class CatalogProbe
 				}
 			}
 			if ( picked.Count > 0 ) Console.WriteLine( $"{game}: catalog: built {picked.Count} recipes; slowest {slowest} ms ({slowestId})" );
+			if ( headless.People > 0 )
+				Console.WriteLine( $"{game}: catalog: headless: people {headless.People}, done {headless.Done}, left out {headless.People - headless.Done}; triangles cut {headless.Cut} (loose {headless.Islands}), "
+					+ $"meshes gone {headless.Gone}, split {headless.Split}; deep (> 4 in): {string.Join( " ", headless.Deep )}; high (> 2 in): {string.Join( " ", headless.High )}" );
 			if ( tsv != null ) File.WriteAllText( Env( "CATALOG_TSV" ) + "." + game + ".tsv", tsv.ToString() );
 		}
 
@@ -243,4 +253,50 @@ public static class CatalogProbe
 	}
 
 	static bool Contains( string text, string part ) => text != null && text.IndexOf( part, StringComparison.OrdinalIgnoreCase ) >= 0;
+
+	sealed class HeadlessTally
+	{
+		public int People, Done, Cut, Islands, Gone, Split;
+		public readonly List<string> Deep = new List<string>(), High = new List<string>();
+	}
+
+	/// <summary>The person's head cut as "headless.vmdl" is made, checked: returns the failures.</summary>
+	static int Headless( string game, CharacterRecipe recipe, CharacterGeometry geometry, CharacterRagdoll ragdoll, TextureLibrary library, string outDir, HeadlessTally tally )
+	{
+		tally.People++;
+		long Hash()
+		{
+			ulong h = 14695981039346656037UL;
+			foreach ( var batch in geometry.Batches )
+				foreach ( int i in batch.Mesh.Indices ) h = ( h ^ (uint)i ) * 1099511628211UL;
+			return (long)h;
+		}
+		long before = Hash();
+		int batches = geometry.Batches.Count, bones = geometry.Bones.Count;
+		var cut = CharacterHead.Plan( geometry );
+		string Fail( string why ) => $"{game}: catalog: headless: ! {recipe.Id}: {why}";
+		if ( cut is null ) { Console.WriteLine( Fail( "no head bone" ) ); return 1; }
+		if ( Hash() != before || geometry.Batches.Count != batches || geometry.Bones.Count != bones ) { Console.WriteLine( Fail( "the geometry changed" ) ); return 1; }
+		if ( cut.Removed == 0 ) { Console.WriteLine( Fail( "nothing cut" ) ); return 1; }
+		// Every kept triangle passes the rule
+		var head = CharacterHead.HeadSet( geometry, out _ );
+		for ( int b = 0; b < geometry.Batches.Count; b++ )
+		{
+			var kept = cut.Indices[b];
+			if ( kept is null ) continue;
+			var shares = CharacterHead.Shares( geometry.Batches[b], head );
+			for ( int i = 0; i + 2 < kept.Count; i += 3 )
+				if ( ( shares[kept[i]] > CharacterHead.Share ? 1 : 0 ) + ( shares[kept[i + 1]] > CharacterHead.Share ? 1 : 0 ) + ( shares[kept[i + 2]] > CharacterHead.Share ? 1 : 0 ) >= CharacterHead.Corners )
+				{ Console.WriteLine( Fail( $"mesh {b} keeps a head triangle" ) ); return 1; }
+		}
+		tally.Done++;
+		tally.Cut += cut.Removed; tally.Islands += cut.Islands; tally.Gone += cut.BatchesGone; tally.Split += cut.BatchesSplit;
+		if ( cut.Deepest > 4 ) tally.Deep.Add( $"{recipe.Id}={cut.Deepest:0.0}" );
+		if ( cut.HighestKept > 2 ) tally.High.Add( $"{recipe.Id}={cut.HighestKept:0.0}" );
+		Console.WriteLine( $"{game}: catalog: headless {recipe.Id}: cut {cut.Removed} (loose {cut.Islands}) of {cut.Removed + cut.Kept} triangles, {cut.BatchesGone} meshes gone, {cut.BatchesSplit} split, "
+			+ $"deepest {cut.Deepest:0.0} in below the head joint, highest kept {( float.IsNegativeInfinity( cut.HighestKept ) ? "-" : cut.HighestKept.ToString( "0.0" ) )} in" );
+		if ( Env( "CATALOG_HEADLESS_NOTES" ) == "1" ) foreach ( var note in cut.Notes ) Console.WriteLine( $"{game}: catalog:     {note}" );
+		if ( outDir != null ) CharacterProbe.Export( recipe, geometry, ragdoll, library, outDir, cut.Indices, "_headless" );
+		return 0;
+	}
 }
