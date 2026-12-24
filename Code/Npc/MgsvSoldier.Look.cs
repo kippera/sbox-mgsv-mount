@@ -119,7 +119,7 @@ public sealed partial class MgsvSoldier
 		if ( looking )
 		{
 			lookYaw = lookYaw.LerpTo( Math.Clamp( headYaw, -70f, 70f ), turn );
-			lookPitch = lookPitch.LerpTo( Math.Clamp( headPitch, -40f, 35f ), turn ); // the look-at node takes pitch up positive (tested in s&box)
+			lookPitch = lookPitch.LerpTo( Math.Clamp( headPitch, -40f, 35f ), turn ); // up positive (the graph turns it round for its look-at node)
 		}
 		if ( SoldierSettings.AimTest ) return;
 		parameters.Set( "look", lookWeight );

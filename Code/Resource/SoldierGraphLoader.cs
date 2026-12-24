@@ -18,7 +18,7 @@ namespace FoxEngine.Resource;
 /// <c>move_x</c> and <c>move_y</c> (the same velocity in his own frame: forward, left), <c>stance</c> (relaxed, alert,
 /// check, check_alt, crouch, cover), <c>aim</c> (0 to 1: the upper-body aim layer's weight), <c>aim_yaw</c> and
 /// <c>aim_pitch</c> (degrees from his facing to the target, left and up positive), <c>look</c>, <c>look_yaw</c> and
-/// <c>look_pitch</c> (the head turn: weight, and degrees in s&amp;box's angle convention, pitch positive down),
+/// <c>look_pitch</c> (the head turn: weight, and degrees from his facing, left and up positive),
 /// <c>action</c> (the one-shot role) and <c>acting</c> (true while it plays; dropped for a frame to replay the same role).
 /// </para>
 /// <para>
@@ -358,7 +358,8 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 		{
 			var chain = new List<GraphBuilder.LookAtBone> { new( geometry.Bones[head].Name, 1f ) };
 			if ( BoneIndex( geometry, NeckBone ) > 0 ) chain.Add( new( NeckBone, 0.5f ) );
-			output = builder.LookAt( output, lookPitch, lookYaw, new()
+			// In model space the node takes pitch down positive; look_pitch stays up positive for every caller
+			output = builder.LookAt( output, builder.Negate( lookPitch ), lookYaw, new()
 			{
 				Bones = chain, Weight = look, YawLimit = 75, PitchLimit = 45,
 			} );
