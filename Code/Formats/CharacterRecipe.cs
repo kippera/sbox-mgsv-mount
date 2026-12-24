@@ -45,6 +45,15 @@ namespace FoxEngine.Formats
 		/// <summary>The .frig the game animates this character with, when known (stage 3 uses it); null otherwise.</summary>
 		public string Rig;
 
+		/// <summary>
+		/// The staff photo of the face the recipe wears (Soldier2FaceAndBodyData's column 12, "ui_face_380": the texture
+		/// /Assets/tpp/ui/texture/StaffImage/ui_face_380_0.ftex), or null when it wears no table face.
+		/// </summary>
+		public string Portrait;
+
+		/// <summary>A woman's body (a staff member's or prisoner's female body, a nurse, Quiet, Paz ...).</summary>
+		public bool Female;
+
 		/// <summary>Where the recipe came from, for messages: a .parts path, a table row, a hand-written entry.</summary>
 		public string Source;
 

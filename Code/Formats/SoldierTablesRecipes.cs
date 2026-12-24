@@ -70,6 +70,8 @@ namespace FoxEngine.Formats
 					if ( !ids.Add( recipe.Id ) ) recipe.Id += "_" + body.Id;
 					recipe.Title = kind.Title + ( kind.Female ? ", female" : ", male" ) + ( i > 0 ? $" (face {face.Id})" : "" );
 					recipe.Group = kind.Group;
+					recipe.Female = kind.Female;
+					if ( face != null && kind.NeedsHead ) recipe.Portrait = face.UiTexture;
 					recipes.Add( recipe );
 				}
 			}

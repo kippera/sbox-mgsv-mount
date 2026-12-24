@@ -48,6 +48,12 @@ public abstract class FoxMount : BaseGameMount
 	internal CharacterCatalog Characters { get; private set; }
 
 	/// <summary>
+	/// The character list whose resources (textures, models, prefabs) are all registered: set as registering ends, so a
+	/// static lookup (<see cref="Resource.MgsvBodyInfo"/>) knows a texture it can't find isn't merely not added yet.
+	/// </summary>
+	internal volatile CharacterCatalog RegisteredCharacters;
+
+	/// <summary>
 	/// The saved index's stamp (<see cref="MountIndex.Stamp"/>), set by the game's Mount before <see cref="RegisterResources"/>;
 	/// null when the index couldn't be saved. The character list is kept under it.
 	/// </summary>
@@ -108,6 +114,7 @@ public abstract class FoxMount : BaseGameMount
 	protected void RegisterResources( MountContext context )
 	{
 		var timer = System.Diagnostics.Stopwatch.StartNew();
+		RegisteredCharacters = null;
 		Textures = new TextureLibrary( Files, Packages );
 		// Read on first use (about half a second, once). Not started in the background from here: s&box runs Mount in a
 		// short-lived task pump, and a GameTask finishing after Mount returns posts back to the disposed pump and crashes.
@@ -181,6 +188,7 @@ public abstract class FoxMount : BaseGameMount
 		Log.Info( $"{LogName}: registered {models} models ({hidden} hidden from the spawn menu, {worn.Count} of them heads, faces and hair the people wear, {elsewhere} listed by another game's mount), "
 			+ $"{textures} textures, {weapons} weapons and {people} people{( SharedCharacters > 0 ? $" ({SharedCharacters} more listed by another game's mount)" : "" )} in {timer.ElapsedMilliseconds} ms (character list {( reused ? "reopened" : "built" )} in {charactersMs} ms: {Characters})" );
 		foreach ( var problem in Characters.Problems.Distinct().Take( 10 ) ) Log.Info( $"{LogName}: character list: {problem}" );
+		RegisteredCharacters = Characters;
 	}
 
 	/// <summary>

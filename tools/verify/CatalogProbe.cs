@@ -15,6 +15,10 @@ using FoxEngine.Formats;
 ///   CATALOG_LIST=text     print every recipe whose id, title, group or source contains text ("all" for every one)
 ///   CATALOG_OUTFITS=1     (TPP) the player outfits' titles in the game's own words (OutfitNames, the R&amp;D suit rows'
 ///                         names from tpp_item); fails if one other than the hospital gown (sna1) and avatar (avm0) has none
+///   CATALOG_ART=1|text    the chooser's pictures and names (MgsvBodyInfo, BodyArt): per body its picture (the first the
+///                         game has, in this game's files), its kind, staff photo, suit swatch, name id and its English
+///                         text, and whether it's a woman; counts per group; fails on a name id without text. text lists
+///                         the bodies whose id contains it
 ///   CATALOG_BUILD=n|text  also build recipes into merged models and ragdolls (CharacterBuilder, CharacterRagdoll): the
 ///                         first n, "all", or those whose id or title contains text; exceptions, empty models and skeletons
 ///                         over 256 bones fail. TPP builds as the mount does: with the table dressing and connection-point
@@ -90,7 +94,7 @@ public static class CatalogProbe
 		var saved = catalog.Save( "probe" );
 		var loaded = CharacterCatalog.Load( saved, "probe" );
 		bool same = loaded != null && loaded.Recipes.Count == catalog.Recipes.Count && loaded.Recipes.Zip( catalog.Recipes, ( a, b ) =>
-			a.Id == b.Id && a.Title == b.Title && a.Group == b.Group && a.Rig == b.Rig && a.Source == b.Source
+			a.Id == b.Id && a.Title == b.Title && a.Group == b.Group && a.Rig == b.Rig && a.Source == b.Source && a.Portrait == b.Portrait && a.Female == b.Female
 			&& a.Models.SequenceEqual( b.Models ) && a.Variations.SequenceEqual( b.Variations ) && a.Choices.SequenceEqual( b.Choices ) ).All( x => x );
 		Console.WriteLine( $"{game}: catalog: saved {saved.Length / 1024} KB, reloaded in {watch.ElapsedMilliseconds} ms: {( same ? "same" : "DIFFERENT" )}; "
 			+ $"wrong stamp {( CharacterCatalog.Load( saved, "other" ) == null ? "refused" : "ACCEPTED" )}" );
@@ -105,6 +109,45 @@ public static class CatalogProbe
 				if ( recipe.Choices.Count > 0 ) Console.WriteLine( $"{game}: catalog:     choices {string.Join( " ", recipe.Choices.Select( c => $"{c.Key}:{c.Value}" ) )}" );
 				Console.WriteLine( $"{game}: catalog:     from {recipe.Source}" );
 			}
+
+		if ( Env( "CATALOG_ART" ) is { } artOf )
+		{
+			byte[] ReadFile( string path ) => packages.TryGet( path, out var packaged ) ? packages.Read( packaged ) : index.TryGet( path, out var location ) ? location.Read() : null;
+			var suits = game == "tpp" ? WeaponTables.Read( ReadFile ).SuitNames : null;
+			var text = LangTables.Load( packages, game == "gz", "eng" );
+			foreach ( uint hash in BodyArt.CastNameHashes )
+				if ( !text.ContainsKey( hash ) ) Console.WriteLine( $"{game}: catalog: art: (note) cast name {hash:x8} isn't in this game's text" );
+			var counts = new SortedDictionary<string, int[]>();
+			int womenCount = 0;
+			foreach ( var recipe in catalog.Recipes.Where( r => r.Group is "Player outfits" or "Mother Base staff" or "Main characters" or "Soldiers" ) )
+			{
+				string stem = Path.GetFileName( recipe.Id );
+				bool playerOutfit = recipe.Group == "Player outfits";
+				var keys = BodyArt.SuitKeys( stem, Path.GetFileNameWithoutExtension( recipe.Models[0] ), playerOutfit ).ToList();
+				var picture = BodyArt.Candidates( stem, keys, recipe.Portrait ).FirstOrDefault( c => Found( c.Path ) );
+				string swatch = keys.Select( BodyArt.SuitIcon ).FirstOrDefault( Found );
+				string portrait = Found( BodyArt.StaffPhoto( recipe.Portrait ) ) ? BodyArt.StaffPhoto( recipe.Portrait ) : null;
+				string nameId = BodyArt.NameIdOf( stem, keys, suits, playerOutfit );
+				string name = nameId is null ? null : text.TryGetValue( LangTables.HashOf( nameId ), out var t ) ? t : null;
+				if ( nameId != null && name == null && !( game == "gz" && nameId.Length != 8 ) )
+				{
+					// (the cast's names missing from Ground Zeroes' text are noted above; MgsvLang reads The Phantom Pain's when it's mounted)
+					if ( game == "tpp" ) { failures++; Console.WriteLine( $"{game}: catalog: art: ! {recipe.Id}: name {nameId} has no text" ); }
+				}
+				if ( recipe.Female ) womenCount++;
+				if ( !counts.TryGetValue( recipe.Group, out var c ) ) counts[recipe.Group] = c = new int[6];
+				c[0]++;
+				if ( picture.Kind != BodyPictureKind.None ) c[(int)picture.Kind]++;
+				if ( nameId != null ) c[5]++;
+				if ( artOf != "1" && Contains( recipe.Id, artOf ) || artOf == "all" )
+					Console.WriteLine( $"{game}: catalog: art: {recipe.Id}  {( recipe.Female ? "woman" : "man" )}  {picture.Kind} {( picture.Path is null ? "-" : Path.GetFileNameWithoutExtension( picture.Path ) )}"
+						+ $"  photo {( portrait is null ? "-" : Path.GetFileNameWithoutExtension( portrait ) )}  swatch {( swatch is null ? "-" : Path.GetFileNameWithoutExtension( swatch ) )}  name {nameId ?? "-"} \"{name?.Replace( "\n", " " ) ?? "-"}\"" );
+			}
+			foreach ( var group in counts )
+				Console.WriteLine( $"{game}: catalog: art: {group.Key}: {group.Value[0]} bodies: {group.Value[1]} swatches, {group.Value[2]} portraits, {group.Value[3]} plates, {group.Value[4]} photos, "
+					+ $"{group.Value[0] - group.Value[1] - group.Value[2] - group.Value[3] - group.Value[4]} without; {group.Value[5]} named" );
+			Console.WriteLine( $"{game}: catalog: art: {womenCount} women" );
+		}
 
 		if ( Env( "CATALOG_OUTFITS" ) != null && game == "tpp" )
 		{

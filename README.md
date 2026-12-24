@@ -222,6 +222,17 @@ Props page, or pick it on the menu's maps page. The log (`logs/sbox.log`) then s
   working; the new title is in the prefab's "Title" metadata and the NPC's name. Player addons can read a name without
   loading the prefab: `MgsvOutfitNames.NameOf( "sna2_main0_def_v00" )` ("SV-Sneaking Suit") or `TitleOf` (with the
   stem). `CATALOG=1 CATALOG_OUTFITS=1` lists them.
+- **Body pictures and names** (`MgsvBodyInfo`, `BodyArt`, since 2026-12-24, checked offline only, not yet seen in
+  s&box): for player addons' body choosers, by a body's model path (`mount://mgsvtpp/characters/<group>/<stem>.vmdl`):
+  `Picture` (the game's own texture of it) and `PictureKind`, `Portrait`, `Swatch`, `NameId` (for `MgsvLang.Text`) and
+  `Female`. Pictures: the R&D suit swatch of Snake's outfits and the staff copies of them (`EquipIcon/suit/ui_st_*`;
+  Quiet's outfit swatches for her), the main cast's Mother Base photo (`StaffImage/mb_staff_face_*`), the staff photo of
+  the table face a staff member, soldier or prisoner wears (`StaffImage/ui_face_NNN_0`, Soldier2FaceAndBodyData's
+  column 12; the face is now kept with each body, the character list's version 9), the name plate of the cast without a
+  photo (Skull Face, Ishmael, Eli, Tretij Rebenok, the Man on Fire), and Ground Zeroes' photo of Chico; a picture from the
+  other game's files when only that one has it. Names: the suit's R&D name, the cast's names (hashes). The Phantom Pain:
+  24 of 27 outfits with a swatch, 117 of 122 staff, 34 of 40 main characters and 66 of 91 soldiers with a picture.
+  `CATALOG=1 CATALOG_ART=1` checks them.
 - **One model per character** (`CharacterBuilder`): the body's skeleton plus any bones the other pieces add, matched by
   their hashed names; each piece's vertices moved onto the body's bones as the game binds them; meshes the game draws by
   default after the variations, at the highest detail. Then the colours the game fills in from outside a model

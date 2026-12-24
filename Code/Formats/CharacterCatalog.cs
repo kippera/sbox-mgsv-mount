@@ -36,7 +36,7 @@ namespace FoxEngine.Formats
 	public sealed class CharacterCatalog
 	{
 		/// <summary>Bumped whenever the rules change, so saved catalogues are rebuilt.</summary>
-		public const int Version = 8;
+		public const int Version = 9;
 
 		/// <summary>A model with fewer vertices than this whose strongest weight is the head bone (or below) has no head of its own.</summary>
 		public const int HeadVertexMinimum = SoldierTables.OwnHeadMinimum;
@@ -152,6 +152,9 @@ namespace FoxEngine.Formats
 		{
 			"oce", "ooc", "kaz", "qui", "hyu", "cdt", "ish", "wsp", "lqd", "vol", "mnt", "paz", "chi", "wmu",
 		};
+
+		/// <summary>The main characters who are women (their bodies bring their own heads, so no table face says so).</summary>
+		static readonly HashSet<string> MainWomen = new HashSet<string>( StringComparer.OrdinalIgnoreCase ) { "qui", "paz" };
 
 		/// <summary>Groups for codes the soldier tables' outfit names don't cover (other models of the same folders).</summary>
 		static readonly Dictionary<string, string> GroupsByCode = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase )
@@ -338,7 +341,11 @@ namespace FoxEngine.Formats
 				{
 					var faceKind = new BodyKind { Title = kind.Title, Group = kind.Group, Female = female, NeedsHead = true, Region = kind.Region };
 					var face = SoldierTables.PickFaces( tables, faceKind, 1, stem ).FirstOrDefault();
-					if ( face != null && AddFace( recipe, face, resolver ) ) headNote = $"face {face.Id} from the soldier tables added (the model has no head)";
+					if ( face != null && AddFace( recipe, face, resolver ) )
+					{
+						headNote = $"face {face.Id} from the soldier tables added (the model has no head)";
+						recipe.Portrait = face.UiTexture;
+					}
 				}
 				if ( headNote != null ) HeadsAdded++;
 				else headNote = "no head found in the model and none added";
@@ -362,6 +369,7 @@ namespace FoxEngine.Formats
 			}
 			recipe.Title = $"{name} ({stem})";
 			recipe.Group = group;
+			recipe.Female = female || MainWomen.Contains( code );
 			recipe.Id = $"characters/{group.ToLowerInvariant().Replace( ' ', '_' )}/{stem.ToLowerInvariant()}";
 			recipe.Source = parts.Path
 				+ ( headNote != null ? "; " + headNote : "" )
@@ -397,7 +405,7 @@ namespace FoxEngine.Formats
 			if ( paren > 0 ) name = name.Substring( 0, paren );
 			foreach ( var outfit in outfits )
 			{
-				var copy = new CharacterRecipe { Rig = recipe.Rig, Group = recipe.Group };
+				var copy = new CharacterRecipe { Rig = recipe.Rig, Group = recipe.Group, Female = recipe.Female, Portrait = recipe.Portrait };
 				copy.Models.AddRange( recipe.Models );
 				copy.Variations.AddRange( recipe.Variations );
 				copy.Variations.Add( outfit.Value );
@@ -451,7 +459,7 @@ namespace FoxEngine.Formats
 					if ( set >= 0 ) clothes.Add( Slot( "head", "hd" + m ) );
 					if ( !clothes.TrueForAll( resolver.Exists ) ) continue;
 
-					var recipe = new CharacterRecipe { Rig = resolver.Exists( SurvivorRig ) ? SurvivorRig : null };
+					var recipe = new CharacterRecipe { Rig = resolver.Exists( SurvivorRig ) ? SurvivorRig : null, Female = sex == 1 };
 					recipe.Models.Add( SurvivorBase[sex] );
 					if ( resolver.Exists( SurvivorArm[sex] ) ) recipe.Models.Add( SurvivorArm[sex] );
 					recipe.Models.AddRange( clothes );
@@ -515,7 +523,7 @@ namespace FoxEngine.Formats
 
 		/// <summary>
 		/// The catalogue as text: a header line with <see cref="Version"/> and <paramref name="stamp"/> (what it was built
-		/// from), then per recipe an "R" line (id, title, group, rig, source) and its "M" (model), "V" (variation) and "C"
+		/// from), then per recipe an "R" line (id, title, group, rig, source, portrait, female 1 or 0) and its "M" (model), "V" (variation) and "C"
 		/// (choice kind and option, <see cref="CharacterRecipe.Choices"/>) lines, tab separated.
 		/// </summary>
 		public byte[] Save( string stamp )
@@ -525,7 +533,8 @@ namespace FoxEngine.Formats
 			foreach ( var recipe in Recipes )
 			{
 				text.Append( "R\t" ).Append( Clean( recipe.Id ) ).Append( '\t' ).Append( Clean( recipe.Title ) ).Append( '\t' ).Append( Clean( recipe.Group ) )
-					.Append( '\t' ).Append( Clean( recipe.Rig ) ).Append( '\t' ).Append( Clean( recipe.Source ) ).Append( '\n' );
+					.Append( '\t' ).Append( Clean( recipe.Rig ) ).Append( '\t' ).Append( Clean( recipe.Source ) )
+					.Append( '\t' ).Append( Clean( recipe.Portrait ) ).Append( '\t' ).Append( recipe.Female ? '1' : '0' ).Append( '\n' );
 				foreach ( var model in recipe.Models ) text.Append( "M\t" ).Append( Clean( model ) ).Append( '\n' );
 				foreach ( var variation in recipe.Variations ) text.Append( "V\t" ).Append( Clean( variation ) ).Append( '\n' );
 				foreach ( var choice in recipe.Choices ) text.Append( "C\t" ).Append( choice.Key ).Append( '\t' ).Append( choice.Value ).Append( '\n' );
@@ -549,8 +558,12 @@ namespace FoxEngine.Formats
 				var fields = lines[i].Split( '\t' );
 				switch ( fields[0] )
 				{
-					case "R" when fields.Length == 6:
-						current = new CharacterRecipe { Id = fields[1], Title = Null( fields[2] ), Group = Null( fields[3] ), Rig = Null( fields[4] ), Source = Null( fields[5] ) };
+					case "R" when fields.Length == 8:
+						current = new CharacterRecipe
+						{
+							Id = fields[1], Title = Null( fields[2] ), Group = Null( fields[3] ), Rig = Null( fields[4] ), Source = Null( fields[5] ),
+							Portrait = Null( fields[6] ), Female = fields[7] == "1",
+						};
 						catalog.Recipes.Add( current );
 						break;
 					case "M" when fields.Length == 2 && current != null:
