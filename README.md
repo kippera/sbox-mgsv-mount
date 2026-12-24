@@ -372,7 +372,13 @@ How easy a player is to see and hear (`FoxPerception`, shared by soldiers, UAVs,
 standing 1, crouched 0.55, then keeping still x0.75 and running x1.25; crouch-walking makes the quietest footsteps.
 An addon can put an `MgsvStealthProfile` component on its player (built 2026-12-24, not yet used in s&box) to say more:
 its `Stance` adds lying prone (0.3, crawling as quiet as crouch-walking), and its `VisibilityScale` (0 to 2) stands for
-camouflage, cover or light. Both are synced from the player's owner. Without one, nothing changes.
+camouflage, cover or light. Both are synced from the player's owner. Without one, nothing changes. Its `Boxed` (and
+`Box`, which one) and `Cloaked` hide him from every NPC's eyes, soldiers, the UAV, wanderers, animals and searchlights
+alike (since 2026-12-24, checked offline only): in stealth camo he isn't seen beyond 2 m (the game's contact range),
+though his footsteps are heard, and whoever had spotted him loses him after the usual time unseen. In a box, still and
+further than 5 m, he's taken for an object; moving in view, or closer, he's seen but hard to make out (0.2, still
+0.15), so a soldier gets his "?" and comes to look, and within 2 m finds him. Whoever already had him spotted (saw him
+get in) isn't fooled.
 
 Soldiers animate through a graph built at run time (`soldier.ag` below the model, `Code/Resource/SoldierGraphLoader.cs`,
 a spike built 2026-12-19): standing, walking and running blend by speed, stances cross-fade (0.3 s) and the notice start

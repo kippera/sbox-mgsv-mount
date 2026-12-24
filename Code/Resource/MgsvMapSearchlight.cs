@@ -144,7 +144,7 @@ public sealed class MgsvMapSearchlight : Component
 		if ( metres > MathF.Max( SureMetres, DimMetres ) || ( point - lamp ).Dot( ahead ) < 0f ) return null;
 		float angle = Vector3.GetAngle( ahead, point - ( lamp - ahead * BehindMetres * Metre ) );
 		SightBand? band = metres <= SureMetres && angle <= SureAngle ? SightBand.Discovery : metres <= DimMetres && angle <= DimAngle ? SightBand.Dim : null;
-		if ( band is null || UavCloud.Blocks( Scene, lamp, point ) ) return null;
+		if ( band is null || UavCloud.Blocks( Scene, lamp, point ) || MgsvStealthProfile.Hides( this, lamp, point, target ) ) return null;
 		var hit = Scene.Trace.Ray( lamp + ahead * 4f, point ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "npc", "playerclip" ).Run();
 		return !hit.Hit || hit.GameObject.IsValid() && hit.GameObject.Root == target.Root ? band : null;
 	}

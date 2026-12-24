@@ -49,9 +49,11 @@ public static class FoxPerception
 		return false;
 	}
 
-	/// <summary>Nothing but <paramref name="target"/> itself between the two points, and no smoke (<see cref="UavCloud"/>).</summary>
+	/// <summary>Nothing but <paramref name="target"/> itself between the two points, no smoke (<see cref="UavCloud"/>), and
+	/// not hidden by a box or stealth camo (<see cref="MgsvStealthProfile.Hides"/>).</summary>
 	public static bool CanSee( BaseNpc self, Vector3 from, Vector3 to, GameObject target )
 	{
+		if ( MgsvStealthProfile.Hides( self, from, to, target ) ) return false;
 		if ( UavCloud.Blocks( self.Scene, from, to ) ) return false;
 		// Seated, it's part of what it sits in: out through that too, or a closed vehicle's hull blinds its crew
 		var trace = self.Scene.Trace.Ray( from, to ).IgnoreGameObjectHierarchy( self.IsSeated ? self.GameObject.Root : self.GameObject ).Run();
@@ -62,7 +64,8 @@ public static class FoxPerception
 	/// How easy someone is to see: crouching and keeping still hide you; running gives you away. The game's camouflage
 	/// index (suit, ground, light) has no s&amp;box equivalent, so stance and movement stand in for it, and a player's
 	/// <see cref="MgsvStealthProfile"/> adds lying prone and a scale of its own. 0.3 to 1.3 without a profile (as
-	/// before), 0.05 to 2 with one.
+	/// before), 0.05 to 2 with one. In a box he is hard to make out where he can be seen at all (moving, or close: see
+	/// <see cref="MgsvStealthProfile.Hides"/>): 0.2 moving, 0.15 still, so a soldier's meter gets to "?" well before he's spotted.
 	/// </summary>
 	public static float Visibility( PlayerController player )
 	{
@@ -77,6 +80,7 @@ public static class FoxPerception
 		if ( speed < 10f ) visibility *= 0.75f;
 		else if ( speed > 250f ) visibility *= 1.25f;
 		if ( profile is null ) return Math.Clamp( visibility, 0.3f, 1.3f );
+		if ( profile.Boxed && !profile.Cloaked ) return speed < MgsvStealthProfile.StillSpeed ? 0.15f : 0.2f;
 		return Math.Clamp( visibility * Math.Clamp( profile.VisibilityScale, 0f, 2f ), 0.05f, 2f );
 	}
 
