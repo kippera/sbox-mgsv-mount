@@ -59,29 +59,39 @@ public static class FoxPerception
 	}
 
 	/// <summary>
-	/// How easy someone is to see, 0.3 to 1.3: crouching and keeping still hide you; running gives you away. The
-	/// game's camouflage index (suit, ground, light) has no s&amp;box equivalent, so stance and movement stand in for it.
+	/// How easy someone is to see: crouching and keeping still hide you; running gives you away. The game's camouflage
+	/// index (suit, ground, light) has no s&amp;box equivalent, so stance and movement stand in for it, and a player's
+	/// <see cref="MgsvStealthProfile"/> adds lying prone and a scale of its own. 0.3 to 1.3 without a profile (as
+	/// before), 0.05 to 2 with one.
 	/// </summary>
 	public static float Visibility( PlayerController player )
 	{
-		float visibility = player.IsDucking ? 0.55f : 1f;
+		var profile = MgsvStealthProfile.Find( player );
+		float visibility = MgsvStealthProfile.StanceOf( player, profile ) switch
+		{
+			MgsvStance.Prone => 0.3f,
+			MgsvStance.Crouch => 0.55f,
+			_ => 1f,
+		};
 		float speed = player.Velocity.WithZ( 0 ).Length;
 		if ( speed < 10f ) visibility *= 0.75f;
 		else if ( speed > 250f ) visibility *= 1.25f;
-		return Math.Clamp( visibility, 0.3f, 1.3f );
+		if ( profile is null ) return Math.Clamp( visibility, 0.3f, 1.3f );
+		return Math.Clamp( visibility * Math.Clamp( profile.VisibilityScale, 0f, 2f ), 0.05f, 2f );
 	}
 
 	/// <summary>
 	/// The game's classes for a player's footsteps: crouch-walking "ss" (4.5 m), walking "hs" (5.5 m), running "s"
-	/// (9 m), sprinting "m" (15 m); standing still makes none. Which action is which class is the game's C++, so this
-	/// is our reading of how it plays.
+	/// (9 m), sprinting "m" (15 m); standing still makes none. Crawling (prone, <see cref="MgsvStealthProfile"/>) is "ss"
+	/// too. Which action is which class is the game's C++, so this is our reading of how it plays.
 	/// </summary>
 	public static string FootstepNoise( PlayerController player )
 	{
 		if ( !player.IsOnGround ) return null;
 		float speed = player.Velocity.WithZ( 0 ).Length;
 		if ( speed < 30f ) return null;
-		if ( player.IsDucking ) return "ss";
+		// Crawling and crouch-walking are the quietest class
+		if ( MgsvStealthProfile.StanceOf( player, MgsvStealthProfile.Find( player ) ) != MgsvStance.Stand ) return "ss";
 		if ( speed < 150f ) return "hs";
 		if ( speed < 260f ) return "s";
 		return "m";

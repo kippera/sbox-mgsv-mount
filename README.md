@@ -245,6 +245,12 @@ characters, the ones with the rifle idle) spawns from the NPCs page as an MGSV s
 four sight cones (read from TPP's `Soldier2ParameterTables.lua`), fills a notice meter, hears footsteps, gunshots and
 things landing by the game's hearing ranges (a shot 160 m; a suppressed one 15 m, our pick), and checks out what he noticed. Plan and sources: `docs/STAGE3B_RESEARCH.md`.
 
+How easy a player is to see and hear (`FoxPerception`, shared by soldiers, UAVs, animals and Survive's wanderers):
+standing 1, crouched 0.55, then keeping still x0.75 and running x1.25; crouch-walking makes the quietest footsteps.
+An addon can put an `MgsvStealthProfile` component on its player (built 2026-12-24, not yet used in s&box) to say more:
+its `Stance` adds lying prone (0.3, crawling as quiet as crouch-walking), and its `VisibilityScale` (0 to 2) stands for
+camouflage, cover or light. Both are synced from the player's owner. Without one, nothing changes.
+
 Soldiers animate through a graph built at run time (`soldier.ag` below the model, `Code/Resource/SoldierGraphLoader.cs`,
 a spike built 2026-12-19): standing, walking and running blend by speed, stances cross-fade (0.3 s) and the notice start
 blends in and out. Console: `mgsv_ai_debug 1` (state, notice meter, sight cone), `mgsv_ai_night 0|1`,
