@@ -291,7 +291,7 @@ internal sealed class PlayerGraphLoader( CharacterRecipe recipe ) : ResourceLoad
 			if ( SoldierGraphLoader.BoneIndex( geometry, SoldierGraphLoader.NeckBone ) > 0 ) chain.Add( new( SoldierGraphLoader.NeckBone, 0.5f ) );
 			output = builder.LookAt( output, builder.Negate( lookPitch ), lookYaw, new()
 			{
-				Bones = chain, Weight = look, YawLimit = 75, PitchLimit = 45,
+				ReferenceBone = SoldierGraphLoader.LookReference( geometry ), Bones = chain, Weight = look, YawLimit = 75, PitchLimit = 45,
 			} );
 		}
 

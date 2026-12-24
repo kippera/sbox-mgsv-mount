@@ -26,16 +26,31 @@ namespace FoxEngine.Resource;
 internal static class AnimationBaker
 {
 	/// <summary>
+	/// An extra root bone on every person's model and graph skeleton (<see cref="HasFacing"/>): at the model's origin,
+	/// unrotated and never animated, so it turns with the body's facing only. The graphs' head look-at measures its turn
+	/// from it (the engine wants a reference bone, and the waist, the only other root, is twisted by the clips).
+	/// </summary>
+	internal const string FacingBone = "mgsv_facing";
+
+	/// <summary>True when the skeleton has room for <see cref="FacingBone"/> (s&amp;box skins at most 256 bones).</summary>
+	internal static bool HasFacing( CharacterGeometry geometry ) => geometry.Bones.Count > 0 && geometry.Bones.Count < CharacterBuilder.MaxBones;
+
+	/// <summary>The facing bone's transform in every frame: the model's origin, unrotated.</summary>
+	internal static readonly Transform Facing = new( Vector3.Zero, Rotation.Identity );
+
+	/// <summary>
 	/// Adds each clip that moves at least one of the character's bones. Clips that don't are listed in
 	/// <paramref name="problems"/> and left out. Returns how many were added. Names are the clips' own, lower case;
 	/// ModelBuilder suffixes duplicates.
 	/// </summary>
 	public static int Add( ModelBuilder builder, CharacterGeometry geometry, IEnumerable<AnimationClip> clips, List<string> problems,
-		CharacterPose.RootMotion rootMotion = CharacterPose.RootMotion.InPlaceWhenLooping )
+		CharacterPose.RootMotion rootMotion = CharacterPose.RootMotion.InPlaceWhenLooping, bool facing = false )
 	{
 		if ( clips is null || geometry.Bones.Count == 0 ) return 0;
 		var locals = new BoneTransform[geometry.Bones.Count];
-		var frame = new Transform[geometry.Bones.Count];
+		// (with the facing bone the builder has, last and still)
+		var frame = new Transform[geometry.Bones.Count + ( facing ? 1 : 0 )];
+		if ( facing ) frame[^1] = Facing;
 		int added = 0;
 		foreach ( var clip in clips )
 		{

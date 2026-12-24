@@ -107,6 +107,9 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 		// Bones: bind rotations are the identity (Fox Engine stores positions only), so each bone is its model-space position
 		foreach ( var bone in geometry.Bones )
 			builder.AddBone( bone.Name, ToEngine( bone.Position ), Rotation.Identity, bone.Parent >= 0 ? geometry.Bones[bone.Parent].Name : null );
+		// The facing bone last (indices of the game's bones unchanged), for the graphs' head turn (AnimationBaker.FacingBone)
+		bool facing = AnimationBaker.HasFacing( geometry );
+		if ( facing ) builder.AddBone( AnimationBaker.FacingBone, Vector3.Zero, Rotation.Identity, null );
 
 		var problems = new List<string>();
 		var bounds = new BBox( ToEngine( geometry.Min ), ToEngine( geometry.Max ) );
@@ -195,7 +198,7 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 		{
 			long bakeMs = timer.ElapsedMilliseconds;
 			// In place: an NPC's mover carries it, so one-shots (a soldier's start at a noise) mustn't step off its hull either
-			baked = AnimationBaker.Add( builder, geometry, clips, problems, CharacterPose.RootMotion.InPlace );
+			baked = AnimationBaker.Add( builder, geometry, clips, problems, CharacterPose.RootMotion.InPlace, facing );
 			animationMs += timer.ElapsedMilliseconds - bakeMs;
 		}
 

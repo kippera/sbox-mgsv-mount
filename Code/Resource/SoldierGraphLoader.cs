@@ -125,6 +125,9 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 	internal const string SpineBone = "SKL_001_SPINE", NeckBone = "SKL_003_NECK", RightShoulder = "SKL_020_RSHLD", LeftHand = "SKL_013_LHAND";
 	internal static readonly string[] HeadBones = { "SKL_004_HEAD", "SKL_005_HEAD" };
 
+	/// <summary>The head look-at's reference bone: the facing bone, or the waist on a skeleton with no room for it.</summary>
+	internal static string LookReference( CharacterGeometry geometry ) => AnimationBaker.HasFacing( geometry ) ? AnimationBaker.FacingBone : geometry.Bones[0].Name;
+
 	internal static int BoneIndex( CharacterGeometry geometry, string name )
 		=> geometry.Bones.FindIndex( b => string.Equals( b.Name, name, StringComparison.OrdinalIgnoreCase ) );
 
@@ -165,7 +168,8 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 	{
 		var builder = new ClipBuilder { Skeleton = skeleton, FrameRate = 30 };
 		var locals = new BoneTransform[geometry.Bones.Count];
-		var transforms = new Transform[geometry.Bones.Count];
+		var transforms = new Transform[geometry.Bones.Count + ( AnimationBaker.HasFacing( geometry ) ? 1 : 0 )];
+		if ( transforms.Length > locals.Length ) transforms[^1] = AnimationBaker.Facing;
 		pose.Local( frame, locals );
 		for ( int b = 0; b < locals.Length; b++ ) transforms[b] = AnimationBaker.ToEngine( locals[b] );
 		builder.AddFrame( transforms );
@@ -184,6 +188,8 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 			var local = new Transform( parent is null ? bone.Position : bone.Position - parent.Position );
 			builder.AddBone( bone.Name, local, parent?.Name );
 		}
+		// The model's facing bone, last: the head look-at's reference (AnimationBaker.FacingBone)
+		if ( AnimationBaker.HasFacing( geometry ) ) builder.AddBone( AnimationBaker.FacingBone, AnimationBaker.Facing, null );
 		// The aim layer's mask: the spine up (its children inherit), nothing from the waist down
 		if ( geometry.Bones.Count > 0 && BoneIndex( geometry, SpineBone ) > 0 )
 			builder.AddBoneMask( UpperBody, new Dictionary<string, float> { [geometry.Bones[0].Name] = 0f, [SpineBone] = 1f } );
@@ -196,7 +202,8 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 		var pose = new CharacterPose( geometry, clip, CharacterPose.RootMotion.InPlace );
 		var builder = new ClipBuilder { Skeleton = skeleton, FrameRate = clip.FrameRate > 0 ? clip.FrameRate : 30 };
 		var locals = new BoneTransform[geometry.Bones.Count];
-		var frame = new Transform[geometry.Bones.Count];
+		var frame = new Transform[geometry.Bones.Count + ( AnimationBaker.HasFacing( geometry ) ? 1 : 0 )];
+		if ( frame.Length > locals.Length ) frame[^1] = AnimationBaker.Facing;
 		// A one-frame clip is a held pose: given twice so it has a length
 		int frames = Math.Max( pose.FrameCount, 2 );
 		for ( int f = 0; f < frames; f++ )
@@ -350,8 +357,8 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 			} );
 		}
 
-		// Head: turned toward what he watches by a look-at chain (head, then neck), measured from his facing (model
-		// space, no reference bone). Not from the waist: the game's clips twist it, about 30 degrees in the rifle
+		// Head: turned toward what he watches by a look-at chain (head, then neck), measured from his facing: the
+		// reference is the still facing bone (the engine refuses a look-at without one). Not from the waist: the game's clips twist it, about 30 degrees in the rifle
 		// stances (POSE_HEADING: Snake's idle -32, the soldiers' ready idle -27), so the head looked that far off to one side
 		int head = HeadBones.Select( b => BoneIndex( geometry, b ) ).FirstOrDefault( i => i > 0, -1 );
 		if ( head > 0 )
@@ -361,7 +368,7 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 			// In model space the node takes pitch down positive; look_pitch stays up positive for every caller
 			output = builder.LookAt( output, builder.Negate( lookPitch ), lookYaw, new()
 			{
-				Bones = chain, Weight = look, YawLimit = 75, PitchLimit = 45,
+				ReferenceBone = LookReference( geometry ), Bones = chain, Weight = look, YawLimit = 75, PitchLimit = 45,
 			} );
 		}
 		// One-shots (the start at a noise, reload, radio, grenade throws, hand signals): one state per role the model
