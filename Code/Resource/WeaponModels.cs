@@ -130,7 +130,7 @@ internal static class WeaponModels
 		foreach ( var recipe in catalog.Recipes )
 		{
 			// (an item without a model, the stealth camo or a drug, has none to build)
-			if ( recipe.Parts.Count == 0 || !taken.Add( recipe.Id + ".vmdl" ) ) continue;
+			if ( recipe.Parts.Count == 0 || recipe.ModelOf is not null || !taken.Add( recipe.Id + ".vmdl" ) ) continue;
 			context.Add( ResourceType.Model, recipe.Id, new WeaponLoader( recipe, recipe.Customised ? paints : null, partsNames ) );
 			count++;
 			// The equip table's weapons and support weapons, by equip id, for the soldiers (guns, the hand grenade)

@@ -795,28 +795,47 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
   arming time, a cloud's seconds; BlastParameter: the blast's radius) and its `ATK_` damage row, and its own effects
   (the .parts' Active effect where it goes off, its ActiveLamp blinking while armed). The item is held up in view
   (Snake has no clips for them). Primary throws (held longer, further) or puts it down where the eye is on within 3 m.
+  Each weapon id the game has is offered, also those drawn with another's model: the sleep grenade (the smoke
+  grenade's), the supply flare (the flare grenade's), the active and E-Stun decoys (the decoy's); they act as their
+  kind does (the active decoy's voice, the E-Stun decoy's shock and the supply drop aren't there yet). The placed
+  petrol bomb, which has no R&D row of its own and borrows the thrown one's name, is listed as "(PLACED)".
+  - What soldiers hear, at the game's hearing ranges for its noise classes (Soldier2ParameterTables, cut by rain and
+    sandstorm for the quiet classes; the class per item is the best supported reading, the game sets them in its
+    executable): an explosion (grenade, C-4, mines) brings those within 60 m running and makes those within 160 m
+    cautious, looking that way; the stun bang brings those within 60 m; the empty magazine's clatter those within 30 m
+    (its panel's effective range) to check; a smoke, sleep or flare pop those within 15 m (ours). The petrol bomb, the
+    bait bottle and a decoy popping make none.
   - Hand grenade: bursts after 3 s, 7 m. Smoke grenade: after 3 s an 8 m cloud for 30 s that hides (the UAV's smoke
-    cloud). Flare grenades: their red smoke. Stun grenade: knocks out within 10 m. Sleep-gas grenade: an 8 m cloud of
-    gas. The empty magazine: a noise soldiers come to check.
-  - Petrol bomb (thrown or placed): it bursts where it lands (the game's ATK_MolotovCocktail within 1 m) and leaves a
+    cloud). Stun grenade: knocks out within 10 m. Sleep grenade: an 8 m cloud of gas. The empty magazine: endless, as
+    in the game (nothing is counted), and a noise soldiers come to check.
+  - Flare grenades: after 3 s the game's burst, then a column of yellow-green smoke (the game's burst colour) for their
+    30 s; soldiers who can see it within 70 m go to Caution. The can goes when the smoke does. (The helicopter and the
+    supply drop they call aren't there yet. The smoke is drawn with s&box's sprites: the game's own smoke effects can't
+    be tinted from the mount.)
+  - Petrol bomb (thrown or placed): silent, as in the game. It bursts where it lands (the game's ATK_MolotovCocktail
+    within 1 m) and leaves a
     2.5 m pool of burning fuel for 20 s (the game's fire effect, which runs 20 s and spreads about 5 m, plus s&box's own
     fire emitter over it). Whoever stands in it burns (ATK_MolotovCocktailFire, 1000 life a second, about 33 sandbox
     damage a second: a soldier lasts 2 to 3 s in it) and anyone but a player who stays in it catches: s&box's own fire on
     the body (core ignite.prefab, so the Sandbox's extinguish puts it out) for 10 s, at the game's ATK_FireBurn every 0.2 s.
     The kill is the thrower's. A flammable prop in it catches (Prop.Ignite). It dies down over its last 4 s. Animals
     run from it (and from being burnt) and won't go to a bait in it.
-  - Bait bottle: no damage. Where it breaks, wild animals within 30 m (ours: the game gives no reach) smell it for its
-    time (the game's 60 s): grazers, rats and predators leave what they were doing (a chase too, not a bite under way),
-    walk to a spot round it and feed there (graze, or sniff and fidget). While they feed they mind nobody: people walking
-    up, being seen and footsteps don't move them, and a predator goes for no one. A gunshot still bolts a grazer, and a
-    hit breaks it (it runs, or turns on whoever hit it, and keeps off bait for 20 s). Birds, D-Dog and the puppy aren't
-    drawn, and soldiers don't come to it.
-  - C-4 and the dark matter generators stick where they're put (C-4 flat on walls); secondary sets off all of yours.
-  - The D-mine (2.5 m) and the LLG sleep mine (4 m) arm after their time and go off when anyone but their placer
-    comes within 1.5 m; the anti-tank and net mines only under something heavy (a vehicle's body) or the UAV.
+  - Bait bottle: no damage. Where it breaks (s&box's glass sound and a puff of ochre smoke), the larger wild animals
+    within 30 m (the game's: its panel's effective range) smell it for its time (the game's 60 s): grazers and predators
+    leave what they were doing (a chase too, not a bite under way), come to it slowly, and feed at a spot round it
+    (graze, or sniff and fidget). While they feed they mind nobody: people walking up, being seen and footsteps don't
+    move them, and a predator goes for no one (ours, as asked: in the game they still run if you come close). A gunshot
+    still bolts a grazer, and a hit breaks it (it runs, or turns on whoever hit it, and keeps off bait for 20 s). Rats,
+    birds, D-Dog and the puppy aren't drawn, and soldiers don't come to it.
+  - C-4 and the dark matter generators stick where they're put (C-4 flat on walls); secondary sets off one of yours a
+    press, the first put down first (the game's Ready + Action).
+  - The D-mine (2.5 m) and the LLG sleep mine (4 m) arm after their time and then go off when anyone comes within
+    1.5 m, their placer too (the game's mines spare no one). The anti-tank and net mines only for a vehicle being driven
+    over them (not people, animals, a parked vehicle or the UAV).
   - The decoys draw soldiers who can see them within 40 m. A placed decoy stands until it is shot or blasted down: its
     durability (the table's 300, 500, 700 by grade) is game life, taken as the soldiers take damage. At none it plays the
-    game's pop (its .parts' BreakGimmick, fx_tpp_itmdcybrk01_s2) and nearby soldiers come to see. The FOM decoy lasts its time (80 s).
+    game's pop (its .parts' BreakGimmick, fx_tpp_itmdcybrk01_s2). The FOM decoy lasts its time (60 s; the table gives
+    the better grades longer).
   - The capture cage and the wormhole generator are only put down.
 - **Shields** (`ShieldPrefab`, `MgsvShield`; built 2026-12-21, not yet seen in s&box): the PB shield is usable from the
   Weapons page. Held, it stands in front of the holder and stops rounds (a slab its model's size on the host, its own

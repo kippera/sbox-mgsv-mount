@@ -83,7 +83,7 @@ public sealed class MgsvSupportWeapon : BaseCombatWeapon
 		return false;
 	}
 
-	/// <summary>Secondary sets off the holder's remote charges (it needs no round of its own).</summary>
+	/// <summary>Secondary sets off the holder's remote charges, one a press (it needs no round of its own).</summary>
 	public override bool CanSecondaryAttack() => NextSecondaryFire <= 0 && Kind == SupportKind.Remote;
 
 	public override void PrimaryAttack()
@@ -137,11 +137,12 @@ public sealed class MgsvSupportWeapon : BaseCombatWeapon
 		go?.NetworkSpawn();
 	}
 
-	/// <summary>Host: sets off <paramref name="owner"/>'s remote charges.</summary>
+	/// <summary>Host: sets off one of <paramref name="owner"/>'s remote charges a press, the first put down first (the game's Ready + Action).</summary>
 	[Rpc.Host]
 	void SetOff( GameObject owner )
 	{
-		foreach ( var charge in MgsvSupportItem.RemoteOf( owner ) ) charge.GoOff();
+		// Its own kind of charge (C-4, or a DM generator), by the model it is
+		MgsvSupportItem.RemoteOf( owner ).FirstOrDefault( c => c.Model == ModelPath )?.GoOff();
 	}
 
 	GameObject Spawn( Vector3 at, Rotation rotation, bool placed )
@@ -184,6 +185,7 @@ public sealed class MgsvSupportWeapon : BaseCombatWeapon
 		item.BlastRadius = BlastRadius;
 		item.BlastDamage = DamageScale == GameDamageScale.None ? BlastDamage : GameDamage.Sandbox( GameBlastDamage, DamageScale );
 		item.NonLethal = NonLethal;
+		item.Model = ModelPath;
 		item.FireRadius = FireRadius;
 		item.FireTime = FireTime;
 		// The game's petrol bombs (a fire row of their own); Survive's burst is the whole of its burning, and leaves none

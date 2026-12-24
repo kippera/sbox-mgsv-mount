@@ -11,8 +11,8 @@ namespace FoxEngine.Npc;
 /// <item>A grenade, smoke, flare, stun or sleep-gas grenade goes off after its fuse; a petrol bomb, an empty magazine and
 /// a bait bottle where they land.</item>
 /// <item>C-4 and the dark matter generators stick where they're put and go off when their placer sets them off.</item>
-/// <item>The D-mine and the LLG mine arm after their time and go off when anyone but their placer comes near; the
-/// anti-tank and net mines only for something heavy (a vehicle's body).</item>
+/// <item>The D-mine and the LLG mine arm after their time and go off when anyone comes near (their placer too, once he
+/// has stepped clear); the anti-tank and net mines only for a vehicle driven over them.</item>
 /// <item>The decoys draw the eyes of soldiers who can see them for their time.</item>
 /// </list>
 /// </summary>
@@ -54,14 +54,26 @@ public sealed class MgsvSupportItem : Component, Component.IDamageable
 	[Property] public float FireTime { get; set; } = 20f;
 	[Property] public float FireDamage { get; set; } = 33f;
 
+	/// <summary>The model it was made from (which kind of charge: C-4, or a DM generator).</summary>
+	[Property] public string Model { get; set; }
+
 	/// <summary>Placed and fixed (not a thrown body).</summary>
 	[Property] public bool Placed { get; set; }
 
 	/// <summary>How near (engine units) someone sets off a mine.</summary>
 	const float MineReach = 1.5f * SoldierSettings.Metre, VehicleMineReach = 2.5f * SoldierSettings.Metre;
 
-	/// <summary>How far soldiers hear a noise maker land, and see a decoy.</summary>
-	const float NoiseReach = 18f * SoldierSettings.Metre, DecoyReach = 40f * SoldierSettings.Metre;
+	/// <summary>How far soldiers see a decoy.</summary>
+	const float DecoyReach = 40f * SoldierSettings.Metre;
+
+	/// <summary>
+	/// How far soldiers hear a noise of the game's class (Soldier2ParameterTables' hearing ranges, by the weather: rain and
+	/// sandstorm cut the quiet classes), engine units. The class per item (the game assigns them in its executable): the
+	/// spec's best supported reading. Explosions are "ll" (160 m: a guide's "explosions and gunshots 160 m"), the stun
+	/// bang "hll" (60 m), the empty magazine "l" (30 m, its R&amp;D panel's effective range), a smoke, sleep or flare pop
+	/// "m" (15 m, ours). The petrol bomb and the bait bottle make none (both silent in the game).
+	/// </summary>
+	static float Hearing( string noiseClass ) => SoldierSettings.Senses.HearingRange( noiseClass, SoldierSettings.HearingWeather ) * SoldierSettings.Metre;
 
 	/// <summary>Stamina a stun or sleep burst takes (soldiers' melee scale: enough to drop one standing in it).</summary>
 	const float KnockOut = 12f;
@@ -76,7 +88,7 @@ public sealed class MgsvSupportItem : Component, Component.IDamageable
 	/// <summary>Remote charges of <paramref name="owner"/> still waiting (C-4, the generators).</summary>
 	public static IEnumerable<MgsvSupportItem> RemoteOf( GameObject owner )
 	{
-		lock ( live ) return live.Where( i => i.IsValid() && i.Kind == SupportKind.Remote && i.Owner == owner ).ToList();
+		lock ( live ) return live.Where( i => i.IsValid() && !i.done && i.Kind == SupportKind.Remote && i.Owner == owner ).ToList();
 	}
 
 	protected override void OnEnabled()
@@ -153,9 +165,8 @@ public sealed class MgsvSupportItem : Component, Component.IDamageable
 		if ( Durability > 0f ) return;
 		done = true;
 		var at = WorldPosition + Vector3.Up * 20f;
+		// The game gives its pop no noise of its own (the shot that popped it carries)
 		if ( !string.IsNullOrEmpty( BreakEffect ) ) Play( BreakEffect, at );
-		// The soldiers nearby come to see what that was
-		Heard( at, NoiseReach, urgent: false );
 		GameObject.Destroy();
 	}
 
@@ -167,14 +178,17 @@ public sealed class MgsvSupportItem : Component, Component.IDamageable
 		else if ( Kind == SupportKind.Noise && since > 0.1f )
 		{
 			done = true;
-			Heard( at, NoiseReach, urgent: false );
+			Heard( at, Hearing( "l" ), urgent: false );
 		}
 		else if ( Kind == SupportKind.Bait && !baitDown && since > 0.1f )
 		{
-			// Broken open where it lands: its smell draws wild animals for its time (60 s, more for the better grades)
+			// Broken open where it lands: a puff of ochre smoke, and its smell draws wild animals for its time (60 s, more
+			// for the better grades). Soldiers pay it no mind
 			done = true;
 			baitDown = true;
 			baitEnds = MathF.Max( Lasting, 30f );
+			MgsvSignalSmoke.Spawn( at, new Color( 0.8f, 0.62f, 0.25f ), 1.5f, 0.6f * SoldierSettings.Metre, alarms: false, source: null );
+			Breaks( at );
 		}
 	}
 
@@ -198,16 +212,38 @@ public sealed class MgsvSupportItem : Component, Component.IDamageable
 	/// <summary>Whether a fire burns near enough <paramref name="at"/> that animals keep off it.</summary>
 	static bool FireNear( Scene scene, Vector3 at ) => MgsvFirePool.BurnsAt( scene, at, MgsvFirePool.FleeMargin + 40f );
 
-	/// <summary>Someone near: anyone but the placer (a soldier, a player, the UAV), or for a vehicle mine something heavy.</summary>
+	/// <summary>
+	/// Someone near, once it is armed: anyone at all, its placer too (the game's mines spare no one), or for the anti-tank
+	/// mine a vehicle being driven over it (the game: people and animals don't set it off; nor does a parked vehicle).
+	/// </summary>
 	bool SomeoneNear( float reach, bool heavyOnly )
 	{
 		var at = WorldPosition;
 		if ( heavyOnly )
-			return Scene.GetAllComponents<Rigidbody>().Any( b => b.Mass >= 400f && b.GameObject != GameObject && b.WorldPosition.Distance( at ) < reach + b.GameObject.GetBounds().Size.Length * 0.3f )
-				|| Scene.GetAllComponents<MgsvUav>().Any( u => u.WorldPosition.Distance( at ) < reach * 2f );
+			return Scene.GetAllComponents<MgsvVehicle>().Any( v => v.GameObject != GameObject && v.Components.Get<MgsvHeliFlight>() is null
+				&& v.Components.Get<MgsvHorse>() is null && v.Components.Get<Rigidbody>() is { } body
+				&& body.Velocity.Length > 0.5f * SoldierSettings.Metre && body.WorldPosition.Distance( at ) < reach + v.GameObject.GetBounds().Size.Length * 0.3f );
 		var owner = Owner?.Root;
+		// Its placer is spared until he has once stepped clear of it (it is put down at his feet), then it spares no one
+		if ( !placerClear )
+		{
+			var placer = Scene.GetAllComponents<PlayerController>().FirstOrDefault( p => p.GameObject.Root == owner );
+			if ( placer is null || placer.WorldPosition.Distance( at ) >= reach ) placerClear = true;
+		}
 		return Scene.GetAllComponents<Sandbox.Npcs.BaseNpc>().Any( n => n.Health > 0 && n.WorldPosition.Distance( at ) < reach )
-			|| Scene.GetAllComponents<PlayerController>().Any( p => p.GameObject.Root != owner && p.WorldPosition.Distance( at ) < reach );
+			|| Scene.GetAllComponents<PlayerController>().Any( p => ( placerClear || p.GameObject.Root != owner ) && p.WorldPosition.Distance( at ) < reach );
+	}
+
+	bool placerClear;
+
+	const string GlassBreak = "sounds/impacts/melee/impact-melee-glass.sound";
+
+	/// <summary>The bottle breaking, heard on every machine (s&amp;box's glass: the game's own isn't named in its tables).</summary>
+	[Rpc.Broadcast( NetFlags.Unreliable )]
+	void Breaks( Vector3 at )
+	{
+		if ( Application.IsDedicatedServer ) return;
+		Sound.Play( GlassBreak, at );
 	}
 
 	/// <summary>Soldiers who can see it come to look (the decoy's pull), now and then.</summary>
@@ -236,42 +272,45 @@ public sealed class MgsvSupportItem : Component, Component.IDamageable
 			case SupportKind.Smoke:
 				UavCloud.Spawn( at, UavCloudKind.Smoke, Owner, BlastRadius, Lasting );
 				Play( ActiveEffect ?? MgsvEffects.SmokePop, at );
-				Heard( at, NoiseReach, urgent: false );
+				Heard( at, Hearing( "m" ), urgent: false );
 				GameObject.Destroy();
 				return;
 			case SupportKind.SleepGas or SupportKind.SleepMine:
 				UavCloud.Spawn( at, UavCloudKind.Sleep, Owner, BlastRadius, MathF.Max( Lasting, 10f ) );
 				Play( ActiveEffect ?? MgsvEffects.SleepGas, at );
+				Heard( at, Hearing( "m" ), urgent: false );
 				GameObject.Destroy();
 				return;
 			case SupportKind.Flare:
-				// The game's signal: red smoke for its time (the heli and the supply drop it calls aren't here)
+				// The game's signal: its burst, then yellow-green smoke for its time (30 s) that soldiers who see it grow
+				// cautious at; the can goes with the smoke (the helicopter and the supply drop it calls aren't here yet)
 				Play( ActiveEffect ?? MgsvEffects.SmokePop, at );
+				MgsvSignalSmoke.Spawn( at, new Color( 0.85f, 0.9f, 0.18f ), MathF.Max( Lasting, 5f ), MathF.Max( BlastRadius, SoldierSettings.Metre ), alarms: true, source: GameObject );
+				Heard( at, Hearing( "m" ), urgent: false );
 				return;
 			case SupportKind.Stun:
 				Blast( at, KnockOut, stamina: true );
 				Play( ActiveEffect ?? MgsvEffects.StunBlast, at );
-				Heard( at, 60f * SoldierSettings.Metre, urgent: true );
+				Heard( at, Hearing( "hll" ), urgent: true );
 				GameObject.Destroy();
 				return;
 			case SupportKind.Fire:
-				Blast( at, BlastDamage, stamina: NonLethal );
+				Blast( at, BlastDamage, stamina: NonLethal, fire: true );
 				Play( ActiveEffect ?? MgsvEffects.MolotovFire, at );
-				// The fuel burns on where it splashed
+				// The fuel burns on where it splashed. The game's bottle is silent: no one comes to a noise
 				if ( FireTime > 0 && FireDamage > 0 ) MgsvFirePool.Spawn( Scene, at, Owner, Weapon, FireRadius, FireTime, FireDamage );
-				Heard( at, NoiseReach, urgent: true );
 				GameObject.Destroy();
 				return;
 			default:
 				Blast( at, NonLethal ? KnockOut : BlastDamage, stamina: NonLethal );
 				Play( ActiveEffect ?? MgsvEffects.GrenadeBlast, at );
-				Heard( at, 60f * SoldierSettings.Metre, urgent: true );
+				Exploded( at );
 				GameObject.Destroy();
 				return;
 		}
 	}
 
-	void Blast( Vector3 at, float damage, bool stamina )
+	void Blast( Vector3 at, float damage, bool stamina, bool fire = false )
 	{
 		if ( damage <= 0f || BlastRadius <= 0f ) return;
 		var blast = new GameObject( true, "mgsv_support_blast" );
@@ -283,6 +322,7 @@ public sealed class MgsvSupportItem : Component, Component.IDamageable
 		radius.DamageAmount = damage;
 		radius.Occlusion = true;
 		radius.DamageTags?.Add( stamina ? "melee" : "explosion" );
+		if ( fire ) radius.DamageTags?.Add( "fire" );
 		radius.Attacker = Owner;
 		if ( Weapon.IsValid() ) radius.Weapon = Weapon;
 		radius.Ignore = GameObject;
@@ -291,6 +331,22 @@ public sealed class MgsvSupportItem : Component, Component.IDamageable
 	}
 
 	void Play( string effect, Vector3 at ) => MgsvEffects.Broadcast( effect, at, Rotation.FromYaw( Game.Random.Float( 0f, 360f ) ) );
+
+	/// <summary>
+	/// An explosion: soldiers near enough to be sure where it was (the stun bang's 60 m) run to it; those further off who
+	/// still hear it (the game's 160 m for explosions) grow cautious, looking that way, rather than all coming.
+	/// </summary>
+	void Exploded( Vector3 at )
+	{
+		float near = Hearing( "hll" ), far = Hearing( "ll" );
+		foreach ( var soldier in Scene.GetAllComponents<MgsvSoldier>() )
+		{
+			if ( soldier.Health <= 0 || soldier.Phase >= SoldierPhase.Evasion ) continue;
+			float distance = soldier.WorldPosition.Distance( at );
+			if ( distance < near ) soldier.Suspect( at, urgent: true, startle: soldier.Awareness == SoldierAwareness.Relaxed );
+			else if ( distance < far ) soldier.RaisePhase( SoldierPhase.Caution, at, radio: false );
+		}
+	}
 
 	/// <summary>Soldiers within <paramref name="reach"/> come to see (running when <paramref name="urgent"/>).</summary>
 	void Heard( Vector3 at, float reach, bool urgent )

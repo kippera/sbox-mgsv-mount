@@ -10,7 +10,7 @@ namespace FoxEngine.Resource;
 /// carried, the fuse, the blast and its damage) and the item's own effects, its 5a model in the hand and lying in the
 /// world, and its count as an ammo type of its own.
 /// </summary>
-internal sealed class SupportPrefab( WeaponRecipe recipe, SupportWeaponStats stats, string modelPath, string ammoPath ) : ResourceLoader<FoxMount>
+internal sealed class SupportPrefab( WeaponRecipe recipe, SupportWeaponStats stats, string modelPath, string ammoPath, bool modelEffects ) : ResourceLoader<FoxMount>
 {
 	/// <summary>Registers a prefab per usable support weapon under entities/weapons/; returns how many.</summary>
 	internal static int Register( FoxMount host, MountContext context, HashSet<string> taken, WeaponTables tables, IEnumerable<WeaponRecipe> recipes )
@@ -30,7 +30,9 @@ internal sealed class SupportPrefab( WeaponRecipe recipe, SupportWeaponStats sta
 				context.Add( ResourceType.GameResource, resource, new AmmoLoader( recipe.Title ?? recipe.WeaponId ) );
 				ammoPath = $"mount://{host.Ident}/{resource}";
 			}
-			var loader = new SupportPrefab( recipe, stats, $"mount://{host.Ident}/{recipe.Id}.vmdl", ammoPath );
+			// Drawn with another kind's model (the sleep grenade with the smoke grenade's): not that one's effects, its kind's own
+			bool modelEffects = recipe.ModelOf is not { } owner || SupportWeaponStats.For( tables, owner.WeaponId, owner.EquipType )?.Kind == stats.Kind;
+			var loader = new SupportPrefab( recipe, stats, $"mount://{host.Ident}/{recipe.ModelId}.vmdl", ammoPath, modelEffects );
 			loader.Tags.Add( "weapon" );
 			context.Add( ResourceType.PrefabFile, path, loader );
 			count++;
@@ -41,6 +43,8 @@ internal sealed class SupportPrefab( WeaponRecipe recipe, SupportWeaponStats sta
 	protected override object Load()
 	{
 		string title = recipe.DisplayName ?? recipe.Title ?? recipe.Id;
+		// The placed petrol bomb has no R&D row of its own and borrows the thrown one's name: ours, a trap that bursts when shot
+		if ( stats.Kind == SupportKind.Fire && stats.Use == SupportUse.Placed ) title += " (PLACED)";
 		var builder = new PrefabBuilder().WithName( Path ).WithMetadata( "Title", title )
 			.WithMetadata( "Group", recipe.Group ?? "Weapons" ).WithMetadata( "PreviewModel", modelPath );
 
@@ -70,7 +74,8 @@ internal sealed class SupportPrefab( WeaponRecipe recipe, SupportWeaponStats sta
 			item.SecondaryDelay = 0.5f;
 
 			// Carried: the game's count, one at a time
-			item.UsesAmmo = true;
+			// The empty magazine's supply is endless in the game: nothing to count
+			item.UsesAmmo = !stats.Endless;
 			item.UsesClips = false;
 			item.StartingAmmo = Math.Max( stats.Carried, 1 );
 			if ( ammoPath is not null && ( ResourceLibrary.Get<BaseAmmoResource>( ammoPath ) ?? GameResource.Load<BaseAmmoResource>( ammoPath ) ) is { } type )
@@ -86,7 +91,7 @@ internal sealed class SupportPrefab( WeaponRecipe recipe, SupportWeaponStats sta
 			item.DamageScale = stats.NonLethal ? GameDamageScale.SoldierStamina : GameDamageScale.Soldier;
 			item.GameFireDamage = stats.FireLethal;
 
-			var active = info?.Effects.FirstOrDefault( e => e.Name == "Active" )?.Effect;
+			var active = modelEffects ? info?.Effects.FirstOrDefault( e => e.Name == "Active" )?.Effect : null;
 			var lamp = info?.Effects.FirstOrDefault( e => e.Name == "ActiveLamp" );
 			var broken = info?.Effects.FirstOrDefault( e => e.Name == "BreakGimmick" )?.Effect;
 			item.BreakEffect = broken is not null ? System.IO.Path.GetFileNameWithoutExtension( broken ) : null;

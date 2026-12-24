@@ -140,8 +140,8 @@ public sealed partial class MgsvAnimal : BaseNpc
 
 	// Calm: a short routine of rests, fidgets, grazing and walks about home, picked one after another
 
-	/// <summary>One step of a routine: a clip held (a loop, for a while) or played once (for its length), or a walk.</summary>
-	readonly record struct Step( string Role, bool Loop, float Seconds, Vector3? WalkTo = null );
+	/// <summary>One step of a routine: a clip held (a loop, for a while) or played once (for its length), or a walk (at <paramref name="Pace"/> of its walk).</summary>
+	readonly record struct Step( string Role, bool Loop, float Seconds, Vector3? WalkTo = null, float Pace = 1f );
 
 	readonly Queue<Step> routine = new();
 	Step? step;
@@ -223,7 +223,7 @@ public sealed partial class MgsvAnimal : BaseNpc
 		if ( next.WalkTo is { } point )
 		{
 			Hold( MotionRoles.Idle );
-			Movement?.MoveTo( point, 16f, WalkSpeed );
+			Movement?.MoveTo( point, 16f, WalkSpeed * next.Pace );
 			stepEnds = next.Seconds;
 		}
 		else if ( next.Loop ) { Hold( next.Role ); stepEnds = next.Seconds; }

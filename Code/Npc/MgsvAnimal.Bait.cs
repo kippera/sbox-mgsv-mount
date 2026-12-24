@@ -3,12 +3,12 @@ using FoxEngine.Formats;
 namespace FoxEngine.Npc;
 
 /// <summary>
-/// The bait bottle (the game: "will attract and fixate wild animals"): a grazer, rat or predator within its smell
+/// The bait bottle (the game: "will attract and fixate wild animals"): a grazer or predator within its smell
 /// (<see cref="MgsvSupportItem.BaitReach"/>) leaves what it was doing (a chase or a threat too, not a bite under way),
 /// walks to a spot round the bottle and feeds there (grazes, or sniffs and fidgets) for as long as the bait lasts. While it
 /// feeds it pays nobody any mind: people walking up, being seen, footsteps don't move it, and a predator goes for no one.
 /// A gunshot close by or a hit still does: it bolts (or turns on whoever hit it), and a hurt animal won't come back to
-/// the bait for a while. Birds, D-Dog and the puppy aren't drawn. Host only.
+/// the bait for a while. Rats, birds, D-Dog and the puppy aren't drawn (the game: only the larger animals answer it). Host only.
 /// </summary>
 public sealed partial class MgsvAnimal
 {
@@ -23,12 +23,15 @@ public sealed partial class MgsvAnimal
 	/// <summary>Feeding at a bait still drawing.</summary>
 	public bool Lured => lure.IsValid() && lure.BaitActive;
 
-	bool Lurable => Profile.Kind is AnimalKind.Grazer or AnimalKind.Critter or AnimalKind.Predator && !Flies
+	// The game: only the larger animals answer it (goats, sheep, zebras, wolves, the bear...); rats and birds ignore it
+	bool Lurable => Profile.Kind is AnimalKind.Grazer or AnimalKind.Predator && !Flies
 		&& sinceHurt > 20f && Health > MaxHealth * 0.25f;
 
+	/// <summary>Its pace to the bait, of its walk.</summary>
+	const float BaitPace = 0.55f;
+
 	/// <summary>How far from the bottle it stands to feed (inches).</summary>
-	float StandOff => Profile.Kind == AnimalKind.Critter ? 0.3f * Metre
-		: ProfileSet.Contains( "bear" ) ? 1.6f * Metre
+	float StandOff => ProfileSet.Contains( "bear" ) ? 1.6f * Metre
 		: ProfileSet.Contains( "zebra" ) || ProfileSet.Contains( "horse" ) || ProfileSet.Contains( "donkey" ) ? 1.2f * Metre : 0.9f * Metre;
 
 	/// <summary>From its look round, once a second: a bait within smell draws it.</summary>
@@ -52,7 +55,8 @@ public sealed partial class MgsvAnimal
 		Movement?.Stop();
 		lureWalks = 0;
 		PickLureSpot();
-		routine.Enqueue( new Step( null, false, 40f, lureSpot ) );
+		// The game's animals come to it very slowly
+		routine.Enqueue( new Step( null, false, 60f, lureSpot, BaitPace ) );
 	}
 
 	/// <summary>A spot on a ring round the bottle, on the side it comes from, so a herd doesn't stand in one place.</summary>
@@ -76,7 +80,7 @@ public sealed partial class MgsvAnimal
 		{
 			// Walked for it and still not there (on a roof, over water, off its ground): it gives this bait up
 			if ( ++lureWalks > 3 ) { failedLure = lure; lure = null; ClearRoutine(); Movement?.Stop(); return; }
-			routine.Enqueue( new Step( null, false, 20f, lureSpot ) );
+			routine.Enqueue( new Step( null, false, 30f, lureSpot, BaitPace ) );
 			return;
 		}
 		lureWalks = 0;

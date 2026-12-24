@@ -92,6 +92,15 @@ namespace FoxEngine.Formats
 		/// <summary>True for a gun built from customisation parts (the R&amp;D weapons); false for a ready-assembled model.</summary>
 		public bool Customised;
 
+		/// <summary>
+		/// Another recipe whose model this one uses: a support weapon the game draws with another's model (the sleep
+		/// grenade with the smoke grenade's, the active and E-Stun decoys with the decoy's), or null for its own.
+		/// </summary>
+		public WeaponRecipe ModelOf;
+
+		/// <summary>The resource path of the model it is drawn with: its own, or <see cref="ModelOf"/>'s.</summary>
+		public string ModelId => ModelOf?.Id ?? Id;
+
 		/// <summary>The R&amp;D grade (1-15) of a customised weapon; 0 otherwise.</summary>
 		public int Grade;
 
@@ -271,6 +280,8 @@ namespace FoxEngine.Formats
 
 			// Ready-assembled weapons, one per model; the title from the first equip of it the R&D menu names
 			var byParts = new Dictionary<string, WeaponRecipe>( StringComparer.OrdinalIgnoreCase );
+			// Support weapons of their own drawn with another's model, by their weapon id without its grade
+			var sharing = new Dictionary<string, WeaponRecipe>( StringComparer.OrdinalIgnoreCase );
 			foreach ( var equip in tables.Equips )
 			{
 				if ( equip.Parts == null ) continue;
@@ -278,6 +289,15 @@ namespace FoxEngine.Formats
 				if ( byParts.TryGetValue( equip.Parts, out var known ) )
 				{
 					if ( known.Title == null && title != null ) { known.Title = title; known.Source = equip.EquipId; known.WeaponId = equip.WeaponId; }
+					// Another support weapon on the same model (not a grade of the same one): a recipe of its own
+					else if ( title != null && equip.EquipId.StartsWith( "EQP_SWP_", StringComparison.Ordinal ) && equip.WeaponId != null && known.WeaponId != null
+						&& BaseWeapon( equip.WeaponId ) is var own && !own.Equals( BaseWeapon( known.WeaponId ), StringComparison.OrdinalIgnoreCase ) && !sharing.ContainsKey( own )
+						&& SupportWeaponStats.For( tables, equip.WeaponId, equip.Type ) is not null )
+						sharing[own] = new WeaponRecipe
+						{
+							Title = title, Source = equip.EquipId, WeaponId = equip.WeaponId, EquipType = equip.Type, Group = known.Group,
+							Parts = { known.Parts[0] }, ModelOf = known,
+						};
 					continue;
 				}
 				if ( exists != null && !exists( equip.Parts ) ) { catalog.Problems.Add( $"{equip.EquipId}: {equip.Parts} not found" ); continue; }
@@ -322,9 +342,14 @@ namespace FoxEngine.Formats
 				catalog.Recipes.Add( recipe );
 			}
 
+			catalog.Recipes.AddRange( sharing.Values );
+
 			catalog.AssignIds( taken );
 			return catalog;
 		}
+
+		/// <summary>A weapon id without its grade: "SWP_Decoy_G01" → "SWP_Decoy".</summary>
+		static string BaseWeapon( string weaponId ) => System.Text.RegularExpressions.Regex.Replace( weaponId, "_G[0-9]+$", "" );
 
 		/// <summary>
 		/// Each weapon's name as the game shows it and its menu icon (<see cref="WeaponRecipe.DisplayName"/>,

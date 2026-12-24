@@ -53,6 +53,9 @@ namespace FoxEngine.Formats
 		/// <summary>How many the game lets you carry (at least 1; the empty magazine's endless supply as 8).</summary>
 		public int Carried;
 
+		/// <summary>The game gives an endless supply (its count is -1: the empty magazine).</summary>
+		public bool Endless;
+
 		/// <summary>Seconds: a thrown one's fuse, a mine's arming time.</summary>
 		public float Fuse;
 
@@ -89,7 +92,7 @@ namespace FoxEngine.Formats
 				Id = id,
 				Kind = kind.Value,
 				Use = equipType == "EQP_TYPE_Placed" || kind is SupportKind.Remote or SupportKind.Mine or SupportKind.VehicleMine or SupportKind.SleepMine or SupportKind.Prop
-					|| name == "Decoy" ? SupportUse.Placed : SupportUse.Thrown,
+					|| name is "Decoy" or "MolotovCocktailPlaced" ? SupportUse.Placed : SupportUse.Thrown,
 			};
 			if ( tables != null && tables.SupportWeapons.TryGetValue( id, out var row ) )
 			{
@@ -98,7 +101,7 @@ namespace FoxEngine.Formats
 				stats.Lasting = Number( row, 3 );
 				stats.Grade = (int)Number( row, 4 );
 			}
-			if ( stats.Carried <= 0 ) stats.Carried = 8;
+			if ( stats.Carried <= 0 ) { stats.Carried = 8; stats.Endless = tables != null && tables.SupportWeapons.ContainsKey( id ); }
 			if ( tables != null && tables.Blasts.TryGetValue( "BLA_" + name, out var blast ) ) stats.BlastRadius = Number( blast, 2 );
 			// (the placed petrol bomb has no attack row of its own: the thrown one's)
 			if ( tables != null && ( tables.Damage.TryGetValue( "ATK_" + name, out var damage )

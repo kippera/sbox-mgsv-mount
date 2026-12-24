@@ -963,7 +963,7 @@ public static class WeaponProbe
 			var recipe = catalog.Recipes[i];
 			if ( Env( "WEAPONS" ) != "1" && !renders.Any( r => Matches( recipe, r ) ) ) return;
 			// (an item the game has no model for, a stealth camo or a drug: the mount builds none either)
-			if ( recipe.Parts.Count == 0 ) return;
+			if ( recipe.Parts.Count == 0 || recipe.ModelOf != null ) return;
 			try
 			{
 				results[i] = WeaponAssembly.Build( recipe, packages, modelNames, variations, paints, partsNames );
