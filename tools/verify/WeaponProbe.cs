@@ -25,6 +25,8 @@ using FoxEngine.Formats;
 ///   WEAPONS_STATS=text    the raw stat rows of the gunBasic weapons whose id contains text (receiver, its pools, barrel,
 ///                         magazine, bullet, damage) and the GunStats made of them; WEAPONS=1 adds a census of every gun's
 ///                         stats
+///   WEAPONS_EQUIP=1       the equip menu's facts each weapon prefab gets (MgsvEquipInfo: slot, grade, damage tag,
+///                         suppressor, name and description ids and whether the game has their text); =text also lists those matching
 ///   WEAPONS_PHYSICS=1     every weapon's collision (pieces, hull points, mass); without it only those with no hull
 /// Returns the number of weapons that failed to build.
 /// </summary>
@@ -542,7 +544,7 @@ public static class WeaponProbe
 	public static int Run( string game, FileIndex index, NameDictionary names )
 	{
 		if ( Env( "WEAPONS" ) != "1" && Env( "WEAPONS_FIND" ) == null && Env( "WEAPONS_LIST" ) == null && Env( "WEAPONS_SHOW" ) == null
-			&& Env( "WEAPONS_RENDER" ) == null && Env( "WEAPONS_GUNS" ) == null && Env( "WEAPONS_STATS" ) == null && Env( "WEAPONS_ARMS" ) == null && Env( "WEAPONS_GUNBONES" ) == null && Env( "WEAPONS_GUNMOTION" ) == null && Env( "WEAPONS_ARMSEVENTS" ) == null && Env( "WEAPONS_BELT" ) == null && Env( "WEAPONS_ARMSCLIPS" ) == null && Env( "WEAPONS_UIF" ) == null && Env( "UI_TEX" ) == null && Env( "UI_FONT" ) == null && Env( "WEAPONS_LANG" ) == null && Env( "WEAPONS_ICONS" ) == null ) return 0;
+			&& Env( "WEAPONS_RENDER" ) == null && Env( "WEAPONS_GUNS" ) == null && Env( "WEAPONS_STATS" ) == null && Env( "WEAPONS_ARMS" ) == null && Env( "WEAPONS_GUNBONES" ) == null && Env( "WEAPONS_GUNMOTION" ) == null && Env( "WEAPONS_ARMSEVENTS" ) == null && Env( "WEAPONS_BELT" ) == null && Env( "WEAPONS_ARMSCLIPS" ) == null && Env( "WEAPONS_UIF" ) == null && Env( "UI_TEX" ) == null && Env( "UI_FONT" ) == null && Env( "WEAPONS_LANG" ) == null && Env( "WEAPONS_ICONS" ) == null && Env( "WEAPONS_EQUIP" ) == null ) return 0;
 		paints = null;
 		var watch = Stopwatch.StartNew();
 		var packages = PackageScanner.Build( index, game == "gz" ? names : null, out _, ( n, body ) => Parallel.For( 0, n, body ) );
@@ -850,10 +852,46 @@ public static class WeaponProbe
 			catalog.NameAndIcon( tables, id => lang?.Get( id ) ?? items?.Get( id ), path => index.TryGet( path, out _ ) || packages.TryGet( path, out _ ) );
 			paints = WeaponCatalog.PaintChoices( tables, int.TryParse( Env( "WEAPONS_PAINTS" ), out int count ) ? count : 12, id => items?.Get( id ) );
 			Console.WriteLine( $"{game}: weapons: paints offered: {string.Join( ", ", paints.Select( p => p.Name ) )}" );
+			catalog.AddItems( tables, id => items?.Get( id ) ?? lang?.Get( id ), path => index.TryGet( path, out _ ) || packages.TryGet( path, out _ ) );
 		}
 		Console.WriteLine( $"{game}: weapons: catalogue in {watch.ElapsedMilliseconds} ms: {catalog.Recipes.Count} weapons ("
 			+ string.Join( ", ", catalog.Recipes.GroupBy( r => r.Group ).OrderBy( g => g.Key ).Select( g => $"{g.Key} {g.Count()}" ) ) + $"), {catalog.Recipes.Count( r => r.Customised )} customised" );
 		foreach ( var problem in catalog.Problems.Take( 20 ) ) Console.WriteLine( $"{game}: weapons: catalogue problem: {problem}" );
+
+		// WEAPONS_EQUIP=1: the equip menu's facts each weapon prefab gets (MgsvEquipInfo), as the prefabs work them out;
+		// WEAPONS_EQUIP=text also lists the weapons matching text
+		if ( Env( "WEAPONS_EQUIP" ) is { } equipOf )
+		{
+			var text = LangTables.Load( packages, game == "gz", "eng" );
+			var rows = new List<(WeaponRecipe Recipe, EquipCategory? Category, int Grade, EquipDamage Damage, int Shots)>();
+			foreach ( var recipe in catalog.Recipes )
+			{
+				// (Ground Zeroes' guns: their slot only; in s&box they take their tag and suppressor from The Phantom Pain's gun
+				// of their family, GzGunPrefab, which needs that game mounted)
+				if ( game == "gz" ) { rows.Add( (recipe, EquipRules.CategoryOf( null, recipe.Group ), 0, EquipDamage.None, 0) ); continue; }
+				if ( recipe.WeaponId != null && GunStats.For( tables, recipe.WeaponId ) is { Rpm: > 0f } gun )
+					rows.Add( (recipe, EquipRules.CategoryOf( gun.EquipType, recipe.Group ), gun.Grade, gun.Damage, gun.SuppressorShots) );
+				else if ( !recipe.Customised && recipe.WeaponId != null && SupportWeaponStats.For( tables, recipe.WeaponId, recipe.EquipType ) is { } support )
+					rows.Add( (recipe, EquipCategory.Support, support.Grade, support.Damage, 0) );
+				else if ( !recipe.Customised && recipe.Group == "Shields" )
+					rows.Add( (recipe, EquipCategory.PrimaryBack, recipe.Grade, EquipDamage.None, 0) );
+			}
+			Console.WriteLine( $"{game}: weapons: equip: {rows.Count} weapons; by slot " + string.Join( ", ", rows.GroupBy( r => r.Category?.ToString() ?? "none" ).OrderBy( g => g.Key ).Select( g => $"{g.Key} {g.Count()}" ) )
+				+ "; damage " + string.Join( ", ", rows.GroupBy( r => r.Damage ).OrderBy( g => g.Key ).Select( g => $"{g.Key} {g.Count()}" ) )
+				+ "; suppressors " + string.Join( ", ", rows.Where( r => r.Shots != 0 ).GroupBy( r => r.Shots ).OrderBy( g => g.Key ).Select( g => $"{( g.Key < 0 ? "lasting" : g.Key + " shots" )} {g.Count()}" ) )
+				+ "; grades " + string.Join( " ", rows.GroupBy( r => r.Grade ).OrderBy( g => g.Key ).Select( g => $"{g.Key}:{g.Count()}" ) ) );
+			int noName = rows.Count( r => r.Recipe.NameId == null ), nameMissing = rows.Count( r => r.Recipe.NameId != null && !text.ContainsKey( LangTables.HashOf( r.Recipe.NameId ) ) );
+			int noInfo = rows.Count( r => r.Recipe.DescriptionId == null ), infoMissing = rows.Count( r => r.Recipe.DescriptionId != null && !text.ContainsKey( LangTables.HashOf( r.Recipe.DescriptionId ) ) );
+			Console.WriteLine( $"{game}: weapons: equip: name ids {rows.Count - noName} ({nameMissing} without text), description ids {rows.Count - noInfo} ({infoMissing} without text)" );
+			// The items (ItemPrefab): each with its grades, count, model and icon
+			foreach ( var item in catalog.Items )
+				Console.WriteLine( $"{game}: weapons: equip: item {item.Recipe.Id}  {item.Kind}  {item.Recipe.Source}  grades {string.Join( ",", item.Grades )}  count {item.Count}"
+					+ $"  \"{item.Recipe.Title}\" ({( item.Recipe.NameId != null && text.TryGetValue( LangTables.HashOf( item.Recipe.NameId ), out var shown ) ? "has text" : "NO TEXT" )})"
+					+ $"  {item.Recipe.NameId ?? "-"} {item.Recipe.DescriptionId ?? "-"}{( item.Recipe.DescriptionId != null && !text.ContainsKey( LangTables.HashOf( item.Recipe.DescriptionId ) ) ? " (NO TEXT)" : "" )}"
+					+ $"  model {( item.Recipe.Parts.Count > 0 ? item.Recipe.Parts[0].Parts + " " + ( item.Recipe.Parts[0].DefaultVariation ?? "" ) : "-" )}  icon {item.Recipe.Icon ?? "-"}" );
+			foreach ( var r in rows.Where( r => equipOf != "1" && Matches( r.Recipe, equipOf ) ) )
+				Console.WriteLine( $"{game}: weapons: equip:   {r.Recipe.Id}  {r.Category}  {r.Recipe.Source}  grade {r.Grade}  {r.Damage}  suppressor {r.Shots}  \"{EquipRules.BaseName( r.Recipe.DisplayName ?? r.Recipe.Title )}\"  {r.Recipe.NameId ?? "-"} {r.Recipe.DescriptionId ?? "-"}" );
+		}
 
 		bool Matches( WeaponRecipe r, string text ) => text == "/" || r.Id.Contains( text, StringComparison.OrdinalIgnoreCase )
 			|| ( r.Title ?? "" ).Contains( text, StringComparison.OrdinalIgnoreCase ) || ( r.Source ?? "" ).Contains( text, StringComparison.OrdinalIgnoreCase )
@@ -924,6 +962,8 @@ public static class WeaponProbe
 		{
 			var recipe = catalog.Recipes[i];
 			if ( Env( "WEAPONS" ) != "1" && !renders.Any( r => Matches( recipe, r ) ) ) return;
+			// (an item the game has no model for, a stealth camo or a drug: the mount builds none either)
+			if ( recipe.Parts.Count == 0 ) return;
 			try
 			{
 				results[i] = WeaponAssembly.Build( recipe, packages, modelNames, variations, paints, partsNames );

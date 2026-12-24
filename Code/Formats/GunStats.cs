@@ -87,6 +87,16 @@ namespace FoxEngine.Formats
 		/// <summary>Kills (some life taken) rather than only putting to sleep or knocking out.</summary>
 		public bool IsLethal => Lethal > 0f;
 
+		/// <summary>The equip menu's damage tag (its attack's row: lethal, sleep or stun; <see cref="EquipRules.DamageOf"/>).</summary>
+		public EquipDamage Damage;
+
+		/// <summary>Its R&amp;D grade (gunBasic's, 1 to 11), 0 when the table gives none.</summary>
+		public int Grade;
+
+		/// <summary>Fitted with a suppressor, and how many shots it lasts (-1: it never wears out; 0 without one).</summary>
+		public bool Suppressed;
+		public int SuppressorShots;
+
 		/// <summary>The stats of <paramref name="weaponId"/>, or null when it has no gunBasic or receiver row.</summary>
 		public static GunStats For( WeaponTables tables, string weaponId )
 		{
@@ -135,7 +145,11 @@ namespace FoxEngine.Formats
 				stats.Impact = Number( damage, 3 );
 				// Column 4 is the tranquiliser's sleep on darts (and something else on blasts, which have life to take)
 				if ( stats.Lethal <= 0f ) stats.Sleep = Number( damage, 4 );
+				stats.Damage = EquipRules.DamageOf( damage );
 			}
+			stats.Grade = gun.Grade;
+			stats.SuppressorShots = tables.SuppressorShots( weaponId );
+			stats.Suppressed = stats.SuppressorShots != 0;
 
 			// Launchers without a magazine row (their rounds come from the grenade tables): one in the tube, a few carried,
 			// and they burst
@@ -151,6 +165,10 @@ namespace FoxEngine.Formats
 			stats.ScopeZoom = new[] { Number( sight, 1 ), Number( sight, 2 ), Number( sight, 3 ) }.FirstOrDefault( z => z > 1f, Number( sight, 1 ) );
 			stats.ScopeUi = Text( sight, 4 );
 			stats.ScopeZooms = new[] { Number( sight, 1 ), Number( sight, 2 ), Number( sight, 3 ) }.Where( z => z >= 1f ).Distinct().ToArray();
+			// A launcher's own attack row is its blast's; a sleep or stun round (the NLSP rockets, the grenade launchers'
+			// non-lethal shells) puts its target down its own way, so it is that round's tag the menu shows
+			if ( stats.Kind == RoundKind.Sleep ) stats.Damage = EquipDamage.Sleep;
+			else if ( stats.Kind == RoundKind.Stun ) stats.Damage = EquipDamage.Stun;
 			return stats;
 		}
 

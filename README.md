@@ -597,6 +597,15 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
     .parts by `CollectibleIdTable.lua`. 9 of 10 are named and 8 have their own icon. The rest take their Phantom
     Pain stand-in's.
   - A launcher's rounds credit the launcher, so its icon shows on a blast kill too.
+- **Equip menu facts** (`MgsvEquipInfo`, `EquipRules`; since 2026-12-24, checked offline only, not yet seen in s&box):
+  every gun, support weapon, shield and item prefab carries what the game's equip menu shows of it, for player addons
+  drawing that menu: its slot (handguns and SMGs SECONDARY; assault rifles, shotguns and grenade launchers PRIMARY (HIP);
+  sniper rifles, machine guns, missiles and shields PRIMARY (BACK); thrown and placed weapons SUPPORT; items the item
+  arm), equip id, R&D grade, name without its grade, damage tag (DMG, STN or ZZZ from its attack row, a sleep or stun
+  round's own for a launcher firing one), suppressor (how many shots it lasts; -1 built in) and the lang ids of its name
+  and description (`MgsvLang.Text`). The Phantom Pain: 345 weapons, 143 hip, 96 back, 87 secondary, 19 support; 285
+  DMG, 24 STN, 26 ZZZ; 340 with a name and description. A Ground Zeroes gun takes its tag and suppressor from its
+  stand-in and has grade 0; without The Phantom Pain mounted it's a prop and has none. Probe `WEAPONS_EQUIP=1`.
 - **Assembly** (`WeaponAssembly`): each part's `.parts` names its model and connection points. The receiver sits at the
   origin (the grip, where the right hand holds it). Each other part hangs by its origin on a point of a part before
   it:
@@ -788,6 +797,15 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
   object, so a hit reaches nobody and rings off its metal); lowered it covers the left of the body, the secondary
   button brings it round to the middle. Primary bashes with its edge: the game's `ATK_ShieldSlash` stamina (1600) to
   whoever is within 1.6 m in front, and a shove.
+
+- **Items** (`ItemPrefab`, `MgsvItem`, `WeaponCatalog.AddItems`; since 2026-12-24, The Phantom Pain only, checked offline
+  only, not yet seen in s&box): the equip menu's item arm on the Weapons page, group Items, after the support weapons: the nine cardboard
+  boxes (desert, waterproof, smoke, forest, red, city, A.P.D., rocky, wetland: each in its own camo, the box's `.fv2`),
+  the NVG, both stealth camos, the Phantom Cigar, Pentazemin, Noctocyanin and Acceleramin. Each has the game's name,
+  description, icon and grades (EquipDevelopFlowSetting) and lies in the world as its model where the game has one. A
+  first set: carried, shown and dropped, not used. A held box is worn over its holder, the cigar held in the right hand;
+  the NVG, camos and drugs are their icon only. Counts are the mount's (the game keeps them in its executable). Left
+  out: the Parasites, the Energy Wall, the TDG, the limited and DLC boxes, and the tools (Int-Scope, iDroid, Fulton).
 
 ### Vehicles
 

@@ -63,6 +63,12 @@ namespace FoxEngine.Formats
 		/// <summary>Its damage row's life, stamina and impact (the game's points).</summary>
 		public float Lethal, Stamina, Impact;
 
+		/// <summary>The equip menu's damage tag (its ATK_ row; <see cref="EquipRules.DamageOf"/>); none for one without (smoke, decoys).</summary>
+		public EquipDamage Damage;
+
+		/// <summary>Its grade (the support weapon table's, 1 to 11), 0 when not given.</summary>
+		public int Grade;
+
 		/// <summary>The stats of support weapon <paramref name="id"/>, or null when it isn't one this mount knows how to use.</summary>
 		public static SupportWeaponStats For( WeaponTables tables, string id, string equipType )
 		{
@@ -85,14 +91,18 @@ namespace FoxEngine.Formats
 				stats.Carried = (int)Number( row, 1 );
 				stats.Fuse = Number( row, 2 );
 				stats.Lasting = Number( row, 3 );
+				stats.Grade = (int)Number( row, 4 );
 			}
 			if ( stats.Carried <= 0 ) stats.Carried = 8;
 			if ( tables != null && tables.Blasts.TryGetValue( "BLA_" + name, out var blast ) ) stats.BlastRadius = Number( blast, 2 );
-			if ( tables != null && tables.Damage.TryGetValue( "ATK_" + name, out var damage ) )
+			// (the placed petrol bomb has no attack row of its own: the thrown one's)
+			if ( tables != null && ( tables.Damage.TryGetValue( "ATK_" + name, out var damage )
+				|| name.EndsWith( "Placed", StringComparison.Ordinal ) && tables.Damage.TryGetValue( "ATK_" + name.Substring( 0, name.Length - 6 ), out damage ) ) )
 			{
 				stats.Lethal = Number( damage, 1 );
 				stats.Stamina = Number( damage, 2 );
 				stats.Impact = Number( damage, 3 );
+				stats.Damage = EquipRules.DamageOf( damage );
 			}
 			return stats;
 		}

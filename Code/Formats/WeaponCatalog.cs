@@ -33,6 +33,22 @@ namespace FoxEngine.Formats
 		Option,
 	}
 
+	/// <summary>What an item does (the first set only shows them: <see cref="WeaponCatalog.AddItems"/>). Same order as MgsvItem.Kinds.</summary>
+	public enum ItemKind { Box, NightVision, StealthCamo, Cigar, Drug }
+
+	/// <summary>An item of the equip menu's ITEM arm, made into a recipe (its model, name and icon) with what only items have.</summary>
+	public sealed class ItemRecipe
+	{
+		public WeaponRecipe Recipe;
+		public ItemKind Kind;
+
+		/// <summary>The grades the game has of it (the NVG's 1 to 5), lowest first; the recipe's own is the lowest.</summary>
+		public int[] Grades = Array.Empty<int>();
+
+		/// <summary>How many are carried (the mount's choice; the game's are in its executable); -1 for one never used up.</summary>
+		public int Count;
+	}
+
 	/// <summary>One part of a weapon recipe: its slot, its id in the tables and its files.</summary>
 	public sealed class WeaponPartRef
 	{
@@ -88,6 +104,12 @@ namespace FoxEngine.Formats
 		/// <summary>The game path of its menu icon (".../EquipIcon/weapon/ui_wp_sr01_00_20_alp.ftex"), or null.</summary>
 		public string Icon;
 
+		/// <summary>
+		/// The lang ids of the name and description the game shows for it ("name_wp_1000", "info_wp_1000"; Ground Zeroes'
+		/// "name_weapon_WP_ar00"), from the R&amp;D row its name comes from; null when it has none.
+		/// </summary>
+		public string NameId, DescriptionId;
+
 		public readonly List<WeaponPartRef> Parts = new List<WeaponPartRef>();
 
 		public override string ToString() => $"{Id} \"{Title}\" ({Group}, {Source}, {Parts.Count} parts)";
@@ -110,6 +132,81 @@ namespace FoxEngine.Formats
 
 		/// <summary>What was skipped and why, for the log.</summary>
 		public readonly List<string> Problems = new List<string>();
+
+		/// <summary>The item arm's items made into recipes (<see cref="AddItems"/>), with what only items have.</summary>
+		public readonly List<ItemRecipe> Items = new List<ItemRecipe>();
+
+		/// <summary>
+		/// The items offered (the equip menu's ITEM arm, a first set): the nine cardboard boxes (one each, each in the camo
+		/// its description names: the box's own .fv2 under /Assets/tpp/fova/item/cbx/), the NVG, both stealth camos, the
+		/// Phantom Cigar and the three drugs. Left out: the Parasites (the Skulls' suit), the Energy Wall (online bases), the
+		/// TDG, the limited and DLC boxes, and the tools (Int-Scope, iDroid, Fulton), which the game doesn't carry on the
+		/// item arm. Counts are the mount's own (the game keeps them in its executable): -1 for one never used up.
+		/// </summary>
+		static readonly (string Equip, ItemKind Kind, string Slug, string Box, int Count)[] ItemChoices =
+		{
+			("EQP_IT_CBox_DSR", ItemKind.Box, "cbox_desert", "base_desert", -1),
+			("EQP_IT_CBox_WR", ItemKind.Box, "cbox_waterproof", "water_proof", -1),
+			("EQP_IT_CBox_SMK", ItemKind.Box, "cbox_smoke", "base_smokefox", -1),
+			("EQP_IT_CBox_FRST", ItemKind.Box, "cbox_forest", "base_woodland", -1),
+			("EQP_IT_CBox_BOLE", ItemKind.Box, "cbox_red", "base_rockysanday", -1),
+			("EQP_IT_CBox_CITY", ItemKind.Box, "cbox_city", "base_urban", -1),
+			("EQP_IT_CBox_CLB_A", ItemKind.Box, "cbox_apd", "allpd", -1),
+			("EQP_IT_CBox_CLB_B", ItemKind.Box, "cbox_rocky", "base_rocky", -1),
+			("EQP_IT_CBox_CLB_C", ItemKind.Box, "cbox_wetland", "base_wetland", -1),
+			("EQP_IT_Nvg", ItemKind.NightVision, "nvg", null, -1),
+			("EQP_IT_InstantStealth", ItemKind.StealthCamo, "stealth_camo_pp", null, 1),
+			("EQP_IT_Stealth", ItemKind.StealthCamo, "stealth_camo", null, -1),
+			("EQP_IT_TimeCigarette", ItemKind.Cigar, "phantom_cigar", null, 10),
+			("EQP_IT_Pentazemin", ItemKind.Drug, "pentazemin", null, 3),
+			("EQP_IT_Clairvoyance", ItemKind.Drug, "noctocyanin", null, 3),
+			("EQP_IT_ReflexMedicine", ItemKind.Drug, "acceleramin", null, 3),
+		};
+
+		/// <summary>
+		/// Adds the items (<see cref="ItemChoices"/>) as recipes under weapons/items/, group "Items": each with its model
+		/// (the equip table's; the boxes in their camo), the R&amp;D row's name, description and icon, and its grades (a box's
+		/// grades are equip ids of their own, "_G01"; the rest share one). <paramref name="names"/> gives the English text.
+		/// </summary>
+		public void AddItems( WeaponTables tables, Func<string, string> names, Func<string, bool> exists = null )
+		{
+			if ( tables == null ) return;
+			int added = 0;
+			foreach ( var choice in ItemChoices )
+			{
+				var rows = tables.ItemDevelop.Where( r => r.EquipId == choice.Equip || r.EquipId.StartsWith( choice.Equip + "_G", StringComparison.Ordinal ) )
+					.OrderBy( r => r.Grade ).ThenBy( r => r.DevelopId ).ToList();
+				if ( rows.Count == 0 ) { Problems.Add( $"items: {choice.Equip}: no R&D row" ); continue; }
+				var first = rows[0];
+				string name = names?.Invoke( first.NameId )?.Trim();
+				var recipe = new WeaponRecipe
+				{
+					Id = "weapons/items/" + choice.Slug, Title = string.IsNullOrEmpty( name ) ? choice.Slug : name, Group = "Items", Source = choice.Equip,
+					EquipType = "EQP_TYPE_Item", Grade = first.Grade, DisplayName = string.IsNullOrEmpty( name ) ? null : name,
+					NameId = first.NameId, DescriptionId = first.InfoId,
+				};
+				if ( !string.IsNullOrEmpty( first.Icon ) )
+				{
+					string icon = System.IO.Path.ChangeExtension( first.Icon, null ) + ".ftex";
+					if ( exists == null || exists( icon ) ) recipe.Icon = icon;
+				}
+				var equip = tables.ItemEquips.FirstOrDefault( e => e.EquipId == choice.Equip );
+				if ( !string.IsNullOrEmpty( equip?.Parts ) )
+					recipe.Parts.Add( new WeaponPartRef
+					{
+						Slot = WeaponSlot.Receiver, Parts = equip.Parts, Package = equip.Package,
+						DefaultVariation = choice.Box != null ? "/Assets/tpp/fova/item/cbx/" + choice.Box + ".fv2" : null,
+					} );
+				Recipes.Add( recipe );
+				Items.Add( new ItemRecipe
+				{
+					Recipe = recipe, Kind = choice.Kind, Count = choice.Count,
+					Grades = rows.Select( r => r.Grade ).Where( g => g > 0 ).Distinct().OrderBy( g => g ).ToArray(),
+				} );
+				added++;
+			}
+			Problems.Add( $"items: {added} of {ItemChoices.Length}" );
+		}
 
 		/// <summary>The language table with the weapons' names.</summary>
 		public const string NamesPath = "/Assets/tpp/lang/ui/tpp_weapon.eng.lng2";
@@ -291,6 +388,8 @@ namespace FoxEngine.Formats
 					if ( names?.Invoke( rows[i].NameId )?.Trim() is { Length: > 0 } text )
 					{
 						name = text;
+						recipe.NameId = rows[i].NameId;
+						recipe.DescriptionId = rows[i].InfoId;
 						if ( own && i == 0 ) ownName++; else borrowedName++;
 					}
 				for ( int i = 0; i < rows.Count && recipe.Icon == null; i++ )
@@ -346,7 +445,13 @@ namespace FoxEngine.Formats
 				if ( recipe.Source == null || !byParts.TryGetValue( System.IO.Path.GetFileName( recipe.Source ), out var ids ) ) continue;
 				// One named in the lang file, where the table gives several
 				string id = ids.FirstOrDefault( i => lang?.Get( "name_weapon_" + i ) is { Length: > 0 } ) ?? ids[0];
-				if ( lang?.Get( "name_weapon_" + id )?.Trim() is { Length: > 0 } name ) { recipe.DisplayName = name; named++; }
+				if ( lang?.Get( "name_weapon_" + id )?.Trim() is { Length: > 0 } name )
+				{
+					recipe.DisplayName = name;
+					recipe.NameId = "name_weapon_" + id;
+					if ( lang.Get( "info_weapon_" + id ) != null ) recipe.DescriptionId = "info_weapon_" + id;
+					named++;
+				}
 				foreach ( var each in new[] { id }.Concat( ids ) )
 					if ( recipe.Icon == null && iconFor?.Invoke( each ) is { } icon ) { recipe.Icon = icon; iconned++; }
 			}

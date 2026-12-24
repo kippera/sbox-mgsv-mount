@@ -181,9 +181,10 @@ internal sealed class GunPrefab( WeaponRecipe recipe, GunStats stats, string mod
 
 	/// <summary>
 	/// The gun's prefab at <paramref name="prefabPath"/> with its numbers, arms and first-person gun, shown with
-	/// <paramref name="shownModel"/> (its own model, or a Ground Zeroes gun's that borrows them).
+	/// <paramref name="shownModel"/> (its own model, or a Ground Zeroes gun's that borrows them: <paramref name="shownAs"/>,
+	/// whose equip id and lang ids the menu shows).
 	/// </summary>
-	internal object Build( string prefabPath, string title, string group, string shownModel, string icon, Func<WeaponLoader.Info, bool> suppressed = null )
+	internal object Build( string prefabPath, string title, string group, string shownModel, string icon, Func<WeaponLoader.Info, bool> suppressed = null, WeaponRecipe shownAs = null )
 	{
 		string modelPath = shownModel;
 		var builder = new PrefabBuilder().WithName( prefabPath ).WithMetadata( "Title", title )
@@ -210,6 +211,11 @@ internal sealed class GunPrefab( WeaponRecipe recipe, GunStats stats, string mod
 			}
 			gun.DisplayName = title;
 			if ( icon is not null ) go.AddComponent<MgsvWeaponIcon>().Path = icon;
+			// The equip menu's facts: another game's gun keeps its own ids, and its suppressor (whose wear isn't known)
+			var own = shownAs ?? recipe;
+			int suppressorShots = suppressed is null ? stats.SuppressorShots : suppressed( info ) ? -1 : 0;
+			MgsvEquipInfo.Give( go, EquipRules.CategoryOf( stats.EquipType, own.Group ) ?? EquipCategory.PrimaryHip, own.Source, shownAs is null ? stats.Grade : 0,
+				title, stats.Damage, suppressorShots, own.NameId, own.DescriptionId );
 			if ( info?.Points.TryGetValue( "muzzle", out var muzzle ) == true ) gun.MuzzlePoint = muzzle.Position;
 			var flash = info?.Effects.FirstOrDefault( e => e.Name == "MuzzleFlash" ) ?? info?.Effects.FirstOrDefault( e => e.Name.StartsWith( "MuzzleFlash", StringComparison.Ordinal ) );
 			gun.Flash = flash?.Effect is { } effect ? System.IO.Path.GetFileNameWithoutExtension( effect ) : Effects.MgsvEffects.RifleFlash;

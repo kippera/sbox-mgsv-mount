@@ -56,6 +56,7 @@ internal sealed class SupportPrefab( WeaponRecipe recipe, SupportWeaponStats sta
 			item.ModelPath = modelPath;
 			item.DisplayName = title;
 			if ( WeaponIcons.ResourceOf( Host, recipe.Icon ) is { } icon ) go.AddComponent<MgsvWeaponIcon>().Path = icon;
+			MgsvEquipInfo.Give( go, EquipCategory.Support, recipe.Source, stats.Grade, title, stats.Damage, 0, recipe.NameId, recipe.DescriptionId );
 			item.Use = stats.Use;
 			item.Kind = stats.Kind;
 			item.Fuse = stats.Fuse;

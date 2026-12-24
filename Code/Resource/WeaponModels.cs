@@ -114,6 +114,8 @@ internal static class WeaponModels
 				// The names the game shows and the menu icons (Quiet's rifles are named among the items)
 				catalog.NameAndIcon( tables, id => names?.Get( id ) ?? items?.Get( id ), path => host.Files.TryGet( path, out _ ) || host.Packages.TryGet( path, out _ ) );
 				paints = WeaponCatalog.PaintChoices( tables, PaintCount, id => items?.Get( id ) );
+				// The item arm's items (the boxes, the NVG, the cigar ...), as items to carry
+				catalog.AddItems( tables, id => items?.Get( id ) ?? names?.Get( id ), path => host.Files.TryGet( path, out _ ) || host.Packages.TryGet( path, out _ ) );
 			}
 			else return 0;
 		}
@@ -127,7 +129,8 @@ internal static class WeaponModels
 		var equipped = new Dictionary<string, Equipped>( StringComparer.OrdinalIgnoreCase );
 		foreach ( var recipe in catalog.Recipes )
 		{
-			if ( !taken.Add( recipe.Id + ".vmdl" ) ) continue;
+			// (an item without a model, the stealth camo or a drug, has none to build)
+			if ( recipe.Parts.Count == 0 || !taken.Add( recipe.Id + ".vmdl" ) ) continue;
 			context.Add( ResourceType.Model, recipe.Id, new WeaponLoader( recipe, recipe.Customised ? paints : null, partsNames ) );
 			count++;
 			// The equip table's weapons and support weapons, by equip id, for the soldiers (guns, the hand grenade)
@@ -141,9 +144,10 @@ internal static class WeaponModels
 		// The support weapons (grenades, C-4, mines, decoys), usable too
 		int support = tables is null ? 0 : SupportPrefab.Register( host, context, taken, tables, catalog.Recipes );
 		int shields = ShieldPrefab.Register( host, context, taken, tables, catalog.Recipes );
+		int carried = ItemPrefab.Register( host, context, taken, catalog.Items );
 		// Ground Zeroes' guns, with the numbers of The Phantom Pain's of their family
 		if ( host.Game == FoxGame.Gz ) guns += GzGunPrefab.Register( host, context, taken, catalog.Recipes );
-		Log.Info( $"{host.LogName}: registered {count} weapons ({catalog.Recipes.Count( r => r.Customised )} built from parts, {guns} as player guns, {support} as support weapons, {shields} as shields) in {timer.ElapsedMilliseconds} ms" );
+		Log.Info( $"{host.LogName}: registered {count} weapons ({catalog.Recipes.Count( r => r.Customised )} built from parts, {guns} as player guns, {support} as support weapons, {shields} as shields, {carried} items) in {timer.ElapsedMilliseconds} ms" );
 		foreach ( var problem in catalog.Problems.Take( 5 ) ) Log.Info( $"{host.LogName}: weapons: {problem}" );
 		return count;
 	}

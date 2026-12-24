@@ -65,6 +65,22 @@ namespace FoxEngine.Formats
 		public override string ToString() => Parts;
 	}
 
+	/// <summary>One item of the R&amp;D menu's ITEM arm (EquipDevelopConstSetting.lua): one grade of it.</summary>
+	public sealed class ItemDevelopRow
+	{
+		/// <summary>Its place among the R&amp;D rows (0-based) and its development id (12020).</summary>
+		public int Index, DevelopId;
+
+		/// <summary>"EQP_IT_Nvg".</summary>
+		public string EquipId;
+
+		/// <summary>"name_it_12020", "info_it_12020", and the icon's path without extension.</summary>
+		public string NameId, InfoId, Icon;
+
+		/// <summary>Its grade (EquipDevelopFlowSetting), 0 when not given.</summary>
+		public int Grade;
+	}
+
 	/// <summary>One weapon of the R&amp;D menu (EquipDevelopConstSetting.lua): its equip id and the lang ids of its name and description.</summary>
 	public sealed class WeaponDevelopRow
 	{
@@ -107,6 +123,7 @@ namespace FoxEngine.Formats
 		public const string ChimeraPath = "/Tpp/Scripts/Equip/ChimeraPartsPackageTable.lua";
 		public const string DevelopPath = "/Assets/tpp/motherbase/script/EquipDevelopConstSetting.lua";
 		public const string DamagePath = "/Assets/tpp/level_asset/damage/ParameterTables/DamageParameterTables.lua";
+		public const string FlowPath = "/Assets/tpp/motherbase/script/EquipDevelopFlowSetting.lua";
 		public const string BlastPath = "/Assets/tpp/level_asset/weapon/ParameterTables/EquipParameterTables.lua";
 
 		public readonly List<EquipWeaponRow> Equips = new List<EquipWeaponRow>();
@@ -142,6 +159,18 @@ namespace FoxEngine.Formats
 
 		public readonly List<WeaponDevelopRow> DevelopOrder = new List<WeaponDevelopRow>();
 
+		/// <summary>The equip table's items (EQP_IT_*: the boxes, NVG, the cigar ...), each with its model (.parts, .fmdl, or none).</summary>
+		public readonly List<EquipWeaponRow> ItemEquips = new List<EquipWeaponRow>();
+
+		/// <summary>
+		/// The R&amp;D menu's ITEM rows (EquipDevelopConstSetting, development type Equip), every grade of each: several
+		/// grades share an equip id (the NVG's five), each with its grade (EquipDevelopFlowSetting).
+		/// </summary>
+		public readonly List<ItemDevelopRow> ItemDevelop = new List<ItemDevelopRow>();
+
+		/// <summary>Each R&amp;D row's place among them all (0-based), as the flow table counts them.</summary>
+		int developIndex;
+
 		/// <summary>What couldn't be read, for the log.</summary>
 		public readonly List<string> Problems = new List<string>();
 
@@ -170,6 +199,7 @@ namespace FoxEngine.Formats
 			tables.Run( read, DevelopPath, "TppMotherBaseManagement.RegCstDev", null, tables.ReadDevelop );
 			tables.Run( read, DamagePath, "TppDamage.ReloadDamageParameter", tables.ReadDamage );
 			tables.Run( read, BlastPath, "TppEquip.ReloadEquipParameterTables", tables.ReadBlasts );
+			tables.Run( read, FlowPath, "TppMotherBaseManagement.RegFlwDev", null, tables.ReadFlow );
 			return tables;
 		}
 
@@ -232,6 +262,7 @@ namespace FoxEngine.Formats
 				};
 				// Weapons and support weapons (grenades, mines, the decoy...): the ones with a model
 				if ( equip.EquipId != null && ( equip.EquipId.StartsWith( "EQP_WP_", StringComparison.Ordinal ) || equip.EquipId.StartsWith( "EQP_SWP_", StringComparison.Ordinal ) ) ) Equips.Add( equip );
+				else if ( equip.EquipId != null && equip.EquipId.StartsWith( "EQP_IT_", StringComparison.Ordinal ) ) ItemEquips.Add( equip );
 			}
 		}
 
@@ -333,7 +364,14 @@ namespace FoxEngine.Formats
 
 		void ReadDevelop( LuaTable row )
 		{
+			int index = developIndex++;
 			string equip = Id( row.Get( "p01" ) );
+			if ( equip != null && equip.StartsWith( "EQP_IT_", StringComparison.Ordinal ) && Id( row.Get( "p02" ) ) == "EQP_DEV_TYPE_Equip" )
+				ItemDevelop.Add( new ItemDevelopRow
+				{
+					Index = index, DevelopId = LuaData.Int( row.Get( "p00" ) ) ?? 0, EquipId = equip, NameId = Text( row.Get( "p06" ) ),
+					InfoId = Text( row.Get( "p07" ) ), Icon = Text( row.Get( "p08" ) ),
+				} );
 			// A suit: its icon names the camo code its pattern is (ui_st_sna0_c10: WOODLAND), the codes weapon paints share
 			if ( equip == "EQP_SUIT" && Text( row.Get( "p08" ) ) is { } icon && Text( row.Get( "p06" ) ) is { } suitName )
 			{
@@ -353,6 +391,14 @@ namespace FoxEngine.Formats
 			DevelopOrder.Add( develop );
 		}
 
+		/// <summary>An R&amp;D flow row: the grade (p52) of the R&amp;D row at its place (p50); kept for the items.</summary>
+		void ReadFlow( LuaTable row )
+		{
+			if ( !( LuaData.Int( row.Get( "p50" ) ) is int index ) || !( LuaData.Int( row.Get( "p52" ) ) is int grade ) ) return;
+			foreach ( var item in ItemDevelop )
+				if ( item.Index == index ) item.Grade = grade;
+		}
+
 		/// <summary>
 		/// The root of a weapon's fire sounds ("ar01", "hg00"): its receiver row's sound index (0-based) into
 		/// receiverParamSetsSound. Null when the weapon has no gunBasic row or the index is out of range.
@@ -367,6 +413,14 @@ namespace FoxEngine.Formats
 
 		/// <summary>What the game adds to a sound root for a suppressed gun's shots ("sfx_w_p_ar01_sup_active").</summary>
 		public const string SuppressedSound = "_sup";
+
+		/// <summary>
+		/// How many shots the gun's suppressor lasts (muzzleOption: {id, factor, durability, is a suppressor}): -1 when it
+		/// never wears out (built in), 0 when the gun has none.
+		/// </summary>
+		public int SuppressorShots( string weaponId ) =>
+			Row( "muzzleOption", Gun( weaponId )?.MuzzleOption ) is { Length: > 3 } option && LuaData.Int( option[3] ) == 1
+				? LuaData.Int( option[2] ) is int shots && shots > 0 ? shots : -1 : 0;
 
 		/// <summary>
 		/// Whether a weapon has a suppressor: its muzzle option's row says so (its fourth column; muzzle brakes have 0), a

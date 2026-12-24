@@ -42,7 +42,7 @@ internal sealed class GzGunPrefab( WeaponRecipe recipe, string modelPath ) : Res
 		if ( standIn is not null ) return standIn.Build( Path, title, recipe.Group, modelPath, WeaponIcons.ResourceOf( Host, recipe.Icon ) ?? standIn.IconPath,
 			// No table says which have a suppressor: those with a second muzzle past the first, at the end of it, and the WU
 			// Silent Pistol (hg01), which has it built in
-			info => family == "hg01" || info?.Points.ContainsKey( "muzzle_flash_2nd" ) == true );
+			info => family == "hg01" || info?.Points.ContainsKey( "muzzle_flash_2nd" ) == true, recipe );
 
 		Log.Info( $"{Host.LogName}: {recipe.Id}: no Phantom Pain {family} gun to borrow numbers from (is The Phantom Pain mounted?); it's a prop" );
 		var builder = new PrefabBuilder().WithName( Path ).WithMetadata( "Title", title )
