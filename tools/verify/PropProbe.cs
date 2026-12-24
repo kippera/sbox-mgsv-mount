@@ -372,7 +372,7 @@ public static class PropProbe
 	}
 
 	/// <summary>An 8-bit RGBA image: the top level of a DDS the ftex converter writes, decoded; written out as PNG.</summary>
-	sealed class Rgba
+	internal sealed class Rgba
 	{
 		public readonly int Width, Height;
 		public readonly byte[] Pixels;

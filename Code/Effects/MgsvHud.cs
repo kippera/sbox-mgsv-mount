@@ -48,7 +48,7 @@ public static class MgsvHud
 
 	static readonly Dictionary<string, Layout> layouts = new( StringComparer.OrdinalIgnoreCase );
 	static UifTextures textures;
-	static FoxMount texturesOf;
+	static TextureLibrary texturesOf;
 
 	/// <summary>The crosshair layout for a receiver's reticle type (RETICLE_UI_ASSAULT ...), or null for none.</summary>
 	public static string CrosshairFor( string reticle ) => reticle switch
@@ -147,7 +147,7 @@ public static class MgsvHud
 				layouts[key] = null;
 				return null;
 			}
-			if ( texturesOf != mount ) { textures = new UifTextures( mount.Textures ); texturesOf = mount; }
+			if ( texturesOf != mount.Textures ) { textures = new UifTextures( mount.Textures ); texturesOf = mount.Textures; }
 			var layout = new Layout();
 			layouts[key] = layout;
 			var reader = textures;

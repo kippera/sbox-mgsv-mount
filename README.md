@@ -142,6 +142,21 @@ Props page, or pick it on the menu's maps page. The log (`logs/sbox.log`) then s
   (broken pieces, glows, alternative parts) are left out. Converted from Fox Engine (Y up, metres, clockwise) to s&box
   (Z up, inches, counter-clockwise); front views of the poster, crates, drums, container and outhouse were checked in
   offline renders.
+- **UI textures** (`UifTextureLoader`, `UifPieces`, since 2026-12-24, The Phantom Pain only, checked offline only, not
+  yet seen in s&box): every named UI layout under `/Assets/tpp/ui/ModelAsset/` (the HUD, menus, iDroid) is a texture
+  at `ui/<folder>/<layout>.vtex`, drawn the first time it's loaded (`UifRaster`, as the crosshairs and scopes are), for
+  player addons to build the game's HUD from: e.g. `mount://mgsvtpp/ui/hud_damage/UI_hud_damage_angl.vtex` (the red
+  arc a hit from that side shows), `ui/hud_lmenu/UI_hud_eqp_gage_base.vtex` and `UI_hud_eqp_gage_body.vtex` (the life
+  gauge's frame and bar), `ui/hud_lmenu/UI_hud_eqp_body.vtex` (the weapon box), `ui/hud_headmark/UI_hud_headmark.vtex`.
+  Below each, `all.vtex` draws everything in it, hidden parts too, and `<8 hex digits>.vtex` one node and what hangs
+  from it, by its name's hash (the names themselves aren't known; `UI_TEX=<path text>` in `tools/verify.sh` lists each
+  layout's nodes, what they draw and how far they reach). Every picture is centred on the layout's origin at 15 px a
+  layout unit (a 1080-line screen's: 72 units high), so the pictures of one layout (at rest, `all`, its nodes) drawn
+  centred at the same point and scale line up as the game lays them out, and an arc turned about its picture's centre
+  turns about the layout's origin. Not read: where the game puts each layout on screen (so where separate layouts, such
+  as the gauge's frame and bar, sit relative to each other is the addon's to choose), its animations and text (a layout that draws only text is an empty 1 px
+  texture), and the shift and repeat a material gives each texture slot (some icon sprites that pick one icon from a
+  sheet show the whole sheet or a flat block).
 - **Materials:** the mount's own shader (`Assets/shaders/fox.shader`) reads the game's colour (`_bsm`), normal
   (`_nrm`, x in alpha, y in green) and specular (`_srm`: red specular, green roughness, blue metalness) textures as
   stored. Cut-out, alpha-blended, additive, two-sided and unlit surfaces follow the mesh's render flags.

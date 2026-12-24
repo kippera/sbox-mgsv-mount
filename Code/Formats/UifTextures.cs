@@ -14,6 +14,9 @@ namespace FoxEngine.Formats
 		readonly TextureLibrary library;
 		readonly Dictionary<ulong, RasterTexture> decoded = new Dictionary<ulong, RasterTexture>();
 
+		// Misses by texture and package: a texture only in one package's .pftxs bundle is found for that package's layouts
+		readonly HashSet<(ulong, PackageInfo)> missing = new HashSet<(ulong, PackageInfo)>();
+
 		/// <summary>Textures that couldn't be found or read, for the log.</summary>
 		public readonly List<string> Problems = new List<string>();
 
@@ -25,6 +28,7 @@ namespace FoxEngine.Formats
 			lock ( decoded )
 			{
 				if ( decoded.TryGetValue( hash, out var known ) ) return known;
+				if ( missing.Contains( (hash, package) ) ) return null;
 				RasterTexture texture = null;
 				try
 				{
@@ -38,8 +42,12 @@ namespace FoxEngine.Formats
 						else texture = new RasterTexture { Width = width, Height = height, Rgba = rgba };
 					}
 				}
-				catch ( InvalidDataException e ) { Problems.Add( $"texture {hash:x16}: {e.Message}" ); }
-				decoded[hash] = texture;
+				catch ( Exception e ) when ( e is InvalidDataException or IndexOutOfRangeException or ArgumentException or IOException or NotSupportedException )
+				{
+					Problems.Add( $"texture {hash:x16}: {e.Message}" );
+				}
+				if ( texture == null ) missing.Add( (hash, package) );
+				else decoded[hash] = texture;
 				return texture;
 			}
 		}

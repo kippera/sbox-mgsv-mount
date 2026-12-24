@@ -139,6 +139,9 @@ public abstract class FoxMount : BaseGameMount
 		}
 		foreach ( var file in Packages.WithExtension( "ftex" ) )
 			if ( file.Named && AddTexture( context, TextureLibrary.FromPackage( file ), file.Path, taken ) ) textures++;
+		// The UI layouts drawn as textures, for player addons' HUDs (ui/<folder>/<layout>.vtex, UifTextureLoader)
+		int layouts = Resource.UifTextureLoader.Register( this, context, taken );
+		if ( layouts > 0 ) Log.Info( $"{LogName}: registered {layouts} UI layouts as textures" );
 
 		// Models: the package index already keeps only the first copy of each path (copies of a model never differ)
 		int models = 0, hidden = 0, elsewhere = 0;

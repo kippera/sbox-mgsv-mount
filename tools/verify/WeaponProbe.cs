@@ -542,7 +542,7 @@ public static class WeaponProbe
 	public static int Run( string game, FileIndex index, NameDictionary names )
 	{
 		if ( Env( "WEAPONS" ) != "1" && Env( "WEAPONS_FIND" ) == null && Env( "WEAPONS_LIST" ) == null && Env( "WEAPONS_SHOW" ) == null
-			&& Env( "WEAPONS_RENDER" ) == null && Env( "WEAPONS_GUNS" ) == null && Env( "WEAPONS_STATS" ) == null && Env( "WEAPONS_ARMS" ) == null && Env( "WEAPONS_GUNBONES" ) == null && Env( "WEAPONS_GUNMOTION" ) == null && Env( "WEAPONS_ARMSEVENTS" ) == null && Env( "WEAPONS_BELT" ) == null && Env( "WEAPONS_ARMSCLIPS" ) == null && Env( "WEAPONS_UIF" ) == null && Env( "WEAPONS_LANG" ) == null && Env( "WEAPONS_ICONS" ) == null ) return 0;
+			&& Env( "WEAPONS_RENDER" ) == null && Env( "WEAPONS_GUNS" ) == null && Env( "WEAPONS_STATS" ) == null && Env( "WEAPONS_ARMS" ) == null && Env( "WEAPONS_GUNBONES" ) == null && Env( "WEAPONS_GUNMOTION" ) == null && Env( "WEAPONS_ARMSEVENTS" ) == null && Env( "WEAPONS_BELT" ) == null && Env( "WEAPONS_ARMSCLIPS" ) == null && Env( "WEAPONS_UIF" ) == null && Env( "UI_TEX" ) == null && Env( "WEAPONS_LANG" ) == null && Env( "WEAPONS_ICONS" ) == null ) return 0;
 		paints = null;
 		var watch = Stopwatch.StartNew();
 		var packages = PackageScanner.Build( index, game == "gz" ? names : null, out _, ( n, body ) => Parallel.For( 0, n, body ) );
@@ -578,6 +578,58 @@ public static class WeaponProbe
 			}
 			foreach ( var problem in textures.Problems.Distinct().Take( 20 ) ) Console.WriteLine( $"{game}: weapons: uif {problem}" );
 			return 0;
+		}
+
+		// UI_TEX=text: the UI layouts under /Assets/tpp/ui/ModelAsset/ whose path contains text, as the mount's UI textures
+		// draw them (UifTextureLoader, ui/<folder>/<layout>.vtex): the picture at rest and with everything, then each
+		// named node that draws (its name hash, the child path, its sprites, how far it reaches); UI_TEX_OUT=dir writes
+		// each picture there as a PNG (<layout>.png, <layout>.all.png, <layout>.<hash>.png)
+		if ( Env( "UI_TEX" ) is { } texOf )
+		{
+			var textures = new UifTextures( new TextureLibrary( index, packages ) );
+			var uiOut = Env( "UI_TEX_OUT" );
+			if ( uiOut != null ) Directory.CreateDirectory( uiOut );
+			int layouts = 0, unreadable = 0;
+			void Save( string name, byte[] rgba, int w, int h )
+			{
+				if ( uiOut == null || rgba == null ) return;
+				var image = new PropProbe.Rgba( w, h );
+				Buffer.BlockCopy( rgba, 0, image.Pixels, 0, rgba.Length );
+				image.WritePng( Path.Combine( uiOut, name + ".png" ) );
+			}
+			static int Covered( byte[] rgba ) { int n = 0; if ( rgba != null ) for ( int i = 3; i < rgba.Length; i += 4 ) if ( rgba[i] > 8 ) n++; return n; }
+			foreach ( var file in packages.Files.Where( f => f.Named && f.Path.EndsWith( ".uif", StringComparison.OrdinalIgnoreCase ) && f.Path.StartsWith( "/Assets/tpp/ui/ModelAsset/", StringComparison.OrdinalIgnoreCase ) && f.Path.Contains( texOf, StringComparison.OrdinalIgnoreCase ) ).GroupBy( f => f.Path ).Select( g => g.First() ).Take( uiOut != null ? 60 : int.MaxValue ) )
+			{
+				layouts++;
+				string stem = Path.GetFileNameWithoutExtension( file.Path );
+				UifFile uif;
+				try { uif = UifFile.Read( packages.Read( file ) ); }
+				catch ( Exception e ) when ( e is InvalidDataException or IndexOutOfRangeException or ArgumentException ) { Console.WriteLine( $"{game}: ui: {file.Path}: ! unreadable: {e.Message}" ); unreadable++; continue; }
+				RasterTexture Tex( ulong h ) => textures.Get( h, file.Package );
+				var rest = UifPieces.Pick( uif, null, false, out var restProblem );
+				var restPicture = UifPieces.Draw( rest, Tex, out int rw, out int rh );
+				var all = UifPieces.Pick( uif, null, true, out _ );
+				var allPicture = UifPieces.Draw( all, Tex, out int aw, out int ah );
+				Console.WriteLine( $"{game}: ui: {file.Path}: {uif.Nodes.Count} nodes; at rest {rest.Count} sprites {rw}x{rh} px ({Covered( restPicture )} covered){( restProblem != null ? " - " + restProblem : "" )}; all {all.Count} sprites {aw}x{ah} px" );
+				Save( stem, restPicture, rw, rh );
+				Save( stem + ".all", allPicture, aw, ah );
+				var seen = new HashSet<uint>();
+				foreach ( var node in uif.Nodes )
+				{
+					if ( node.Type == 0 || node.Id >= uif.Names.Length || !seen.Add( uif.Names[node.Id] ) ) continue;
+					uint hash = uif.Names[node.Id];
+					var picked = UifPieces.Pick( uif, hash, false, out _ );
+					if ( picked.Count == 0 ) continue;
+					var picture = UifPieces.Draw( picked, Tex, out int w, out int h );
+					var b = UifRaster.Bounds( picked );
+					string reach = b is { } r ? $"x {r.L:0.#}..{r.R:0.#}, y {r.B:0.#}..{r.T:0.#}" : "-";
+					Console.WriteLine( $"{game}: ui:   {stem}.vtex/{hash:x8}.vtex: {( node.Type == 1 ? "group" : "sprite" )}, {picked.Count} sprites, {w}x{h} px, {Covered( picture )} covered, reaches {reach}{( picked.All( d => d.Hidden ) ? ", hidden at rest" : "" )}" );
+					Save( $"{stem}.{hash:x8}", picture, w, h );
+				}
+			}
+			foreach ( var problem in textures.Problems.Distinct().Take( 20 ) ) Console.WriteLine( $"{game}: ui: {problem}" );
+			Console.WriteLine( $"{game}: ui: {layouts} layouts{( unreadable > 0 ? $", {unreadable} unreadable" : "" )}" );
+			return unreadable;
 		}
 
 		// WEAPONS_LANG=text: the English lang entries (every *.eng.lng2) whose text contains text, with their id hashes;
