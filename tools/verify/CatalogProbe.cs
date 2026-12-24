@@ -13,6 +13,8 @@ using FoxEngine.Formats;
 ///                         it: unique ids, every model, variation and rig found, a body first, no two recipes alike; print
 ///                         counts per group and source, the problems, and a save/load round trip of the cached text
 ///   CATALOG_LIST=text     print every recipe whose id, title, group or source contains text ("all" for every one)
+///   CATALOG_OUTFITS=1     (TPP) the player outfits' titles in the game's own words (OutfitNames, the R&amp;D suit rows'
+///                         names from tpp_item); fails if one other than the hospital gown (sna1) and avatar (avm0) has none
 ///   CATALOG_BUILD=n|text  also build recipes into merged models and ragdolls (CharacterBuilder, CharacterRagdoll): the
 ///                         first n, "all", or those whose id or title contains text; exceptions, empty models and skeletons
 ///                         over 256 bones fail. TPP builds as the mount does: with the table dressing and connection-point
@@ -103,6 +105,26 @@ public static class CatalogProbe
 				if ( recipe.Choices.Count > 0 ) Console.WriteLine( $"{game}: catalog:     choices {string.Join( " ", recipe.Choices.Select( c => $"{c.Key}:{c.Value}" ) )}" );
 				Console.WriteLine( $"{game}: catalog:     from {recipe.Source}" );
 			}
+
+		if ( Env( "CATALOG_OUTFITS" ) != null && game == "tpp" )
+		{
+			byte[] Read( string path ) => packages.TryGet( path, out var packaged ) ? packages.Read( packaged ) : index.TryGet( path, out var location ) ? location.Read() : null;
+			var tables = WeaponTables.Read( Read );
+			var items = Read( WeaponCatalog.ItemNamesPath ) is { } lang ? LangFile.Read( lang ) : null;
+			Console.WriteLine( $"{game}: catalog: outfits: {tables.SuitNames.Count} suit icon keys, {( items == null ? "no tpp_item" : items.Count + " item names" )}" );
+			int named = 0, unnamed = 0;
+			foreach ( var recipe in catalog.Recipes.Where( r => r.Group == "Player outfits" ) )
+			{
+				string body = Path.GetFileNameWithoutExtension( recipe.Models[0] );
+				string name = items == null ? null : OutfitNames.For( body, tables.SuitNames, items.Get, items.Get );
+				string stem = Path.GetFileName( recipe.Id );
+				bool excused = body.StartsWith( "sna1", StringComparison.OrdinalIgnoreCase ) || body.StartsWith( "avm0", StringComparison.OrdinalIgnoreCase );
+				if ( name != null ) named++;
+				else if ( !excused ) { unnamed++; failures++; }
+				Console.WriteLine( $"{game}: catalog: outfits: {stem} ({body}): {( name != null ? "\"" + OutfitNames.Title( OutfitNames.Labelled( name, stem ), stem ) + "\"" : excused ? "keeps \"" + recipe.Title + "\" (the game names it nowhere)" : "! no name; keeps \"" + recipe.Title + "\"" )}" );
+			}
+			Console.WriteLine( $"{game}: catalog: outfits: {named} named, {unnamed} not" );
+		}
 
 		var build = Env( "CATALOG_BUILD" );
 		var render = Env( "CATALOG_RENDER" );

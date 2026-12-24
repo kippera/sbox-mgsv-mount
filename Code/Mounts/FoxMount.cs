@@ -379,6 +379,7 @@ public abstract class FoxMount : BaseGameMount
 	protected void ClearResources()
 	{
 		lock ( textureLoaders ) textureLoaders.Clear();
+		Resource.WeaponModels.Forget( Ident );
 		materials.Clear();
 		lock ( readAhead ) readAhead.Clear();
 		Characters = null;

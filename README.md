@@ -191,6 +191,16 @@ Props page, or pick it on the menu's maps page. The log (`logs/sbox.log`) then s
   with no head of its own gets one: the avatar the avatar editor's first skin, face and hair, the other player bodies
   Snake's face and arm (women: a female table face), anyone else a table face of their sex. It is built when the index
   is (about 2 s for TPP) and kept with it in s&box's cache.
+- **Player outfits' names** (`OutfitNames`, `MgsvOutfitNames`, since 2026-12-24, TPP, checked offline only): the 27
+  player outfits' NPCs are titled in the game's own words, the R&D menu's suit names: each suit row's icon
+  (`ui_st_<key>_alp`) is keyed by the body's model code, and its name is read from `tpp_item` ("Sneaking Suit
+  (sna4_main0_def_v00)", "SV-Sneaking Suit", "Battle Dress, female" for a staff member's copy, "Naked (Gold)"). The
+  fatigues (sna0) are named by the camo their body's texture is: Olive Drab, and Tiger Stripe for the one with the
+  scarf. 25 are named (the two DLC fatigues, dla0 and dla1, share the one name the game has for them); the hospital gown (sna1) and the avatar
+  keep the mount's titles. Their prefab paths are unchanged (still from the mount's titles), so saved scenes keep
+  working; the new title is in the prefab's "Title" metadata and the NPC's name. Player addons can read a name without
+  loading the prefab: `MgsvOutfitNames.NameOf( "sna2_main0_def_v00" )` ("SV-Sneaking Suit") or `TitleOf` (with the
+  stem). `CATALOG=1 CATALOG_OUTFITS=1` lists them.
 - **One model per character** (`CharacterBuilder`): the body's skeleton plus any bones the other pieces add, matched by
   their hashed names; each piece's vertices moved onto the body's bones as the game binds them; meshes the game draws by
   default after the variations, at the highest detail. Then the colours the game fills in from outside a model

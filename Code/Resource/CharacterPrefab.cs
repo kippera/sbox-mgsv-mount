@@ -48,7 +48,8 @@ internal sealed class CharacterPrefab( CharacterRecipe recipe, string modelPath 
 
 	protected override object Load()
 	{
-		var title = recipe.Title ?? System.IO.Path.GetFileName( recipe.Id );
+		// A player outfit is titled in the game's own words (the R&D menu's suit name), its path kept from the mount's title
+		var title = WeaponModels.OutfitTitle( Host, recipe ) ?? recipe.Title ?? System.IO.Path.GetFileName( recipe.Id );
 		var builder = new PrefabBuilder().WithName( Path ).WithMetadata( "Title", title )
 			.WithMetadata( "Group", recipe.Group ?? Host.Title ).WithMetadata( "PreviewModel", modelPath );
 

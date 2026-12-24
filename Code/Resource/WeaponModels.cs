@@ -30,6 +30,37 @@ internal static class WeaponModels
 	/// <summary>The Phantom Pain's weapon tables as the last registration read them (the vehicles' guns take their rows), by mount.</summary>
 	internal static readonly Dictionary<string, WeaponTables> TablesByMount = new( StringComparer.Ordinal );
 
+	/// <summary>The Phantom Pain's item names (tpp_item) as the last registration read them, by mount: the outfits' names.</summary>
+	static readonly Dictionary<string, LangFile> itemNamesByMount = new( StringComparer.Ordinal );
+
+	/// <summary>Drops what the last registration read for this mount (its tables and item names), when it's unmounted or read again.</summary>
+	internal static void Forget( string ident )
+	{
+		if ( ident is null ) return;
+		lock ( TablesByMount ) TablesByMount.Remove( ident );
+		lock ( itemNamesByMount ) itemNamesByMount.Remove( ident );
+	}
+
+	/// <summary>
+	/// The menu title of a player outfit in the game's own words ("Sneaking Suit (sna2_main0_def_v00)", <see cref="OutfitNames"/>),
+	/// or null (not a player outfit, not The Phantom Pain, or a body the game doesn't name).
+	/// </summary>
+	internal static string OutfitTitle( FoxMount host, CharacterRecipe recipe ) =>
+		OutfitName( host, recipe ) is { } name ? OutfitNames.Title( name, System.IO.Path.GetFileName( recipe.Id ) ) : null;
+
+	/// <summary>A player outfit's name in the game's own words, as <see cref="OutfitTitle"/> without its stem ("Sneaking Suit", "Battle Dress, female").</summary>
+	internal static string OutfitName( FoxMount host, CharacterRecipe recipe )
+	{
+		if ( host?.Game != FoxGame.Tpp || recipe?.Group != "Player outfits" || recipe.Models.Count == 0 ) return null;
+		WeaponTables tables;
+		LangFile items;
+		lock ( TablesByMount ) TablesByMount.TryGetValue( host.Ident, out tables );
+		lock ( itemNamesByMount ) itemNamesByMount.TryGetValue( host.Ident, out items );
+		if ( tables is null || items is null ) return null;
+		string name = OutfitNames.For( System.IO.Path.GetFileNameWithoutExtension( recipe.Models[0] ), tables.SuitNames, items.Get, items.Get );
+		return name is null ? null : OutfitNames.Labelled( name, System.IO.Path.GetFileName( recipe.Id ) );
+	}
+
 	/// <summary>Registers every weapon; returns how many.</summary>
 	internal static int Register( FoxMount host, MountContext context, HashSet<string> taken )
 	{
@@ -68,13 +99,18 @@ internal static class WeaponModels
 			}
 			else if ( host.Game == FoxGame.Tpp )
 			{
+				Forget( host.Ident );
+				// The item names first and on their own: the outfits' names need them even if the weapons fail below
+				LangFile items = null;
+				try { items = Read( host, WeaponCatalog.ItemNamesPath ) is { } itemLang ? LangFile.Read( itemLang ) : null; }
+				catch ( Exception e ) when ( e is InvalidDataException or ArgumentException or IndexOutOfRangeException ) { Log.Warning( $"{host.LogName}: couldn't read the item names: {e.Message}" ); }
+				if ( items is not null ) lock ( itemNamesByMount ) itemNamesByMount[host.Ident] = items;
 				tables = WeaponTables.Read( path => Read( host, path ) );
 				lock ( TablesByMount ) TablesByMount[host.Ident] = tables;
 				foreach ( var problem in tables.Problems ) Log.Info( $"{host.LogName}: weapon tables: {problem}" );
 				LangFile names = null;
 				if ( Read( host, WeaponCatalog.NamesPath ) is { } lang ) names = LangFile.Read( lang );
 				catalog = WeaponCatalog.ForPhantomPain( tables, id => names?.Get( id ), path => host.Packages.TryGet( path, out _ ) );
-				var items = Read( host, WeaponCatalog.ItemNamesPath ) is { } itemLang ? LangFile.Read( itemLang ) : null;
 				// The names the game shows and the menu icons (Quiet's rifles are named among the items)
 				catalog.NameAndIcon( tables, id => names?.Get( id ) ?? items?.Get( id ), path => host.Files.TryGet( path, out _ ) || host.Packages.TryGet( path, out _ ) );
 				paints = WeaponCatalog.PaintChoices( tables, PaintCount, id => items?.Get( id ) );

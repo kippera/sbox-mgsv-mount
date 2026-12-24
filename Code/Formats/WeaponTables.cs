@@ -134,6 +134,12 @@ namespace FoxEngine.Formats
 		/// <summary>The lang id of each camo code's name ("c10": name_st_19021, WOODLAND), from the suits of the R&amp;D menu.</summary>
 		public readonly Dictionary<string, string> CamoNames = new Dictionary<string, string>( StringComparer.Ordinal );
 
+		/// <summary>
+		/// The lang id of each suit's name by the key its R&amp;D icon is named with (ui_st_&lt;key&gt;_alp: "sna2", "nin0",
+		/// "dla", "sna0_c00", "sna0_gld"), the first row of each; the key starts with the body's model code (<see cref="OutfitNames"/>).
+		/// </summary>
+		public readonly Dictionary<string, string> SuitNames = new Dictionary<string, string>( StringComparer.OrdinalIgnoreCase );
+
 		public readonly List<WeaponDevelopRow> DevelopOrder = new List<WeaponDevelopRow>();
 
 		/// <summary>What couldn't be read, for the log.</summary>
@@ -333,6 +339,9 @@ namespace FoxEngine.Formats
 			{
 				int at = icon.IndexOf( "_sna0_c", StringComparison.Ordinal );
 				if ( at >= 0 && icon.Length >= at + 9 ) CamoNames.TryAdd( icon.Substring( at + 6, 3 ), suitName );
+				string file = System.IO.Path.GetFileNameWithoutExtension( icon );
+				if ( file.StartsWith( "ui_st_", StringComparison.OrdinalIgnoreCase ) && file.EndsWith( "_alp", StringComparison.OrdinalIgnoreCase ) && file.Length > 10 )
+					SuitNames.TryAdd( file.Substring( 6, file.Length - 10 ), suitName );
 			}
 			if ( equip == null || !( equip.StartsWith( "EQP_WP_", StringComparison.Ordinal ) || equip.StartsWith( "EQP_SWP_", StringComparison.Ordinal ) ) || Develop.ContainsKey( equip ) ) return;
 			var develop = new WeaponDevelopRow
