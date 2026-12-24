@@ -401,6 +401,73 @@ namespace FoxEngine.Formats
 	}
 
 	/// <summary>
+	/// The player's moveset (the "tpp_player" and "gz_player" sets: Snake's own snap* clips), for the player graph
+	/// ("player.ag", Resource.PlayerGraphLoader) that player addons drive; never baked into a model, never picked for an
+	/// NPC by <see cref="MotionCatalog.SetFor(CharacterRecipe, FoxGame)"/>. Stances stand, crouch and prone, each still or
+	/// moving, unarmed or with a weapon ready (then in eight directions facing forward), the game's own moves between the
+	/// stances, the dash, the dive, the prone roll, jumps and the fall, and the rifle's aim sheet standing and crouched.
+	/// </summary>
+	public static class PlayerRoles
+	{
+		public const string Idle = MotionRoles.Idle, Walk = MotionRoles.Walk, Run = MotionRoles.Run, Dash = "dash", DashStop = "dash_stop",
+			CrouchIdle = MotionRoles.CrouchIdle, CrouchWalk = MotionRoles.CrouchWalk, CrouchRun = "crouch_run",
+			ProneIdle = "prone_idle", Crawl = "crawl",
+			StandToCrouch = "stand_to_crouch", CrouchToStand = "crouch_to_stand", CrouchToProne = "crouch_to_prone", ProneToCrouch = "prone_to_crouch",
+			StandToProne = "stand_to_prone", ProneToStand = "prone_to_stand",
+			Dive = "dive", DiveFall = "dive_fall", RollLeft = "roll_l", RollRight = "roll_r",
+			Jump = "jump", JumpAir = "jump_air", Fall = "fall", Land = "land", LandRun = "land_run",
+			ReadyIdle = "ready_idle", CrouchReadyIdle = "crouch_ready_idle", ProneReadyIdle = "prone_ready_idle",
+			AimStand = "aim_sheet_stand", AimCrouch = "aim_sheet_crouch";
+
+		/// <summary>
+		/// The aim sheets (snapasr_s/q_fre_pose_25, the assault rifle's): a 5 by 5 grid of held frames, frame = row * 5 +
+		/// column (the last, far down and right, missing). Measured on Snake (POSE_PLAYER) by the line from his right hand to
+		/// his left (the rifle's grip to its fore-grip), from the centre frame: the columns turn 90, 45, 0, -45 and -90
+		/// degrees (left positive) to the degree along the middle rows; the rows hold one pitch each across their columns,
+		/// about 63, 35, 0, -35 and -67 degrees up (steep up or down that line's turn drifts, so the turn is the column's).
+		/// The prone sheets (c_fre_pose_35, GZ's _27) make no such grid and aren't used: prone, he aims with his ready idle
+		/// and crawl.
+		/// </summary>
+		public const int SheetColumns = 5, SheetRows = 5;
+
+		/// <summary>The turn a sheet frame's column gives it, degrees, left positive.</summary>
+		public static float SheetYaw( int frame ) => ( SheetColumns / 2 - frame % SheetColumns ) * 45f;
+
+		/// <summary>The grid's centre frame (straight ahead, level).</summary>
+		public static int SheetCentre => SheetRows / 2 * SheetColumns + SheetColumns / 2;
+
+		/// <summary>The directions the ready walks, runs and crawls go, degrees from ahead (the game's own numbers; which side is left is measured).</summary>
+		public static readonly int[] Directions = { 0, 45, 90, 135, 180, -45, -90, -135 };
+
+		/// <summary>The ready move families: standing walk and run, crouched walk and run, the prone crawl.</summary>
+		public const string ReadyWalk = "ready_walk", ReadyRun = "ready_run", CrouchReadyWalk = "crouch_ready_walk", CrouchReadyRun = "crouch_ready_run",
+			ProneReadyCrawl = "prone_ready_crawl";
+
+		/// <summary>A ready move's role in one direction: "ready_walk_45", "ready_walk_m45" (-45).</summary>
+		public static string Directed( string family, int degrees ) => $"{family}_{( degrees < 0 ? "m" + -degrees : degrees.ToString( System.Globalization.CultureInfo.InvariantCulture ) )}";
+
+		/// <summary>The ones played once; the rest loop (the aim sheets are pose sheets: neither).</summary>
+		public static readonly string[] Once =
+		{
+			DashStop, StandToCrouch, CrouchToStand, CrouchToProne, ProneToCrouch, StandToProne, ProneToStand, Dive, DiveFall, Jump, JumpAir, Land, LandRun,
+		};
+
+		/// <summary>The one-shots the graph plays when asked ("action"), over whatever the stance is doing.</summary>
+		public static readonly string[] Actions = { Dive, DiveFall, Jump, JumpAir, Fall, Land, LandRun, DashStop, RollLeft, RollRight };
+
+		/// <summary>Actions that loop for as long as they're asked for (falling, rolling over and over).</summary>
+		public static readonly string[] ActionLoops = { Fall, RollLeft, RollRight };
+
+		public static readonly string[] Sheets = { AimStand, AimCrouch };
+
+		public static bool IsOnce( string role ) => Array.IndexOf( Once, role ) >= 0;
+
+		public static bool IsSheet( string role ) => Array.IndexOf( Sheets, role ) >= 0;
+
+		public static bool IsPlayerSet( string set ) => set is "tpp_player" or "gz_player";
+	}
+
+	/// <summary>
 	/// The Phantom Pain's animals as NPCs (<see cref="AnimalProfiles"/>): besides the idle and gaits, their fidgets, grazing
 	/// (or sniffing the ground), on-the-spot turns, a start when spooked, the predators' threat and attacks, a flinch when
 	/// hurt, and the birds' flight. Each is the game's own clip, from the archive the game pairs with the animal.
@@ -772,6 +839,16 @@ namespace FoxEngine.Formats
 				( MotionRoles.Walk, "snap/snapnon/snapnon_s_wk_lp_vr1_l", null ),
 				( MotionRoles.Run, "snap/snapnon/snapnon_s_rn_lp_vr1_l", null ),
 				( MotionRoles.CrouchIdle, "snap/snapnon/snapnon_q_idl_l", null ) );
+
+			// The player's moveset (the player graph, player.ag): the same clip names in both games but for a few the other
+			// game lacks (Ground Zeroes' prone idle and its moves in and out are the right-foot ones, its ready crawl is
+			// snaprdy's, it has no dive from a fall); The Phantom Pain keeps its jumps in an archive of their own
+			Add( "tpp_player", false, HumanRig, null, "player2/player2_resident.mtar",
+				"TPP player moveset (snapnon, snaprdy, snapasr, snapdiv; jumps from player2_jump): the player graph",
+				PlayerClips( false ) );
+			Add( "gz_player", true, HumanRig, null, "player/TppGzPlayer_layers.mtar",
+				"GZ player moveset (snapnon, snaprdy, snapdiv): the player graph",
+				PlayerClips( true ) );
 
 			// Named people's own idle and walk, from the archives their .fox2 pairs them with; the rest from the unarmed set
 			Add( "tpp_ocelot", false, HumanRig, "tpp_unarmed", "ocelot2/Ocelot2_layers.mtar", "Ocelot's own idle and walk (TppHostage2Parameter)",
@@ -1318,6 +1395,9 @@ namespace FoxEngine.Formats
 		/// <summary>A set for people (on a human rig itself or through its base).</summary>
 		static bool IsHuman( MotionSet set ) => IsHumanRig( set.Rig ?? Find( set.Base )?.Rig );
 
+		/// <summary>True for a set people play (a human rig's), false for animals, machines and no set at all.</summary>
+		public static bool ForPeople( MotionSet set ) => set != null && IsHuman( set );
+
 		/// <summary>A set's clips plus its base set's for the roles it doesn't fill, idle first.</summary>
 		public static List<MotionClipRef> Resolve( MotionSet set )
 		{
@@ -1371,6 +1451,62 @@ namespace FoxEngine.Formats
 		/// </summary>
 		static string Under( string folder, string path ) => path.StartsWith( "/Assets/", StringComparison.Ordinal ) || MotionClipRef.IsHash( path ) ? path : folder + path;
 
+		/// <summary>
+		/// The player set's clips (<see cref="PlayerRoles"/>) for a game: every name checked against the game's archive
+		/// (MOTIONCAT=1 decodes them all; the names are mtar_dictionary.txt's).
+		/// </summary>
+		static (string Role, string Clip, string Mtar)[] PlayerClips( bool groundZeroes )
+		{
+			const string Non = "snap/snapnon/snapnon_", Rdy = "snap/snaprdy/snaprdy_", Asr = "snap/snapasr/snapasr_", Div = "snap/snapdiv/snapdiv_";
+			string jumps = groundZeroes ? null : "player2/player2_jump.mtar";
+			// Ground Zeroes has the prone idle and the moves in and out of it from standing on the right foot only
+			string foot = groundZeroes ? "r" : "l";
+			var clips = new List<(string, string, string)>
+			{
+				( PlayerRoles.Idle, Non + "s_idl_l", null ),
+				( PlayerRoles.Walk, Non + "s_wk_lp_vr1_l", null ),
+				( PlayerRoles.Run, Non + "s_rn_lp_vr1_l", null ),
+				( PlayerRoles.Dash, Non + "s_dh_lp", null ),
+				( PlayerRoles.DashStop, Non + "s_dh_ed_l", null ),
+				( PlayerRoles.CrouchIdle, Non + "q_idl_l", null ),
+				( PlayerRoles.CrouchWalk, Non + "q_wk_lp_l", null ),
+				( PlayerRoles.CrouchRun, Non + "q_rn_lp_l", null ),
+				( PlayerRoles.ProneIdle, Non + "c_idl_" + foot, null ),
+				( PlayerRoles.Crawl, Non + "c_fst_lp_r", null ),
+				( PlayerRoles.StandToCrouch, Non + "q_idl_s2q_l", null ),
+				( PlayerRoles.CrouchToStand, Non + "q_idl_q2s_l", null ),
+				( PlayerRoles.CrouchToProne, Non + "c_idl_q2c_l", null ),
+				( PlayerRoles.ProneToCrouch, Non + "c_idl_c2q_l", null ),
+				( PlayerRoles.StandToProne, Non + "c_idl_s2c_" + foot, null ),
+				( PlayerRoles.ProneToStand, Non + "c_idl_c2s_" + foot, null ),
+				( PlayerRoles.Dive, Div + "s_rn_f", null ),
+				( PlayerRoles.RollLeft, Rdy + "c_roll_l_lp", null ),
+				( PlayerRoles.RollRight, Rdy + "c_roll_r_lp", null ),
+				( PlayerRoles.Jump, Non + "s_rn_jmp_st_100_r", null ),
+				( PlayerRoles.JumpAir, Non + "s_rn_jmp_100_r", jumps ),
+				( PlayerRoles.Fall, Non + "s_fal_lp_l", null ),
+				( PlayerRoles.Land, Non + "s_rn_jmp_lnd_100_l", jumps ),
+				( PlayerRoles.LandRun, Non + "s_rn_jmp_rn_100_l", jumps ),
+				( PlayerRoles.ReadyIdle, Rdy + "s_fre0_idl_0", null ),
+				( PlayerRoles.CrouchReadyIdle, Rdy + "q_fre0_idl_0", null ),
+				( PlayerRoles.ProneReadyIdle, Rdy + "c_fre0_idl_0", null ),
+				( PlayerRoles.AimStand, Asr + "s_fre_pose_25", null ),
+				( PlayerRoles.AimCrouch, Asr + "q_fre_pose_25", null ),
+			};
+			if ( !groundZeroes ) clips.Add( ( PlayerRoles.DiveFall, Div + "s_f_fall", null ) );
+			string crawl = groundZeroes ? Rdy : Asr;
+			foreach ( int d in PlayerRoles.Directions )
+			{
+				string at = d.ToString( System.Globalization.CultureInfo.InvariantCulture );
+				clips.Add( ( PlayerRoles.Directed( PlayerRoles.ReadyWalk, d ), Rdy + "s_fre0_wk_lp_" + at, null ) );
+				clips.Add( ( PlayerRoles.Directed( PlayerRoles.ReadyRun, d ), Rdy + "s_fre0_rn_lp_" + at, null ) );
+				clips.Add( ( PlayerRoles.Directed( PlayerRoles.CrouchReadyWalk, d ), Rdy + "q_fre0_wk_lp_" + at, null ) );
+				clips.Add( ( PlayerRoles.Directed( PlayerRoles.CrouchReadyRun, d ), Rdy + "q_fre0_rn_lp_" + at, null ) );
+				clips.Add( ( PlayerRoles.Directed( PlayerRoles.ProneReadyCrawl, d ), crawl + "c_fre0_wk_lp_" + at, null ) );
+			}
+			return clips.ToArray();
+		}
+
 		static void Add( string name, FoxGame game, string rig, string baseSet, string mtar, string description,
 			params (string Role, string Clip, string Mtar)[] clips )
 		{
@@ -1379,6 +1515,7 @@ namespace FoxEngine.Formats
 			foreach ( var (role, clip, otherMtar) in clips )
 				set.Clips.Add( new MotionClipRef { Role = role, Mtar = Under( Mtar, otherMtar ?? mtar ), Clip = Under( Bodies, clip ),
 					Looping = !MotionRoles.IsOneShot( role ) && role != MotionRoles.AimSheet && !( name == "tpp_dhorse" && HorseRoles.IsOnce( role ) )
+						&& !( PlayerRoles.IsPlayerSet( name ) && ( PlayerRoles.IsOnce( role ) || PlayerRoles.IsSheet( role ) ) )
 						&& !( AnimalRoles.IsAnimalSet( name ) && AnimalRoles.IsOnce( role ) ),
 					AsAuthored = MotionRoles.IsUnderground( role ) || FlyerProfiles.Find( name ) != null, OwnSize = set.OwnSize } );
 			sets.Add( set );

@@ -85,7 +85,7 @@ namespace FoxEngine.Formats
 			{
 				try
 				{
-					var clip = Load( reference, rigPath, geometry, animal );
+					var clip = Load( reference, rigPath, geometry, animal, PlayerRoles.IsPlayerSet( set.Name ) );
 					if ( clip == null ) { problems?.Add( $"animation {reference.Role} ({reference.Source}) drives none of the character's bones" ); continue; }
 					result.Add( clip );
 				}
@@ -101,7 +101,7 @@ namespace FoxEngine.Formats
 		/// One clip decoded for a character, named by its role; null when it drives none of its bones. Throws when missing.
 		/// With no <paramref name="rigPath"/> the clip's archive has no rig (rats, birds): one is made from the clip (<see cref="SkeletonRig"/>).
 		/// </summary>
-		public AnimationClip Load( MotionClipRef reference, string rigPath, CharacterGeometry geometry, bool animal )
+		public AnimationClip Load( MotionClipRef reference, string rigPath, CharacterGeometry geometry, bool animal, bool forPlayerSet = false )
 		{
 			GaniClip gani;
 			FoxRig rig;
@@ -111,7 +111,7 @@ namespace FoxEngine.Formats
 			{
 				var watch = Stopwatch.StartNew();
 				rig = rigPath != null ? Rig( rigPath ) : null;
-				gani = Gani( reference, map );
+				gani = Gani( reference, map, forPlayerSet );
 				clipSounds.TryGetValue( reference.Mtar + "#" + reference.Clip, out sounds );
 				SharedMs += watch.ElapsedMilliseconds;
 			}
@@ -317,7 +317,7 @@ namespace FoxEngine.Formats
 			return rig;
 		}
 
-		GaniClip Gani( MotionClipRef reference, AnimEventMap map )
+		GaniClip Gani( MotionClipRef reference, AnimEventMap map, bool forPlayer = false )
 		{
 			var key = reference.Mtar + "#" + reference.Clip;
 			if ( clips.TryGetValue( key, out var clip ) ) return clip;
@@ -334,8 +334,12 @@ namespace FoxEngine.Formats
 			clipSounds[key] = archive.IsCompact ? MotionEvents.Sounds( MotionEvents.Read( archive.Data, archive.Entries[index].EventsOffset ), map ) : new List<ClipSoundEvent>();
 
 			// Once every catalogue clip from this archive is decoded its bytes aren't needed again (Soldier_common is 15 MB)
+			// The player sets (the player graph's, read only when an addon asks for one) count only while one of them is
+			// being loaded: else the 9.5 MB player2_resident would stay for good after the unarmed set's four clips, or be
+			// dropped and read again partway through a player set
 			bool done = true;
 			foreach ( var set in MotionCatalog.SetsFor( game ) )
+				if ( forPlayer || !PlayerRoles.IsPlayerSet( set.Name ) )
 				foreach ( var other in set.Clips )
 					if ( string.Equals( other.Mtar, reference.Mtar, StringComparison.OrdinalIgnoreCase ) && !clips.ContainsKey( other.Mtar + "#" + other.Clip ) ) done = false;
 			if ( done ) archives.Remove( reference.Mtar );

@@ -119,13 +119,13 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 	}
 
 	/// <summary>The mask the aim layer plays on: the spine and everything above it.</summary>
-	const string UpperBody = "upper_body";
+	internal const string UpperBody = "upper_body";
 
 	/// <summary>Bones the measurements and the head turn need, by the human rig's names.</summary>
-	const string SpineBone = "SKL_001_SPINE", NeckBone = "SKL_003_NECK", RightShoulder = "SKL_020_RSHLD", LeftHand = "SKL_013_LHAND";
-	static readonly string[] HeadBones = { "SKL_004_HEAD", "SKL_005_HEAD" };
+	internal const string SpineBone = "SKL_001_SPINE", NeckBone = "SKL_003_NECK", RightShoulder = "SKL_020_RSHLD", LeftHand = "SKL_013_LHAND";
+	internal static readonly string[] HeadBones = { "SKL_004_HEAD", "SKL_005_HEAD" };
 
-	static int BoneIndex( CharacterGeometry geometry, string name )
+	internal static int BoneIndex( CharacterGeometry geometry, string name )
 		=> geometry.Bones.FindIndex( b => string.Equals( b.Name, name, StringComparison.OrdinalIgnoreCase ) );
 
 	/// <summary>
@@ -134,7 +134,7 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 	/// hand (the fore-grip). TPP's sheet measures as up / level / down across left, centre and right, its level centre
 	/// frame matching the ready idle to a tenth of a degree.
 	/// </summary>
-	static List<(Vector2 Angles, Clip Pose)> AimPoses( Skeleton skeleton, CharacterGeometry geometry, AnimationClip sheet, AnimationClip aimIdle, string model )
+	internal static List<(Vector2 Angles, Clip Pose)> AimPoses( Skeleton skeleton, CharacterGeometry geometry, AnimationClip sheet, AnimationClip aimIdle, string model, string name = MotionRoles.AimSheet )
 	{
 		int shoulder = BoneIndex( geometry, RightShoulder ), hand = BoneIndex( geometry, LeftHand );
 		if ( shoulder < 0 || hand < 0 ) return null;
@@ -155,13 +155,13 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 			var angles = Direction( pose.Model( f ), shoulder, hand ) - centre;
 			// Two frames pointing the same way would make a flat triangle in the blend space
 			if ( result.Any( r => ( r.Item1 - angles ).Length < 5f ) ) continue;
-			result.Add( (angles, BuildHeld( skeleton, geometry, pose, f, $"{model}/{MotionRoles.AimSheet}_{f}.anim" )) );
+			result.Add( (angles, BuildHeld( skeleton, geometry, pose, f, $"{model}/{name}_{f}.anim" )) );
 		}
 		return result.Count >= 3 ? result : null;
 	}
 
 	/// <summary>One frame of a clip, held (given twice so it has a length).</summary>
-	static Clip BuildHeld( Skeleton skeleton, CharacterGeometry geometry, CharacterPose pose, int frame, string path )
+	internal static Clip BuildHeld( Skeleton skeleton, CharacterGeometry geometry, CharacterPose pose, int frame, string path )
 	{
 		var builder = new ClipBuilder { Skeleton = skeleton, FrameRate = 30 };
 		var locals = new BoneTransform[geometry.Bones.Count];
@@ -174,7 +174,7 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 	}
 
 	/// <summary>The bones as the model has them: each at its bind position relative to its parent, unrotated.</summary>
-	static Skeleton BuildSkeleton( CharacterGeometry geometry, string path )
+	internal static Skeleton BuildSkeleton( CharacterGeometry geometry, string path )
 	{
 		var builder = new SkeletonBuilder();
 		for ( int i = 0; i < geometry.Bones.Count; i++ )
@@ -191,7 +191,7 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 	}
 
 	/// <summary>One clip from the decoded frames, played in place (the mover carries the soldier).</summary>
-	static Clip BuildClip( Skeleton skeleton, CharacterGeometry geometry, AnimationClip clip, string path )
+	internal static Clip BuildClip( Skeleton skeleton, CharacterGeometry geometry, AnimationClip clip, string path )
 	{
 		var pose = new CharacterPose( geometry, clip, CharacterPose.RootMotion.InPlace );
 		var builder = new ClipBuilder { Skeleton = skeleton, FrameRate = clip.FrameRate > 0 ? clip.FrameRate : 30 };

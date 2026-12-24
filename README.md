@@ -233,6 +233,29 @@ Props page, or pick it on the menu's maps page. The log (`logs/sbox.log`) then s
   whale 28 (18%); 98-100% of each idle's skin is inside a box. Other clips bend the skin away from the boxes: their
   middle frames keep 89-99% inside, Aerial's (soft tentacles) 59-72%.
 
+- **The player graph** (`player.ag` below every person's model, `Code/Resource/PlayerGraphLoader.cs`, `PlayerRoles` in
+  `MotionCatalog`, since 2026-12-24, checked offline only, not yet seen in s&box): Snake's own moveset as an animation
+  graph, for player addons to drive (the soldiers keep `soldier.ag`, which it doesn't change). The Phantom Pain and Ground
+  Zeroes only (Survive has no such set); 70 clips in TPP, 69 in GZ, decoded for the body it's under:
+  - stances `stand`, `crouch` and `prone`, each standing still or moving; with `armed`, the ready idles and the ready
+    walk, run and crawl in eight directions facing forward (on `move_x`, `move_y`: forward, left);
+  - moving blends the gaits by `speed`, each placed at the pace its clip's feet keep, so moving him at any speed keeps
+    the feet in step. Measured on Snake, inches a second: walk 49, run 190, dash 343, crouched walk 29 and run 129,
+    crawl 55; ready walk 48 every way, ready run 172 ahead, 162 on the diagonals, 165 sideways, 129 back; crouched
+    ready walk 29, run 143 ahead to 89 back; ready crawl 34 to 48. The player graph's log line gives each body's own;
+  - a stance change while standing still plays the game's own move between the two (stand, crouch and prone each way,
+    0.6 to 0.9 s), then the new stance; on the move it fades straight across;
+  - `aim` with `aim_yaw` and `aim_pitch` (degrees, left and up positive, to 90): the assault rifle's aim sheet from the
+    spine up, standing or crouched (a 5 by 5 grid of held frames, its columns 45 degrees apart and its rows measured at
+    63, 35, 0, -35 and -67 degrees up). Prone has none: the game's prone sheet makes no such grid;
+  - `look`, `look_yaw`, `look_pitch`: the head turn, as on the soldiers;
+  - `action` while `acting`: `dive` (1.8 s, travels 5.4 m), `dive_fall` (TPP), `jump`, `jump_air`, `fall` (loops),
+    `land`, `land_run`, `dash_stop`, `roll_l` and `roll_r` (prone, loop); one goes straight into the next one asked for;
+    a one-shot plays once, then holds off until `acting` drops or `action` changes (drop `acting` for a frame to replay
+    it). A graph made while he is crouched, prone or armed starts in that stance.
+  Every clip plays in place: the addon moves him. Not yet: firing and reloading on the body (the first-person arms play
+  each gun family's own), cover, CQC, climbing, the carry.
+
 Known limits: turning clips have a bad first frame (none is baked); helper bones (`.frdv`) aren't driven, so shoulders
 and elbows pinch a little; soldiers' hands grip a rifle that isn't there; prisoners and hostages get the standing
 unarmed set, not the game's restrained poses; the horse walk and the player's walk and run may be half cycles (watch for

@@ -33,6 +33,8 @@ using FoxEngine.Formats;
 ///                         front, nose up) and where it is (with POSE_ROOTMOVE=1, the clip's own travel)
 ///   POSE_OUT=dir          write each posed frame as OBJ + MTL + PNG for render.py ("&lt;recipe&gt;_&lt;clip&gt;_f&lt;frame&gt;"),
 ///                         CharacterProbe's layout. Never into the project: game data stays private
+///   POSE_PLAYER=text     the player set (the player graph's clips) decoded for the first recipe whose id contains text:
+///                        each clip's length, pace and direction, and each aim sheet's frames as the graph measures them
 ///   POSE_PACE=text       each clip of the first recipe whose id contains text: length, how fast the body moves (cm per
 ///                        frame, averaged over its bones) in its first and last quarter second and between, and how far
 ///                        its first and last frames are from the standing, ready and crouched idles (cm)
@@ -183,6 +185,7 @@ public static class PoseProbe
 
 		if ( Env( "POSE_SWEEP" ) is { } sweep ) failures += Sweep( game, catalog.Recipes, builder, sweep );
 		if ( Env( "POSE_PACE" ) is { } paced ) Pace( game, index, packages, catalog.Recipes, builder, paced );
+		if ( Env( "POSE_PLAYER" ) is { } player ) failures += Player( game, index, packages, catalog.Recipes, builder, player );
 		if ( Env( "POSE_BAKE" ) is { } bake ) failures += BakeSweep( game, index, packages, names, catalog.Recipes, builder, bake );
 		if ( Env( "POSE_STANCE" ) is { } stance ) failures += Stance( game, index, packages, catalog.Recipes, builder, stance );
 		if ( Env( "POSE_LEGS" ) is { } legs ) Legs( game, index, packages, catalog.Recipes, builder, legs );
@@ -609,6 +612,76 @@ public static class PoseProbe
 	}
 
 	/// <summary>The mount's bake on many recipes: every catalogue clip decodes, drives bones and stays finite; time per character.</summary>
+	/// <summary>
+	/// POSE_PLAYER: the player set (PlayerRoles, the player graph's clips) decoded for the first recipe whose id contains
+	/// the text: every clip decodes; each one's length and loop flag, its ground pace (inches a second, as the graph places
+	/// it) and which way it goes (forward, left); and each aim sheet's frames as the graph measures them (the right
+	/// shoulder to the left hand, degrees left and up from the stance's ready idle). Fails a clip that doesn't decode,
+	/// a ready move that doesn't travel, a sheet with fewer than three distinct frames.
+	/// </summary>
+	static int Player( string game, FileIndex index, PackageIndex packages, List<CharacterRecipe> recipes, CharacterBuilder builder, string which )
+	{
+		var fox = FoxContent.FromName( game ).Game;
+		var set = fox == FoxGame.Tpp ? MotionCatalog.Find( "tpp_player" ) : fox == FoxGame.Gz ? MotionCatalog.Find( "gz_player" ) : null;
+		if ( set is null ) { Console.WriteLine( $"{game}: pose: player: no player set in this game" ); return 0; }
+		var recipe = recipes.FirstOrDefault( r => r.Id.IndexOf( which, StringComparison.OrdinalIgnoreCase ) >= 0 );
+		if ( set is null || recipe is null ) { Console.WriteLine( $"{game}: pose: player: no player set or nobody like {which}" ); return 1; }
+		var library = new MotionLibrary( path => packages.TryGet( path, out var packaged ) ? packages.Read( packaged ) : index.TryGet( path, out var location ) ? location.Read() : null, fox );
+		var geometry = builder.Build( recipe );
+		var problems = new List<string>();
+		var clips = library.ClipsFor( set, geometry, problems );
+		int failures = problems.Count;
+		foreach ( var problem in problems ) Console.WriteLine( $"{game}: pose: player: ! {problem}" );
+		Console.WriteLine( $"{game}: pose: player: {recipe.Id} ({recipe.Title}), set {set.Name} for people: {MotionCatalog.ForPeople( MotionCatalog.SetFor( recipe, fox ) )}, {clips.Count} of {set.Clips.Count} clips decoded" );
+		foreach ( var clip in clips )
+		{
+			float speed = MotionLibrary.GroundSpeed( geometry, clip, out var direction ) * 39.3701f;
+			string pace = speed > 1f ? $"{speed,6:0} in/s toward ({direction.Z:0.00} ahead, {direction.X:0.00} left)" : "in place";
+			Console.WriteLine( $"{game}: pose: player:   {clip.Name,-24} {clip.FrameCount,4} frames {clip.Duration,5:0.00} s {( clip.Looping ? "loop" : "once" )}  {pace}  root travel {clip.RootTravel.Length() * 39.3701f:0} in" );
+			if ( clip.Name.Contains( "ready_" ) && clip.Name.Contains( "_walk_" ) | clip.Name.Contains( "_run_" ) | clip.Name.Contains( "_crawl_" ) && speed <= 1f )
+			{
+				Console.WriteLine( $"{game}: pose: player: ! {clip.Name} doesn't travel: the graph leaves it out" );
+				failures++;
+			}
+		}
+		// The aim sheets: the line from the right hand to the left (the rifle's grip to its fore-grip) on every frame, from
+		// the centre frame: along the middle rows each column's turn should be its grid turn (PlayerRoles.SheetYaw), and
+		// each row should hold one pitch, rising row by row toward the first
+		int right = geometry.FindBone( "SKL_023_RHAND" ), left = geometry.FindBone( "SKL_013_LHAND" );
+		static Vector2 Direction( BoneTransform[] bones, int from, int to )
+		{
+			// (pose frames are in s&box's space: X forward, Y left, Z up)
+			var d = bones[to].Position - bones[from].Position;
+			return new Vector2( MathF.Atan2( d.Y, d.X ) * 180f / MathF.PI, MathF.Atan2( d.Z, MathF.Sqrt( d.X * d.X + d.Y * d.Y ) ) * 180f / MathF.PI );
+		}
+		foreach ( var sheetRole in PlayerRoles.Sheets )
+		{
+			var sheet = clips.FirstOrDefault( c => c.Name == sheetRole );
+			int centre = PlayerRoles.SheetCentre;
+			if ( sheet is null || right < 0 || left < 0 || sheet.FrameCount <= centre ) { Console.WriteLine( $"{game}: pose: player: ! {sheetRole}: no sheet or hands" ); failures++; continue; }
+			var pose = new CharacterPose( geometry, sheet, CharacterPose.RootMotion.InPlace );
+			var level = Direction( pose.Model( centre ), right, left );
+			var measured = Enumerable.Range( 0, pose.FrameCount ).Select( f => Direction( pose.Model( f ), right, left ) - level ).ToArray();
+			float worstTurn = 0f, worstSpread = 0f;
+			var rows = new List<float>();
+			for ( int row = 0; row * PlayerRoles.SheetColumns < measured.Length; row++ )
+			{
+				var pitches = Enumerable.Range( row * PlayerRoles.SheetColumns, PlayerRoles.SheetColumns ).Where( f => f < measured.Length ).Select( f => measured[f].Y ).ToArray();
+				rows.Add( pitches.Average() );
+				worstSpread = MathF.Max( worstSpread, pitches.Max() - pitches.Min() );
+				if ( row > 0 && row < PlayerRoles.SheetRows - 1 )
+					for ( int f = row * PlayerRoles.SheetColumns + 1; f < ( row + 1 ) * PlayerRoles.SheetColumns - 1; f++ )
+						worstTurn = MathF.Max( worstTurn, MathF.Abs( measured[f].X - PlayerRoles.SheetYaw( f ) ) );
+			}
+			bool rising = rows.Zip( rows.Skip( 1 ), ( a, b ) => a > b ).All( x => x );
+			bool bad = worstTurn > 10f || worstSpread > 10f || !rising;
+			Console.WriteLine( $"{game}: pose: player:   {sheetRole}: {sheet.FrameCount} frames; rows' pitch {string.Join( " ", rows.Select( r => r.ToString( "0" ) ) )} (spread in a row up to {worstSpread:0}); "
+				+ $"middle rows' turn off its column's by up to {worstTurn:0} deg{( bad ? " !" : "" )}" );
+			if ( bad ) failures++;
+		}
+		return failures;
+	}
+
 	/// <summary>POSE_PACE: how evenly each clip runs, and what a fade into and out of it has to bridge.</summary>
 	static void Pace( string game, FileIndex index, PackageIndex packages, List<CharacterRecipe> recipes, CharacterBuilder builder, string which )
 	{
