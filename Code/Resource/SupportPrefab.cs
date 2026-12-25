@@ -98,6 +98,21 @@ internal sealed class SupportPrefab( WeaponRecipe recipe, SupportWeaponStats sta
 			// A placed decoy: the table's second number is its durability (Durability Up by grade), not a time; it stands till shot down
 			if ( stats.Kind == SupportKind.Decoy && stats.Use == SupportUse.Placed ) item.Durability = MathF.Max( stats.Fuse, 1f );
 			item.ActiveEffect = active is not null ? System.IO.Path.GetFileNameWithoutExtension( active ) : null;
+			// A placed decoy: put down folded (the equip table's pack), it inflates into the balloon on secondary, with the
+			// balloon's puff (its Active effect) and pop (its BreakGimmick). The active decoy talks; the E-Stun one shocks
+			if ( recipe.Inflated is { } balloon && stats.Kind == SupportKind.Decoy && stats.Use == SupportUse.Placed )
+			{
+				string balloonPath = $"mount://{Host.Ident}/{balloon.Id}.vmdl";
+				var balloonInfo = WeaponLoader.InfoOf( Model.Load( balloonPath ) );
+				item.InflatedModel = balloonPath;
+				if ( balloonInfo?.Effects.FirstOrDefault( e => e.Name == "Active" )?.Effect is { } puff ) item.InflateEffect = System.IO.Path.GetFileNameWithoutExtension( puff );
+				if ( balloonInfo?.Effects.FirstOrDefault( e => e.Name == "BreakGimmick" )?.Effect is { } pop ) item.BreakEffect = System.IO.Path.GetFileNameWithoutExtension( pop );
+				string line = SupportWeaponStats.Split( recipe.WeaponId )?.Name;
+				item.Talks = line == "ActiveDecoy";
+				item.Shocks = line == "ShockDecoy";
+				// The surge's reach (ours: the game's is in no file): 2 m, a metre more at each Effect Range Up grade (_G03, _G04)
+				if ( item.Shocks ) item.SurgeRadius = ( 2f + Math.Max( 0, stats.Step - 2 ) ) * SoldierSettings.Metre;
+			}
 			if ( lamp?.Effect is not null )
 			{
 				item.LampEffect = System.IO.Path.GetFileNameWithoutExtension( lamp.Effect );

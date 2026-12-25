@@ -840,7 +840,7 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
   (Snake has no clips for them). Primary throws (held longer, further) or puts it down where the eye is on within 3 m.
   Each weapon id the game has is offered, also those drawn with another's model: the sleep grenade (the smoke
   grenade's), the supply flare (the flare grenade's), the active and E-Stun decoys (the decoy's); they act as their
-  kind does (the active decoy's voice, the E-Stun decoy's shock and the supply drop aren't there yet). The placed
+  kind does (the supply drop isn't there yet). The placed
   petrol bomb, which has no R&D row of its own and borrows the thrown one's name, is listed as "(PLACED)".
   - Grades (since 2026-12-25, checked offline only): each grade the game has is an equip id of its own, and each is
     an entry of its own: 85 in all, the 23 first ones and their 62 later grades. Every grade of a line is named with the
@@ -889,10 +889,22 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
   - The D-mine (2.5 m) and the LLG sleep mine (4 m) arm after their time and then go off when anyone comes within
     1.5 m, their placer too (the game's mines spare no one). The anti-tank and net mines only for a vehicle being driven
     over them (not people, animals, a parked vehicle or the UAV).
-  - The decoys draw soldiers who can see them within 40 m. A placed decoy stands until it is shot or blasted down: its
-    durability (the table's 300, 500, 700 by grade) is game life, taken as the soldiers take damage. At none it plays the
-    game's pop (its .parts' BreakGimmick, fx_tpp_itmdcybrk01_s2). The FOM decoy lasts its time (60, 80 and 100 s by
-    grade).
+  - The placed decoys (since 2026-12-25, checked offline only) go down as the equip table's folded pack and lie there
+    inert. Secondary inflates the pack its holder put down last (the game's Ready + Action): it becomes Snake's balloon
+    (pt07_main0_def_v00.parts, the player's decoy; pt07_main2/3/4 are the enemies'), facing where the holder looks, with
+    the balloon's puff (its Active effect, fx_tpp_itmdcysmk01_s2) and the inflating sound (sfx_m_decoy_on_01), and
+    whoever is within 1.2 m is knocked over (the game's ATK_DecoyRaise; the reach is ours). It stands up in 0.6 s (the
+    game's 70-frame inflation clip is for a skeleton the weapon models don't keep). Once up, it draws soldiers who can
+    see it within 40 m and stands until it is shot or blasted down. Its durability (the table's 300, 500, 700 by grade)
+    is game life, taken as the soldiers take damage. Hits play sfx_m_decoy_dmg_01/02, and at none it plays the pop (the
+    balloon's BreakGimmick, fx_tpp_itmdcybrk01_s2, and sfx_m_decoy_break_01).
+    - The active decoy's speaker plays Snake's two decoy lines in turn every 5 to 8 s: dialogue event DD_Player,
+      character SNAK, labels PLM0020_001 and PLM0040, 8 kHz. They are read from vox_ddm_a.sbp; every DD player bank has
+      both. The game's decoy sound table names them, and they have no subtitles. Each line also brings the two nearest
+      soldiers within 40 m to look, line of sight or not. The repeat time and the pair are ours.
+    - The E-Stun decoy buzzes as it inflates (sfx_m_decoy_elec_set). When it pops it knocks out anyone within 2 m, or 3
+      and 4 m at its Effect Range Up grades, with sfx_m_decoy_elec_spark. The reaches are ours; the game's are in no file.
+    - The FOM decoy is thrown and lasts its time (60, 80 and 100 s by grade).
   - The capture cage and the wormhole generator are only put down.
 - **Shields** (`ShieldPrefab`, `MgsvShield`; built 2026-12-21, not yet seen in s&box): the PB shield is usable from the
   Weapons page. Held, it stands in front of the holder and stops rounds (a slab its model's size on the host, its own

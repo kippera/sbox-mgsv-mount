@@ -67,6 +67,13 @@ namespace FoxEngine.Formats
 		public static int PinnedVariant( string callout ) => callout == "suppressing" ? 0 : callout == "grenade_out" ? 1 : -1;
 
 		/// <summary>The bank of a language (TPP's /Assets/tpp/sound/asset/; Ground Zeroes uses the same path in its own archives).</summary>
+		/// <summary>
+		/// The active decoy's speaker: two of Snake's lines (dialogue event DD_Player, character SNAK; 8 kHz, the speaker's
+		/// own sound), as the game's decoy sound table names them. Every DD player bank holds both; vox_ddm_a is read.
+		/// </summary>
+		public const string DecoyEvent = "DD_Player", DecoySpeaker = "SNAK", DecoyBank = AssetFolder + "vox_ddm_a.sbp";
+		public static readonly string[] DecoyLabels = { "PLM0020_001", "PLM0040" };
+
 		public static string BankPath( VoiceLanguage language )
 		{
 			switch ( language )
@@ -186,6 +193,26 @@ namespace FoxEngine.Formats
 				}
 			}
 			return bank;
+		}
+
+		/// <summary>
+		/// The clips of <paramref name="labels"/> of one speaker of dialogue event <paramref name="ev"/> in a bank package
+		/// (every variant of each, in order); problems are added to <paramref name="problems"/>.
+		/// </summary>
+		public static List<VoiceClip> Lines( byte[] package, WwiseCodebooks books, string ev, string speaker, IEnumerable<string> labels, List<string> problems )
+		{
+			var wwise = new WwiseBank( SoundPackage.Read( package ) );
+			var clips = new List<VoiceClip>();
+			foreach ( var label in labels )
+			{
+				uint node = wwise.ResolveDialogue( WwiseBank.Fnv1Lower( ev ), new[] { WwiseBank.Fnv1Lower( speaker ), WwiseBank.Fnv1Lower( label ) }, anyFirst: false );
+				if ( node == 0 ) { problems.Add( $"{speaker}/{label}: not in the bank" ); continue; }
+				var variants = wwise.Variants( node );
+				for ( int v = 0; v < variants.Count; v++ )
+					foreach ( var wem in variants[v] )
+						if ( Decode( wwise, wem, $"{speaker}_{label}_{v}_{wem:x8}", books, problems ) is { } clip ) clips.Add( clip );
+			}
+			return clips;
 		}
 
 		static VoiceClip Decode( WwiseBank bank, uint wem, string name, WwiseCodebooks books, List<string> problems )

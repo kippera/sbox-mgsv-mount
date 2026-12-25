@@ -7,7 +7,8 @@ namespace FoxEngine.Npc;
 /// An MGSV support weapon in the hand (grenades and other throwables, C-4, mines, decoys; stage 5): the item's model
 /// held up in view (Snake has no clips for them), the game's count carried. Primary throws it (an arc from the eye,
 /// further the longer it's held, up to <see cref="MaxThrowSpeed"/>) or puts it where the eye is on within reach (C-4
-/// sticks to walls; mines and decoys sit on the ground). Secondary sets off every remote charge its holder has placed.
+/// sticks to walls; mines and decoys sit on the ground). Secondary sets off its holder's remote charges, one a press, or
+/// inflates the decoy pack he put down last (the game's Ready + Action).
 /// What it does in the world is <see cref="MgsvSupportItem"/>'s.
 /// </summary>
 [Title( "MGSV Support Weapon" ), Category( "Metal Gear Solid V" ), Icon( "sports_handball" )]
@@ -41,6 +42,20 @@ public sealed class MgsvSupportWeapon : BaseCombatWeapon
 	[Property, Group( "MGSV" )] public float Durability { get; set; }
 	[Property, Group( "MGSV" )] public Vector3 LampPoint { get; set; }
 
+	/// <summary>A placed decoy's balloon (a mount:// model) the folded pack inflates into on secondary, and its puff; null for none.</summary>
+	[Property, Group( "MGSV" )] public string InflatedModel { get; set; }
+	[Property, Group( "MGSV" )] public string InflateEffect { get; set; }
+
+	/// <summary>The active decoy: its speaker plays Snake's lines while it stands.</summary>
+	[Property, Group( "MGSV" )] public bool Talks { get; set; }
+
+	/// <summary>The E-Stun decoy: it shocks whoever is within <see cref="SurgeRadius"/> (engine units) when it pops.</summary>
+	[Property, Group( "MGSV" )] public bool Shocks { get; set; }
+	[Property, Group( "MGSV" )] public float SurgeRadius { get; set; }
+
+	/// <summary>A decoy put down folded, inflated on secondary.</summary>
+	bool Inflates => Kind == SupportKind.Decoy && Use == SupportUse.Placed && !string.IsNullOrEmpty( InflatedModel );
+
 	/// <summary>The model as it lies in the world, shown only while nobody holds it.</summary>
 	[Property, Group( "MGSV" )] public GameObject Dropped { get; set; }
 
@@ -62,7 +77,7 @@ public sealed class MgsvSupportWeapon : BaseCombatWeapon
 	{
 		base.OnAwake();
 		if ( Application.IsDedicatedServer ) return;
-		var names = new[] { ActiveEffect, LampEffect, BreakEffect }.Where( n => n is not null ).ToArray();
+		var names = new[] { ActiveEffect, LampEffect, BreakEffect, InflateEffect }.Where( n => n is not null ).ToArray();
 		if ( names.Length > 0 ) MgsvEffects.Preload( names );
 		MgsvEffects.AllowBroadcast( names );
 	}
@@ -83,8 +98,8 @@ public sealed class MgsvSupportWeapon : BaseCombatWeapon
 		return false;
 	}
 
-	/// <summary>Secondary sets off the holder's remote charges, one a press (it needs no round of its own).</summary>
-	public override bool CanSecondaryAttack() => NextSecondaryFire <= 0 && Kind == SupportKind.Remote;
+	/// <summary>Secondary sets off the holder's remote charges, one a press, or inflates his last decoy pack (it needs no round of its own).</summary>
+	public override bool CanSecondaryAttack() => NextSecondaryFire <= 0 && ( Kind == SupportKind.Remote || Inflates );
 
 	public override void PrimaryAttack()
 	{
@@ -110,7 +125,18 @@ public sealed class MgsvSupportWeapon : BaseCombatWeapon
 		}
 	}
 
-	public override void SecondaryAttack() => SetOff( ( Owner?.GameObject ?? GameObject ).Root );
+	public override void SecondaryAttack()
+	{
+		if ( Inflates ) Inflate( ( Owner?.GameObject ?? GameObject ).Root, AimRay.Forward );
+		else SetOff( ( Owner?.GameObject ?? GameObject ).Root );
+	}
+
+	/// <summary>Host: inflates the pack of this decoy <paramref name="owner"/> put down last, the balloon facing along <paramref name="facing"/>.</summary>
+	[Rpc.Host]
+	void Inflate( GameObject owner, Vector3 facing )
+	{
+		MgsvSupportItem.FoldedOf( owner, GameObject ).LastOrDefault()?.Inflate( facing );
+	}
 
 	/// <summary>Host: a thrown one leaves the hand, tumbling.</summary>
 	[Rpc.Host]
@@ -195,6 +221,11 @@ public sealed class MgsvSupportWeapon : BaseCombatWeapon
 		item.BreakEffect = BreakEffect;
 		item.Durability = Durability;
 		item.LampPoint = LampPoint;
+		item.InflatedModel = placed && Inflates ? InflatedModel : null;
+		item.InflateEffect = InflateEffect;
+		item.Talks = Talks;
+		item.Shocks = Shocks;
+		item.SurgeRadius = SurgeRadius;
 		item.Owner = Attacker;
 		item.Weapon = GameObject;
 		item.Placed = placed;

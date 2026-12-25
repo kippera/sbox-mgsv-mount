@@ -122,6 +122,36 @@ internal static class VoiceLoader
 		}
 	}
 
+	static System.Threading.Tasks.Task<List<VoiceClip>> decoyTask;
+	static List<VoiceClip> decoyLines;
+
+	/// <summary>
+	/// The active decoy's lines (<see cref="VoiceLines.DecoyLabels"/>), or null while they load (the load starts here, on a
+	/// worker) or when they can't; an empty list once they have failed.
+	/// </summary>
+	public static List<VoiceClip> DecoyLines( FoxMount mount )
+	{
+		if ( mount is null || !mount.IsMounted || mount.Files is null || mount.GroundZeroes ) return null;
+		lock ( gate )
+		{
+			if ( decoyLines is not null ) return decoyLines;
+			decoyTask ??= GameTask.RunInThreadAsync( () =>
+			{
+				var books = Codebooks( mount );
+				if ( books is null || !mount.Files.TryGet( VoiceLines.DecoyBank, out var location ) ) return new List<VoiceClip>();
+				var problems = new List<string>();
+				var clips = VoiceBank.Lines( location.Read(), books, VoiceLines.DecoyEvent, VoiceLines.DecoySpeaker, VoiceLines.DecoyLabels, problems );
+				foreach ( var problem in problems.Take( 3 ) ) Log.Warning( $"{mount.LogName}: active decoy voice: {problem}" );
+				return clips;
+			} );
+			if ( !decoyTask.IsCompleted ) return null;
+			decoyLines = decoyTask.IsFaulted || decoyTask.Result is null ? new List<VoiceClip>() : decoyTask.Result;
+			if ( decoyLines.Count == 0 ) Warn( $"{mount.LogName}: the active decoy stays silent: {decoyTask.Exception?.InnerException?.Message ?? "its lines aren't in " + VoiceLines.DecoyBank}" );
+			decoyTask = null;
+			return decoyLines;
+		}
+	}
+
 	static void Warn( string message )
 	{
 		lock ( warned )

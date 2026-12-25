@@ -111,6 +111,12 @@ namespace FoxEngine.Formats
 		public WeaponRecipe GradeOf;
 
 		/// <summary>
+		/// What a placed decoy (the folded pack the equip table names) inflates into: the balloon's recipe (its own model,
+		/// not a weapon of its own: <see cref="WeaponCatalog.DecoyBalloon"/>), or null.
+		/// </summary>
+		public WeaponRecipe Inflated;
+
+		/// <summary>
 		/// The name the game shows for it ("AM D114"; "M2000-D grade 3" where R&amp;D grades share a name, "HAND GRENADE
 		/// grade 4" for every grade of a support weapon with more than one), from
 		/// <see cref="WeaponCatalog.NameAndIcon"/>; null to show <see cref="Title"/> (which also keeps the ids apart).
@@ -381,9 +387,27 @@ namespace FoxEngine.Formats
 				catalog.Recipes.Insert( last + 1, recipe );
 			}
 
+			// The decoys' balloon, which every placed decoy's pack inflates into: the player's, Snake (pt07_main2, 3 and 4 are
+			// the enemies' balloons, by region); a model of its own, not a weapon
+			var decoys = catalog.Recipes.Where( r => !r.Customised && SupportWeaponStats.For( tables, r.WeaponId, r.EquipType ) is { Kind: SupportKind.Decoy, Use: SupportUse.Placed } ).ToList();
+			if ( decoys.Count > 0 && ( exists == null || exists( DecoyBalloon ) ) )
+			{
+				var balloon = new WeaponRecipe
+				{
+					// (an EQP_SWP_ source, as support weapons have: no muzzle is looked for; no equip has this id)
+					Title = "Decoy balloon", Source = "EQP_SWP_DecoyBalloon", Group = decoys[0].Group,
+					Parts = { new WeaponPartRef { Slot = WeaponSlot.Receiver, Parts = DecoyBalloon } },
+				};
+				catalog.Recipes.Add( balloon );
+				foreach ( var decoy in decoys ) decoy.Inflated = balloon;
+			}
+
 			catalog.AssignIds( taken );
 			return catalog;
 		}
+
+		/// <summary>Snake's decoy balloon (the player's: TppDecoyAssetsLoader's playerDecoyType SNAKE), drawn with its puff and pop.</summary>
+		public const string DecoyBalloon = "/Assets/tpp/parts/weapon/put/pt07_main0_def_v00.parts";
 
 		/// <summary>A weapon id without its grade: "SWP_Decoy_G01" → "SWP_Decoy".</summary>
 		static string BaseWeapon( string weaponId ) => System.Text.RegularExpressions.Regex.Replace( weaponId, "_G[0-9]+$", "" );

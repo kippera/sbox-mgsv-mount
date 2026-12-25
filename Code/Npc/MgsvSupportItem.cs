@@ -1,5 +1,6 @@
 using FoxEngine.Effects;
 using FoxEngine.Formats;
+using FoxEngine.Resource;
 
 namespace FoxEngine.Npc;
 
@@ -13,7 +14,9 @@ namespace FoxEngine.Npc;
 /// <item>C-4 and the dark matter generators stick where they're put and go off when their placer sets them off.</item>
 /// <item>The D-mine and the LLG mine arm after their time and go off when anyone comes near (their placer too, once he
 /// has stepped clear); the anti-tank and net mines only for a vehicle driven over them.</item>
-/// <item>The decoys draw the eyes of soldiers who can see them for their time.</item>
+/// <item>A placed decoy lies folded until its placer inflates it (<see cref="Inflate"/>): then the balloon stands, knocking
+/// over whoever is beside it, and draws the eyes of soldiers who can see it till it is shot down; the active decoy's speaker
+/// plays Snake's lines, the E-Stun decoy shocks those near when it pops. The FOM decoy draws eyes for its time.</item>
 /// </list>
 /// </summary>
 [Title( "MGSV Support Item" ), Category( "Metal Gear Solid V" ), Icon( "brightness_high" )]
@@ -42,6 +45,23 @@ public sealed class MgsvSupportItem : Component, Component.IDamageable
 
 	/// <summary>A placed decoy's life left (game life, as soldiers take it): it stands till that is shot away. 0: no life of its own.</summary>
 	[Property] public float Durability { get; set; }
+
+	/// <summary>A placed decoy's balloon (a mount:// model) and its puff; null while it is no decoy that inflates.</summary>
+	[Property, Sync] public string InflatedModel { get; set; }
+	[Property, Sync] public string InflateEffect { get; set; }
+
+	/// <summary>The balloon is up (else the pack lies folded, drawing no one).</summary>
+	[Property, Sync] public bool Inflated { get; set; }
+
+	/// <summary>The active decoy: its speaker plays Snake's lines while it stands, and the nearest soldiers come to listen.</summary>
+	[Property] public bool Talks { get; set; }
+
+	/// <summary>The E-Stun decoy: whoever is within <see cref="SurgeRadius"/> (engine units) is knocked out when it pops.</summary>
+	[Property] public bool Shocks { get; set; }
+	[Property] public float SurgeRadius { get; set; }
+
+	/// <summary>A decoy pack put down and not yet inflated.</summary>
+	public bool Folded => Kind == SupportKind.Decoy && Placed && !string.IsNullOrEmpty( InflatedModel ) && !Inflated;
 
 	/// <summary>Who threw or placed it.</summary>
 	[Property, Sync] public GameObject Owner { get; set; }
@@ -85,6 +105,12 @@ public sealed class MgsvSupportItem : Component, Component.IDamageable
 	bool done;
 	FoxEffect lamp;
 
+	/// <summary>The decoy packs <paramref name="owner"/> put down with <paramref name="weapon"/> still folded, oldest first.</summary>
+	public static IEnumerable<MgsvSupportItem> FoldedOf( GameObject owner, GameObject weapon )
+	{
+		lock ( live ) return live.Where( i => i.IsValid() && !i.done && i.Folded && i.Owner == owner && i.Weapon == weapon ).ToList();
+	}
+
 	/// <summary>Remote charges of <paramref name="owner"/> still waiting (C-4, the generators).</summary>
 	public static IEnumerable<MgsvSupportItem> RemoteOf( GameObject owner )
 	{
@@ -107,6 +133,14 @@ public sealed class MgsvSupportItem : Component, Component.IDamageable
 		since = 0;
 		if ( !Application.IsDedicatedServer && !string.IsNullOrEmpty( LampEffect ) && Kind is SupportKind.Remote or SupportKind.Mine or SupportKind.VehicleMine or SupportKind.SleepMine )
 			lamp = MgsvEffects.Play( LampEffect, WorldTransform.PointToWorld( LampPoint ), WorldRotation, looping: true, parent: GameObject );
+		if ( Kind == SupportKind.Decoy && !string.IsNullOrEmpty( InflatedModel ) && !Application.IsDedicatedServer )
+		{
+			// Its sounds decoded ahead (and the active decoy's lines read), so the first is heard
+			MgsvVehicleSounds.Prepare( DecoySounds );
+			if ( Talks ) VoiceLoader.DecoyLines( VoiceLoader.MountFor( "mgsvtpp" ) );
+			// Up already when this machine joined
+			if ( Inflated ) ShowBalloon( grown: true );
+		}
 	}
 
 	protected override void OnFixedUpdate()
@@ -132,7 +166,10 @@ public sealed class MgsvSupportItem : Component, Component.IDamageable
 				if ( since >= Fuse && SomeoneNear( VehicleMineReach, heavyOnly: true ) ) GoOff();
 				break;
 			case SupportKind.Decoy:
+				// A folded pack lies inert till it is inflated
+				if ( Folded ) break;
 				DrawEyes();
+				if ( Talks && Inflated ) Talk();
 				// A placed decoy stands till it is shot down; a timed one (the FOM decoy) goes at its time
 				if ( Durability <= 0f && since >= MathF.Max( Lasting, 5f ) ) GameObject.Destroy();
 				break;
@@ -159,14 +196,25 @@ public sealed class MgsvSupportItem : Component, Component.IDamageable
 			GoOff();
 			return;
 		}
-		if ( Kind != SupportKind.Decoy || Durability <= 0f ) return;
+		if ( Kind != SupportKind.Decoy || Durability <= 0f || Folded ) return;
 		// Its durability is game life: the sandbox's damage over the soldiers' scale, as they take it
 		Durability -= damage.Damage * SoldierSettings.DamageTaken;
-		if ( Durability > 0f ) return;
-		done = true;
 		var at = WorldPosition + Vector3.Up * 20f;
-		// The game gives its pop no noise of its own (the shot that popped it carries)
+		if ( Durability > 0f )
+		{
+			if ( Inflated && sinceHurt > 0.3f ) { sinceHurt = 0; MgsvVehicleSounds.PlayEverywhere( Game.Random.Int( 0, 1 ) == 0 ? "sfx_m_decoy_dmg_01" : "sfx_m_decoy_dmg_02", at, 1f, 40f ); }
+			return;
+		}
+		done = true;
+		// The game gives its pop no noise soldiers hear (the shot that popped it carries); its pop sound plays
 		if ( !string.IsNullOrEmpty( BreakEffect ) ) Play( BreakEffect, at );
+		if ( Inflated ) MgsvVehicleSounds.PlayEverywhere( "sfx_m_decoy_break_01", at, 1f, 60f );
+		// The E-Stun decoy's surge knocks out those near
+		if ( Shocks && Inflated )
+		{
+			Burst( at, KnockOut, SurgeRadius, stamina: true );
+			MgsvVehicleSounds.PlayEverywhere( "sfx_m_decoy_elec_spark", at, 1f, 50f );
+		}
 		GameObject.Destroy();
 	}
 
@@ -261,6 +309,99 @@ public sealed class MgsvSupportItem : Component, Component.IDamageable
 		}
 	}
 
+	/// <summary>The decoy's own sounds (TPP's common bank): inflating, hits, the pop, the E-Stun decoy's buzz and spark.</summary>
+	static readonly string[] DecoySounds = { "sfx_m_decoy_on_01", "sfx_m_decoy_dmg_01", "sfx_m_decoy_dmg_02", "sfx_m_decoy_break_01", "sfx_m_decoy_elec_set", "sfx_m_decoy_elec_spark" };
+
+	/// <summary>Whoever is this near a balloon as it pops up is knocked over (the game's ATK_DecoyRaise; its reach is in no file: ours).</summary>
+	const float RaiseReach = 1.2f * SoldierSettings.Metre;
+
+	/// <summary>How far the active decoy's speaker draws soldiers, and how many of the nearest come (the game: within 40 m, the nearest pair).</summary>
+	const float SpeakerReach = 40f * SoldierSettings.Metre;
+	const int SpeakerDraws = 2;
+
+	/// <summary>How long the balloon takes to stand (the game's inflation clip is 70 frames; drawn here as a quick grow).</summary>
+	const float GrowSeconds = 0.6f;
+
+	TimeSince sinceHurt, sinceGrown;
+	TimeUntil nextLine;
+	int lineIndex;
+	GameObject balloon;
+
+	/// <summary>
+	/// Host: a folded decoy pack inflates, the balloon facing along <paramref name="facing"/>: the game's puff and inflating
+	/// sound, whoever stands beside it knocked over, and from now on it draws soldiers' eyes till it is shot down.
+	/// </summary>
+	public void Inflate( Vector3 facing )
+	{
+		if ( IsProxy || done || !Folded ) return;
+		Inflated = true;
+		var flat = facing.WithZ( 0 );
+		if ( flat.Length > 0.01f ) WorldRotation = Rotation.LookAt( flat.Normal, Vector3.Up );
+		nextLook = 0f;
+		nextLine = 1.5f;
+		var at = WorldPosition + Vector3.Up * 4f;
+		if ( !string.IsNullOrEmpty( InflateEffect ) ) Play( InflateEffect, at );
+		MgsvVehicleSounds.PlayEverywhere( "sfx_m_decoy_on_01", at, 1f, 40f );
+		if ( Shocks ) MgsvVehicleSounds.PlayEverywhere( "sfx_m_decoy_elec_set", at, 0.8f, 30f );
+		Inflating();
+		Burst( WorldPosition + Vector3.Up * 30f, KnockOut, RaiseReach, stamina: true );
+	}
+
+	/// <summary>On every machine: the balloon in place of the pack.</summary>
+	[Rpc.Broadcast]
+	void Inflating() => ShowBalloon( grown: false );
+
+	void ShowBalloon( bool grown )
+	{
+		if ( balloon.IsValid() || Sandbox.Model.Load( InflatedModel ) is not { IsError: false } model ) return;
+		if ( GetComponent<ModelRenderer>() is { } pack ) pack.Enabled = false;
+		balloon = new GameObject( GameObject, true, "balloon" );
+		balloon.Flags |= GameObjectFlags.NotSaved | GameObjectFlags.NotNetworked;
+		balloon.AddComponent<ModelRenderer>().Model = model;
+		sinceGrown = grown ? GrowSeconds : 0f;
+		// Shot and walked into as the balloon (the pack's own collider goes)
+		foreach ( var collider in Components.GetAll<Collider>().ToList() ) collider.Destroy();
+		if ( model.Physics?.Parts?.Count > 0 ) AddComponent<ModelCollider>().Model = model;
+		else
+		{
+			var box = AddComponent<BoxCollider>();
+			box.Center = model.Bounds.Center;
+			box.Scale = Vector3.Max( model.Bounds.Size, 1f );
+		}
+	}
+
+	/// <summary>Host: the active decoy's speaker says one of Snake's lines every 5 to 8 s (ours), and the nearest soldiers in reach come to it.</summary>
+	void Talk()
+	{
+		if ( nextLine > 0f ) return;
+		nextLine = Game.Random.Float( 5f, 8f );
+		Speak( lineIndex++ );
+		var at = WorldPosition;
+		foreach ( var soldier in Scene.GetAllComponents<MgsvSoldier>()
+			.Where( s => s.Health > 0 && s.Phase < SoldierPhase.Evasion && s.WorldPosition.Distance( at ) < SpeakerReach )
+			.OrderBy( s => s.WorldPosition.DistanceSquared( at ) ).Take( SpeakerDraws ).ToList() )
+			soldier.Suspect( at, urgent: false, startle: false );
+	}
+
+	/// <summary>On every machine: line <paramref name="index"/> of the speaker (the lines in turn), from the balloon.</summary>
+	[Rpc.Broadcast( NetFlags.Unreliable )]
+	void Speak( int index )
+	{
+		if ( Application.IsDedicatedServer ) return;
+		if ( VoiceLoader.DecoyLines( VoiceLoader.MountFor( "mgsvtpp" ) ) is not { Count: > 0 } lines ) return;
+		if ( VoiceLoader.Sound( "mgsvtpp", lines[index % lines.Count] ) is not { } file ) return;
+		var handle = Sound.PlayFile( file, 1f, 1f );
+		if ( handle is null || !handle.IsValid() ) return;
+		var mouth = WorldPosition + Vector3.Up * 55f;
+		handle.Position = mouth;
+		handle.Parent = GameObject;
+		handle.FollowParent = true;
+		handle.LocalTransform = new Transform( WorldTransform.PointToLocal( mouth ) );
+		handle.Distance = SpeakerReach * 1.5f;
+		handle.MinDistance = 6f * SoldierSettings.Metre;
+		handle.Volume *= SoldierSettings.VoiceVolume;
+	}
+
 	/// <summary>Host: sets it off (a remote charge's placer, a fuse, a mine's trigger, a landing).</summary>
 	public void GoOff()
 	{
@@ -310,15 +451,17 @@ public sealed class MgsvSupportItem : Component, Component.IDamageable
 		}
 	}
 
-	void Blast( Vector3 at, float damage, bool stamina, bool fire = false )
+	void Blast( Vector3 at, float damage, bool stamina, bool fire = false ) => Burst( at, damage, BlastRadius, stamina, fire );
+
+	void Burst( Vector3 at, float damage, float reach, bool stamina, bool fire = false )
 	{
-		if ( damage <= 0f || BlastRadius <= 0f ) return;
+		if ( damage <= 0f || reach <= 0f ) return;
 		var blast = new GameObject( true, "mgsv_support_blast" );
 		blast.WorldPosition = at;
 		// Added disabled: enabled, it would blast at once with its defaults (13 m, 100 damage) before these are set
 		var radius = blast.AddComponent<RadiusDamage>( false );
 		radius.DamageOnEnabled = false;
-		radius.Radius = BlastRadius;
+		radius.Radius = reach;
 		radius.DamageAmount = damage;
 		radius.Occlusion = true;
 		radius.DamageTags?.Add( stamina ? "melee" : "explosion" );
@@ -358,6 +501,14 @@ public sealed class MgsvSupportItem : Component, Component.IDamageable
 
 	protected override void OnUpdate()
 	{
+		// The balloon standing up: from flat to full height with a little overshoot
+		if ( balloon.IsValid() && sinceGrown < GrowSeconds + 0.2f )
+		{
+			float t = Math.Clamp( sinceGrown / GrowSeconds, 0f, 1f );
+			float height = t < 1f ? 0.05f + 0.95f * ( 1f - MathF.Pow( 1f - t, 3f ) ) * 1.06f : 1f;
+			float width = MathX.Lerp( 0.7f, 1f, t );
+			balloon.LocalScale = new Vector3( width, width, Math.Min( height, 1.06f ) );
+		}
 		// A thrown body's landing: the first touch after it leaves the hand
 		if ( IsProxy || done || Placed || Kind is not (SupportKind.Fire or SupportKind.Noise or SupportKind.Bait) ) return;
 		if ( Components.Get<Rigidbody>() is { } body && since > 0.08f )
