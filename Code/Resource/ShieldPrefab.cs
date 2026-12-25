@@ -45,7 +45,7 @@ internal sealed class ShieldPrefab( WeaponRecipe recipe, float bashStamina, stri
 			shield.ModelPath = modelPath;
 			shield.DisplayName = title;
 			if ( WeaponIcons.ResourceOf( Host, recipe.Icon ) is { } icon ) go.AddComponent<MgsvWeaponIcon>().Path = icon;
-			MgsvEquipInfo.Give( go, EquipCategory.PrimaryBack, recipe.Source, recipe.Grade, title, EquipDamage.None, 0, recipe.NameId, recipe.DescriptionId );
+			MgsvEquipInfo.Give( go, EquipCategory.PrimaryBack, recipe.Source, recipe.Grade, title, EquipDamage.None, 0, recipe.NameId, recipe.DescriptionId, PlayerHolds.Shield );
 			shield.BashDamage = bashStamina / MathF.Max( SoldierSettings.MeleeStamina, 1f );
 			shield.GameBashStamina = bashStamina;
 			shield.HoldType = "pistol";

@@ -424,6 +424,8 @@ namespace FoxEngine.Formats
 			AimStand = "aim_sheet_stand", AimCrouch = "aim_sheet_crouch", AimProne = "aim_sheet_prone",
 			HandgunAimStand = "hg_aim_sheet_stand", HandgunAimCrouch = "hg_aim_sheet_crouch", HandgunAimProne = "hg_aim_sheet_prone",
 			HandgunReadyIdle = "hg_ready_idle", HandgunCrouchReadyIdle = "hg_crouch_ready_idle",
+			WallAsr = "wall_asr", WallMissile = "wall_ms", MissileAimStand = "ms_aim_sheet_stand", MissileAimCrouch = "ms_aim_sheet_crouch",
+			ThrowAim = "throw_aim", ThrowProne = "throw_prone", ThrowProneAim = "throw_prone_aim",
 			SeatDrive = "seat_drive", SeatRide = "seat_ride", SeatRearLeft = "seat_rear_l", SeatRearRight = "seat_rear_r", SeatTruck = "seat_truck",
 			SeatWalker = "seat_walker", SeatWalkerWalk = "seat_walker_walk", SeatWalkerRun = "seat_walker_run", SeatWalkerRoll = "seat_walker_roll",
 			SeatWalkerRollIdle = "seat_walker_roll_idle", SeatWalkerRollFast = "seat_walker_roll_fast", SeatGun = "seat_gun", SeatHeli = "seat_heli",
@@ -526,7 +528,7 @@ namespace FoxEngine.Formats
 		/// </summary>
 		public static readonly string[] ActionLoops = { Fall, RollLeft, RollRight, BoxDiveSlide, BoxSmoke };
 
-		public static readonly string[] Sheets = { AimStand, AimCrouch, AimProne, HandgunAimStand, HandgunAimCrouch, HandgunAimProne };
+		public static readonly string[] Sheets = { AimStand, AimCrouch, AimProne, HandgunAimStand, HandgunAimCrouch, HandgunAimProne, MissileAimStand, MissileAimCrouch };
 
 		/// <summary>
 		/// Each weapon's aim sheets by stance (stand, crouch, prone), and the sheet its barrel is measured against (the
@@ -538,14 +540,30 @@ namespace FoxEngine.Formats
 			(_, "stand") => AimStand, (_, "crouch") => AimCrouch, (_, "prone") => AimProne, _ => null,
 		};
 
-		/// <summary>The weapons the player graph tells apart ("weapon"): the rifle's poses are the default.</summary>
-		public static readonly string[] Weapons = { "rifle", "handgun" };
+		/// <summary>The weapons the player graph tells apart ("weapon", <see cref="PlayerHolds"/>): the rifle's poses are the default.</summary>
+		public static readonly string[] Weapons = PlayerHolds.All;
+
+		/// <summary>A kind's hold (<see cref="PlayerHolds"/>): the first frame of its receiver's free-aim clip.</summary>
+		public static string HoldOf( string kind ) => "hold_" + kind;
+
+		/// <summary>A class's lowered wall pose (W) and its standing and crouched aim sheets (<see cref="PlayerHolds.ClassOf"/>).</summary>
+		public static (string Wall, string Stand, string Crouch) ClassRoles( string cls ) => cls switch
+		{
+			"asr" => (WallAsr, AimStand, AimCrouch),
+			"ms" => (WallMissile, MissileAimStand, MissileAimCrouch),
+			"hg" => (HandgunCrouchReadyIdle, HandgunAimStand, HandgunAimCrouch),
+			_ => (null, null, null),
+		};
 
 		/// <summary>
 		/// Poses played as one held frame, as the sheets are: the handgun's ready poses, standing (the lowered pistol that
 		/// snaphg01_s_fre0_ed ends on: its last frame) and crouched (q_fre0_wal_idl_0_p, one frame, kneeling, both hands low).
 		/// </summary>
-		public static readonly string[] Held = { HandgunReadyIdle, HandgunCrouchReadyIdle };
+		public static readonly string[] Held =
+		{
+			HandgunReadyIdle, HandgunCrouchReadyIdle, WallAsr, WallMissile, ThrowAim, ThrowProne, ThrowProneAim,
+			"hold_rifle", "hold_handgun", "hold_smg", "hold_shotgun", "hold_machinegun", "hold_missile", "hold_throw", "hold_shield",
+		};
 
 		/// <summary>
 		/// The player graph's seats (its "seat" parameter: <see cref="MotionRoles"/>' Sit* names, those a vehicle's
@@ -1670,6 +1688,34 @@ namespace FoxEngine.Formats
 				( PlayerRoles.HandgunAimProne, Hg + prone, null ),
 			};
 			if ( !groundZeroes ) clips.Add( ( PlayerRoles.DiveFall, Div + "s_f_fall", null ) );
+			// Each kind's hold, the classes' lowered wall poses, the missile's sheets, the throw's poses (PlayerHolds): The
+			// Phantom Pain keeps the holds in each receiver's archive, Ground Zeroes all in its player archive (its holds are
+			// the one-frame _idl_p poses; it has no machine gun or shield)
+			const string Thr = "snap/snapthr/snapthr_", Ms = "snap/snapms02/snapms02_";
+			string Rcvr( string family ) => groundZeroes ? null : $"player2/Receiver/pl_rcvr_{family}.mtar";
+			clips.AddRange( new (string, string, string)[]
+			{
+				( PlayerRoles.HoldOf( PlayerHolds.Rifle ), groundZeroes ? "snap/snapar00/snapar00_aw0_s_fre0_idl_0_p" : "snap/snapar00/snapar00_aw1_s_fre", Rcvr( "ar00" ) ),
+				( PlayerRoles.HoldOf( PlayerHolds.Smg ), groundZeroes ? "snap/snapsm00/snapsm00_aw0_s_fre0_idl_p" : "snap/snapsm01/snapsm01_s_fre", Rcvr( "sm01" ) ),
+				( PlayerRoles.HoldOf( PlayerHolds.Shotgun ), groundZeroes ? "snap/snapsg01/snapsg01_s_fre0_idl_p" : "snap/snapsg01/snapsg01_s_fre1", Rcvr( "sg01" ) ),
+				( PlayerRoles.HoldOf( PlayerHolds.Missile ), Ms + ( groundZeroes ? "s_fre0_idl_p" : "s_fre" ), Rcvr( "ms02" ) ),
+				( PlayerRoles.HoldOf( PlayerHolds.Handgun ), groundZeroes ? Hg + "s_fre0_idl_0_p" : Hg + "s_fre1", Rcvr( "hg01" ) ),
+				( PlayerRoles.HoldOf( PlayerHolds.Throw ), Thr + "s_set_idl", null ),
+				( PlayerRoles.WallAsr, Asr + "q_fre0_wal_idl_0_p", null ),
+				( PlayerRoles.WallMissile, Ms + "q_fre0_wal_idl_0_p", Rcvr( "ms00" ) ),
+				( PlayerRoles.MissileAimStand, Ms + "s_fre_pose_25", Rcvr( "ms02" ) ),
+				( PlayerRoles.MissileAimCrouch, Ms + "q_fre_pose_25", Rcvr( "ms00" ) ),
+				( PlayerRoles.ThrowAim, Thr + "s_fre_idl", null ),
+				( PlayerRoles.ThrowProne, Thr + "c_set_st_0_p", null ),
+				( PlayerRoles.ThrowProneAim, Thr + "c_fre_idl", null ),
+			} );
+			if ( !groundZeroes )
+				clips.AddRange( new (string, string, string)[]
+				{
+					( PlayerRoles.HoldOf( PlayerHolds.Machinegun ), "snap/snapmg01/snapmg01_s_fre", Rcvr( "mg01" ) ),
+					// (only its first frame is the guard: over the clip he ducks)
+					( PlayerRoles.HoldOf( PlayerHolds.Shield ), "snap/snapsd/snapsd_s_gurd", "player2/OtherEquips/pl_eqp_shield.mtar" ),
+				} );
 			// Seats: Snake's own in The Phantom Pain's vehicles; the AA gun's in both games
 			const string Vehicle = "player2/player2_vehicle.mtar", Horse = "player2/player2_horse.mtar";
 			clips.Add( ( PlayerRoles.SeatGun, "snap/snapnad0/snapnad0_s_rde_idl", groundZeroes ? null : "player2/player2_gimmick.mtar" ) );

@@ -649,6 +649,7 @@ public static class PoseProbe
 			}
 		}
 		failures += PlayerItems( game, geometry, clips );
+		failures += PlayerHoldsProbe( game, geometry, clips );
 		// The aim sheets: where each frame points the right hand's barrel (PlayerSheets, from the weapon's standing sheet):
 		// each row should hold one pitch, falling row by row, and on the rows short of straight up or down each frame's
 		// turn should be its column's (PlayerRoles.SheetYaw). POSE_PLAYER_SHEETS=1 prints every frame
@@ -690,6 +691,62 @@ public static class PoseProbe
 					foreach ( var c in frames )
 						Console.WriteLine( $"{game}: pose: player:     #{c.Frame,-3} grid {c.Yaw,5:0}  measured {c.MeasuredYaw,5:0}/{c.Pitch,4:0}" );
 			}
+		}
+		return failures;
+	}
+
+	/// <summary>
+	/// POSE_PLAYER, the holds (PlayerHolds, the player graph's "weapon" values): which kinds are composed; standing and
+	/// crouched ready, the right and left wrists (inches, s&amp;box axes, feet origin) and where the gun points (degrees left
+	/// and up: the hand's turn against the hold's, the gun level and ahead in its own hold); how far the hands fall short;
+	/// each sheet's frames and its centre's aim; the barrel in the right hand. Fails a kind the set has a hold for that isn't
+	/// composed, a standing sheet whose centre doesn't point within 5 degrees of ahead and level, a reach short by more than
+	/// 3 in when ready.
+	/// </summary>
+	static int PlayerHoldsProbe( string game, CharacterGeometry geometry, List<AnimationClip> clips )
+	{
+		var byRole = new Dictionary<string, AnimationClip>( StringComparer.OrdinalIgnoreCase );
+		foreach ( var c in clips ) byRole.TryAdd( c.Name, c );
+		var composed = PlayerHolds.Compose( geometry, byRole );
+		int failures = 0;
+		Console.WriteLine( $"{game}: pose: player: holds: {string.Join( ", ", composed.Kinds )}" );
+		foreach ( var kind in PlayerHolds.All.Where( k => byRole.ContainsKey( PlayerRoles.HoldOf( k ) ) && !composed.Kinds.Contains( k ) ) )
+		{
+			Console.WriteLine( $"{game}: pose: player: holds: ! {kind} has a hold but wasn't composed" );
+			failures++;
+		}
+		int right = geometry.FindBone( PlayerHolds.RightHand ), left = geometry.FindBone( PlayerHolds.LeftHand );
+		string V( System.Numerics.Vector3 v ) => $"{v.X,5:0.0} {v.Y,5:0.0} {v.Z,5:0.0}";
+		foreach ( var kind in composed.Kinds )
+		{
+			var hold = new CharacterPose( geometry, byRole[PlayerRoles.HoldOf( kind )], CharacterPose.RootMotion.InPlace ).Local( 0 );
+			var ownGun = PlayerHolds.GunInHand( geometry, hold );
+			foreach ( var stance in new[] { "stand", "crouch", "prone" } )
+			{
+				if ( !composed.Ready.TryGetValue( (kind, stance), out var ready ) ) continue;
+				var model = CharacterPose.ToModel( geometry, ready );
+				var d = System.Numerics.Vector3.Normalize( System.Numerics.Vector3.Transform( System.Numerics.Vector3.UnitX, model[right].Rotation * ownGun ) );
+				float yaw = MathF.Atan2( d.Y, d.X ) * 180f / MathF.PI, pitch = MathF.Asin( Math.Clamp( d.Z, -1f, 1f ) ) * 180f / MathF.PI;
+				Console.WriteLine( $"{game}: pose: player: holds:   {kind,-10} {stance,-6} ready: right wrist {V( model[right].Position )} | left wrist {V( model[left].Position )} | gun {yaw,4:0} {pitch,4:0}" );
+			}
+			foreach ( var stance in new[] { "stand", "crouch", "prone" } )
+				if ( composed.Sheets.TryGetValue( (kind, stance), out var sheet ) )
+				{
+					var centre = sheet.OrderBy( p => p.Angles.Length() ).First();
+					Console.WriteLine( $"{game}: pose: player: holds:   {kind,-10} {stance,-6} sheet: {sheet.Count} frames, pitch {sheet.Max( p => p.Angles.Y ):0} to {sheet.Min( p => p.Angles.Y ):0}, nearest level frame #{centre.Frame} at {centre.Angles.X:0}/{centre.Angles.Y:0}" );
+					if ( stance == "stand" && centre.Angles.Length() > 5f ) { Console.WriteLine( $"{game}: pose: player: holds: ! {kind} standing sheet centre off" ); failures++; }
+				}
+			if ( composed.Aimed.Count > 0 )
+				foreach ( var stance in new[] { "stand", "crouch", "prone" } )
+					if ( composed.Aimed.ContainsKey( (kind, stance) ) ) Console.WriteLine( $"{game}: pose: player: holds:   {kind,-10} {stance,-6} aims with one pose" );
+			if ( composed.Barrels.TryGetValue( kind, out var barrel ) )
+				Console.WriteLine( $"{game}: pose: player: holds:   {kind,-10} barrel in the right hand {barrel.X:0.000} {barrel.Y:0.000} {barrel.Z:0.000}" );
+		}
+		foreach ( var (what, miss) in composed.Misses )
+		{
+			bool bad = what.EndsWith( "ready", StringComparison.Ordinal ) && miss > 3f;
+			Console.WriteLine( $"{game}: pose: player: holds:   reach short {what}: {miss:0.0} in{( bad ? " !" : "" )}" );
+			if ( bad ) failures++;
 		}
 		return failures;
 	}

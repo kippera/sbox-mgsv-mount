@@ -16,8 +16,9 @@ namespace FoxEngine.Resource;
 /// with <c>aim_yaw</c> and <c>aim_pitch</c> (degrees from his facing, left and up positive: the weapon's aim sheet,
 /// standing or crouched from the spine up, yaw 90 to -90 and pitch 75 to -75; prone over his whole body while he lies
 /// still, yaw 180 to -180, rolling onto his side and back, and pitch 75 to -30, Ground Zeroes' 75 to 0; see
-/// <see cref="PlayerRoles.SheetColumns"/>); <c>weapon</c> (rifle, the default, or handgun: which sheets, and the
-/// handgun's own ready poses, held, still and from the spine up over the ready moves); <c>look</c>, <c>look_yaw</c>, <c>look_pitch</c> (the head turn, as on the soldiers); <c>action</c> and
+/// <see cref="PlayerRoles.SheetColumns"/>); <c>weapon</c> (how he holds it: rifle, the default, handgun, smg,
+/// shotgun, machinegun, missile, throw, shield, those the set has clips for; <see cref="PlayerHolds"/>: its arms over the
+/// ready idles and moves, its aim sheets, its prone poses); <c>look</c>, <c>look_yaw</c>, <c>look_pitch</c> (the head turn, as on the soldiers); <c>action</c> and
 /// <c>acting</c> (a move played over the rest: dive, dive_fall, jump, jump_air, fall, land, land_run, dash_stop, roll_l,
 /// roll_r, and in The Phantom Pain the box's own, box_in to box_smoke_end, below with <c>item</c>; fall, the rolls,
 /// box_dive_slide and box_smoke loop while asked for, the others play once and then hold off until <c>acting</c> drops or
@@ -95,7 +96,7 @@ internal sealed class PlayerGraphLoader( CharacterRecipe recipe ) : ResourceLoad
 		foreach ( var problem in problems.Take( 6 ) ) Log.Warning( $"{Host.LogName}: player graph for {recipe.Id}: {problem}" );
 
 		string model = Path.Substring( 0, Path.Length - ChildName.Length - 1 );
-		var skeleton = SoldierGraphLoader.BuildSkeleton( geometry, $"{model}/player.skel" );
+		var skeleton = BuildSkeleton( geometry, $"{model}/player.skel" );
 		var clips = new Dictionary<string, Clip>( StringComparer.OrdinalIgnoreCase );
 		var byRole = new Dictionary<string, AnimationClip>( StringComparer.OrdinalIgnoreCase );
 		foreach ( var clip in decoded )
@@ -116,48 +117,14 @@ internal sealed class PlayerGraphLoader( CharacterRecipe recipe ) : ResourceLoad
 			if ( float.IsFinite( speed ) && speed > 1f ) paces[role] = new Vector2( direction.Z, direction.X ) * speed;
 		}
 
-		// The aim sheets: each frame held, at its column's turn and the pitch it points the gun to (PlayerSheets: the
-		// barrel in the right hand's frame, from the weapon's standing sheet), by weapon and stance
-		var sheets = new Dictionary<(string Weapon, string Stance), List<(Vector2 Angles, Clip Pose)>>();
-		// The handgun's ready poses by stance, held
-		var handgunReady = new Dictionary<string, Clip>();
-		if ( skeleton.MaskCount > 0 )
-			foreach ( var weapon in PlayerRoles.Weapons )
-			{
-				if ( !byRole.TryGetValue( PlayerRoles.SheetFor( weapon, "stand" ), out var standSheet ) || PlayerSheets.Barrel( geometry, standSheet ) is not { } barrel ) continue;
-				foreach ( var stance in Stances )
-				{
-					string sheetRole = PlayerRoles.SheetFor( weapon, stance );
-					if ( !byRole.TryGetValue( sheetRole, out var sheet ) ) continue;
-					var pose = new CharacterPose( geometry, sheet, CharacterPose.RootMotion.InPlace );
-					var poses = new List<(Vector2 Angles, Clip Pose)>();
-					foreach ( var (frame, yaw, pitch, _) in PlayerSheets.Measure( geometry, pose, PlayerRoles.ColumnsOf( sheetRole ), barrel ) )
-					{
-						var at = new Vector2( yaw, pitch );
-						// (two frames on one point would make a flat triangle in the blend space)
-						if ( !float.IsFinite( pitch ) || poses.Any( p => ( p.Angles - at ).Length < 1f ) ) continue;
-						poses.Add( (at, SoldierGraphLoader.BuildHeld( skeleton, geometry, pose, frame, $"{model}/player/{sheetRole}_{frame}.anim" )) );
-					}
-					// A grid all the way round (prone) is missing its last frame, the far end of its last row: that row's
-					// first frame (180 degrees) stands in at -180 as well, so a target behind him is one pose either way
-					if ( PlayerRoles.ColumnsOf( sheetRole ) == PlayerRoles.ProneSheetColumns )
-						foreach ( var (angles, held) in poses.Where( p => p.Angles.x > 179f ).ToList() )
-							if ( !poses.Any( p => p.Angles.x < -179f && MathF.Abs( p.Angles.y - angles.y ) < 10f ) )
-								poses.Add( (new Vector2( -180f, angles.y ), held) );
-					if ( poses.Count >= 3 ) sheets[(weapon, stance)] = poses;
-					// Prone, the handgun's ready pose is its sheet's level frame straight ahead
-					if ( weapon == "handgun" && stance == "prone" && poses.Count > 0 )
-						handgunReady["prone"] = poses.OrderBy( p => p.Angles.Length ).First().Pose;
-				}
-			}
-		foreach ( var (stance, role, last) in new[] { ("stand", PlayerRoles.HandgunReadyIdle, true), ("crouch", PlayerRoles.HandgunCrouchReadyIdle, false) } )
-			if ( skeleton.MaskCount > 0 && byRole.TryGetValue( role, out var held ) )
-			{
-				var pose = new CharacterPose( geometry, held, CharacterPose.RootMotion.InPlace );
-				handgunReady[stance] = SoldierGraphLoader.BuildHeld( skeleton, geometry, pose, last ? pose.FrameCount - 1 : 0, $"{model}/player/{role}.anim" );
-			}
+		// Each kind of weapon's poses (PlayerHolds: its arms over the ready idles and moves, its aim sheets, prone), each held
+		var holds = skeleton.MaskCount > 0 ? PlayerHolds.Compose( geometry, byRole ) : new PlayerHolds.Composed();
+		Clip Pose( BoneTransform[] locals, string name ) => BuildPose( skeleton, geometry, locals, $"{model}/player/{name}.anim" );
+		var ready = holds.Ready.ToDictionary( r => r.Key, r => Pose( r.Value, $"ready_{r.Key.Kind}_{r.Key.Stance}" ) );
+		var aimed = holds.Aimed.ToDictionary( r => r.Key, r => Pose( r.Value, $"aimed_{r.Key.Kind}_{r.Key.Stance}" ) );
+		var sheets = holds.Sheets.ToDictionary( s => s.Key, s => s.Value.Select( p => (Angles: new Vector2( p.Angles.X, p.Angles.Y ), Pose: Pose( p.Pose, $"sheet_{s.Key.Kind}_{s.Key.Stance}_{p.Frame}" )) ).ToList() );
 
-		Log.Info( $"FoxEngine: player graph for {model}: {clips.Count} clips of {set.Clips.Count} ({set.Name}), aim sheets {string.Join( ", ", sheets.Select( s => $"{s.Key.Weapon} {s.Key.Stance} {s.Value.Count}" ) )}, handgun ready poses {string.Join( " ", handgunReady.Keys )}; paces (in/s) "
+		Log.Info( $"FoxEngine: player graph for {model}: {clips.Count} clips of {set.Clips.Count} ({set.Name}), holds {string.Join( ", ", holds.Kinds )}, aim sheets {string.Join( ", ", sheets.Select( s => $"{s.Key.Kind} {s.Key.Stance} {s.Value.Count}" ) )}; paces (in/s) "
 			+ string.Join( ", ", new[] { PlayerRoles.Walk, PlayerRoles.Run, PlayerRoles.Dash, PlayerRoles.CrouchWalk, PlayerRoles.CrouchRun, PlayerRoles.Crawl }
 				.Concat( PlayerRoles.BoxStances.SelectMany( b => b.Gaits ) ).Where( paces.ContainsKey ).Select( r => $"{r} {paces[r].Length:0}" ) ) );
 		// The moves the addon carries him through itself (every clip plays in place): where the game's root goes over
@@ -167,11 +134,52 @@ internal sealed class PlayerGraphLoader( CharacterRecipe recipe ) : ResourceLoad
 			if ( byRole.TryGetValue( role, out var action ) && MotionLibrary.TravelText( action, 10, Npc.SoldierSettings.Metre ) is { } text )
 				travels.Add( $"{role} ({action.Duration:0.00} s{( action.Looping ? ", a loop" : "" )}) {text}" );
 		if ( travels.Count > 0 ) Log.Info( $"FoxEngine: player graph for {model}: root travel (in): {string.Join( "; ", travels )}" );
-		return BuildGraph( skeleton, geometry, clips, paces, sheets, handgunReady );
+		if ( holds.Kinds.Count > 0 )
+			Log.Info( $"FoxEngine: player graph for {model}: barrel in the right hand (x y z) {string.Join( ", ", holds.Barrels.Select( b => $"{b.Key} {b.Value.X:0.000} {b.Value.Y:0.000} {b.Value.Z:0.000}" ) )}; "
+				+ $"hands short of the gun (in) {string.Join( ", ", holds.Misses.Select( m => $"{m.Key} {m.Value:0.0}" ) )}" );
+		return BuildGraph( skeleton, geometry, clips, paces, holds.Kinds, ready, aimed, sheets );
 	}
 
-	Graph BuildGraph( Skeleton skeleton, CharacterGeometry geometry, Dictionary<string, Clip> clips, Dictionary<string, Vector2> paces,
-		Dictionary<(string Weapon, string Stance), List<(Vector2 Angles, Clip Pose)>> sheets, Dictionary<string, Clip> handgunReady )
+	/// <summary>The bone mask the kinds' ready arms are laid on with: both arms, from the shoulders down.</summary>
+	internal const string ArmsMask = "arms";
+
+	/// <summary>The player's skeleton: the soldiers' (<see cref="SoldierGraphLoader.BuildSkeleton"/>) and the arms' mask.</summary>
+	static Skeleton BuildSkeleton( CharacterGeometry geometry, string path )
+	{
+		var builder = new SkeletonBuilder();
+		for ( int i = 0; i < geometry.Bones.Count; i++ )
+		{
+			var bone = geometry.Bones[i];
+			var parent = bone.Parent >= 0 ? geometry.Bones[bone.Parent] : null;
+			var local = new Transform( parent is null ? bone.Position : bone.Position - parent.Position );
+			builder.AddBone( bone.Name, local, parent?.Name );
+		}
+		if ( AnimationBaker.HasFacing( geometry ) ) builder.AddBone( AnimationBaker.FacingBone, AnimationBaker.Facing, null );
+		if ( geometry.Bones.Count > 0 && SoldierGraphLoader.BoneIndex( geometry, SoldierGraphLoader.SpineBone ) > 0 )
+			builder.AddBoneMask( SoldierGraphLoader.UpperBody, new Dictionary<string, float> { [geometry.Bones[0].Name] = 0f, [SoldierGraphLoader.SpineBone] = 1f } );
+		if ( geometry.FindBone( PlayerHolds.LeftShoulder ) > 0 && geometry.FindBone( PlayerHolds.RightShoulder ) > 0 )
+			builder.AddBoneMask( ArmsMask, new Dictionary<string, float>
+			{
+				[geometry.Bones[0].Name] = 0f, [PlayerHolds.LeftShoulder] = 1f, [PlayerHolds.RightShoulder] = 1f,
+			} );
+		return builder.Create( path );
+	}
+
+	/// <summary>A pose (local transforms) held: given twice so it has a length.</summary>
+	static Clip BuildPose( Skeleton skeleton, CharacterGeometry geometry, BoneTransform[] locals, string path )
+	{
+		var builder = new ClipBuilder { Skeleton = skeleton, FrameRate = 30 };
+		var transforms = new Transform[geometry.Bones.Count + ( AnimationBaker.HasFacing( geometry ) ? 1 : 0 )];
+		if ( transforms.Length > locals.Length ) transforms[^1] = AnimationBaker.Facing;
+		for ( int b = 0; b < locals.Length; b++ ) transforms[b] = AnimationBaker.ToEngine( locals[b] );
+		builder.AddFrame( transforms );
+		builder.AddFrame( transforms );
+		return builder.Create( path );
+	}
+
+	Graph BuildGraph( Skeleton skeleton, CharacterGeometry geometry, Dictionary<string, Clip> clips, Dictionary<string, Vector2> paces, List<string> kinds,
+		Dictionary<(string Kind, string Stance), Clip> ready, Dictionary<(string Kind, string Stance), Clip> aimed,
+		Dictionary<(string Kind, string Stance), List<(Vector2 Angles, Clip Pose)>> sheets )
 	{
 		var builder = new GraphBuilder().WithSkeleton( skeleton );
 		// Every parameter is declared before the first node: the engine refuses the graph otherwise
@@ -181,7 +189,8 @@ internal sealed class PlayerGraphLoader( CharacterRecipe recipe ) : ResourceLoad
 		var moveY = builder.FloatParameter( "move_y", -1000, 1000 );
 		var stance = builder.IdParameter( "stance", Stances );
 		var armed = builder.BoolParameter( "armed" );
-		var weapon = builder.IdParameter( "weapon", PlayerRoles.Weapons );
+		// (the kinds this body's set has holds for, the rifle first: the addon reads them)
+		var weapon = builder.IdParameter( "weapon", kinds.Count > 0 ? kinds.ToArray() : new[] { PlayerHolds.Rifle } );
 		var aimYaw = builder.FloatParameter( "aim_yaw", -180, 180 );
 		var aimPitch = builder.FloatParameter( "aim_pitch", -90, 90 );
 		var aim = builder.FloatParameter( "aim", 0, 1 );
@@ -213,21 +222,38 @@ internal sealed class PlayerGraphLoader( CharacterRecipe recipe ) : ResourceLoad
 		var ease = GraphBuilder.Easing.InOutSine;
 		var step = new GraphBuilder.TransitionSettings { Duration = 0.3f, BlendEasing = ease };
 		var stopped = builder.Not( moving );
-		// Anything but "handgun" (unset included) is the rifle
-		var handgun = builder.IdCompare( weapon, "handgun" );
-		var rifle = builder.Not( handgun );
+		// Each kind by "weapon"; anything else (unset included) is the rifle
+		var isKind = new Dictionary<string, GraphBuilder.Node>();
+		foreach ( var k in kinds.Where( k => k != PlayerHolds.Rifle ) ) isKind[k] = builder.IdCompare( weapon, k );
+		isKind[PlayerHolds.Rifle] = isKind.Count > 0 ? builder.Not( isKind.Values.Aggregate( ( a, b ) => builder.Or( a, b ) ) ) : builder.Constant( true );
 		GraphBuilder.Node Held( Clip pose ) => builder.Clip( pose, new() { Looping = true, SampleRootMotion = false } );
 
-		// The rifle's node or the handgun's, by "weapon", with a soft fade between (the handgun's missing: the rifle's)
-		GraphBuilder.Node ByWeapon( GraphBuilder.Node withRifle, Func<GraphBuilder.Node> withHandgun )
+		// A node per kind (those <paramref name="make"/> gives one for; a kind it gives none plays the rifle's), by "weapon",
+		// with a soft fade between; null when there is none at all
+		GraphBuilder.Node ByKind( Func<string, GraphBuilder.Node> make )
 		{
-			if ( withHandgun is null ) return withRifle;
+			var nodes = new List<(string Kind, GraphBuilder.Node Node)>();
+			foreach ( var k in kinds )
+				if ( make( k ) is { } node ) nodes.Add( (k, node) );
+			if ( nodes.Count == 0 ) return null;
+			if ( nodes.Count == 1 ) return nodes[0].Node;
+			// The rifle's stands in for those with none (the first given when the rifle has none)
+			var fallback = nodes.FirstOrDefault( n => n.Kind == PlayerHolds.Rifle );
+			if ( fallback.Node is null ) fallback = nodes[0];
 			var machine = builder.StateMachine();
-			var r = machine.AddState( withRifle );
-			var h = machine.AddState( withHandgun() );
-			machine.SetEntryCondition( h, handgun );
-			machine.AddTransition( r, h, handgun, step );
-			machine.AddTransition( h, r, rifle, step );
+			var states = new List<(GraphBuilder.Node When, GraphBuilder.StateMachineBuilder.State State)>();
+			var others = nodes.Where( n => n.Kind != fallback.Kind ).Select( n => (When: isKind[n.Kind], n.Node) ).ToList();
+			var fallbackWhen = builder.Not( others.Select( o => o.When ).Aggregate( ( a, b ) => builder.Or( a, b ) ) );
+			states.Add( (fallbackWhen, machine.AddState( fallback.Node )) );
+			foreach ( var (when, node) in others )
+			{
+				var state = machine.AddState( node );
+				machine.SetEntryCondition( state, when );
+				states.Add( (when, state) );
+			}
+			foreach ( var (_, from) in states )
+				foreach ( var (when, to) in states )
+					if ( from != to ) machine.AddTransition( from, to, when, step );
 			return machine;
 		}
 
@@ -270,10 +296,11 @@ internal sealed class PlayerGraphLoader( CharacterRecipe recipe ) : ResourceLoad
 		}
 
 		// The ready moves in their eight directions, each at its measured velocity (forward, left); none that travel: the
-		// gaits. Still, the weapon's own ready pose; prone, aiming blends that into the weapon's prone sheet by "aim" (the
-		// sheet turns his whole body, onto his side and back, so it plays here, in the stance's own state, only once the
-		// game's move into prone is done, and only lying still: crawling, the ready crawl carries the gun). Moving with the
-		// handgun standing or crouched, its ready pose plays from the spine up over the moves (made for the rifle)
+		// gaits. Standing and crouched, still and moving, the kind's arms over them (the ready idles and moves are an
+		// empty-handed guard: the game lays each weapon's arms over them). Prone, lying still, the kind's ready pose, aiming
+		// blending it into its prone sheet (or its one aiming pose) by "aim" (the sheet turns his whole body, onto his side
+		// and back, so it plays here, in the stance's own state, only once the game's move into prone is done); crawling,
+		// the ready crawl carries the gun
 		GraphBuilder.Node Ready( string stanceName, string still, Func<GraphBuilder.Node> unarmedMoving, params string[] families )
 		{
 			var points = new List<(Vector2 At, string Role)>();
@@ -285,10 +312,13 @@ internal sealed class PlayerGraphLoader( CharacterRecipe recipe ) : ResourceLoad
 					if ( points.Any( p => ( p.At - velocity ).Length < 3f ) ) continue;
 					points.Add( (velocity, role) );
 				}
-			GraphBuilder.Node Aimed( string withWeapon, GraphBuilder.Node rest )
-				=> stanceName == "prone" && sheets.GetValueOrDefault( (withWeapon, "prone") ) is { } poses ? builder.Blend( rest, Sheet( poses ), aim ) : rest;
-			bool hasHandgun = handgunReady.TryGetValue( stanceName, out var handgunPose );
-			GraphBuilder.Node Still() => ByWeapon( Aimed( "rifle", Loop( still ) ), hasHandgun ? () => Aimed( "handgun", Held( handgunPose ) ) : null );
+			GraphBuilder.Node ProneStill( string k )
+			{
+				var rest = ready.TryGetValue( (k, "prone"), out var pose ) ? Held( pose ) : Loop( still );
+				if ( sheets.GetValueOrDefault( (k, "prone") ) is { } poses ) return builder.Blend( rest, Sheet( poses ), aim );
+				if ( aimed.TryGetValue( (k, "prone"), out var aimPose ) ) return builder.Blend( rest, Held( aimPose ), aim );
+				return rest;
+			}
 			GraphBuilder.Node Going()
 			{
 				if ( points.Count < 3 ) return unarmedMoving();
@@ -296,11 +326,13 @@ internal sealed class PlayerGraphLoader( CharacterRecipe recipe ) : ResourceLoad
 				foreach ( var (at, role) in points ) space.Add( at, Loop( role ) );
 				return space;
 			}
-			GraphBuilder.Node HandgunGoing() => builder.Layers( Going() ).AddLayer( Held( handgunPose ), new()
+			if ( stanceName == "prone" ) return Moves( ByKind( ProneStill ) ?? Loop( still ), Going() );
+			var moves = Moves( Loop( still ), Going() );
+			if ( skeleton.MaskCount < 2 || ByKind( k => ready.TryGetValue( (k, stanceName), out var pose ) ? Held( pose ) : null ) is not { } arms ) return moves;
+			return builder.Layers( moves ).AddLayer( arms, new()
 			{
-				Weight = builder.Constant( 1f ), BoneMask = builder.BoneMask( SoldierGraphLoader.UpperBody ), BlendMode = GraphBuilder.LayerBlendMode.Overlay, IgnoreEvents = true,
+				Weight = builder.Constant( 1f ), BoneMask = builder.BoneMask( ArmsMask ), BlendMode = GraphBuilder.LayerBlendMode.Overlay, IgnoreEvents = true,
 			} );
-			return Moves( Still(), ByWeapon( Going(), hasHandgun && stanceName != "prone" && skeleton.MaskCount > 0 ? HandgunGoing : null ) );
 		}
 
 		// (made afresh for each use: a node has one parent)
@@ -493,14 +525,18 @@ internal sealed class PlayerGraphLoader( CharacterRecipe recipe ) : ResourceLoad
 			output = top;
 		}
 
-		// Aim, standing or crouched: the weapon's sheet for the stance from the spine up
+		// Aim, standing or crouched: the kind's sheet for the stance (the throw: its one aiming pose; the shield: none) from
+		// the spine up, blended in the model's space (root to tip), so the sheet's turn at the waist is kept and it holds its
+		// aim over the moves below
 		if ( sheets.Keys.Any( k => k.Stance != "prone" ) )
 		{
 			var aiming = builder.StateMachine();
 			var none = aiming.AddOffState();
 			var sheetStates = new List<(GraphBuilder.Node When, GraphBuilder.StateMachineBuilder.State State)>();
-			foreach ( var ((w, s), poses) in sheets )
-				if ( s != "prone" ) sheetStates.Add( (builder.And( inStance[s], w == "handgun" ? handgun : rifle ), aiming.AddState( Sheet( poses ) )) );
+			foreach ( var ((k, s), poses) in sheets )
+				if ( s != "prone" ) sheetStates.Add( (builder.And( inStance[s], isKind[k] ), aiming.AddState( Sheet( poses ) )) );
+			foreach ( var ((k, s), pose) in aimed )
+				if ( s != "prone" ) sheetStates.Add( (builder.And( inStance[s], isKind[k] ), aiming.AddState( Held( pose ) )) );
 			var anySheet = sheetStates.Select( x => x.When ).Aggregate( ( a, b ) => builder.Or( a, b ) );
 			foreach ( var (when, state) in sheetStates )
 			{
@@ -512,7 +548,7 @@ internal sealed class PlayerGraphLoader( CharacterRecipe recipe ) : ResourceLoad
 			}
 			output = builder.Layers( output ).AddLayer( aiming, new()
 			{
-				Weight = aim, BoneMask = builder.BoneMask( SoldierGraphLoader.UpperBody ), BlendMode = GraphBuilder.LayerBlendMode.Overlay, IgnoreEvents = true,
+				Weight = aim, BoneMask = builder.BoneMask( SoldierGraphLoader.UpperBody ), BlendMode = GraphBuilder.LayerBlendMode.ModelSpaceRotationOnly, IgnoreEvents = true,
 			} );
 		}
 

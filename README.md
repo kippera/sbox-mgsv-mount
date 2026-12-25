@@ -293,8 +293,8 @@ Props page, or pick it on the menu's maps page. The log (`logs/sbox.log`) then s
 - **The player graph** (`player.ag` below every person's model, `Code/Resource/PlayerGraphLoader.cs`, `PlayerRoles` in
   `MotionCatalog`, since 2026-12-24, checked offline only, not yet seen in s&box): Snake's own moveset as an animation
   graph, for player addons to drive (the soldiers keep `soldier.ag`, which it doesn't change). The Phantom Pain and Ground
-  Zeroes only (Survive has no such set); 124 clips in TPP, 76 in GZ, plus the held aim sheets and the handgun's ready
-  poses, decoded for the body it's under:
+  Zeroes only (Survive has no such set); 124 clips in TPP, 76 in GZ, plus the held poses of each kind of
+  weapon (ready arms, aim sheets, prone), decoded for the body it's under:
   - stances `stand`, `crouch` and `prone`, each standing still or moving; with `armed`, the ready idles and the ready
     walk, run and crawl in eight directions facing forward (on `move_x`, `move_y`: forward, left);
   - moving blends the gaits by `speed`, each placed at the pace its clip's feet keep, so moving him at any speed keeps
@@ -303,13 +303,33 @@ Props page, or pick it on the menu's maps page. The log (`logs/sbox.log`) then s
     ready walk 29, run 143 ahead to 89 back; ready crawl 34 to 48. The player graph's log line gives each body's own;
   - a stance change while standing still plays the game's own move between the two (stand, crouch and prone each way,
     0.6 to 0.9 s), then the new stance; on the move it fades straight across;
-  - `weapon` (`rifle`, the default, or `handgun`) picks the poses: with `handgun` and `armed`, his still pose is the
-    game's lowered pistol standing (the end of `snaphg01_s_fre0_ed`; Ground Zeroes' shorter clip ends with the pistol
-    still coming down), kneeling with both hands low crouched
-    (`snaphg01_q_fre0_wal_idl_0_p`), held out ahead prone, and on the ready moves (made for the rifle) that pose plays
-    from the spine up;
-  - `aim` with `aim_yaw` and `aim_pitch` (degrees, left and up positive): the weapon's aim sheet. Standing or crouched
-    from the spine up, a 5 by 5 grid of held frames, yaw 90 to -90 by 45 and pitch 75, 37.5, 0, -37.5 and -75. Prone,
+  - `weapon` picks how he holds it (`PlayerHolds`; since 2026-12-25, checked offline only, not yet seen in s&box). Its
+    options are the kinds the set has clips for: `rifle` (the default, also when unset), `handgun`, `smg`, `shotgun`,
+    `machinegun`, `missile`, `throw` and `shield` in TPP; GZ has no machine gun or shield clips. Each weapon prefab's
+    `MgsvEquipInfo.Hold` names its kind. Snipers, grenade launchers and the smg family sm02 are held as the rifle,
+    thrown and placed support weapons as `throw`.
+    - Why: the ready idles and moves (`snaprdy`) are an empty-handed guard, and the game lays each weapon's arms over
+      them. Each kind has its hold, which is frame 0 of its receiver's free-aim clip (e.g. `snapar00_aw1_s_fre`,
+      `snapmg01_s_fre`, `snapsd_s_gurd`). It also has a class: asr for the rifle, smg, shotgun and machine gun, ms for
+      the missile, hg for the handgun. Each class has a lowered wall pose W and a standing aim sheet S.
+    - Armed, standing or crouched, still or moving: his arms (both shoulders down) take the kind's lowered hold over
+      the ready idles and moves. Each arm bone's local turn is W × S⁻¹ (S at its centre frame) × the hold. The left
+      hand is then put back on the gun, where the hold has it relative to the right hand (two-bone reach, clamped).
+      The throw and the shield use their hold's arms as they are.
+    - On Snake the standing wrists land within 0.1 in of the spec's measurements for every kind. The left hand is never
+      more than 0.2 in short when ready (`POSE=1 POSE_PLAYER=<stem>` prints each kind's wrists, gun direction and reach).
+    - Prone, lying still: every kind but the handgun, throw and shield lies on the rifle class's prone sheet. The gun
+      stays where the sheet has it, and both hands are put on it as the kind's hold has them. Ready is the sheet's level
+      frame ahead. The handgun keeps its own sheet, the throw its prone set pose (`snapthr_c_set_st_0_p`), and the
+      shield the bare ready idle;
+  - `aim` with `aim_yaw` and `aim_pitch` (degrees, left and up positive): the kind's aim sheet. The asr kinds use
+    the rifle class's sheets (`snapasr`). From the spine down, each frame is turned by its change from the standing
+    centre, put in front of the kind's hold, then the left hand is put back (at most 2.4 in short, the machine gun's
+    side columns). The missile and handgun use their own sheets as they are. The throw has one aiming pose
+    (`snapthr_s_fre_idl`'s arms; prone `snapthr_c_fre_idl`), and the shield has none. The layer blends model-space
+    rotations root to tip (`ModelSpaceRotationOnly`, since 2026-12-25), so the sheet's turn at the waist is kept and
+    the aim holds over the moves below. Before, a local overlay from the spine dropped the waist's turn, so yaw 90
+    pointed only about 34 degrees. Standing or crouched from the spine up, a 5 by 5 grid of held frames, yaw 90 to -90 by 45 and pitch 75, 37.5, 0, -37.5 and -75. Prone,
     over his whole body, once the move into prone is done and only while he lies still and `armed` (crawling, the
     ready crawl carries the gun): 9 columns all the way
     round, 180 to -180 (he rolls onto his side at 90 and onto his back at 180), pitch 75, 37.5, 0 and -30 in TPP (its

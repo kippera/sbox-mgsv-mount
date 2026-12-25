@@ -57,6 +57,14 @@ public sealed class MgsvEquipInfo : Component
 		_ => "eqp_cross_item",
 	};
 
+	/// <summary>
+	/// How the player holds it: one of the player graph's "weapon" values (rifle, handgun, smg, shotgun, machinegun,
+	/// missile, throw, shield; <see cref="FoxEngine.Formats.PlayerHolds"/>), or empty (an item: none of them). The sniper
+	/// rifles, the grenade launchers and the smg family sm02 are held as the rifle; thrown and placed support weapons are
+	/// thrown; the shield is the shield.
+	/// </summary>
+	[Property] public string Hold { get; set; }
+
 	/// <summary>The lang id of its damage tag's label ("damage_type_dmg" DMG, "_stn" STN, "_zzz" ZZZ), or null for none.</summary>
 	public string DamageLabelId => EquipRules.LabelOf( (EquipDamage)(int)DamageTag );
 
@@ -66,7 +74,7 @@ public sealed class MgsvEquipInfo : Component
 
 	/// <summary>Adds the info to a weapon prefab being built.</summary>
 	internal static MgsvEquipInfo Give( GameObject go, EquipCategory category, string equipId, int grade, string name, EquipDamage damage, int suppressorShots,
-		string nameId, string descriptionId )
+		string nameId, string descriptionId, string hold = null )
 	{
 		var info = go.AddComponent<MgsvEquipInfo>();
 		info.Category = (Categories)(int)category;
@@ -78,6 +86,7 @@ public sealed class MgsvEquipInfo : Component
 		info.SuppressorShots = suppressorShots;
 		info.NameId = nameId;
 		info.DescriptionId = descriptionId;
+		info.Hold = hold ?? "";
 		return info;
 	}
 }

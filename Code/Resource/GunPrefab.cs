@@ -215,7 +215,7 @@ internal sealed class GunPrefab( WeaponRecipe recipe, GunStats stats, string mod
 			var own = shownAs ?? recipe;
 			int suppressorShots = suppressed is null ? stats.SuppressorShots : suppressed( info ) ? -1 : 0;
 			MgsvEquipInfo.Give( go, EquipRules.CategoryOf( stats.EquipType, own.Group ) ?? EquipCategory.PrimaryHip, own.Source, shownAs is null ? stats.Grade : 0,
-				title, stats.Damage, suppressorShots, own.NameId, own.DescriptionId );
+				title, stats.Damage, suppressorShots, own.NameId, own.DescriptionId, PlayerHolds.ForGun( stats.EquipType, PlayerArms.Family( recipe ) ) );
 			if ( info?.Points.TryGetValue( "muzzle", out var muzzle ) == true ) gun.MuzzlePoint = muzzle.Position;
 			var flash = info?.Effects.FirstOrDefault( e => e.Name == "MuzzleFlash" ) ?? info?.Effects.FirstOrDefault( e => e.Name.StartsWith( "MuzzleFlash", StringComparison.Ordinal ) );
 			gun.Flash = flash?.Effect is { } effect ? System.IO.Path.GetFileNameWithoutExtension( effect ) : Effects.MgsvEffects.RifleFlash;
