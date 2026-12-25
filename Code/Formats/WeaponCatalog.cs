@@ -101,11 +101,18 @@ namespace FoxEngine.Formats
 		/// <summary>The resource path of the model it is drawn with: its own, or <see cref="ModelOf"/>'s.</summary>
 		public string ModelId => ModelOf?.Id ?? Id;
 
-		/// <summary>The R&amp;D grade (1-15) of a customised weapon; 0 otherwise.</summary>
+		/// <summary>The R&amp;D grade (1-15) of a customised weapon or a support weapon; 0 otherwise.</summary>
 		public int Grade;
 
 		/// <summary>
-		/// The name the game shows for it ("AM D114"; "M2000-D grade 3" where R&amp;D grades share a name), from
+		/// The first of the support weapon line this one is a later grade of (the hand grenade for SWP_Grenade_G02, an equip
+		/// id of its own with other numbers, drawn with the same model: <see cref="ModelOf"/>), or null.
+		/// </summary>
+		public WeaponRecipe GradeOf;
+
+		/// <summary>
+		/// The name the game shows for it ("AM D114"; "M2000-D grade 3" where R&amp;D grades share a name, "HAND GRENADE
+		/// grade 4" for every grade of a support weapon with more than one), from
 		/// <see cref="WeaponCatalog.NameAndIcon"/>; null to show <see cref="Title"/> (which also keeps the ids apart).
 		/// </summary>
 		public string DisplayName;
@@ -128,7 +135,9 @@ namespace FoxEngine.Formats
 	/// The weapons the mount lists on the spawn menu (stage 5a), read from the tables (<see cref="WeaponTables"/>):
 	/// <list type="bullet">
 	/// <item>every equip weapon of EquipIdTable.lua (the guns soldiers, buddies and the player pick up, the throwables and
-	/// placed weapons), one per model: an "assemble" .parts naming a ready-made model;</item>
+	/// placed weapons), one per model: an "assemble" .parts naming a ready-made model; and each support weapon of its own
+	/// drawn with another's model (the sleep grenade with the smoke grenade's) and each grade of a support weapon (an
+	/// equip id of its own: SWP_Grenade_G01 to _G08), with that model;</item>
 	/// <item>every R&amp;D weapon of EquipDevelopConstSetting.lua that is built from customisation parts (gunBasic rows of
 	/// receiver, barrel, magazine, ...), one per distinct look: grades and ammunition that only change the stats share one.</item>
 	/// </list>
@@ -282,6 +291,8 @@ namespace FoxEngine.Formats
 			var byParts = new Dictionary<string, WeaponRecipe>( StringComparer.OrdinalIgnoreCase );
 			// Support weapons of their own drawn with another's model, by their weapon id without its grade
 			var sharing = new Dictionary<string, WeaponRecipe>( StringComparer.OrdinalIgnoreCase );
+			// The later grades of support weapons, each with its title and the recipe that has its model
+			var grades = new List<(EquipWeaponRow Equip, string Title, SupportWeaponStats Stats, WeaponRecipe Model)>();
 			foreach ( var equip in tables.Equips )
 			{
 				if ( equip.Parts == null ) continue;
@@ -289,6 +300,10 @@ namespace FoxEngine.Formats
 				if ( byParts.TryGetValue( equip.Parts, out var known ) )
 				{
 					if ( known.Title == null && title != null ) { known.Title = title; known.Source = equip.EquipId; known.WeaponId = equip.WeaponId; }
+					// A later grade of a support weapon: a recipe of its own beside its line's first, once they are all known
+					else if ( title != null && equip.EquipId.StartsWith( "EQP_SWP_", StringComparison.Ordinal ) && equip.WeaponId != null
+						&& SupportWeaponStats.For( tables, equip.WeaponId, equip.Type ) is { Step: > 0 } graded )
+						grades.Add( (equip, title, graded, known) );
 					// Another support weapon on the same model (not a grade of the same one): a recipe of its own
 					else if ( title != null && equip.EquipId.StartsWith( "EQP_SWP_", StringComparison.Ordinal ) && equip.WeaponId != null && known.WeaponId != null
 						&& BaseWeapon( equip.WeaponId ) is var own && !own.Equals( BaseWeapon( known.WeaponId ), StringComparison.OrdinalIgnoreCase ) && !sharing.ContainsKey( own )
@@ -343,6 +358,28 @@ namespace FoxEngine.Formats
 			}
 
 			catalog.Recipes.AddRange( sharing.Values );
+
+			// The support weapons' grades: each after the last of its line, titled with its grade ("HAND GRENADE grade 4";
+			// the line's first keeps its title, and so its id), its count, fuse and damage its own row's
+			var lines = new Dictionary<string, WeaponRecipe>( StringComparer.OrdinalIgnoreCase );
+			foreach ( var recipe in catalog.Recipes )
+				if ( !recipe.Customised && SupportWeaponStats.For( tables, recipe.WeaponId, recipe.EquipType ) is { } stats )
+				{
+					recipe.Grade = stats.Grade;
+					if ( stats.Step == 0 ) lines.TryAdd( BaseWeapon( recipe.WeaponId ), recipe );
+				}
+			foreach ( var (equip, title, stats, model) in grades.OrderBy( g => g.Stats.Step ) )
+			{
+				if ( !lines.TryGetValue( BaseWeapon( equip.WeaponId ), out var first ) ) { catalog.Problems.Add( $"{equip.EquipId}: a grade without its line's first" ); continue; }
+				var recipe = new WeaponRecipe
+				{
+					Title = $"{title} grade {( stats.Grade > 0 ? stats.Grade : stats.Step + 1 )}", Source = equip.EquipId, WeaponId = equip.WeaponId,
+					EquipType = equip.Type, Group = first.Group, Grade = stats.Grade, GradeOf = first, ModelOf = model.ModelOf ?? model,
+					Parts = { model.Parts[0] },
+				};
+				int last = catalog.Recipes.FindLastIndex( r => r == first || r.GradeOf == first );
+				catalog.Recipes.Insert( last + 1, recipe );
+			}
 
 			catalog.AssignIds( taken );
 			return catalog;
@@ -435,12 +472,13 @@ namespace FoxEngine.Formats
 					&& ModelName( r.Parts[0].Parts ).StartsWith( family, StringComparison.OrdinalIgnoreCase ) );
 				if ( like != null ) { recipe.Icon = like.Icon; borrowedIcon++; }
 			}
-			// The name shown: R&D grades that share a name keep their grade apart
+			// The name shown: R&D grades that share a name keep their grade apart, as do every grade of a support weapon line
+			var lines = new HashSet<WeaponRecipe>( Recipes.Where( r => r.GradeOf != null ).Select( r => r.GradeOf ) );
 			foreach ( var pair in names_ )
 			{
 				var recipe = pair.Key;
-				bool shared = recipe.Customised && recipe.Grade > 0
-					&& names_.Any( other => other.Key != recipe && string.Equals( other.Value, pair.Value, StringComparison.OrdinalIgnoreCase ) );
+				bool shared = recipe.Grade > 0 && ( recipe.GradeOf != null || lines.Contains( recipe ) || recipe.Customised
+					&& names_.Any( other => other.Key != recipe && string.Equals( other.Value, pair.Value, StringComparison.OrdinalIgnoreCase ) ) );
 				recipe.DisplayName = shared ? $"{pair.Value} grade {recipe.Grade}" : pair.Value;
 			}
 			Problems.Add( $"names: game {ownName}, borrowed {borrowedName}, none {Recipes.Count - names_.Count}; "

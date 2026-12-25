@@ -27,7 +27,7 @@ public sealed class MgsvEquipInfo : Component
 	/// <summary>The game's equip id ("EQP_WP_30001", "EQP_SWP_Grenade_G02", "EQP_IT_Nvg"); a Ground Zeroes gun's .parts path.</summary>
 	[Property] public string EquipId { get; set; }
 
-	/// <summary>Its R&amp;D grade (1 to 11); 0 where the game gives none (Ground Zeroes, shields).</summary>
+	/// <summary>Its R&amp;D grade (1 to 12: the E-RB WH GEN.'s last is 12); 0 where the game gives none (Ground Zeroes, shields).</summary>
 	[Property] public int Grade { get; set; }
 
 	/// <summary>Its name in English without the " grade N" that keeps R&amp;D grades apart ("AM MRS-4").</summary>

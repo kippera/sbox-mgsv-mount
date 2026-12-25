@@ -98,6 +98,12 @@ namespace FoxEngine.Formats
 
 		/// <summary>The R&amp;D development group ("EQP_DEV_GROUP_WEAPON_010"): one per weapon line, every grade of it alike.</summary>
 		public string Group;
+
+		/// <summary>
+		/// The lang ids of the ability lines the R&amp;D menu shows for it ("ability_1004", Stopping Power Up [1]), in order;
+		/// empty when none. A support weapon's grades differ only in these (<see cref="SupportWeaponStats.For"/>).
+		/// </summary>
+		public string[] Abilities = Array.Empty<string>();
 	}
 
 	/// <summary>
@@ -387,6 +393,11 @@ namespace FoxEngine.Formats
 				EquipId = equip, NameId = Text( row.Get( "p06" ) ), InfoId = Text( row.Get( "p07" ) ), Icon = Text( row.Get( "p08" ) ),
 				Group = Id( row.Get( "p09" ) ),
 			};
+			// Its ability lines: p10 on, while they last (p30 on are other things)
+			var abilities = new List<string>();
+			for ( int p = 10; p < 30 && Text( row.Get( $"p{p}" ) ) is { } ability; p++ )
+				if ( ability.StartsWith( "ability_", StringComparison.Ordinal ) ) abilities.Add( ability );
+			develop.Abilities = abilities.ToArray();
 			Develop.Add( equip, develop );
 			DevelopOrder.Add( develop );
 		}

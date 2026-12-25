@@ -621,12 +621,12 @@ wolves go only for players.
 Stages 5a, 5b and 5c (built 2026-12-21; the 5a models and the soldiers' guns seen in s&box, the player guns not yet;
 research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
 
-- **Which:** The Phantom Pain's are read from its tables (`WeaponCatalog`): 345 in all.
+- **Which:** The Phantom Pain's are read from its tables (`WeaponCatalog`): 411 in all, and the items (see "Items").
   - Every ready-assembled gun of the equip table, one per model (85: soldiers', buddies' and pickup guns, missiles,
     the shield).
-  - Every support weapon of the equip table with a model (19, in the Throwing and Placed groups): the hand, smoke,
-    stun and flare grenades, the petrol bomb, the magazine, the mines, C-4, the decoys. Titled by the R&D menu's
-    names.
+  - Every support weapon of the equip table (85, in the Throwing and Placed groups): the hand, smoke, sleep, stun and
+    flare grenades, the petrol bomb, the magazine, the bait bottle, the mines, C-4, the decoys, the cage, the
+    generators, each of their grades an entry of its own (see "Support weapons"). Titled by the R&D menu's names.
   - Every R&D weapon built from customisation parts, one per distinct look (241): grades and ammunition that only
     change the stats share one.
   - Ground Zeroes' 10 ready-assembled guns, found by path.
@@ -645,7 +645,7 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
   - A weapon without its own row (enemy and FOB variants, the placed petrol bomb) takes the name and icon of the R&D
     row firing the same gun, else built on the same receiver (its faction first), else whose equip id begins its own.
     Quiet's rifles are named among the items (`tpp_item`).
-  - Counts: 340 of 345 named; 344 with an icon. Without a name: the four Pr_*_010 guns and the walker gatling, which
+  - Counts: 406 of 411 named; 410 with an icon. Without a name: the four Pr_*_010 guns and the walker gatling, which
     also has no icon.
   - Ground Zeroes: the GZ names ("S1000 SHOTGUN", `gz_weapon.lng`, a string-keyed lang file) and icons, matched to each
     .parts by `CollectibleIdTable.lua`. 9 of 10 are named and 8 have their own icon. The rest take their Phantom
@@ -657,8 +657,8 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
   sniper rifles, machine guns, missiles and shields PRIMARY (BACK); thrown and placed weapons SUPPORT; items the item
   arm), equip id, R&D grade, name without its grade, damage tag (DMG, STN or ZZZ from its attack row, a sleep or stun
   round's own for a launcher firing one), suppressor (how many shots it lasts; -1 built in) and the lang ids of its name
-  and description (`MgsvLang.Text`). The Phantom Pain: 345 weapons, 143 hip, 96 back, 87 secondary, 19 support; 285
-  DMG, 24 STN, 26 ZZZ; 340 with a name and description. A Ground Zeroes gun takes its tag and suppressor from its
+  and description (`MgsvLang.Text`). The Phantom Pain: 411 weapons, 143 hip, 96 back, 87 secondary, 85 support (each
+  grade its own); 306 DMG, 40 STN, 31 ZZZ; 406 with a name and description. A Ground Zeroes gun takes its tag and suppressor from its
   stand-in and has grade 0; without The Phantom Pain mounted it's a prop and has none. Probe `WEAPONS_EQUIP=1`.
 - **Assembly** (`WeaponAssembly`): each part's `.parts` names its model and connection points. The receiver sits at the
   origin (the grip, where the right hand holds it). Each other part hangs by its origin on a point of a part before
@@ -842,6 +842,20 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
   grenade's), the supply flare (the flare grenade's), the active and E-Stun decoys (the decoy's); they act as their
   kind does (the active decoy's voice, the E-Stun decoy's shock and the supply drop aren't there yet). The placed
   petrol bomb, which has no R&D row of its own and borrows the thrown one's name, is listed as "(PLACED)".
+  - Grades (since 2026-12-25, checked offline only): each grade the game has is an equip id of its own, and each is
+    an entry of its own: 85 in all, the 23 first ones and their 62 later grades. Every grade of a line is named with the
+    R&D menu's grade ("HAND GRENADE grade 1" to "HAND GRENADE grade 11"); the first keeps its resource path, so saved
+    spawns keep working. A grade's count, fuse or arming time, cloud, net or burning time and a decoy's durability are
+    its own table row's; its model, icon and description are the line's.
+  - A grade's damage row: the tables name the rows (ATK_Grenade, _G1, _G2, _G5 to _G8 for the hand grenade's eight
+    grades) but not which grade takes which, so the mount reads it from the R&D menu's ability lines (inferred). A row
+    named for the grade itself is its own (ATK_DarkMatter_G01). In a line with Stopping Power Up grades only those move
+    on, each to the row of its number, else the next one; a grade that only adds Portable Ammo Up keeps the one before's.
+    In a line without, every grade moves on while there are rows (the E-Stun decoy's last two keep _G2). So the hand
+    grenade does 4500, then 6500 at grades 2 and 3, 8500 at 4 and 5, and 24000 from grade 8; C-4 18000, then 24000 and
+    28000. The stun and sleep grenades', the D-mine's, the LLG and ATB mines' grades each have their own row; the
+    EMN mine's grades differ only in the net's time (5, 10, 20 s). The bigger radius of the sleep
+    grenade's and LLG mine's Effect Radius Up grades isn't in any file: they keep the first's.
   - What soldiers hear, at the game's hearing ranges for its noise classes (Soldier2ParameterTables, cut by rain and
     sandstorm for the quiet classes; the class per item is the best supported reading, the game sets them in its
     executable): an explosion (grenade, C-4, mines) brings those within 60 m running and makes those within 160 m
@@ -877,8 +891,8 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
     over them (not people, animals, a parked vehicle or the UAV).
   - The decoys draw soldiers who can see them within 40 m. A placed decoy stands until it is shot or blasted down: its
     durability (the table's 300, 500, 700 by grade) is game life, taken as the soldiers take damage. At none it plays the
-    game's pop (its .parts' BreakGimmick, fx_tpp_itmdcybrk01_s2). The FOM decoy lasts its time (60 s; the table gives
-    the better grades longer).
+    game's pop (its .parts' BreakGimmick, fx_tpp_itmdcybrk01_s2). The FOM decoy lasts its time (60, 80 and 100 s by
+    grade).
   - The capture cage and the wormhole generator are only put down.
 - **Shields** (`ShieldPrefab`, `MgsvShield`; built 2026-12-21, not yet seen in s&box): the PB shield is usable from the
   Weapons page. Held, it stands in front of the holder and stops rounds (a slab its model's size on the host, its own
