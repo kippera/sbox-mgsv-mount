@@ -29,8 +29,8 @@ extension, matched by MD5 of the line.
 
 **No licence.** Neither `TinManTex/mgsv-lookup-strings` nor the `kapuragu` fork has a LICENSE file or a licence
 statement. The files are community-gathered lists of file paths. Treat them as "all rights reserved, used with
-community expectation": fine for this private project, but ask the authors before publishing the mount or sending it
-to Facepunch.
+community expectation". The repository was made public on 2026-12-26 with these lists included, by the owner's
+choice; they are byte copies of the public upstream files, credited above.
 
 Licence-clean fallback if that matters later: `Atvaark/GzsTool` (MIT) ships `qar_dictionary.txt` (50,817 lines) and
 `fpk_dictionary.txt` (2,062 lines) at commit `384cb81155ada82716c21b95035b5306b1c0d9cf`. Measured on this install it
