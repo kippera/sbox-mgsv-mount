@@ -20,13 +20,13 @@ They are on the spawn menu's Props, NPCs, Weapons and Vehicles pages under each 
 
 ## Status
 
-✅ works in s&box · ⚠️ partly · ❔ built, not yet checked in s&box · ❌ not yet
+✅ works in s&box · ⚠️ works in s&box, with gaps · ❔ built, not yet tried in s&box · ❌ not yet · ➖ not in that game
 
 | Game | Maps | NPCs | Weapons | Vehicles | Models | Anims | Sounds | Materials |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| [The Phantom Pain](https://store.steampowered.com/app/287700) | ❔ | ⚠️ | ⚠️ | ⚠️ | ✅ | ✅ | ⚠️ | ⚠️ |
-| [Ground Zeroes](https://store.steampowered.com/app/311340) | ❔ | ⚠️ | ❔ | ❌ | ✅ | ✅ | ❔ | ⚠️ |
-| [Metal Gear Survive](https://store.steampowered.com/app/543900) | ❔ | ❔ | ❔ | ❌ | ❔ | ❔ | ❔ | ❔ |
+| [The Phantom Pain](https://store.steampowered.com/app/287700) | ⚠️ | ✅ | ✅ | ⚠️ | ✅ | ✅ | ✅ | ⚠️ |
+| [Ground Zeroes](https://store.steampowered.com/app/311340) | ⚠️ | ✅ | ⚠️ | ➖ | ✅ | ✅ | ⚠️ | ⚠️ |
+| [Metal Gear Survive](https://store.steampowered.com/app/543900) | ❔ | ✅ | ⚠️ | ❌ | ✅ | ✅ | ✅ | ⚠️ |
 
 ## Install
 
