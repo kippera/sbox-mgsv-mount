@@ -281,6 +281,32 @@ namespace FoxEngine.Formats
 		};
 
 		/// <summary>
+		/// A comrade down (one-shots): prodding him with a foot (<see cref="NudgeContact"/>), him being prodded and then getting
+		/// up with a look about, from the two ways he lies (<see cref="Down"/>, <see cref="DownBack"/>); and getting one who was
+		/// held up going again, standing or lying. Ground Zeroes' sleeper stirs as his comrade starts, with no clip of the prod itself.
+		/// </summary>
+		public const string WakeNudge = "wake_nudge", Nudged = "nudged", NudgedBack = "nudged_back", WokenUp = "woken_up", WokenUpBack = "woken_up_back",
+			HelpUp = "help_up", HelpUpLying = "help_up_lying";
+
+		/// <summary>Seconds into <see cref="WakeNudge"/> at which the foot lands (TPP, frame 123; measured by posing it).</summary>
+		public const float NudgeContact = 2.05f;
+
+		/// <summary>
+		/// Held up: his gun laid down and his hands raised (TPP in two parts), that kept up; the hands slowly lowered when nobody
+		/// watches, and quickly raised again; down on his face with his hands behind his head, and that kept up; and back to
+		/// ready from either, at leisure or in a hurry. Then the knife he may go for (TPP).
+		/// </summary>
+		public const string HoldUp = "hold_up", HoldUpRise = "hold_up_rise", HandsUp = "hands_up", HandsLower = "hands_lower", HandsRaise = "hands_raise",
+			LieDown = "lie_down", LieHeld = "lie_held", LieUp = "lie_up", LieUpFast = "lie_up_fast", HandsDown = "hands_down", HandsDownFast = "hands_down_fast",
+			Knife = "knife";
+
+		/// <summary>The parts of being woken or held up: they follow each other and the hit reactions directly.</summary>
+		public static readonly string[] Captive =
+		{
+			Nudged, NudgedBack, WokenUp, WokenUpBack, HoldUp, HoldUpRise, HandsUp, HandsLower, HandsRaise, LieDown, LieHeld, LieUp, LieUpFast, HandsDown, HandsDownFast, Knife,
+		};
+
+		/// <summary>
 		/// Sitting in a vehicle (stage 6), loops: at a 4WD's wheel, beside its driver, on its sideways rear seats (left and
 		/// right), at a truck's wheel and beside it, piloting a Walker Gear, at an anti-aircraft gun, and in the Blackfoot's
 		/// open cabin (Snake's own cabin loop: the game has no soldier's). Baked from the mount's seats
@@ -294,14 +320,25 @@ namespace FoxEngine.Formats
 		public static readonly string[] Seated = { SitDrive, SitRide, SitTruck, SitWalker, SitGun, SitRearLeft, SitRearRight, SitTruckRide, SitHeli };
 
 		/// <summary>Loops played on the one-shot layer for as long as the soldier says (the middle of a routine, lying out cold).</summary>
-		public static readonly string[] ActionLoops = { RoutineSmoke, RoutineShade, Down, DownBack };
+		public static readonly string[] ActionLoops = { RoutineSmoke, RoutineShade, Down, DownBack, HandsUp, LieHeld };
 
 		/// <summary>True for a role that moves straight on to the next one on the graph (a routine's parts, the hit reactions).</summary>
 		public static bool IsChained( string role ) => Array.IndexOf( Routines, role ) >= 0 || Array.IndexOf( Reactions, role ) >= 0;
 
+		/// <summary>True when <paramref name="from"/> moves straight on to <paramref name="to"/> on the graph.</summary>
+		public static bool Chains( string from, string to )
+		{
+			if ( from == to ) return false;
+			if ( IsChained( from ) && IsChained( to ) ) return true;
+			bool held = Array.IndexOf( Captive, from ) >= 0;
+			if ( Array.IndexOf( Captive, to ) >= 0 ) return held || from is Down or DownBack;
+			return held && Array.IndexOf( Reactions, to ) >= 0;
+		}
+
 		/// <summary>True for a part another always follows (a routine's start and loop, going down): held till that one starts.</summary>
 		public static bool Continues( string role ) => role is RoutineSmokeStart or RoutineSmoke or RoutineShadeStart or RoutineShade or RoutineWinded
-			or KnockdownFront or KnockdownBack or Down or DownBack;
+			or KnockdownFront or KnockdownBack or Down or DownBack
+			or Nudged or NudgedBack or HoldUp or HoldUpRise or HandsUp or HandsLower or HandsRaise or LieDown or LieHeld;
 
 		/// <summary>True for a one-shot his arms do: on the move it plays from the waist up, over his walking legs (a soldier's graph).</summary>
 		public static bool OverLegs( string role ) => role is Notice or Reload or Radio or GrenadeHigh or GrenadeLow
@@ -379,6 +416,8 @@ namespace FoxEngine.Formats
 			RoutineStretch, RoutineNeck, RoutineBrow, RoutineYawn, RoutineWeapon, RoutineWatch, RoutineWinded, RoutineWindedEnd,
 			HitFrontL, HitFrontR, HitBackL, HitBackR, HitArmL, HitArmR, HitLegL, HitLegR, HitSmall,
 			CrouchHitFront, CrouchHitBack, CrouchHitArmL, CrouchHitArmR, CrouchHitLeg, KnockdownFront, KnockdownBack, Down, DownBack, GetUp, GetUpBack,
+			WakeNudge, HelpUp, HelpUpLying, Nudged, NudgedBack, WokenUp, WokenUpBack,
+			HoldUp, HoldUpRise, HandsUp, HandsLower, HandsRaise, LieDown, LieHeld, LieUp, LieUpFast, HandsDown, HandsDownFast, Knife,
 			Attack, Attack2, Lunge, Slam, Grab, GrabHold, Alarm, Lure, Emerge, EmergeEnd, Bury, LureUp, Attack3, GroundGrab,
 			Tumble, TumbleLand, Tumble2, Tumble2Land,
 			SitDrive, SitRide, SitTruck, SitWalker, SitGun,
@@ -392,6 +431,8 @@ namespace FoxEngine.Formats
 			RoutineWeapon, RoutineWatch, RoutineWinded, RoutineWindedEnd,
 			HitFrontL, HitFrontR, HitBackL, HitBackR, HitArmL, HitArmR, HitLegL, HitLegR, HitSmall,
 			CrouchHitFront, CrouchHitBack, CrouchHitArmL, CrouchHitArmR, CrouchHitLeg, KnockdownFront, KnockdownBack, GetUp, GetUpBack,
+			WakeNudge, HelpUp, HelpUpLying, Nudged, NudgedBack, WokenUp, WokenUpBack,
+			HoldUp, HoldUpRise, HandsLower, HandsRaise, LieDown, LieUp, LieUpFast, HandsDown, HandsDownFast, Knife,
 			Attack, Attack2, Lunge, Slam, Grab, Alarm, Emerge, EmergeEnd, Bury, LureUp, Attack3, GroundGrab, TumbleLand, Tumble2Land,
 		};
 
@@ -948,6 +989,26 @@ namespace FoxEngine.Formats
 				( MotionRoles.DownBack, "enet/enetasr/enetasr_s_swn_get_up_b", null ),
 				( MotionRoles.GetUp, "enet/enetasr/enetasr_s_swn_get_up_a", null ),
 				( MotionRoles.GetUpBack, "enet/enetasr/enetasr_s_swn_get_up_b", null ),
+				// A comrade waking him, and being held up
+				( MotionRoles.WakeNudge, "enet/enetasr/enetasr_s_trq_ed_near", null ),
+				( MotionRoles.Nudged, "enet/enetnon/enetnon_s_trq_ed_near_hit_f", null ),
+				( MotionRoles.NudgedBack, "enet/enetnon/enetnon_s_trq_ed_near_hit_b", null ),
+				( MotionRoles.WokenUp, "enet/enetnon/enetnon_s_trq_ed_near_wkup_f", null ),
+				( MotionRoles.WokenUpBack, "enet/enetnon/enetnon_s_trq_ed_near_wkup_b", null ),
+				( MotionRoles.HelpUp, "enet/enetasr/enetasr_s_hdu_ed_c_agy", null ),
+				( MotionRoles.HelpUpLying, "enet/enetasr/enetasr_c_hdu_ed_c_agy", null ),
+				( MotionRoles.HoldUp, "enet/enetasr/enetasr_s_hdu_st_snk", null ),
+				( MotionRoles.HoldUpRise, "enet/enetasr/enetasr_s_hdu_st_a", null ),
+				( MotionRoles.HandsUp, "enet/enetasr/enetasr_s_hdu_idl", null ),
+				( MotionRoles.HandsLower, "enet/enetasr/enetasr_s_hdu_idl_hed_up", null ),
+				( MotionRoles.HandsRaise, "enet/enetasr/enetasr_s_hdu_idl_hed_dwn", null ),
+				( MotionRoles.LieDown, "enet/enetasr/enetasr_c_hdu_st", null ),
+				( MotionRoles.LieHeld, "enet/enetasr/enetasr_c_hdu_idl", null ),
+				( MotionRoles.LieUp, "enet/enetasr/enetasr_c_hdu_ed_c", null ),
+				( MotionRoles.LieUpFast, "enet/enetasr/enetasr_c_hdu_ed_d", null ),
+				( MotionRoles.HandsDown, "enet/enetasr/enetasr_s_hdu_ed_c", null ),
+				( MotionRoles.HandsDownFast, "enet/enetasr/enetasr_s_hdu_ed_d", null ),
+				( MotionRoles.Knife, "enet/enetnon/enetnon_s_atk_knife", null ),
 				// Vehicle crews (stage 6)
 				( MotionRoles.SitDrive, "enet/enetvcl/enetvcl_fl_idl", "soldier2/npc_human_common.mtar" ),
 				( MotionRoles.SitRide, "enet/enetvcl/enetvcl_fr_idl", null ),
@@ -970,6 +1031,10 @@ namespace FoxEngine.Formats
 					// Snake's both do): turned back, so he faces the way his seat does
 					if ( clip.Role == MotionRoles.SitRearLeft ) clip.SeatYaw = 111f;
 				}
+			// Clips made turned away from who plays them: a man lying across his comrade's way, a comrade facing him
+			Turn( "tpp_soldier", 90f, MotionRoles.Nudged, MotionRoles.WokenUp );
+			Turn( "tpp_soldier", -90f, MotionRoles.NudgedBack, MotionRoles.WokenUpBack, MotionRoles.HelpUpLying );
+			Turn( "tpp_soldier", 180f, MotionRoles.HelpUp );
 			Add( "tpp_unarmed", false, HumanRig, null, "player2/player2_resident.mtar",
 				"TPP player, no weapon (snapnon): stand and crouch idles, walk, run",
 				( MotionRoles.Idle, "snap/snapnon/snapnon_s_idl_l", null ),
@@ -1024,8 +1089,26 @@ namespace FoxEngine.Formats
 				( MotionRoles.DownBack, "enem/enemasr/enemasr_s_swn_get_up_b", null ),
 				( MotionRoles.GetUp, "enem/enemasr/enemasr_s_swn_get_up_a", null ),
 				( MotionRoles.GetUpBack, "enem/enemasr/enemasr_s_swn_get_up_b", null ),
+				// A comrade waking him, and being held up
+				( MotionRoles.WakeNudge, "enem/enemasr/enemasr_s_trq_ed_near", null ),
+				( MotionRoles.WokenUp, "enem/enemnon/enemnon_s_trq_ed_near_awake_f", null ),
+				( MotionRoles.WokenUpBack, "enem/enemnon/enemnon_s_trq_ed_near_awake_b", null ),
+				( MotionRoles.HelpUp, "enem/enemasr/enemasr_s_hdu_ed_c_agy", null ),
+				( MotionRoles.HelpUpLying, "enem/enemasr/enemasr_c_hdu_ed_c_agy", null ),
+				( MotionRoles.HoldUp, "enem/enemasr/enemasr_s_hdu_st", null ),
+				( MotionRoles.HandsUp, "enem/enemasr/enemasr_s_hdu_idl", null ),
+				( MotionRoles.HandsLower, "enem/enemasr/enemasr_s_hdu_idl_hed_up", null ),
+				( MotionRoles.HandsRaise, "enem/enemasr/enemasr_s_hdu_idl_hed_dwn", null ),
+				( MotionRoles.LieDown, "enem/enemasr/enemasr_c_hdu_st", null ),
+				( MotionRoles.LieHeld, "enem/enemasr/enemasr_c_hdu_idl", null ),
+				( MotionRoles.LieUp, "enem/enemasr/enemasr_c_hdu_ed_c", null ),
+				( MotionRoles.LieUpFast, "enem/enemasr/enemasr_c_hdu_ed_d", null ),
+				( MotionRoles.HandsDown, "enem/enemasr/enemasr_s_hdu_ed_c", null ),
+				( MotionRoles.HandsDownFast, "enem/enemasr/enemasr_s_hdu_ed_d", null ),
 				( MotionRoles.SitGun, "enem/enemnad/enemnad_s_sit_idl", null ) );
 			foreach ( var clip in byName["gz_soldier"].Clips ) if ( clip.Role == MotionRoles.SitGun ) clip.SeatAt = GunSeat;
+			Turn( "gz_soldier", 180f, MotionRoles.HelpUp );
+			Turn( "gz_soldier", -90f, MotionRoles.HelpUpLying );
 			// Lying where the fall left him: his get-up's first frame, held
 			foreach ( var soldier in new[] { "tpp_soldier", "gz_soldier" } )
 				foreach ( var clip in byName[soldier].Clips )
@@ -1644,6 +1727,13 @@ namespace FoxEngine.Formats
 			units = (int)BinaryPrimitives.ReadUInt32LittleEndian( frig.Slice( 12, 4 ) );
 			segments = (int)BinaryPrimitives.ReadUInt32LittleEndian( frig.Slice( 16, 4 ) );
 			return true;
+		}
+
+		/// <summary>Clips of a set baked turned to the left by <paramref name="degrees"/> about the character's origin.</summary>
+		static void Turn( string set, float degrees, params string[] roles )
+		{
+			foreach ( var clip in byName[set].Clips )
+				if ( Array.IndexOf( roles, clip.Role ) >= 0 ) { clip.SeatAt = System.Numerics.Vector3.Zero; clip.SeatYaw = degrees; }
 		}
 
 		static void Add( string name, bool groundZeroes, string rig, string baseSet, string mtar, string description,

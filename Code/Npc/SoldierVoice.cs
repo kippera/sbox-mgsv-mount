@@ -34,6 +34,16 @@ public static class Callouts
 	public const string OrderAdvance = "order_advance";
 	/// <summary>The leader's order to hold / take cover.</summary>
 	public const string OrderHold = "order_hold";
+	/// <summary>"Hey, wake up!", to a comrade knocked out.</summary>
+	public const string WakeUp = "wake_up";
+	/// <summary>He finds a comrade dead.</summary>
+	public const string BodyFound = "body_found";
+	/// <summary>To a comrade he finds held up.</summary>
+	public const string WhatHappened = "what_happened";
+	/// <summary>Coming to.</summary>
+	public const string CameTo = "came_to";
+	/// <summary>"Don't shoot!": held up.</summary>
+	public const string GiveUp = "give_up";
 	/// <summary>A grunt at being hit (stage 3d).</summary>
 	public const string Hurt = "hurt";
 	/// <summary>A cry at a hard hit: knocked down, a limb shot out from under him (stage 3d).</summary>

@@ -254,6 +254,19 @@ public static class SoldierSettings
 	[ConVar( "mgsv_ai_faint_time", Help = "Seconds an MGSV soldier stays knocked out (default 50, the game's)" )]
 	public static float FaintTime { get; set; } = 50f;
 
+	/// <summary>How far off a soldier sees a comrade lying dead or knocked out, metres (by night half that).</summary>
+	[ConVar( "mgsv_ai_body_sight", Help = "Metres from which an MGSV soldier sees a comrade dead, knocked out or held up (default 25, by night half; 0: they don't notice)" )]
+	public static float BodySight { get; set; } = 25f;
+
+	[ConVar( "mgsv_ai_holdup_range", Help = "Metres within which aiming a gun at an MGSV soldier who hasn't spotted you makes him give up (default 6; 0: never)" )]
+	public static float HoldUpRange { get; set; } = 6f;
+
+	[ConVar( "mgsv_ai_holdup_resist", Help = "Chance (0-1) that an MGSV soldier you hold up goes for his knife when you look away (default 0.25)" )]
+	public static float HoldUpResist { get; set; } = 0.25f;
+
+	[ConVar( "mgsv_ai_knife_damage", Help = "Damage of an MGSV soldier's knife (default 40)" )]
+	public static float KnifeDamage { get; set; } = 40f;
+
 	[ConVar( "mgsv_ai_aim_test", Help = "Sweep every soldier's aim and head look through their range (diagnostic)" )]
 	public static bool AimTest { get; set; } = false;
 

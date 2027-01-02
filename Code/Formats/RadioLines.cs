@@ -39,7 +39,8 @@ namespace FoxEngine.Formats
 	public static class RadioLines
 	{
 		public const string Alert = "alert", Attacked = "attacked", Uav = "uav", ManDown = "man_down", Lost = "lost", SearchOver = "search_over",
-			StandDown = "stand_down", Heard = "heard", Glimpsed = "glimpsed", Gunfire = "gunfire", Explosion = "explosion", Nothing = "nothing";
+			StandDown = "stand_down", Heard = "heard", Glimpsed = "glimpsed", Gunfire = "gunfire", Explosion = "explosion", Nothing = "nothing",
+			BodyFound = "body_found", Unconscious = "unconscious", CameTo = "came_to", HeldUp = "held_up";
 
 		/// <summary>The voice number of the post itself, beside the soldiers' 0 to 3.</summary>
 		public const int Post = -1;
@@ -58,7 +59,11 @@ namespace FoxEngine.Formats
 			new RadioCall { Name = Glimpsed, Tone = 0, Cooldown = 40, Reports = L( "CPR0290_00" ), Replies = L( "CPR0290_01" ) },
 			new RadioCall { Name = Gunfire, Tone = 1, Cooldown = 30, Reports = L( "CPR0030_00" ), Replies = L( "CPR0030_01" ) },
 			new RadioCall { Name = Explosion, Tone = 1, Cooldown = 30, Reports = L( "CPR0031_00" ), Replies = L( "CPR0030_01", "CPR0036_01" ) },
-			new RadioCall { Name = Nothing, Tone = 0, Cooldown = 20, FollowUp = true, Reports = L( "CPR0300_00" ), Replies = L( "CPR0300_01" ) } );
+			new RadioCall { Name = Nothing, Tone = 0, Cooldown = 20, FollowUp = true, Reports = L( "CPR0300_00" ), Replies = L( "CPR0300_01" ) },
+			new RadioCall { Name = BodyFound, Tone = 1, Cooldown = 20, Reports = L( "CPR0040_00" ), Replies = L( "CPR0040_01" ) },
+			new RadioCall { Name = Unconscious, Tone = 1, Cooldown = 20, Reports = L( "CPR0420_00" ), Replies = L( "CPR0036_01" ) },
+			new RadioCall { Name = CameTo, Tone = 1, Cooldown = 20, Reports = L( "CPR0400_00" ), Replies = L( "CPR0040_01" ) },
+			new RadioCall { Name = HeldUp, Tone = 1, Cooldown = 20, Reports = L( "CPR0410_00" ), Replies = L( "CPR0040_01" ) } );
 
 		static Dictionary<string, RadioCall> All( params RadioCall[] calls )
 		{

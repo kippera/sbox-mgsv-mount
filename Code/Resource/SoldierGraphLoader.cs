@@ -403,10 +403,9 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 				oneShots.AddTransition( off, playing, enter[role], Over( FadeOf( role ).In ) );
 				// An idle routine's parts and the hit reactions follow each other directly (start, loop, end; hit, down,
 				// get up), not through the base layer
-				if ( MotionRoles.IsChained( role ) )
-					foreach ( var next in roles )
-						if ( next != role && MotionRoles.IsChained( next ) )
-							oneShots.AddTransition( playing, states[next], enter[next], chain );
+				foreach ( var next in roles )
+					if ( MotionRoles.Chains( role, next ) )
+						oneShots.AddTransition( playing, states[next], enter[next], chain );
 				// A loop plays until the soldier changes or drops the action; a one-shot also ends when it completes
 				float fadeOut = FadeOf( role ).Out;
 				var leave = MotionRoles.IsActionLoop( role ) || MotionRoles.Continues( role ) ? builder.Or( builder.Not( acting ), builder.Not( chosen ) )

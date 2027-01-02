@@ -85,7 +85,8 @@ public sealed partial class MgsvSoldier : Component.IDamageable
 		if ( melee )
 		{
 			// The game's CQC: stamina, not life (unless he is already down)
-			pendingStamina += raw * SoldierSettings.MeleeStamina * ( tags.Has( "head" ) ? 1.5f : 1f );
+			// (one blow is enough for a man with his hands up)
+			pendingStamina += HeldUp ? MaxStamina : raw * SoldierSettings.MeleeStamina * ( tags.Has( "head" ) ? 1.5f : 1f );
 			e.AcceptedDamage = KnockedOut ? raw * SoldierSettings.DamageTaken : 0f;
 			return;
 		}
@@ -131,6 +132,8 @@ public sealed partial class MgsvSoldier : Component.IDamageable
 			sinceWinded = 0;
 		}
 		if ( KnockedOut ) return; // out cold: he feels nothing more till he wakes
+		// Shot at while he gives up: it's off (lying down he just gets up)
+		if ( HeldUp && Stamina > 0 && StopYielding( damage.Instigator ?? info.Attacker ) ) return;
 
 		bool front = Vector3.Dot( WorldRotation.Forward.WithZ( 0 ), ( info.Origin - WorldPosition ).WithZ( 0 ) ) >= 0f;
 		if ( Stamina <= 0 )
@@ -208,9 +211,12 @@ public sealed partial class MgsvSoldier : Component.IDamageable
 	}
 
 	/// <summary>Stamina gone: knocked off his feet, out cold for the faint time, then the slow get-up.</summary>
-	void KnockOut( bool front )
+	void KnockOut( bool front, bool asleep = false )
 	{
 		KnockedOut = true;
+		this.asleep = asleep;
+		bool onHisFace = HeldUp && HeldLying;
+		HeldUp = HeldLying = false;
 		Lying = true;
 		Grunt( true );
 		// Out of the fight: his squad calls him down; awake again, he is drawn back in like anyone else
@@ -219,8 +225,13 @@ public sealed partial class MgsvSoldier : Component.IDamageable
 		Awareness = SoldierAwareness.Relaxed;
 		CheckPoint = null;
 		Checking = false;
-		KnockDown( front, MathF.Max( 1f, SoldierSettings.FaintTime ) );
+		float seconds = MathF.Max( 1f, SoldierSettings.FaintTime );
+		if ( onHisFace ) Start( (MotionRoles.DownBack, seconds), (MotionRoles.GetUpBack, 0f) );
+		else KnockDown( front, seconds );
 	}
+
+	/// <summary>Put out by gas: he doesn't know that anything happened.</summary>
+	bool asleep;
 
 	/// <summary>
 	/// Off his feet (a hit from the front throws him on his back, one from behind on his face), lying there for
@@ -250,16 +261,24 @@ public sealed partial class MgsvSoldier : Component.IDamageable
 		if ( !reactions.TryDequeue( out var part ) )
 		{
 			// Back on his feet: whatever he was doing is stale
-			bool wasDown = reactionPlaying is MotionRoles.GetUp or MotionRoles.GetUpBack;
+			string last = reactionPlaying;
+			bool woken = last is MotionRoles.WokenUp or MotionRoles.WokenUpBack;
+			bool wasDown = woken || last is MotionRoles.GetUp or MotionRoles.GetUpBack;
 			reactionPlaying = null;
 			Lying = false;
 			if ( wasDown && KnockedOut )
 			{
 				KnockedOut = false;
 				Stamina = MaxStamina;
-				// He wakes knowing something happened
-				RaisePhase( SoldierPhase.Caution, WorldPosition, radio: false );
+				// He wakes knowing something happened, and says so; whoever woke him has told them already
+				if ( !asleep || woken ) RaisePhase( SoldierPhase.Caution, WorldPosition, radio: !woken );
+				if ( !woken )
+				{
+					SoldierVoice.Say( this, Callouts.CameTo );
+					if ( !asleep ) SoldierRadio.Report( this, RadioLines.CameTo );
+				}
 			}
+			if ( HeldUp ) EndHoldUp( last );
 			EndCurrentSchedule();
 			return;
 		}
@@ -340,6 +359,8 @@ public sealed partial class MgsvSoldier : Component.IDamageable
 
 	protected override void OnDeath( IDamageable.DeathEvent e )
 	{
+		// In a fight his squad sees him fall; alone, he is there to be found
+		fellInSight = Squad is { } squad && squad.Members.Count > 1;
 		LeaveSquad( down: true );
 		base.OnDeath( e );
 	}
@@ -349,7 +370,11 @@ public sealed partial class MgsvSoldier : Component.IDamageable
 	{
 		// His gun falls where it was (while his bones still say where that is)
 		DropGun();
-		if ( Ragdoll.IsValid() && Ragdoll.Spawn( lastHitPosition, lastHitImpulse ) is { } body ) return body;
-		return base.CreateRagdoll();
+		var body = Ragdoll.IsValid() ? Ragdoll.Spawn( lastHitPosition, lastHitImpulse ) : null;
+		body ??= base.CreateRagdoll();
+		SoldierCasualties.Fell( this, body, known: fellInSight );
+		return body;
 	}
+
+	bool fellInSight;
 }

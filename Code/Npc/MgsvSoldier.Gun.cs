@@ -142,12 +142,12 @@ public sealed partial class MgsvSoldier
 	/// where it was (his movement box goes with him, so it can collide at once), the player's weapon of it, or a loose
 	/// prop when there is none.
 	/// </summary>
-	void DropGun()
+	GameObject DropGun( bool gently = false )
 	{
-		if ( IsProxy || gunInfo is null || gunRenderer?.Model is not { } model || model.Physics is null ) return;
+		if ( IsProxy || gunInfo is null || gunRenderer?.Model is not { } model || model.Physics is null ) return null;
 		if ( !GunTransform( out var transform ) )
 		{
-			if ( !gunObject.IsValid() ) return;
+			if ( !gunObject.IsValid() ) return null;
 			transform = gunObject.WorldTransform;
 		}
 		var go = LooseWeapon( transform ) ?? LooseProp( transform, model );
@@ -155,13 +155,14 @@ public sealed partial class MgsvSoldier
 		var body = go.GetComponent<Rigidbody>();
 		if ( body.IsValid() ) body.EnhancedCcd = true;
 		go.NetworkSpawn( true, null );
-		if ( body.IsValid() )
+		if ( body.IsValid() && !gently )
 		{
 			body.Velocity = WorldRotation.Forward * 30f + Vector3.Up * 40f;
 			body.AngularVelocity = Vector3.Random * 3f;
 		}
 		gunBuilt = Gun = SoldierArms.None;
 		DestroyGun();
+		return go;
 	}
 
 	/// <summary>His gun as the player's weapon, lying loose: the magazine in it and one more, not a player's whole reserve.</summary>

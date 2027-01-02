@@ -28,19 +28,21 @@ public sealed partial class MgsvSoldier : Component.IPressable
 
 	internal bool Following => Leader.IsValid();
 	internal PlayerController LeaderPlayer => Leader.IsValid() ? Leader.GetComponent<PlayerController>() : null;
-	internal bool CanFollow => Faction == Factions.Ally && !KnockedOut && Health > 0;
+	internal bool CanFollow => Faction == Factions.Ally && !KnockedOut && !HeldUp && Health > 0;
 
 	IPressable.Tooltip? IPressable.GetTooltip( IPressable.Event e )
 	{
+		if ( CanOrderDown ) return new IPressable.Tooltip( "Get Down!", "arrow_downward", null );
 		if ( !CanFollow || e.Source is not PlayerController player ) return null;
 		return Leader == player.GameObject ? new IPressable.Tooltip( "Stop Following", "person_off", null ) : new IPressable.Tooltip( "Follow", "follow_the_signs", null );
 	}
 
-	bool IPressable.CanPress( IPressable.Event e ) => CanFollow && e.Source is PlayerController;
+	bool IPressable.CanPress( IPressable.Event e ) => ( CanFollow || CanOrderDown ) && e.Source is PlayerController;
 
 	bool IPressable.Press( IPressable.Event e )
 	{
-		ToggleFollow( e.Source.GameObject );
+		if ( CanOrderDown ) OrderDown( e.Source.GameObject );
+		else ToggleFollow( e.Source.GameObject );
 		return true;
 	}
 

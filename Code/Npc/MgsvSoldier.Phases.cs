@@ -47,6 +47,8 @@ public sealed partial class MgsvSoldier
 	internal void RaisePhase( SoldierPhase phase, Vector3 where, bool radio, string call = RadioLines.Alert )
 	{
 		if ( phase < Phase || KnockedOut ) return;
+		// Held up, only the alarm gets him back on his feet
+		if ( HeldUp && ( phase != SoldierPhase.Alert || !BreakHoldUp() ) ) return;
 		bool changed = phase != Phase;
 		bool moved = LastKnown is not { } old || old.Distance( where ) > 4f * SoldierSettings.Metre;
 		Phase = phase;

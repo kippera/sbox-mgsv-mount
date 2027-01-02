@@ -95,6 +95,10 @@ public static class SoldierArms
 		return kit.Rifle;
 	}
 
+	/// <summary>The handgun he draws when his own gun is gone.</summary>
+	internal static string Sidearm( string modelPath, bool diamondDogs ) =>
+		Pick( modelPath, diamondDogs ).StartsWith( "EQP_WP_West", StringComparison.Ordinal ) ? "EQP_WP_West_hg_010" : "EQP_WP_East_hg_010";
+
 	/// <summary>The equip id of an inspector choice; null for <see cref="SoldierGun.Auto"/>.</summary>
 	public static string EquipOf( SoldierGun gun ) => gun switch
 	{

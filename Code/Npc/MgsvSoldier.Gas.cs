@@ -18,7 +18,7 @@ public sealed partial class MgsvSoldier
 		if ( Stamina <= 0 )
 		{
 			bool front = Vector3.Dot( WorldRotation.Forward.WithZ( 0 ), ( from - WorldPosition ).WithZ( 0 ) ) >= 0f;
-			KnockOut( front );
+			KnockOut( front, asleep: true );
 			return;
 		}
 		if ( sinceCough > 2.5f )

@@ -125,6 +125,8 @@ public sealed partial class MgsvSoldier : BaseNpc
 			man.Gun = empty;
 			return man;
 		}
+		// A comrade down that he is seeing to
+		if ( SelectCasualty() is { } tend ) return tend;
 		// In a squad, the squad's orders come first; with none, he fights, hunts and searches on his own as before
 		if ( Squad is not null && SquadSchedules.Select( this ) is { } squad ) return squad;
 		if ( Awareness == SoldierAwareness.Spotted && SpottedTarget.IsValid() )
@@ -162,7 +164,7 @@ public sealed partial class MgsvSoldier : BaseNpc
 	internal void Suspect( Vector3 point, bool urgent, bool startle, string call = RadioLines.Glimpsed )
 	{
 		// Following somebody he doesn't wander off to look at things
-		if ( KnockedOut || Following ) return;
+		if ( KnockedOut || HeldUp || Following ) return;
 		if ( Phase >= SoldierPhase.Evasion )
 		{
 			if ( Phase == SoldierPhase.Evasion ) Squad?.Heard( this, point );
@@ -180,7 +182,7 @@ public sealed partial class MgsvSoldier : BaseNpc
 			CheckStartle = startle;
 		}
 		// Re-plan when the spot moves, but not on every glimpse: re-routing every scan left him standing still
-		if ( Awareness == SoldierAwareness.Suspicious && ( ActiveSchedule is not (SoldierCheckSchedule or SoldierSearchlightSchedule) || moved && sinceReplan > 2f ) )
+		if ( Awareness == SoldierAwareness.Suspicious && Casualty is null && ( ActiveSchedule is not (SoldierCheckSchedule or SoldierSearchlightSchedule) || moved && sinceReplan > 2f ) )
 		{
 			sinceReplan = 0;
 			EndCurrentSchedule();
@@ -190,7 +192,7 @@ public sealed partial class MgsvSoldier : BaseNpc
 	/// <summary>He sees <paramref name="target"/>: rifle up, turned to it.</summary>
 	internal void Spot( GameObject target )
 	{
-		if ( KnockedOut ) return;
+		if ( KnockedOut || HeldUp ) return;
 		bool changed = Awareness != SoldierAwareness.Spotted || SpottedTarget != target;
 		if ( changed ) SquadCallouts.Say( this, Callouts.Contact );
 		Awareness = SoldierAwareness.Spotted;
@@ -417,6 +419,24 @@ public sealed partial class MgsvSoldier : BaseNpc
 		[MotionRoles.KnockdownBack] = (80, 104),
 		[MotionRoles.GetUp] = (432, 432),
 		[MotionRoles.GetUpBack] = (500, 500),
+		// Woken by a comrade, and held up
+		[MotionRoles.WakeNudge] = (309, 593),
+		[MotionRoles.Nudged] = (100, 0),
+		[MotionRoles.NudgedBack] = (110, 0),
+		[MotionRoles.WokenUp] = (454, 554),
+		[MotionRoles.WokenUpBack] = (412, 512),
+		[MotionRoles.HelpUp] = (184, 200),
+		[MotionRoles.HelpUpLying] = (192, 192),
+		[MotionRoles.HoldUp] = (190, 321),
+		[MotionRoles.HoldUpRise] = (129, 0),
+		[MotionRoles.HandsLower] = (180, 180),
+		[MotionRoles.HandsRaise] = (28, 28),
+		[MotionRoles.LieDown] = (199, 179),
+		[MotionRoles.LieUp] = (550, 600),
+		[MotionRoles.LieUpFast] = (250, 250),
+		[MotionRoles.HandsDown] = (458, 458),
+		[MotionRoles.HandsDownFast] = (150, 150),
+		[MotionRoles.Knife] = (105, 0),
 	};
 
 	/// <summary>True when his model carries The Phantom Pain's clip set (GZ's has no left/right signals).</summary>
@@ -570,7 +590,7 @@ public sealed partial class MgsvSoldier : BaseNpc
 
 	void DrawDebug()
 	{
-		var text = $"{Phase}{( Phase != SoldierPhase.Sneak ? $" {PhaseLeft:0}s" : "" )}\n{Awareness}{( Checking ? " (checking)" : "" )}\nnotice {NoticeMeter:0.00}  {LastBand}\n{GazeDebug}";
+		var text = $"{Phase}{( Phase != SoldierPhase.Sneak ? $" {PhaseLeft:0}s" : "" )}\n{Awareness}{( Checking ? " (checking)" : "" )}{( HeldUp ? " (held up)" : "" )}{( Casualty is not null ? " (seeing to a comrade)" : "" )}\nnotice {NoticeMeter:0.00}  {LastBand}\n{GazeDebug}";
 		DebugOverlay.Text( WorldPosition + Vector3.Up * 84f, text, 14f, TextFlag.Center, Color.White, 0f, false );
 		if ( CheckPoint is { } point ) DebugOverlay.Sphere( new Sphere( point, 12f ), CheckUrgent ? Color.Red : Color.Yellow, 0f, default, false );
 	}

@@ -49,7 +49,8 @@ public sealed partial class MgsvSoldier
 	protected override void Think()
 	{
 		UpdateReaction();
-		if ( KnockedOut ) nextScan = ScanInterval; // out cold: sees and hears nothing
+		UpdateHoldUp();
+		if ( KnockedOut || HeldUp ) nextScan = ScanInterval; // out cold or held up: sees and hears nothing
 		if ( nextScan <= 0 )
 		{
 			float dt = ScanInterval - nextScan;
@@ -58,6 +59,7 @@ public sealed partial class MgsvSoldier
 			Listen();
 			UpdatePhase();
 			MindLeader();
+			MindCasualties();
 		}
 		base.Think();
 	}
@@ -189,7 +191,7 @@ public sealed partial class MgsvSoldier
 			if ( GetDisposition( target ) != Disposition.Hostile || !IsLiveTarget( target ) ) continue;
 			if ( npc is MgsvAnimal { State: not AnimalState.Hunting } || npc is MgsvAnimal && Faction != Factions.Ally ) continue;
 			var soldier = npc as MgsvSoldier;
-			if ( soldier is { KnockedOut: true } ) continue;
+			if ( soldier is { KnockedOut: true } or { HeldUp: true } ) continue;
 			yield return (target, soldier is { Crouched: true } ? 0.6f : 0.9f, Following && soldier is { Awareness: SoldierAwareness.Spotted } && ( soldier.SpottedTarget == Leader || soldier.SpottedTarget == GameObject ));
 		}
 	}

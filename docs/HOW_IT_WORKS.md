@@ -562,6 +562,23 @@ plays the game's flinch for where he was hit, crouched or standing, front or bac
 a blast, throws him off his feet (the game's blow clips, each ending on the first frame of its slow get-up). Death
 leaves his ragdoll from the pose he was in. The soldiers' own rounds use the same hitboxes.
 
+Comrades down (`SoldierCasualties`, `MgsvSoldier.Casualties.cs`): the host keeps a list of bodies, and of soldiers while
+they are knocked out or held up. A soldier who isn't fighting and sees one of his own side (`mgsv_ai_body_sight`, default
+25 m, by night half; not behind him, nor through walls) runs over and prods him with his foot. One who was knocked out is
+woken by it and gets up, one who was held up is got going again, one dead stays dead. Then he radios what he found.
+For a man knocked out everybody in radio range is put on caution; for one dead or held up those within
+`mgsv_ai_squad_range` search round him, and the rest go on caution. Bodies can be dragged out of sight. A body his
+squad saw fall, or that is seen during a hunt, is no news. Whoever comes to by himself reports that too, unless it was gas.
+
+Hold-ups (`MgsvSoldier.HoldUp.cs`, `SoldierHoldUps`): aim at a soldier who hasn't spotted you from within
+`mgsv_ai_holdup_range` (default 6 m; an MGSV gun raised to the eye, any other gun just pointed) and he lays his gun down
+and raises his hands. The use key orders him onto his face, where he stays until a comrade finds him or the alarm is
+raised. Standing, he lowers his hands once nobody has kept a gun roughly on him for 4 s, then takes his gun and raises the
+alarm. Some (`mgsv_ai_holdup_resist`, default 0.25) wait only 0.8 s and, if you are close, lunge with a knife
+(`mgsv_ai_knife_damage`, default 40; no knife is drawn in his hand yet; TPP only). Aim at him again while his hands are
+coming down and they go back up. One blow knocks out a man with his hands up. His gun lies where he put it: take it and he
+draws a handgun instead. The distances, times and chances are ours, not read from the game.
+
 The UAV (stage 3e, built 2026-12-20, not yet seen in s&box; `Code/Npc/MgsvUav*.cs`, `Code/Formats/UavModel.cs`,
 research in `docs/STAGE3E_UAV_RESEARCH.md`): TPP's enemy drone is an entry under Machines on the NPCs page. Its model
 (`characters/machines/uav0_main0_def`, which replaces the static prop on the Props page) is skinned to its 15 bones and
