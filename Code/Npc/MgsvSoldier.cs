@@ -127,6 +127,8 @@ public sealed partial class MgsvSoldier : BaseNpc
 		}
 		// A comrade down that he is seeing to
 		if ( SelectCasualty() is { } tend ) return tend;
+		// A sniper keeps his distance and fights on his own
+		if ( SelectSniping() is { } snipe ) return snipe;
 		// In a squad, the squad's orders come first; with none, he fights, hunts and searches on his own as before
 		if ( Squad is not null && SquadSchedules.Select( this ) is { } squad ) return squad;
 		if ( Awareness == SoldierAwareness.Spotted && SpottedTarget.IsValid() )
@@ -324,10 +326,12 @@ public sealed partial class MgsvSoldier : BaseNpc
 		UpdateCrouch();
 		UpdateOutfit();
 		UpdateGun();
+		UpdateGlint();
 		UpdateSeatedLook();
 		if ( unseen is null ) UpdateHitboxes();
 		if ( !IsProxy )
 		{
+			UpdateScope();
 			UpdateGaze();
 			if ( !Reacting && !IsSeated ) UpdateFacing();
 		}
@@ -377,6 +381,7 @@ public sealed partial class MgsvSoldier : BaseNpc
 	static readonly Dictionary<string, (int Tpp, int Gz)> oneShotFrames = new()
 	{
 		[MotionRoles.Reload] = (185, 185),
+		[MotionRoles.ReloadSniper] = (271, 0),
 		[MotionRoles.Radio] = (100, 100),
 		[MotionRoles.GrenadeHigh] = (90, 230),
 		[MotionRoles.GrenadeLow] = (114, 235),
@@ -506,8 +511,8 @@ public sealed partial class MgsvSoldier : BaseNpc
 			bool acting = oneShot is not null && ( MotionRoles.IsActionLoop( oneShot ) || MotionRoles.Continues( oneShot ) || sinceAction < oneShotLength - 0.1f );
 			AnimateGaze( parameters, crouchedPose || sitting is not null, acting, start );
 			parameters.Set( "stance", sitting is not null ? ( sitting == MotionRoles.CrouchIdle ? "crouch" : sitting ) : crouchedPose ? ( InCover ? "cover" : "crouch" )
-				: Checking ? ( CheckingRight ? "check_alt" : "check" ) : OnCaution ? "check"
-				: Awareness == SoldierAwareness.Relaxed && Phase == SoldierPhase.Sneak ? "relaxed" : "alert" );
+				: Checking ? ( CheckingRight ? "check_alt" : "check" ) : OnCaution && !Scoping ? "check"
+				: !Scoping && Awareness == SoldierAwareness.Relaxed && Phase == SoldierPhase.Sneak ? "relaxed" : "alert" );
 			// On the move, what his arms do leaves his legs walking
 			if ( oneShot is not null ) legs = legs.LerpTo( moving && MotionRoles.OverLegs( oneShot ) ? 1f : 0f, sinceAction < 0.05f ? 1f : MathF.Min( 1f, Time.Delta * 8f ) );
 			parameters.Set( "legs", legs );
@@ -532,8 +537,8 @@ public sealed partial class MgsvSoldier : BaseNpc
 		else if ( speed > 5f ) motion = Awareness == SoldierAwareness.Relaxed && Phase == SoldierPhase.Sneak ? MotionRoles.Walk : MotionRoles.CautionWalk;
 		else if ( Crouched ) motion = InCover && HasSequence( MotionRoles.CoverIdle ) ? MotionRoles.CoverIdle : MotionRoles.CrouchIdle;
 		else if ( Checking ) motion = CheckingRight && HasSequence( MotionRoles.CheckAlt ) ? MotionRoles.CheckAlt : MotionRoles.Check;
-		else if ( OnCaution ) motion = MotionRoles.Check;
-		else if ( Awareness == SoldierAwareness.Spotted || Phase != SoldierPhase.Sneak ) motion = MotionRoles.AimIdle;
+		else if ( OnCaution && !Scoping ) motion = MotionRoles.Check;
+		else if ( Scoping || Awareness == SoldierAwareness.Spotted || Phase != SoldierPhase.Sneak ) motion = MotionRoles.AimIdle;
 		else motion = MotionRoles.Idle;
 		Play( motion, looping: true, restart: false );
 	}

@@ -239,7 +239,7 @@ namespace FoxEngine.Formats
 		/// down across left, centre and right; the graph places each by where its hands point), and the rifle-up walk in
 		/// the seven other directions while facing forward (strafe left and right, back-pedal, the four diagonals).
 		/// </summary>
-		public const string AimSheet = "aim_sheet", CautionWalkB = "caution_walk_b", CautionWalkL = "caution_walk_l", CautionWalkR = "caution_walk_r",
+		public const string ReloadSniper = "reload_sniper", AimSheet = "aim_sheet", CautionWalkB = "caution_walk_b", CautionWalkL = "caution_walk_l", CautionWalkR = "caution_walk_r",
 			CautionWalkFL = "caution_walk_fl", CautionWalkFR = "caution_walk_fr", CautionWalkBL = "caution_walk_bl", CautionWalkBR = "caution_walk_br";
 
 		// The aim sheet is a pose sheet (one held pose per frame), not a loop: the catalogue marks it not looping
@@ -341,7 +341,7 @@ namespace FoxEngine.Formats
 			or Nudged or NudgedBack or HoldUp or HoldUpRise or HandsUp or HandsLower or HandsRaise or LieDown or LieHeld;
 
 		/// <summary>True for a one-shot his arms do: on the move it plays from the waist up, over his walking legs (a soldier's graph).</summary>
-		public static bool OverLegs( string role ) => role is Notice or Reload or Radio or GrenadeHigh or GrenadeLow
+		public static bool OverLegs( string role ) => role is Notice or Reload or ReloadSniper or Radio or GrenadeHigh or GrenadeLow
 			or SignalGoF or SignalGoL or SignalGoR or SignalComeF or SignalStop or SignalStopEnd or SignalWithMe;
 
 		/// <summary>True for a role played on the one-shot layer but looped (<see cref="ActionLoops"/>).</summary>
@@ -416,7 +416,7 @@ namespace FoxEngine.Formats
 			RoutineStretch, RoutineNeck, RoutineBrow, RoutineYawn, RoutineWeapon, RoutineWatch, RoutineWinded, RoutineWindedEnd,
 			HitFrontL, HitFrontR, HitBackL, HitBackR, HitArmL, HitArmR, HitLegL, HitLegR, HitSmall,
 			CrouchHitFront, CrouchHitBack, CrouchHitArmL, CrouchHitArmR, CrouchHitLeg, KnockdownFront, KnockdownBack, Down, DownBack, GetUp, GetUpBack,
-			WakeNudge, HelpUp, HelpUpLying, Nudged, NudgedBack, WokenUp, WokenUpBack,
+			ReloadSniper, WakeNudge, HelpUp, HelpUpLying, Nudged, NudgedBack, WokenUp, WokenUpBack,
 			HoldUp, HoldUpRise, HandsUp, HandsLower, HandsRaise, LieDown, LieHeld, LieUp, LieUpFast, HandsDown, HandsDownFast, Knife,
 			Attack, Attack2, Lunge, Slam, Grab, GrabHold, Alarm, Lure, Emerge, EmergeEnd, Bury, LureUp, Attack3, GroundGrab,
 			Tumble, TumbleLand, Tumble2, Tumble2Land,
@@ -431,7 +431,7 @@ namespace FoxEngine.Formats
 			RoutineWeapon, RoutineWatch, RoutineWinded, RoutineWindedEnd,
 			HitFrontL, HitFrontR, HitBackL, HitBackR, HitArmL, HitArmR, HitLegL, HitLegR, HitSmall,
 			CrouchHitFront, CrouchHitBack, CrouchHitArmL, CrouchHitArmR, CrouchHitLeg, KnockdownFront, KnockdownBack, GetUp, GetUpBack,
-			WakeNudge, HelpUp, HelpUpLying, Nudged, NudgedBack, WokenUp, WokenUpBack,
+			ReloadSniper, WakeNudge, HelpUp, HelpUpLying, Nudged, NudgedBack, WokenUp, WokenUpBack,
 			HoldUp, HoldUpRise, HandsLower, HandsRaise, LieDown, LieUp, LieUpFast, HandsDown, HandsDownFast, Knife,
 			Attack, Attack2, Lunge, Slam, Grab, Alarm, Emerge, EmergeEnd, Bury, LureUp, Attack3, GroundGrab, TumbleLand, Tumble2Land,
 		};
@@ -934,6 +934,7 @@ namespace FoxEngine.Formats
 				// Squads: TPP has no looping cover idle; the cover fidget starts and ends on the same pose, so it loops
 				( MotionRoles.CoverIdle, "enet/enetasr/enetasr_q_cov_r_idl_act_a", null ),
 				( MotionRoles.Reload, "enet/enetasr/enetasr_s_rdy_rld_c", null ),
+				( MotionRoles.ReloadSniper, "enet/enetsnr/enetsnr_s_rdy_rld_c", null ),
 				( MotionRoles.Radio, "enet/enetasr/enetasr_s_rdo_rdy_st", null ),
 				( MotionRoles.GrenadeHigh, "enet/enetasr/enetasr_s_thr_gnd_hi", null ),
 				( MotionRoles.GrenadeLow, "enet/enetasr/enetasr_s_thr_gnd_low", null ),

@@ -90,6 +90,10 @@ public sealed partial class MgsvSoldier
 		// By night, who stands in a searchlight's beam is seen as by day, and best by the one behind it
 		bool night = SoldierSettings.Night && !fighting && !IsSeated;
 		var searchlight = SoldierSettings.Night ? Searchlight : null;
+		// A sniper sees through his scope besides, where it points
+		var scope = Scoping ? ScopeSight( senses ) : null;
+		var through = scope is null ? default : Rotation.LookAt( GazePoint - EyePosition );
+		float scopeRate = distanceRate * ( SoldierSettings.Night && !fighting ? 0.7f : 1f );
 		Vector3 bestPoint = default;
 		float bestVisibility = 0, bestScore = float.MaxValue;
 
@@ -97,6 +101,13 @@ public sealed partial class MgsvSoldier
 		{
 			var chest = CalculateAimPoint( target );
 			bool seen = InSight( night && MgsvMapSearchlight.IsLit( Scene, chest, target ) ? senses.SightFor( "base" ) : set, distanceRate, angleRate, target, out var band, out var point );
+			if ( scope is not null && ( !seen || band > SightBand.Indistinct )
+				&& FoxPerception.InSight( this, scope, scopeRate, angleRate, target, chest, out var inScope, out var scoped, through ) && ( !seen || inScope < band ) )
+			{
+				seen = true;
+				band = inScope;
+				point = scoped;
+			}
 			if ( searchlight.IsValid() && searchlight.Shows( chest, target ) is { } lit && ( !seen || lit < band ) )
 			{
 				seen = true;

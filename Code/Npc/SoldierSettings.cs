@@ -267,6 +267,15 @@ public static class SoldierSettings
 	[ConVar( "mgsv_ai_knife_damage", Help = "Damage of an MGSV soldier's knife (default 40)" )]
 	public static float KnifeDamage { get; set; } = 40f;
 
+	[ConVar( "mgsv_ai_sniper_range", Help = "How far an MGSV sniper sees through his scope and shoots, metres (default 200)" )]
+	public static float SniperRange { get; set; } = 200f;
+
+	[ConVar( "mgsv_ai_sniper_aim", Help = "How long an MGSV sniper takes aim, his scope glinting, before he shoots, seconds (default 2)" )]
+	public static float SniperAim { get; set; } = 2f;
+
+	[ConVar( "mgsv_ai_sniper_damage", Help = "Damage of an MGSV sniper's shot (default 60)" )]
+	public static float SniperDamage { get; set; } = 60f;
+
 	[ConVar( "mgsv_ai_aim_test", Help = "Sweep every soldier's aim and head look through their range (diagnostic)" )]
 	public static bool AimTest { get; set; } = false;
 

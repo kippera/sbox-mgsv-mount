@@ -385,7 +385,7 @@ public sealed class SoldierFightTask : BaseTask
 		var point = soldier.TargetPoint.WithZ( Target.WorldPosition.z );
 		if ( !soldier.SeesTarget ) point = soldier.TargetPoint - Vector3.Up * 40f;
 		float metres = soldier.WorldPosition.Distance( point ) / SoldierSettings.Metre;
-		if ( metres > MgsvSoldier.FireRange * 0.85f && !soldier.Following )
+		if ( metres > soldier.Reach * 0.85f && !soldier.Following )
 		{
 			closing = true;
 			if ( nextRoute <= 0 )

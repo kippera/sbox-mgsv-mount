@@ -99,13 +99,18 @@ public sealed partial class MgsvSoldier
 		Crouched = false;
 	}
 
+	internal int FullMagazine => Style.Magazine > 0 ? Style.Magazine : Math.Max( 1, SoldierSettings.Magazine );
+
+	/// <summary>His gun's reload: a sniper rifle has its own (TPP).</summary>
+	string ReloadRole => IsSniper && HasSequenceSafe( MotionRoles.ReloadSniper ) ? MotionRoles.ReloadSniper : MotionRoles.Reload;
+
 	/// <summary>Fires off his gun's last round: reload (the clip, a callout, his token handed on).</summary>
 	internal void StartReload()
 	{
 		SquadFire.Release( this );
 		SquadCallouts.Say( this, Callouts.Reloading );
-		PlayAction( MotionRoles.Reload );
-		Magazine = Math.Max( 1, SoldierSettings.Magazine );
+		PlayAction( ReloadRole );
+		Magazine = FullMagazine;
 	}
 
 	// Crouching ---------------------------------------------------------------------------------------------------

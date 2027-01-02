@@ -579,6 +579,18 @@ alarm. Some (`mgsv_ai_holdup_resist`, default 0.25) wait only 0.8 s and, if you 
 coming down and they go back up. One blow knocks out a man with his hands up. His gun lies where he put it: take it and he
 draws a handgun instead. The distances, times and chances are ours, not read from the game.
 
+Snipers (`MgsvSoldier.Sniper.cs`; any soldier holding a sniper rifle): standing watch he sweeps slowly with his scope, which
+sees by the game's narrow "sniping" sight, its last cone reaching on to `mgsv_ai_sniper_range` (default 200 m; the game's
+ends at 70). What he notices he looks at through it instead of walking over. In a fight he keeps his place and joins no
+squad: he aims for `mgsv_ai_sniper_aim` seconds (default 2), his scope flashing at whoever he has in it (the game's own
+flare texture and sound), fires one shot (`mgsv_ai_sniper_damage`, default 60) at where they were a tenth of a second
+before, so that running across makes him miss, and works the bolt. Five rounds, then the game's sniper reload (TPP). With
+nobody in sight for 9 s he looks for a place nearby with a view of where they were last. His shots
+don't count among a squad's two at a time.
+
+Every other gun fires as its kind does (`SoldierFireStyle`: bursts, pauses, spread, pellets, magazine, range; our numbers,
+the game keeps its own in code). A soldier hit from over 70 m shouts "sniper" and radios it.
+
 The UAV (stage 3e, built 2026-12-20, not yet seen in s&box; `Code/Npc/MgsvUav*.cs`, `Code/Formats/UavModel.cs`,
 research in `docs/STAGE3E_UAV_RESEARCH.md`): TPP's enemy drone is an entry under Machines on the NPCs page. Its model
 (`characters/machines/uav0_main0_def`, which replaces the static prop on the Props page) is skinned to its 15 bones and

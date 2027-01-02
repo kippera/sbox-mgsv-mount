@@ -3,17 +3,14 @@ using Sandbox.Npcs;
 namespace FoxEngine.Npc;
 
 /// <summary>
-/// Firing: bursts of hitscan rounds from his gun's muzzle (<see cref="Gun"/>, stage 5b; the rounds, spread and damage
-/// are still placeholders until 5c brings the game's stats), spread wider with distance and against a crouched or moving
+/// Firing: bursts of hitscan rounds from his gun's muzzle (<see cref="Gun"/>, stage 5b), as the kind of gun fires
+/// (<see cref="SoldierFireStyle"/>; the numbers are ours, not the game's), spread wider with distance and against a crouched or moving
 /// target, a tracer line, the gun's own flash and gunshot, and a gunshot every other NPC can hear. He holds fire when a
 /// friend is in the way.
 /// </summary>
 public sealed partial class MgsvSoldier
 {
-	/// <summary>Rounds per second within a burst (an assault rifle's ~600 rpm).</summary>
-	const float RoundsPerSecond = 10f;
-
-	/// <summary>Never fires beyond this, metres (stage 3c holds his ground and closes in past it).</summary>
+	/// <summary>A rifleman never fires beyond this, metres (stage 3c holds his ground and closes in past it); the other guns' are in <see cref="Reach"/>.</summary>
 	public const float FireRange = 60f;
 
 	TimeUntil nextRound;
@@ -34,7 +31,7 @@ public sealed partial class MgsvSoldier
 		if ( !SoldierSettings.Shoot || !target.IsValid() || ActionPlaying || HoldsFire ) return false;
 		var muzzle = Muzzle();
 		var aim = CalculateAimPoint( target );
-		if ( muzzle.Distance( aim ) > FireRange * SoldierSettings.Metre ) return false;
+		if ( muzzle.Distance( aim ) > Reach * SoldierSettings.Metre ) return false;
 
 		// Fire discipline: not through a friend, and not at what he can't see
 		if ( SquadFire.FriendInLine( this, muzzle, aim, Spread( muzzle.Distance( aim ), 1f ) ) ) return false;
@@ -44,7 +41,7 @@ public sealed partial class MgsvSoldier
 		// ... and only two at a time on one target
 		if ( !SquadFire.TryTakeToken( this, target ) ) return false;
 
-		return Burst( muzzle, aim, target, 1f, 3, 6 );
+		return Burst( muzzle, aim, target, Style.Spread, Style.Least, Style.Most );
 	}
 
 	/// <summary>
@@ -57,17 +54,17 @@ public sealed partial class MgsvSoldier
 		var muzzle = Muzzle();
 		var aim = point + Vector3.Up * 40f;
 		float distance = muzzle.Distance( aim );
-		if ( distance > FireRange * SoldierSettings.Metre ) return false;
+		if ( distance > Reach * SoldierSettings.Metre ) return false;
 		var check = Scene.Trace.Ray( muzzle, aim ).IgnoreGameObjectHierarchy( Own ).WithoutTags( "npc", "ragdoll", "trigger", "debris" ).Run();
 		if ( check.Hit && check.Distance < distance * 0.7f ) return false;
 		if ( SquadFire.FriendInLine( this, muzzle, aim, Spread( distance, 2f ) ) ) return false;
 		if ( !target.IsValid() || !SquadFire.TryTakeToken( this, target ) ) return false;
-		return Burst( muzzle, aim, target, 2f, 2, 4 );
+		return Burst( muzzle, aim, target, Style.Spread * 2f, Math.Max( 1, Style.Least - 1 ), Math.Max( 1, Style.Most - 2 ) );
 	}
 
 	bool Burst( Vector3 muzzle, Vector3 aim, GameObject target, float spreadScale, int least, int most )
 	{
-		if ( Magazine < 0 ) Magazine = Math.Max( 1, SoldierSettings.Magazine );
+		if ( Magazine < 0 ) Magazine = FullMagazine;
 		if ( nextRound > 0 ) return true;
 		if ( roundsLeft <= 0 )
 		{
@@ -75,7 +72,7 @@ public sealed partial class MgsvSoldier
 		}
 		Round( muzzle, aim, target, spreadScale );
 		roundsLeft--;
-		nextRound = roundsLeft > 0 ? 1f / RoundsPerSecond : Game.Random.Float( 0.6f, 1.4f );
+		nextRound = roundsLeft > 0 ? 1f / Style.PerSecond : Game.Random.Float( Style.PauseMin, Style.PauseMax );
 		if ( --Magazine <= 0 )
 		{
 			roundsLeft = 0;
@@ -98,20 +95,26 @@ public sealed partial class MgsvSoldier
 		float visibility = target.IsValid() && target.GetComponent<PlayerController>() is { } player ? FoxPerception.Visibility( player ) : 1f;
 		// Narrower against someone hard to see
 		float spread = Spread( muzzle.Distance( aim ), spreadScale ) * MathX.Lerp( 0.8f, 1.3f, Math.Clamp( visibility - 0.3f, 0, 1 ) );
+		// His gun's own flash and gunshot where the rounds leave
+		GunFired( muzzle, ( aim - muzzle ).Normal );
+		if ( SoldierArms.IsSuppressed( gunSound ) ) FoxPerception.Gunshot( Scene, WorldPosition, GameObject, suppressed: true );
+		else EmitStimulus( StimulusKinds.Gunshot, 3000f, 1.5f );
+		for ( int i = 0; i < Style.Pellets; i++ ) Trace( muzzle, aim, spread );
+	}
+
+	/// <summary>One round or pellet on its way, and what it hits.</summary>
+	void Trace( Vector3 muzzle, Vector3 aim, float spread )
+	{
 		var direction = ( aim - muzzle ).Normal;
 		var off = Rotation.From( Game.Random.Float( -spread, spread ), Game.Random.Float( -spread, spread ), 0 );
 		direction = ( Rotation.LookAt( direction ) * off ).Forward;
-		var end = muzzle + direction * FireRange * SoldierSettings.Metre * 1.2f;
+		var end = muzzle + direction * Reach * SoldierSettings.Metre * 1.2f;
 
 		// As the sandbox's guns trace: past movement hulls, onto hitboxes (where a body was hit, flesh or armour)
 		var trace = Scene.Trace.Ray( muzzle, end ).IgnoreGameObjectHierarchy( Own ).WithoutTags( "playercontroller", "trigger", "playerclip" ).UseHitboxes().Run();
 		if ( trace.Hit ) end = trace.HitPosition;
 		DebugOverlay.Line( muzzle, end, new Color( 1f, 0.85f, 0.4f, 0.9f ), 0.05f, default, false );
-		// His gun's own flash and gunshot where the round leaves, and a ricochet off metal
-		GunFired( muzzle, direction );
 		Effects.MgsvEffects.RicochetIfMetal( trace );
-		if ( SoldierArms.IsSuppressed( gunSound ) ) FoxPerception.Gunshot( Scene, WorldPosition, GameObject, suppressed: true );
-		else EmitStimulus( StimulusKinds.Gunshot, 3000f, 1.5f );
 
 		if ( !trace.Hit || !trace.GameObject.IsValid() ) return;
 		var damageable = trace.GameObject.GetComponentInParent<Component.IDamageable>();
@@ -119,7 +122,7 @@ public sealed partial class MgsvSoldier
 		var tags = new TagSet();
 		tags.Add( "bullet" );
 		if ( trace.Hitbox?.Tags is { } hitboxTags ) tags.Add( hitboxTags );
-		var hit = new DamageInfo( SoldierSettings.Damage, GameObject, null )
+		var hit = new DamageInfo( IsSniper ? SoldierSettings.SniperDamage : SoldierSettings.Damage * Style.Damage, GameObject, null )
 		{
 			Origin = muzzle,
 			Position = trace.HitPosition,

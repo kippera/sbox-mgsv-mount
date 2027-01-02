@@ -45,7 +45,7 @@ internal sealed class SquadSystem : GameObjectSystem<SquadSystem>
 	/// </summary>
 	internal static void Enlist( MgsvSoldier soldier )
 	{
-		if ( !SoldierSettings.Squads || soldier.Squad is not null || soldier.Health <= 0 || For( soldier.Scene ) is not { } system ) return;
+		if ( !SoldierSettings.Squads || soldier.Squad is not null || soldier.IsSniper || soldier.Health <= 0 || For( soldier.Scene ) is not { } system ) return;
 		float range = SoldierSettings.SquadRange * SoldierSettings.Metre;
 		SoldierSquad best = null;
 		float bestDistance = float.MaxValue;

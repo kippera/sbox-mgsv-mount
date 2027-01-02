@@ -23,7 +23,12 @@ public sealed partial class MgsvSoldier
 	/// <summary>Picks what he looks or aims at (host).</summary>
 	void UpdateGaze()
 	{
-		if ( SpottedTarget.IsValid() )
+		if ( Scoping && !SpottedTarget.IsValid() )
+		{
+			Gaze = SoldierGaze.Aim;
+			GazePoint = ScopePoint();
+		}
+		else if ( SpottedTarget.IsValid() )
 		{
 			Gaze = SoldierGaze.Aim;
 			GazePoint = TargetPoint;

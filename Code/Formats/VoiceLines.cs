@@ -57,6 +57,7 @@ namespace FoxEngine.Formats
 			["what_happened"] = Speech( "EVR180", "EVR100" ),
 			["came_to"] = Speech( "EVR140" ),
 			["give_up"] = Speech( "EVC440", "EVR061" ),
+			["sniper"] = Speech( "EVR080" ),
 			// Stage 3d: the damage voices (EVD, no subtitles: wordless). Picked by length (VOICE_OUT): the short grunts
 			// (0.1-0.26 s) for a hit, the longer cries (0.45-0.7 s) for a hard one
 			["hurt"] = Speech( "EVD010", "EVD020", "EVD021", "EVD030", "EVD050", "EVD230" ),

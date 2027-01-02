@@ -158,10 +158,18 @@ public sealed partial class MgsvSoldier : Component.IDamageable
 		React( tags, front, hard, glancedOnly: hurt <= 0 && stamina <= 0 && glanced > 0 );
 	}
 
+	/// <summary>Shot at from further than this, it's a sniper to him, metres.</summary>
+	const float SniperDistance = 70f;
+
 	/// <summary>Hit by <paramref name="attacker"/> from <paramref name="origin"/>: alert, and on them if they are an enemy.</summary>
 	internal void Attacked( GameObject attacker, Vector3 origin )
 	{
 		var who = Culprit( attacker );
+		if ( who.IsValid() && who != GameObject && who.WorldPosition.Distance( WorldPosition ) > SniperDistance * SoldierSettings.Metre && GetDisposition( who ) == Disposition.Hostile )
+		{
+			SquadCallouts.Say( this, Callouts.Sniper );
+			SoldierRadio.Report( this, RadioLines.Sniped );
+		}
 		if ( who.IsValid() && who != GameObject && IsLiveTarget( who ) && GetDisposition( who ) == Disposition.Hostile )
 			Spot( who );
 		// A friend's stray round is no reason to raise the alarm

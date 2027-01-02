@@ -149,7 +149,7 @@ public sealed partial class MgsvSoldier : Component.IPressable
 
 	/// <summary>Following, he stops to fight only those he may shoot at and can reach from where he is.</summary>
 	bool ShouldFight => Awareness == SoldierAwareness.Spotted && SpottedTarget.IsValid() && !HoldsFire
-		&& SpottedTarget.WorldPosition.Distance( WorldPosition ) < FireRange * 0.85f * SoldierSettings.Metre;
+		&& SpottedTarget.WorldPosition.Distance( WorldPosition ) < Reach * 0.85f * SoldierSettings.Metre;
 
 	/// <summary>His leader is sneaking (crouched) and whom he sees suspects nothing: he keeps quiet, unless he's shot at.</summary>
 	internal bool HoldsFire => LeaderPlayer is { IsDucking: true } leader && !leader.GetComponentInParent<BaseChair>().IsValid() && SinceShotAt > 5f

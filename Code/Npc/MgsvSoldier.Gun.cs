@@ -57,6 +57,7 @@ public sealed partial class MgsvSoldier
 	void BuildGun( string equip )
 	{
 		DestroyGun();
+		fireStyle = SoldierFireStyle.Rifle;
 		gunBuilt = equip;
 		var weapon = SoldierArms.Weapon( equip );
 		if ( weapon is null )
@@ -69,6 +70,9 @@ public sealed partial class MgsvSoldier
 
 		gunInfo = WeaponLoader.InfoOf( model );
 		gunSound = weapon.FireSound;
+		fireStyle = SoldierFireStyle.Of( weapon.Group );
+		if ( fireStyle.Sniper && !Application.IsDedicatedServer ) MgsvVehicleSounds.Prepare( new[] { GlintSound } );
+		Magazine = -1;
 		var flash = gunInfo?.Effects.FirstOrDefault( e => e.Name == "MuzzleFlash" ) ?? gunInfo?.Effects.FirstOrDefault( e => e.Name.StartsWith( "MuzzleFlash", StringComparison.Ordinal ) );
 		gunFlash = flash?.Effect is { } path ? System.IO.Path.GetFileNameWithoutExtension( path ) : Effects.MgsvEffects.RifleFlash;
 		Effects.MgsvEffects.Preload( new[] { gunFlash } );

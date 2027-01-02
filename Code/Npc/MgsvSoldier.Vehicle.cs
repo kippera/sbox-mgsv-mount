@@ -44,7 +44,7 @@ public sealed partial class MgsvSoldier
 	void FireFromSeat()
 	{
 		bool up = Awareness == SoldierAwareness.Spotted && SpottedTarget.IsValid() && !HoldsFire
-			&& SpottedTarget.WorldPosition.Distance( WorldPosition ) < FireRange * SoldierSettings.Metre && HandsFree();
+			&& SpottedTarget.WorldPosition.Distance( WorldPosition ) < Reach * SoldierSettings.Metre && HandsFree();
 		if ( up != SeatFiring ) { SeatFiring = up; sinceSeatFiring = 0; }
 		if ( up && SeesTarget && sinceSeatFiring > 0.6f ) FireAt( SpottedTarget );
 	}
