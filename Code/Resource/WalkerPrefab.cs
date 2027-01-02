@@ -242,7 +242,7 @@ internal sealed class WalkerPrefab( VehicleDef def, string modelPath ) : Resourc
 		var engineAt = rig is not null && rig.Points.TryGetValue( "CNP_CARA", out var cara ) ? cara.Position : new Vector3( 0f, 0f, lift + 0.4f * M );
 		life.DamageSmokePoint = engineAt;
 		life.BrokenSmokePoint = engineAt;
-		// The enemy's comes with a Soviet pilot (mgsv_vehicle_crew); the D-Walker is the Diamond Dogs', crewed by nobody here
+		// The NPCs page's comes with a Soviet pilot; the D-Walker is the Diamond Dogs', crewed by nobody here
 		life.CrewKind = Buddy ? null : "svs0";
 		life.CrewSight = "walkerGear";
 		life.DriverPose = MotionRoles.SitWalker;

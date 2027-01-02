@@ -1040,14 +1040,14 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
     game, one flat slows a 4WD or truck and two stop it, two or three slow an APC and four stop it, and one broken
     tread stops a tank (its turret still turns).
   - The steering wheel turns with the steering, on the axis its rim's hand point leans away from.
-  - **Crew** (`mgsv_vehicle_crew`): an armed vehicle comes with a soldier of its side at the guns (the east's
-    vehicles Soviets, the west's PF). Seated, he keeps looking and listening as on foot (`MgsvSoldier.SeatedThink`);
+  - **Crew**: only the NPCs page's vehicles come with one; those on the entities page are empty
+    (`mgsv_vehicle_crew` 0, the default; 1 gives armed ones a gunner, 2 every one a driver too). The gunner is a soldier
+    of its side (the east's vehicles Soviets, the west's PF). Seated, he keeps looking and listening as on foot (`MgsvSoldier.SeatedThink`);
     with no player driving, the guns swing to whom he has spotted and fire, in bursts for the machine guns, once
-    they're on target and in reach. At 2 every vehicle also has a soldier at the wheel, who drives at whom he's spotted
+    they're on target and in reach. The driver drives at whom he's spotted
     (or where he's hunting them) along the navmesh's path, steering for a point a few metres ahead on it (round
     buildings and walls; straight on where there's no path), and stops at a fighting distance; blocked, he backs off
-    and tries again. A soldier piloting a Walker Gear walks the same paths. A player who takes the wheel throws out any crew hostile to them; 0 spawns
-    them empty.
+    and tries again. A soldier piloting a Walker Gear walks the same paths. A player who takes the wheel throws out any crew hostile to them.
   - **Crewed vehicles as NPCs** (built 2026-12-22, checked offline only, not yet seen in s&box): the ten land vehicles,
     the Walker Gear and the Krokodil are also on the NPCs page (`npcs/vehicles/<id>`, "... (crewed)"), always with a
     driver and, armed, a gunner, whatever `mgsv_vehicle_crew` says. The land vehicles wait where they're put until the crew
@@ -1094,7 +1094,7 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
     bones; its rocket pods are part of its body (`CNP_MUZZLE_FLASH_LL` ...). The fire intervals aren't in the tables.
   - Seats: the Blackfoot's `CNP_pos_*`, its pilot in the right-hand seat (`psr`), eight riding. The game seats the
     Krokodil's pilot and gunner by animation, so their seats are placed by hand in its two canopies; five ride in the
-    cabin. A Soviet soldier crews the Krokodil's guns (`mgsv_vehicle_crew`); the Blackfoot comes empty.
+    cabin. From the NPCs page a Soviet soldier crews the Krokodil's guns; the Blackfoot comes empty.
   - A soldier flying one (`MgsvVehicleDrive.CrewFly`, ours): up to 20 m over the ground or what's in his way, then roaming
     (`Roam`, checked offline only): one place after another within 90 m of where it took off, at up to 12 m/s, a few
     seconds' hover at each. He turns to whom the crew have spotted or are hunting, flies at them at up to 22 m/s and holds 35 m or so off.
@@ -1139,7 +1139,7 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
     `ATK_WalkerGear_MiniGun` (the D-Walker's), and the missiles `BL_mgm0_ammo0` with `ATK_mgm0_ammo0` or
     `ATK_WalkerGear_Missile` and their 7.5 m blast. It pitches on its post; the walker turns to aim.
   - Life 6000, as the game's missions set it (s10070's `WALKERGEAR_LIFE`); the resistance (2500) is ours. Wrecked,
-    its legs give and it falls over. The enemy's comes with a Soviet pilot (`mgsv_vehicle_crew`), who faces whom he's
+    its legs give and it falls over. From the NPCs page the enemy's comes with a Soviet pilot, who faces whom he's
     spotted, closes to 25 m and fires; the D-Walker comes empty.
   - Sounds: its feet and rattle are the soldiers' footstep and rattle events (`sfx_E_Fs_Grd_L`/`_R`,
     `sfx_E_Rtl_Suit`), which the bank plays as the walker's own with `soldier_type_switch` `mgm`, on the ground under

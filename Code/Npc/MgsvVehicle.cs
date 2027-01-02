@@ -13,10 +13,10 @@ namespace FoxEngine.Npc;
 /// it's on fire, and blows up <see cref="BurnSeconds"/> later unless something finishes it first, as the game's do.</item>
 /// <item>At none it blows up (a ground explosion, the game's ATK_VehicleBlast round it), whoever's in it is thrown out
 /// and hurt by the blast, it stops driving and stays a burnt wreck, smoking.</item>
-/// <item>Its crew (mgsv_vehicle_crew): an armed vehicle comes with a soldier of its army at the guns (the east's
-/// Soviets, the west's PF), who fights from there (<see cref="MgsvVehicleDrive.GunnerSeat"/>); at 2 every vehicle has a
-/// soldier at the wheel too, who drives at whom he's spotted. The NPCs page's entry (<see cref="Crewed"/>) always has
-/// them all. Hit, they're alert. A player who takes the wheel throws out any crew hostile to them.</item>
+/// <item>Its crew, only the NPCs page's entry's (<see cref="Crewed"/>): a soldier of its army (the east's Soviets, the
+/// west's PF) at an armed vehicle's guns, who fights from there (<see cref="MgsvVehicleDrive.GunnerSeat"/>), and one at
+/// the wheel, who drives at whom he's spotted. The entities page's comes empty unless mgsv_vehicle_crew says otherwise
+/// (1 the gunner, 2 the driver too). Hit, they're alert. A player who takes the wheel throws out any crew hostile to them.</item>
 /// </list>
 /// </summary>
 public sealed class MgsvVehicle : Component, Component.IDamageable
@@ -40,8 +40,8 @@ public sealed class MgsvVehicle : Component, Component.IDamageable
 	[ConVar( "mgsv_vehicle_burn_seconds", Help = "MGSV vehicles on fire (below a quarter of their life) blow up this many seconds later; 0 never" )]
 	public static float BurnSeconds { get; set; } = 6f;
 
-	[ConVar( "mgsv_vehicle_crew", Help = "MGSV vehicles come crewed: 0 empty, 1 a soldier at an armed vehicle's guns, 2 a driver in every vehicle too" )]
-	public static int CrewSetting { get; set; } = 1;
+	[ConVar( "mgsv_vehicle_crew", Help = "MGSV vehicles from the entities page come crewed: 0 empty (those on the NPCs page always have their crew), 1 a soldier at an armed vehicle's guns, 2 a driver in every vehicle too" )]
+	public static int CrewSetting { get; set; } = 0;
 
 	/// <summary>The soldiers that crew it: their bodies' prefix ("svs0" Soviet, "pfs0" PF).</summary>
 	[Property, Group( "MGSV" )] public string CrewKind { get; set; }

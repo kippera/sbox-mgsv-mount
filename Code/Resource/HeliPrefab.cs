@@ -14,7 +14,7 @@ namespace FoxEngine.Resource;
 /// stations; its searchlight is the wings'. The pilot flies from the right-hand seat; eight more ride.</item>
 /// <item>The Krokodil's chain gun turns under its nose (SKL_001_GUNBASE, SKL_002_GUN, CNP_mzf); its rocket pods are part of
 /// its body (CNP_MUZZLE_FLASH_LL ...). The game seats its pilot and gunner by animation, so their seats here are placed
-/// by hand in the canopies; five ride in the cabin. A soldier crews its gun (mgsv_vehicle_crew).</item>
+/// by hand in the canopies; five ride in the cabin. From the NPCs page a soldier crews its gun.</item>
 /// <item>Their guns are the game's rows: BL_HeliChainGun with ATK_HeliMiniGun (the Blackfoot's) or ATK_HeliChainGun
 /// (the Krokodil's), and the H-rockets BL/ATK_uth0_ammo1 with their 7.5 m blast.</item>
 /// <item>Life and resistance as the game's executable has them (the Metal Gear Wiki's figures): 5600 and 9000 for the
