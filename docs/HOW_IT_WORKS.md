@@ -634,6 +634,19 @@ picked as his gun does the same). He drops it when he dies.
 Where things hang on his back are the game's own points (the soldiers' `.fcnp`); how the shield sits in the hand is fitted
 by eye to the clips. The shields and the knife (`bl00`) are fixed entries in `WeaponCatalog`, as no weapon list has them.
 
+Night (`MgsvSoldier.Night.cs`; `mgsv_ai_night`, set by the map): goggles let whoever wears them see as by day. Some
+(`mgsv_ai_gun_light`, default 0.25) use the light on their gun once they are wary: whoever stands in it, within 25 m, is
+seen as by day by all of them. A gas mask makes gas harmless. Nobody spawns with two of mask, goggles and helmet, the game's rule.
+
+Adapting (`SoldierRevenge.cs`, after the game's `TppRevenge`, with its points and what each level fields): heads shot bring
+helmets; smoke and gas, masks; being seen by night, goggles; men put down by night, gun lights; shots from over 70 m,
+snipers; men put down from vehicles, launchers; open fights, armour, shields, shotguns and machine guns; quiet work, men
+likelier to resist a hold-up. It shows in who spawns afterwards, never below the chances set for each. Every ten men a
+player puts down stand for one of the game's missions: the way most went gains, and what wasn't done fades. It counts
+`mgsv_ai_adapt_rate` times as fast as the game (default 2), lasts till s&box closes, and is told in the console.
+`mgsv_ai_adapt_status` lists it, `mgsv_ai_adapt_reset` clears it, `mgsv_ai_adapt 0` turns it off. Left out: the game's
+cameras, mines and decoys, its full armour, and its counts of men seen taken by balloon.
+
 The UAV (stage 3e, built 2026-12-20, not yet seen in s&box; `Code/Npc/MgsvUav*.cs`, `Code/Formats/UavModel.cs`,
 research in `docs/STAGE3E_UAV_RESEARCH.md`): TPP's enemy drone is an entry under Machines on the NPCs page. Its model
 (`characters/machines/uav0_main0_def`, which replaces the static prop on the Props page) is skinned to its 15 bones and

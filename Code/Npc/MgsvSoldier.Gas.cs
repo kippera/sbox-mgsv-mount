@@ -12,7 +12,7 @@ public sealed partial class MgsvSoldier
 	/// <summary>Takes <paramref name="stamina"/> from him for gas breathed in (host); at none he is out.</summary>
 	internal void InhaleGas( float stamina, Vector3 from )
 	{
-		if ( IsProxy || Health <= 0 || KnockedOut || stamina <= 0 ) return;
+		if ( IsProxy || Health <= 0 || KnockedOut || stamina <= 0 || Masked ) return;
 		Stamina = MathF.Max( 0f, Stamina - stamina );
 		sinceWinded = 0;
 		if ( Stamina <= 0 )

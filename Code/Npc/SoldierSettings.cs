@@ -285,6 +285,15 @@ public static class SoldierSettings
 	[ConVar( "mgsv_ai_mark_reach", Help = "Metres within which an MGSV soldier you interrogate gives away his comrades, marked on your screen (default 100; 0: none)" )]
 	public static float MarkReach { get; set; } = 100f;
 
+	[ConVar( "mgsv_ai_gun_light", Help = "Chance (0-1) that an MGSV soldier who spawns by night has a light on his gun (default 0.25)" )]
+	public static float GunLights { get; set; } = 0.25f;
+
+	[ConVar( "mgsv_ai_adapt", Help = "MGSV soldiers who spawn adapt to how you have fought them, as the game's do: helmets, masks, goggles, armour, snipers, rockets (1), or don't (0)" )]
+	public static bool Adapt { get; set; } = true;
+
+	[ConVar( "mgsv_ai_adapt_rate", Help = "How many times as fast as in the game MGSV soldiers adapt to you (default 2)" )]
+	public static float AdaptRate { get; set; } = 2f;
+
 	[ConVar( "mgsv_ai_rocket_chance", Help = "Chance (0-1) that a spawning MGSV rifleman has a rocket launcher on his back (default 0.08)" )]
 	public static float RocketChance { get; set; } = 0.08f;
 

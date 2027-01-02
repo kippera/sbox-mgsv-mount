@@ -1,5 +1,6 @@
 using FoxEngine.Formats;
 using FoxEngine.Resource;
+using Sandbox.Npcs;
 
 namespace FoxEngine.Npc;
 
@@ -36,13 +37,19 @@ public sealed partial class MgsvSoldier
 		if ( !SoldierSettings.RandomGear || Renderer.BodyGroups != Renderer.Model.Parts.DefaultMask ) return;
 		var gear = SoldierHitboxes.For( Renderer.Model.ResourcePath );
 		if ( gear?.Wardrobe is not { Count: > 0 } wardrobe ) return;
+		// A mask, goggles or a helmet, never two of them (TppEnemy's rule), as often as is set or as they have learnt to
+		bool taught = Faction != Factions.Ally;
+		float Chance( float set, float learnt ) => MathF.Max( set, taught ? learnt : 0f );
+		bool mask = Game.Random.Float() < Chance( SoldierSettings.GearGasMask, SoldierRevenge.Masks );
+		bool goggles = !mask && Game.Random.Float() < Chance( SoldierSettings.GearGoggles, SoldierSettings.Night ? SoldierRevenge.Goggles : 0f );
+		bool helmet = !mask && !goggles && Game.Random.Float() < Chance( SoldierSettings.GearHelmet, SoldierRevenge.Helmets );
 		var odds = new SoldierGear.Odds
 		{
-			Helmet = SoldierSettings.GearHelmet,
+			Helmet = helmet ? 1f : 0f,
 			Cap = SoldierSettings.GearCap,
-			Goggles = SoldierSettings.GearGoggles,
-			GasMask = SoldierSettings.GearGasMask,
-			Armour = SoldierSettings.GearArmour,
+			Goggles = goggles ? 1f : 0f,
+			GasMask = mask ? 1f : 0f,
+			Armour = MathF.Max( SoldierSettings.GearArmour, taught ? SoldierRevenge.Armour : 0f ),
 		};
 		foreach ( var pick in SoldierGear.Roll( wardrobe, odds, () => Game.Random.Float() ) )
 			Renderer.SetBodyGroup( pick.Key, pick.Value );

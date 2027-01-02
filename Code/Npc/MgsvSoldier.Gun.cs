@@ -44,9 +44,9 @@ public sealed partial class MgsvSoldier
 			if ( GunChoice != appliedChoice )
 			{
 				appliedChoice = GunChoice;
-				Arm( SoldierArms.EquipOf( GunChoice ) ?? SoldierArms.Pick( Renderer.Model.ResourcePath, Faction == Factions.Ally ) );
+				Arm( SoldierArms.EquipOf( GunChoice ) ?? AutoGun() );
 			}
-			if ( string.IsNullOrEmpty( Gun ) ) Arm( SoldierArms.Pick( Renderer.Model.ResourcePath, Faction == Factions.Ally ) );
+			if ( string.IsNullOrEmpty( Gun ) ) Arm( AutoGun() );
 			// (one set by name to a launcher)
 			else if ( IsLauncher( Gun ) ) Arm( Gun );
 		}

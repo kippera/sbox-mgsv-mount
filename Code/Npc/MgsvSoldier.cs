@@ -199,6 +199,7 @@ public sealed partial class MgsvSoldier : BaseNpc
 	{
 		if ( KnockedOut || HeldUp || Grabbed ) return;
 		bool changed = Awareness != SoldierAwareness.Spotted || SpottedTarget != target;
+		if ( changed && SoldierSettings.Night && Phase < SoldierPhase.Alert && Faction != Factions.Ally && target.GetComponentInParent<PlayerController>().IsValid() ) SoldierRevenge.SeenByNight();
 		if ( changed ) SquadCallouts.Say( this, Callouts.Contact );
 		Awareness = SoldierAwareness.Spotted;
 		SpottedTarget = target;
@@ -330,6 +331,7 @@ public sealed partial class MgsvSoldier : BaseNpc
 		UpdateOutfit();
 		UpdateHeavy();
 		UpdateGun();
+		UpdateLight();
 		UpdateGlint();
 		UpdateSeatedLook();
 		if ( unseen is null ) UpdateHitboxes();

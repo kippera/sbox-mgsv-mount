@@ -72,6 +72,14 @@ public static class SoldierArms
 	/// <summary>The weapons a side's riflemen, machine gunners and snipers carry.</summary>
 	internal sealed record Kit( string Rifle, string MachineGun, string Sniper, string Smg, string Launcher, string Shield );
 
+	/// <summary>The guns with a light soldiers use (TppEnemy's gunLightWeaponIds).</summary>
+	static readonly string[] lit = { "EQP_WP_Com_sg_011", "EQP_WP_Com_sg_020", "EQP_WP_West_ar_010", "EQP_WP_West_ar_020", "EQP_WP_East_ar_010", "EQP_WP_East_ar_030" };
+
+	internal static bool HasLight( string equip ) => Array.IndexOf( lit, equip ) >= 0;
+
+	/// <summary>Everybody's shotgun.</summary>
+	internal const string Shotgun = "EQP_WP_Com_sg_011";
+
 	/// <summary>Diamond Dogs' shield is the player's.</summary>
 	const string DiamondDogsShield = "EQP_WP_SP_SLD_010";
 

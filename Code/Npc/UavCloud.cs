@@ -80,6 +80,9 @@ public sealed class UavCloud : Component
 		cloud.Radius = radius > 0f ? radius : UavSettings.CloudRadius * SoldierSettings.Metre;
 		cloud.Duration = MathF.Max( 3f, seconds > 0f ? seconds : kind == UavCloudKind.Smoke ? UavSettings.SmokeTime : UavSettings.GasTime );
 		if ( Networking.IsActive ) go.NetworkSpawn();
+		// A player's, near soldiers: they take masks along from then on
+		if ( source.IsValid() && source.GetComponentInParent<PlayerController>().IsValid() && source.Scene.GetAllComponents<MgsvSoldier>()
+			.Any( s => s.Health > 0 && s.Faction != Sandbox.Npcs.Factions.Ally && s.WorldPosition.Distance( at ) < cloud.Radius + 15f * SoldierSettings.Metre ) ) SoldierRevenge.Smoked();
 		return cloud;
 	}
 

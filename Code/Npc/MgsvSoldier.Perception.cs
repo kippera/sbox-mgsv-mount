@@ -72,7 +72,7 @@ public sealed partial class MgsvSoldier
 	{
 		var senses = SoldierSettings.Senses;
 		bool fighting = Awareness == SoldierAwareness.Spotted || Phase >= SoldierPhase.Evasion;
-		var set = senses.SightFor( fighting ? "combat" : SoldierSettings.Night ? "night" : "base" );
+		var set = senses.SightFor( fighting ? "combat" : SoldierSettings.Night && !SeesByNight ? "night" : "base" );
 		gaze = null;
 		if ( IsSeated && GetComponentInParent<MgsvVehicle>() is { } vehicle )
 		{
@@ -91,7 +91,7 @@ public sealed partial class MgsvSoldier
 		GameObject best = null;
 		SightBand bestBand = SightBand.Far;
 		// By night, who stands in a searchlight's beam is seen as by day, and best by the one behind it
-		bool night = SoldierSettings.Night && !fighting && !IsSeated;
+		bool night = SoldierSettings.Night && !fighting && !IsSeated && !SeesByNight;
 		var searchlight = SoldierSettings.Night ? Searchlight : null;
 		// A sniper sees through his scope besides, where it points
 		var scope = Scoping ? ScopeSight( senses ) : null;
@@ -103,7 +103,7 @@ public sealed partial class MgsvSoldier
 		foreach ( var (target, visibility, onUs) in Hostiles() )
 		{
 			var chest = CalculateAimPoint( target );
-			bool seen = InSight( night && MgsvMapSearchlight.IsLit( Scene, chest, target ) ? senses.SightFor( "base" ) : set, distanceRate, angleRate, target, out var band, out var point );
+			bool seen = InSight( night && ( MgsvMapSearchlight.IsLit( Scene, chest, target ) || LitByGun( Scene, chest, target ) ) ? senses.SightFor( "base" ) : set, distanceRate, angleRate, target, out var band, out var point );
 			if ( scope is not null && ( !seen || band > SightBand.Indistinct )
 				&& FoxPerception.InSight( this, scope, scopeRate, angleRate, target, chest, out var inScope, out var scoped, through ) && ( !seen || inScope < band ) )
 			{

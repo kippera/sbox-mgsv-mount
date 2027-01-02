@@ -93,10 +93,12 @@ public sealed partial class MgsvSoldier
 			if ( string.IsNullOrEmpty( Heavy ) )
 			{
 				float roll = Game.Random.Float();
+				bool taught = Faction != Factions.Ally;
+				float rockets = MathF.Max( SoldierSettings.RocketChance, taught ? SoldierRevenge.Rockets : 0f ), shields = MathF.Max( SoldierSettings.ShieldChance, taught ? SoldierRevenge.Shields : 0f );
 				bool may = string.IsNullOrEmpty( Gun ) && GunChoice == SoldierGun.Auto && HeavyChoice == SoldierHeavy.Auto && CanHaveHeavy && SoldierArms.IsRifleman( Renderer.Model.ResourcePath )
 					&& ( SoldierArms.Override ?? "auto" ).Trim().Equals( "auto", StringComparison.OrdinalIgnoreCase );
-				Heavy = !may ? SoldierArms.None : roll < SoldierSettings.RocketChance ? Side.Launcher
-					: roll < SoldierSettings.RocketChance + SoldierSettings.ShieldChance ? Side.Shield : SoldierArms.None;
+				Heavy = !may ? SoldierArms.None : roll < rockets ? Side.Launcher
+					: roll < rockets + shields ? Side.Shield : SoldierArms.None;
 			}
 			if ( Heavy != SoldierArms.None && string.IsNullOrEmpty( Gun ) && GunChoice == SoldierGun.Auto ) Gun = Side.Smg;
 		}
@@ -105,7 +107,7 @@ public sealed partial class MgsvSoldier
 		HeavyOut = heavySwapping = false;
 		Heavy = !CanHaveHeavy ? SoldierArms.None : HeavyChoice switch { SoldierHeavy.Launcher => Side.Launcher, SoldierHeavy.Shield => Side.Shield, _ => SoldierArms.None };
 		if ( GunChoice == SoldierGun.Auto )
-			Gun = Heavy != SoldierArms.None ? Side.Smg : SoldierArms.Pick( Renderer.Model.ResourcePath, Faction == Factions.Ally );
+			Gun = Heavy != SoldierArms.None ? Side.Smg : AutoGun();
 	}
 
 	/// <summary>Each frame, before his gun: what he has (host), in his hands or on his back, and its model here.</summary>

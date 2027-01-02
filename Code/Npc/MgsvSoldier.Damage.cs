@@ -136,6 +136,10 @@ public sealed partial class MgsvSoldier : Component.IDamageable
 		var info = damage.DamageInfo;
 		lastHitPosition = info.Position;
 		lastHitImpulse = info.Impulse ?? Vector3.Zero;
+		lastHitHead = info.Tags is not null && info.Tags.Has( "head" );
+		var hitter = damage.Instigator ?? info.Attacker;
+		byPlayer = Culprit( hitter ) is { } culprit && culprit.IsValid() && culprit.GetComponentInParent<PlayerController>().IsValid();
+		byVehicle = byPlayer && ( hitter.Root.GetComponent<MgsvVehicleDrive>().IsValid() || hitter.Root.GetComponent<MgsvVehicle>().IsValid() );
 		float stamina = pendingStamina;
 		int glanced = deflected;
 		pendingStamina = 0;
@@ -195,6 +199,7 @@ public sealed partial class MgsvSoldier : Component.IDamageable
 		{
 			SquadCallouts.Say( this, Callouts.Sniper );
 			SoldierRadio.Report( this, RadioLines.Sniped );
+			if ( Faction != Factions.Ally && who.GetComponentInParent<PlayerController>().IsValid() ) SoldierRevenge.Sniped();
 		}
 		if ( who.IsValid() && who != GameObject && IsLiveTarget( who ) && GetDisposition( who ) == Disposition.Hostile )
 			Spot( who );
@@ -252,6 +257,7 @@ public sealed partial class MgsvSoldier : Component.IDamageable
 	/// </summary>
 	void KnockOut( bool front, bool asleep = false, string by = null )
 	{
+		if ( by is not null || byPlayer ) PutDown( by is null && lastHitHead );
 		if ( by is null && Grabbed ) ReleaseCqc();
 		KnockedOut = true;
 		this.asleep = asleep;
@@ -407,6 +413,8 @@ public sealed partial class MgsvSoldier : Component.IDamageable
 	{
 		// In a fight his squad sees him fall; alone, he is there to be found
 		fellInSight = Squad is { } squad && squad.Members.Count > 1;
+		// (one already out is counted)
+		if ( byPlayer && !KnockedOut || cqcKill ) PutDown( lastHitHead && !cqcKill );
 		LeaveSquad( down: true );
 		base.OnDeath( e );
 	}
@@ -423,5 +431,11 @@ public sealed partial class MgsvSoldier : Component.IDamageable
 		return body;
 	}
 
-	bool fellInSight;
+	bool fellInSight, byPlayer, byVehicle, lastHitHead;
+
+	/// <summary>Host: a player has put him down: they learn from it.</summary>
+	void PutDown( bool head )
+	{
+		if ( Faction != Factions.Ally ) SoldierRevenge.Down( head, fought: Phase >= SoldierPhase.Alert && !Grabbed, byVehicle );
+	}
 }

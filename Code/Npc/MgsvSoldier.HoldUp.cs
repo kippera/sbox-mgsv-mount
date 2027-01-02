@@ -58,7 +58,7 @@ public sealed partial class MgsvSoldier
 		captor = player;
 		captorSeen = player.WorldPosition;
 		sinceWatched = 0;
-		brave = HasSequenceSafe( MotionRoles.Knife ) && Game.Random.Float() < SoldierSettings.HoldUpResist;
+		brave = HasSequenceSafe( MotionRoles.Knife ) && Game.Random.Float() < SoldierSettings.HoldUpResist * SoldierRevenge.Resists;
 		SpottedTarget = null;
 		Awareness = SoldierAwareness.Relaxed;
 		CheckPoint = null;
