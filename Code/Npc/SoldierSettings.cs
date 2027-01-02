@@ -261,6 +261,12 @@ public static class SoldierSettings
 	[ConVar( "mgsv_ai_holdup_range", Help = "Metres within which aiming a gun at an MGSV soldier who hasn't spotted you makes him give up (default 6; 0: never)" )]
 	public static float HoldUpRange { get; set; } = 6f;
 
+	[ConVar( "mgsv_ai_cqc", Help = "Close combat with MGSV soldiers, on the use key: grabs from behind, throws from anywhere else (default 1)" )]
+	public static bool Cqc { get; set; } = true;
+
+	[ConVar( "mgsv_cqc_hints", Help = "Show the keys while you hold an MGSV soldier (default 1)" )]
+	public static bool CqcHints { get; set; } = true;
+
 	[ConVar( "mgsv_ai_holdup_resist", Help = "Chance (0-1) that an MGSV soldier you hold up goes for his knife when you look away (default 0.25)" )]
 	public static float HoldUpResist { get; set; } = 0.25f;
 

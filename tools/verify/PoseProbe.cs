@@ -37,6 +37,7 @@ using FoxEngine.Formats;
 ///                        each clip's length, pace and direction, and each aim sheet's frames as the graph measures them
 ///                        (POSE_PLAYER_SHEETS=1: every frame's grid turn and measured turn and pitch); the item clips
 ///                        (box, cigar): waist and head height, and the frames the cigar hand is at the mouth
+///   POSE_PAIR=a=b,...      two people's clips posed together (<see cref="PairProbe"/>)
 ///   POSE_PACE=text       each clip of the first recipe whose id contains text: length, how fast the body moves (cm per
 ///                        frame, averaged over its bones) in its first and last quarter second and between, and how far
 ///                        its first and last frames are from the standing, ready and crouched idles (cm)
@@ -166,6 +167,12 @@ public static class PoseProbe
 		failures += CheckBind( game, geometry, true );
 
 		var outDir = Env( "POSE_OUT" );
+		if ( Env( "POSE_PAIR" ) is { } pairs )
+		{
+			var partner = Find( catalog.Recipes, Env( "POSE_PAIR_WITH" ) ?? "svs0_rfl_v00_a" );
+			if ( partner == null ) { Console.WriteLine( $"{game}: pose: ! no POSE_PAIR_WITH recipe" ); return failures + 1; }
+			return failures + PairProbe.Run( pairs, geometry, builder.Build( partner ), ( spec, body ) => CatalogClip( game, spec, index, packages, names, body ), Frames, outDir );
+		}
 		var ragdoll = outDir != null ? CharacterRagdoll.Build( geometry ) : null;
 		ClipLoader ??= CatalogClip;
 		var wanted = ( Env( "POSE_CLIP" ) ?? "all" ).Split( ',' ).Select( s => s.Trim() ).Where( s => s.Length > 0 ).ToList();

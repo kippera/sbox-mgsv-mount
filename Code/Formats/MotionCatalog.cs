@@ -320,7 +320,7 @@ namespace FoxEngine.Formats
 		public static readonly string[] Seated = { SitDrive, SitRide, SitTruck, SitWalker, SitGun, SitRearLeft, SitRearRight, SitTruckRide, SitHeli };
 
 		/// <summary>Loops played on the one-shot layer for as long as the soldier says (the middle of a routine, lying out cold).</summary>
-		public static readonly string[] ActionLoops = { RoutineSmoke, RoutineShade, Down, DownBack, HandsUp, LieHeld };
+		public static readonly string[] ActionLoops = { RoutineSmoke, RoutineShade, Down, DownBack, HandsUp, LieHeld, CqcMoves.Hold, CqcMoves.Drag, CqcMoves.Choke, CqcMoves.Knife };
 
 		/// <summary>True for a role that moves straight on to the next one on the graph (a routine's parts, the hit reactions).</summary>
 		public static bool IsChained( string role ) => Array.IndexOf( Routines, role ) >= 0 || Array.IndexOf( Reactions, role ) >= 0;
@@ -330,6 +330,7 @@ namespace FoxEngine.Formats
 		{
 			if ( from == to ) return false;
 			if ( IsChained( from ) && IsChained( to ) ) return true;
+			if ( CqcMoves.Is( from ) ) return CqcMoves.Is( to ) || to is Down or DownBack;
 			bool held = Array.IndexOf( Captive, from ) >= 0;
 			if ( Array.IndexOf( Captive, to ) >= 0 ) return held || from is Down or DownBack;
 			return held && Array.IndexOf( Reactions, to ) >= 0;
@@ -338,7 +339,8 @@ namespace FoxEngine.Formats
 		/// <summary>True for a part another always follows (a routine's start and loop, going down): held till that one starts.</summary>
 		public static bool Continues( string role ) => role is RoutineSmokeStart or RoutineSmoke or RoutineShadeStart or RoutineShade or RoutineWinded
 			or KnockdownFront or KnockdownBack or Down or DownBack
-			or Nudged or NudgedBack or HoldUp or HoldUpRise or HandsUp or HandsLower or HandsRaise or LieDown or LieHeld;
+			or Nudged or NudgedBack or HoldUp or HoldUpRise or HandsUp or HandsLower or HandsRaise or LieDown or LieHeld
+			|| role != CqcMoves.LetGo && CqcMoves.Is( role );
 
 		/// <summary>True for a one-shot his arms do: on the move it plays from the waist up, over his walking legs (a soldier's graph).</summary>
 		public static bool OverLegs( string role ) => role is Notice or Reload or ReloadSniper or Radio or GrenadeHigh or GrenadeLow
@@ -421,6 +423,9 @@ namespace FoxEngine.Formats
 			Attack, Attack2, Lunge, Slam, Grab, GrabHold, Alarm, Lure, Emerge, EmergeEnd, Bury, LureUp, Attack3, GroundGrab,
 			Tumble, TumbleLand, Tumble2, Tumble2Land,
 			SitDrive, SitRide, SitTruck, SitWalker, SitGun,
+			CqcMoves.Grab, CqcMoves.Hold, CqcMoves.Drag, CqcMoves.ChokeStart, CqcMoves.Choke, CqcMoves.ChokeStop, CqcMoves.ChokeOut,
+			CqcMoves.KnifeStart, CqcMoves.Knife, CqcMoves.KnifeStop, CqcMoves.KnifeKill, CqcMoves.LetGo, CqcMoves.SlamFront, CqcMoves.SlamBack,
+			CqcMoves.ThrowFront, CqcMoves.ThrowBack, CqcMoves.ThrowLeft, CqcMoves.ThrowRight,
 		};
 
 		/// <summary>Every role played once rather than looped.</summary>
@@ -434,6 +439,8 @@ namespace FoxEngine.Formats
 			ReloadSniper, WakeNudge, HelpUp, HelpUpLying, Nudged, NudgedBack, WokenUp, WokenUpBack,
 			HoldUp, HoldUpRise, HandsLower, HandsRaise, LieDown, LieUp, LieUpFast, HandsDown, HandsDownFast, Knife,
 			Attack, Attack2, Lunge, Slam, Grab, Alarm, Emerge, EmergeEnd, Bury, LureUp, Attack3, GroundGrab, TumbleLand, Tumble2Land,
+			CqcMoves.Grab, CqcMoves.ChokeStart, CqcMoves.ChokeStop, CqcMoves.ChokeOut, CqcMoves.KnifeStart, CqcMoves.KnifeStop, CqcMoves.KnifeKill,
+			CqcMoves.LetGo, CqcMoves.SlamFront, CqcMoves.SlamBack, CqcMoves.ThrowFront, CqcMoves.ThrowBack, CqcMoves.ThrowLeft, CqcMoves.ThrowRight,
 		};
 
 		/// <summary>Roles played once rather than looped.</summary>
@@ -565,6 +572,8 @@ namespace FoxEngine.Formats
 			DashStop, StandToCrouch, CrouchToStand, CrouchToProne, ProneToCrouch, StandToProne, ProneToStand, Dive, DiveFall, Jump, JumpAir, Land, LandRun,
 			BoxStandToCrouch, BoxCrouchToStand, BoxCrouchToProne, BoxProneToCrouch, BoxIn, BoxOut, BoxDive, BoxDiveLand, BoxCrouchDive, BoxProneDive,
 			BoxPopOut, BoxCrouchPopOut, BoxSmokeStart, BoxSmokeEnd, CigarStart, CigarCrouchStart, CigarEnd, CigarCrouchEnd,
+			CqcMoves.Grab, CqcMoves.ChokeStart, CqcMoves.ChokeStop, CqcMoves.ChokeOut, CqcMoves.KnifeStart, CqcMoves.KnifeStop, CqcMoves.KnifeKill,
+			CqcMoves.LetGo, CqcMoves.SlamFront, CqcMoves.SlamBack, CqcMoves.ThrowFront, CqcMoves.ThrowBack, CqcMoves.ThrowLeft, CqcMoves.ThrowRight,
 		};
 
 		/// <summary>
@@ -575,13 +584,16 @@ namespace FoxEngine.Formats
 		{
 			Dive, DiveFall, Jump, JumpAir, Fall, Land, LandRun, DashStop, RollLeft, RollRight,
 			BoxIn, BoxOut, BoxDive, BoxDiveSlide, BoxDiveLand, BoxCrouchDive, BoxProneDive, BoxPopOut, BoxCrouchPopOut, BoxSmokeStart, BoxSmoke, BoxSmokeEnd,
+			CqcMoves.Grab, CqcMoves.Hold, CqcMoves.Drag, CqcMoves.ChokeStart, CqcMoves.Choke, CqcMoves.ChokeStop, CqcMoves.ChokeOut,
+			CqcMoves.KnifeStart, CqcMoves.Knife, CqcMoves.KnifeStop, CqcMoves.KnifeKill, CqcMoves.LetGo, CqcMoves.SlamFront, CqcMoves.SlamBack,
+			CqcMoves.ThrowFront, CqcMoves.ThrowBack, CqcMoves.ThrowLeft, CqcMoves.ThrowRight,
 		};
 
 		/// <summary>
 		/// Actions that loop for as long as they're asked for (falling, rolling over and over, the box's dive sliding along,
 		/// smoking in the box).
 		/// </summary>
-		public static readonly string[] ActionLoops = { Fall, RollLeft, RollRight, BoxDiveSlide, BoxSmoke };
+		public static readonly string[] ActionLoops = { Fall, RollLeft, RollRight, BoxDiveSlide, BoxSmoke, CqcMoves.Hold, CqcMoves.Drag, CqcMoves.Choke, CqcMoves.Knife };
 
 		public static readonly string[] Sheets = { AimStand, AimCrouch, AimProne, HandgunAimStand, HandgunAimCrouch, HandgunAimProne, MissileAimStand, MissileAimCrouch };
 
@@ -830,6 +842,13 @@ namespace FoxEngine.Formats
 		/// Shell's own crystal slam 1.22 m of its 1.23.
 		/// </summary>
 		public bool OwnSize;
+
+		/// <summary>
+		/// One half of a move of close combat (<see cref="CqcMoves"/>): its path over the ground is taken out as it is baked, and
+		/// whoever plays it moves himself by it. Whether it is the player's half.
+		/// </summary>
+		public CqcMove Carry;
+		public bool CarryPlayer;
 
 		/// <summary>The clip's own name, e.g. "enetasr_s_pat_idl_a".</summary>
 		public string Name => Clip.Substring( Clip.LastIndexOf( '/' ) + 1 );
@@ -1110,6 +1129,9 @@ namespace FoxEngine.Formats
 			foreach ( var clip in byName["gz_soldier"].Clips ) if ( clip.Role == MotionRoles.SitGun ) clip.SeatAt = GunSeat;
 			Turn( "gz_soldier", 180f, MotionRoles.HelpUp );
 			Turn( "gz_soldier", -90f, MotionRoles.HelpUpLying );
+			// Close combat, both halves
+			AddMoves( "tpp_soldier", player: false, groundZeroes: false, "soldier2/Soldier_common.mtar" );
+			AddMoves( "gz_soldier", player: false, groundZeroes: true, "soldier/SoldierGz_layers.mtar" );
 			// Lying where the fall left him: his get-up's first frame, held
 			foreach ( var soldier in new[] { "tpp_soldier", "gz_soldier" } )
 				foreach ( var clip in byName[soldier].Clips )
@@ -1130,6 +1152,8 @@ namespace FoxEngine.Formats
 			Add( "gz_player", true, HumanRig, null, "player/TppGzPlayer_layers.mtar",
 				"GZ player moveset (snapnon, snaprdy, snapdiv): the player graph",
 				PlayerClips( true ) );
+			AddMoves( "tpp_player", player: true, groundZeroes: false, "player2/player2_resident.mtar" );
+			AddMoves( "gz_player", player: true, groundZeroes: true, "player/TppGzPlayer_layers.mtar" );
 			foreach ( var set in new[] { "tpp_player", "gz_player" } )
 				foreach ( var clip in byName[set].Clips )
 					if ( PlayerRoles.SeatAt( clip.Role ) is { } seat ) { clip.SeatAt = seat.At; clip.SeatPitch = seat.Pitch; clip.SeatSteady = seat.Steady; }
@@ -1900,6 +1924,13 @@ namespace FoxEngine.Formats
 				clips.Add( ( PlayerRoles.Directed( PlayerRoles.ProneReadyCrawl, d ), crawl + "c_fre0_wk_lp_" + at, null ) );
 			}
 			return clips.ToArray();
+		}
+
+		/// <summary>Adds the moves of close combat to a set: the player's halves, or the soldiers'.</summary>
+		static void AddMoves( string name, bool player, bool groundZeroes, string mtar )
+		{
+			foreach ( var (role, clip, other) in CqcMoves.Clips( player, groundZeroes ) )
+				byName[name].Clips.Add( new MotionClipRef { Role = role, Mtar = Under( Mtar, other ?? mtar ), Clip = Under( Bodies, clip ), Looping = CqcMoves.Find( role ).Loop, Carry = CqcMoves.Find( role ), CarryPlayer = player } );
 		}
 
 		static void Add( string name, FoxGame game, string rig, string baseSet, string mtar, string description,

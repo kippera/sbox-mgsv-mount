@@ -34,7 +34,7 @@ public sealed partial class MgsvSoldier
 	[Rpc.Host( NetFlags.Unreliable )]
 	internal void PointedAt( GameObject player )
 	{
-		if ( !player.IsValid() || player.GetComponent<PlayerController>() is not { } controller ) return;
+		if ( Grabbed || !player.IsValid() || player.GetComponent<PlayerController>() is not { } controller ) return;
 		if ( Rpc.Caller is not null && controller.Network.Owner is not null && controller.Network.Owner != Rpc.Caller ) return;
 		float metres = player.WorldPosition.Distance( WorldPosition ) / SoldierSettings.Metre;
 		if ( HeldUp )

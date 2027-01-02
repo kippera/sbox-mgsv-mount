@@ -121,7 +121,8 @@ namespace FoxEngine.Formats
 			rig ??= SkeletonRig.For( gani, geometry.Bones, out _, out _ );
 
 			// Animals' clips place the waist behind the model origin; recentring keeps them over their bounds and ragdoll
-			var options = new MotionDecodeOptions { RecentreRoot = animal, Scale = animal || reference.OwnSize ? 1 : SizeScale( geometry ) };
+			// (close combat's halves keep their own place and way over the ground: their path is taken out of it below)
+			var options = new MotionDecodeOptions { RecentreRoot = animal, ApplyRootTranslation = reference.Carry != null, Scale = animal || reference.OwnSize ? 1 : SizeScale( geometry ) };
 			var report = new MotionDecodeReport();
 			var clip = MotionDecoder.Decode( gani, rig, geometry, reference.Source, options, report );
 			if ( clip == null ) return null;
@@ -131,6 +132,7 @@ namespace FoxEngine.Formats
 			clip.Name = reference.Role;
 			if ( reference.IsRange ) Cut( clip, reference.RangeStart, reference.RangeEnd );
 			if ( reference.FaceForward ) FaceForward( geometry, clip );
+			reference.Carry?.TakeOut( clip, geometry.Bones, reference.CarryPlayer, options.Scale );
 			if ( reference.HeldFrame >= 0 ) Hold( clip, reference.HeldFrame );
 			if ( reference.SeatAt is { } seat )
 			{

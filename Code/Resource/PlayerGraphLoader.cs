@@ -20,7 +20,7 @@ namespace FoxEngine.Resource;
 /// shotgun, machinegun, missile, throw, shield, those the set has clips for; <see cref="PlayerHolds"/>: its arms over the
 /// ready idles and moves, its aim sheets, its prone poses); <c>look</c>, <c>look_yaw</c>, <c>look_pitch</c> (the head turn, as on the soldiers); <c>action</c> and
 /// <c>acting</c> (a move played over the rest: dive, dive_fall, jump, jump_air, fall, land, land_run, dash_stop, roll_l,
-/// roll_r, and in The Phantom Pain the box's own, box_in to box_smoke_end, below with <c>item</c>; fall, the rolls,
+/// roll_r, and in The Phantom Pain the box's own, box_in to box_smoke_end, below with <c>item</c>; the moves of close combat, cqc_grab to cqc_throw_right (<see cref="CqcMoves"/>); fall, the rolls,
 /// box_dive_slide and box_smoke loop while asked for, the others play once and then hold off until <c>acting</c> drops or
 /// <c>action</c> changes, so drop <c>acting</c> for a frame to play one again; one action goes straight into the next
 /// one asked for); <c>seat</c> (none, or how he sits in one of the game's vehicles: sit_drive, sit_ride, sit_rear_l,
@@ -584,13 +584,15 @@ internal sealed class PlayerGraphLoader( CharacterRecipe recipe ) : ResourceLoad
 			foreach ( var role in actions )
 			{
 				layer.AddTransition( off, playing[role], enter[role], fadeIn );
-				foreach ( var next in actions )
-					if ( next != role ) layer.AddTransition( playing[role], playing[next], enter[next], chained );
+				// (the moves of close combat lead only into each other)
+				bool combat = CqcMoves.Is( role );
+				var nexts = actions.Where( next => next != role && CqcMoves.Is( next ) == combat ).ToArray();
+				foreach ( var next in nexts ) layer.AddTransition( playing[role], playing[next], enter[next], chained );
 				layer.AddTransition( playing[role], off, dropped[role], fadeOut );
-				if ( !done.TryGetValue( role, out var finished ) ) continue;
+				// A part of a hold another follows stays at its end till that one comes, as the soldier's does
+				if ( CqcMoves.Find( role ) is { Held: true } or { Role: CqcMoves.Grab } || !done.TryGetValue( role, out var finished ) ) continue;
 				layer.AddTransition( playing[role], finished, layer.Completed( playing[role], 0.25f ), fadeOut );
-				foreach ( var next in actions )
-					if ( next != role ) layer.AddTransition( finished, playing[next], enter[next], fadeIn );
+				foreach ( var next in nexts ) layer.AddTransition( finished, playing[next], enter[next], fadeIn );
 				layer.AddTransition( finished, off, dropped[role], new GraphBuilder.TransitionSettings { Duration = 0.01f } );
 			}
 			output = builder.Layers( output ).AddLayer( layer, new() { Weight = builder.Constant( 1f ), IgnoreEvents = true } );

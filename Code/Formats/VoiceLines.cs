@@ -58,6 +58,11 @@ namespace FoxEngine.Formats
 			["came_to"] = Speech( "EVR140" ),
 			["give_up"] = Speech( "EVC440", "EVR061" ),
 			["sniper"] = Speech( "EVR080" ),
+			// In somebody's hands: strangled; what he tells at knifepoint (the banks hold these under ids whose names aren't
+			// known); and a comrade who sees him held
+			["choked"] = Speech( "EVD120", "EVD250" ),
+			["talks"] = Speech( "#0000b898", "#9922977a" ),
+			["let_him_go"] = Speech( "EVC420" ),
 			// Stage 3d: the damage voices (EVD, no subtitles: wordless). Picked by length (VOICE_OUT): the short grunts
 			// (0.1-0.26 s) for a hit, the longer cries (0.45-0.7 s) for a hard one
 			["hurt"] = Speech( "EVD010", "EVD020", "EVD021", "EVD030", "EVD050", "EVD230" ),
@@ -179,6 +184,9 @@ namespace FoxEngine.Formats
 
 		public VoiceBank( VoiceLanguage language ) { Language = language; }
 
+		/// <summary>A label's id: its name's hash, or the id itself after a #, in hex.</summary>
+		static uint LabelId( string label ) => label[0] == '#' ? Convert.ToUInt32( label.Substring( 1 ), 16 ) : WwiseBank.Fnv1Lower( label );
+
 		/// <summary>Decodes every callout label for the four speakers from a bank package's bytes.</summary>
 		public static VoiceBank Build( VoiceLanguage language, byte[] package, WwiseCodebooks books )
 		{
@@ -196,7 +204,7 @@ namespace FoxEngine.Formats
 						var clips = new List<VoiceClip>();
 						int problemsBefore = bank.Problems.Count;
 						uint node = wwise.ResolveDialogue( WwiseBank.Fnv1Lower( label.Event ),
-							new[] { WwiseBank.Fnv1Lower( speaker ), WwiseBank.Fnv1Lower( label.Label ) }, anyFirst: true );
+							new[] { WwiseBank.Fnv1Lower( speaker ), LabelId( label.Label ) }, anyFirst: true );
 						if ( node == 0 ) { bank.Missing++; perLabel.Add( clips ); continue; }
 						var variants = wwise.Variants( node );
 						int pinned = VoiceLines.PinnedVariant( pair.Key );

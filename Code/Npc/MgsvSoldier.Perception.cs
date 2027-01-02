@@ -50,7 +50,8 @@ public sealed partial class MgsvSoldier
 	{
 		UpdateReaction();
 		UpdateHoldUp();
-		if ( KnockedOut || HeldUp ) nextScan = ScanInterval; // out cold or held up: sees and hears nothing
+		UpdateCqc();
+		if ( KnockedOut || HeldUp || Grabbed ) nextScan = ScanInterval; // out cold, held up or held: sees and hears nothing
 		if ( nextScan <= 0 )
 		{
 			float dt = ScanInterval - nextScan;
@@ -202,7 +203,7 @@ public sealed partial class MgsvSoldier
 			if ( GetDisposition( target ) != Disposition.Hostile || !IsLiveTarget( target ) ) continue;
 			if ( npc is MgsvAnimal { State: not AnimalState.Hunting } || npc is MgsvAnimal && Faction != Factions.Ally ) continue;
 			var soldier = npc as MgsvSoldier;
-			if ( soldier is { KnockedOut: true } or { HeldUp: true } ) continue;
+			if ( soldier is { KnockedOut: true } or { HeldUp: true } or { Grabbed: true } ) continue;
 			yield return (target, soldier is { Crouched: true } ? 0.6f : 0.9f, Following && soldier is { Awareness: SoldierAwareness.Spotted } && ( soldier.SpottedTarget == Leader || soldier.SpottedTarget == GameObject ));
 		}
 	}

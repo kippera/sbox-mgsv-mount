@@ -43,7 +43,7 @@ internal sealed class SoldierRadio : GameObjectSystem<SoldierRadio>
 		return soldier.Scene?.GetSystem<SoldierRadio>()?.Begin( soldier, call ) ?? false;
 	}
 
-	static bool CanTalk( MgsvSoldier soldier ) => soldier.IsValid() && soldier.Health > 0 && !soldier.KnockedOut && !soldier.HeldUp && !soldier.Lying;
+	static bool CanTalk( MgsvSoldier soldier ) => soldier.IsValid() && soldier.Health > 0 && !soldier.KnockedOut && !soldier.HeldUp && !soldier.Grabbed && !soldier.Lying;
 
 	bool Begin( MgsvSoldier soldier, RadioCall call )
 	{

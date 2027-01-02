@@ -46,6 +46,8 @@ public static class Callouts
 	public const string GiveUp = "give_up";
 	/// <summary>"Sniper!": shot at from far off.</summary>
 	public const string Sniper = "sniper";
+	/// <summary>Strangled; what he tells with a knife at his throat; and a comrade's "let him go!".</summary>
+	public const string Choked = "choked", Talks = "talks", LetHimGo = "let_him_go";
 	/// <summary>A grunt at being hit (stage 3d).</summary>
 	public const string Hurt = "hurt";
 	/// <summary>A cry at a hard hit: knocked down, a limb shot out from under him (stage 3d).</summary>

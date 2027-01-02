@@ -166,7 +166,7 @@ public sealed partial class MgsvSoldier : BaseNpc
 	internal void Suspect( Vector3 point, bool urgent, bool startle, string call = RadioLines.Glimpsed )
 	{
 		// Following somebody he doesn't wander off to look at things
-		if ( KnockedOut || HeldUp || Following ) return;
+		if ( KnockedOut || HeldUp || Grabbed || Following ) return;
 		if ( Phase >= SoldierPhase.Evasion )
 		{
 			if ( Phase == SoldierPhase.Evasion ) Squad?.Heard( this, point );
@@ -194,7 +194,7 @@ public sealed partial class MgsvSoldier : BaseNpc
 	/// <summary>He sees <paramref name="target"/>: rifle up, turned to it.</summary>
 	internal void Spot( GameObject target )
 	{
-		if ( KnockedOut || HeldUp ) return;
+		if ( KnockedOut || HeldUp || Grabbed ) return;
 		bool changed = Awareness != SoldierAwareness.Spotted || SpottedTarget != target;
 		if ( changed ) SquadCallouts.Say( this, Callouts.Contact );
 		Awareness = SoldierAwareness.Spotted;
@@ -450,6 +450,7 @@ public sealed partial class MgsvSoldier : BaseNpc
 	/// <summary>How long <paramref name="role"/> plays, seconds.</summary>
 	internal float ActionLength( string role )
 	{
+		if ( CqcMoves.Find( role ) is { } move ) return move.Frames( false, !TppClips ) / 60f;
 		if ( role is null || !oneShotFrames.TryGetValue( role, out var frames ) ) return ActionSeconds;
 		return ( TppClips ? frames.Tpp : frames.Gz ) / 60f;
 	}
@@ -595,7 +596,7 @@ public sealed partial class MgsvSoldier : BaseNpc
 
 	void DrawDebug()
 	{
-		var text = $"{Phase}{( Phase != SoldierPhase.Sneak ? $" {PhaseLeft:0}s" : "" )}\n{Awareness}{( Checking ? " (checking)" : "" )}{( HeldUp ? " (held up)" : "" )}{( Casualty is not null ? " (seeing to a comrade)" : "" )}\nnotice {NoticeMeter:0.00}  {LastBand}\n{GazeDebug}";
+		var text = $"{Phase}{( Phase != SoldierPhase.Sneak ? $" {PhaseLeft:0}s" : "" )}\n{Awareness}{( Checking ? " (checking)" : "" )}{( HeldUp ? " (held up)" : "" )}{( Grabbed ? $" ({CqcRole})" : "" )}{( Casualty is not null ? " (seeing to a comrade)" : "" )}\nnotice {NoticeMeter:0.00}  {LastBand}\n{GazeDebug}";
 		DebugOverlay.Text( WorldPosition + Vector3.Up * 84f, text, 14f, TextFlag.Center, Color.White, 0f, false );
 		if ( CheckPoint is { } point ) DebugOverlay.Sphere( new Sphere( point, 12f ), CheckUrgent ? Color.Red : Color.Yellow, 0f, default, false );
 	}

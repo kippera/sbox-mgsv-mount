@@ -579,6 +579,28 @@ alarm. Some (`mgsv_ai_holdup_resist`, default 0.25) wait only 0.8 s and, if you 
 coming down and they go back up. One blow knocks out a man with his hands up. His gun lies where he put it: take it and he
 draws a handgun instead. The distances, times and chances are ours, not read from the game.
 
+Close combat (`MgsvSoldier.Cqc.cs`, `SoldierCqc`, `MgsvCloseCombat`; the moves in `Code/Formats/CqcMoves.cs`; off with
+`mgsv_ai_cqc 0`): the use key on an enemy soldier within 1.9 m. From behind you take hold of him; otherwise you throw him, by
+one of the game's four throws for where he stands about you (with nothing else to use in view, whoever is nearest, beside or
+behind you too). He lies knocked out after it. Holding him you walk backwards, slowly:
+
+| Key | While you hold him |
+|---|---|
+| Use, held | Choke him; after about 3 s he is out. Let go of the key and the grip eases. |
+| Use, pressed | Knife to his throat: he talks (the game's own lines; nothing is marked yet). Pressed again, the knife goes away. |
+| Attack | Throws him down, forwards, or behind you when you push backwards. With the knife out: kills him. |
+| Jump | Lets go of him; he comes after you. |
+
+His comrades don't shoot through him, and one who sees it calls on you to let him go. He drops his gun when grabbed. The
+child soldiers can't be grabbed or thrown. `mgsv_cqc_hints 0` hides the keys on screen. Distances and times are ours.
+
+Both halves are the games' own clips (`snapcqc_*` and `enemasr_*`, made in one space). Each is baked in place: the way from
+where somebody stands at its start to where he stands at its end is taken out, and the soldier (every machine, late in the
+frame) and the player (their own machine, a move mode) are moved by that same path, so the two meet as in the game
+(`POSE_PAIR`: to 0.1 in). While he is held the soldier stands on the player. The player's half is an action of `player.ag`
+of the same name: `MgsvCloseCombat` on the local player says which (`Role`, `Serial`) and which way the body faces
+(`Yaw`). Without something to play it (the Snake addon), a Sandbox player does it all, but his own body shows no moves.
+
 Snipers (`MgsvSoldier.Sniper.cs`; any soldier holding a sniper rifle): standing watch he sweeps slowly with his scope, which
 sees by the game's narrow "sniping" sight, its last cone reaching on to `mgsv_ai_sniper_range` (default 200 m; the game's
 ends at 70). What he notices he looks at through it instead of walking over. In a fight he keeps his place and joins no

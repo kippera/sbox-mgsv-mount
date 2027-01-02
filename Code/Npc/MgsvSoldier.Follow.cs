@@ -32,16 +32,23 @@ public sealed partial class MgsvSoldier : Component.IPressable
 
 	IPressable.Tooltip? IPressable.GetTooltip( IPressable.Event e )
 	{
-		if ( CanOrderDown ) return new IPressable.Tooltip( "Get Down!", "arrow_downward", null );
+		if ( OrdersDown( e.Source as PlayerController ) ) return new IPressable.Tooltip( "Get Down!", "arrow_downward", null );
+		if ( e.Source is PlayerController close && CqcWithin( close ) )
+			return CqcFromBehind( close ) ? new IPressable.Tooltip( "Grab", "pan_tool", null ) : new IPressable.Tooltip( "Throw", "sports_martial_arts", null );
 		if ( !CanFollow || e.Source is not PlayerController player ) return null;
 		return Leader == player.GameObject ? new IPressable.Tooltip( "Stop Following", "person_off", null ) : new IPressable.Tooltip( "Follow", "follow_the_signs", null );
 	}
 
-	bool IPressable.CanPress( IPressable.Event e ) => ( CanFollow || CanOrderDown ) && e.Source is PlayerController;
+	bool IPressable.CanPress( IPressable.Event e ) => e.Source is PlayerController player && ( CanFollow || OrdersDown( player ) || CqcWithin( player ) );
+
+	/// <summary>Held up, whoever is in front of him tells him to lie down; from behind they take hold of him.</summary>
+	bool OrdersDown( PlayerController player ) => CanOrderDown && player.IsValid() && !( CqcWithin( player ) && CqcFromBehind( player ) );
 
 	bool IPressable.Press( IPressable.Event e )
 	{
-		if ( CanOrderDown ) OrderDown( e.Source.GameObject );
+		var player = e.Source as PlayerController;
+		if ( OrdersDown( player ) ) OrderDown( e.Source.GameObject );
+		else if ( CqcWithin( player ) ) Scene.GetSystem<SoldierCqc>()?.Begin( this, player );
 		else ToggleFollow( e.Source.GameObject );
 		return true;
 	}

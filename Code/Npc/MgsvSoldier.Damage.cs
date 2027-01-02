@@ -82,6 +82,14 @@ public sealed partial class MgsvSoldier : Component.IDamageable
 		bool melee = !explosion && tags is not null && tags.Has( "melee" );
 		float raw = e.AcceptedDamage;
 
+		// The knife; otherwise whoever holds him does him no harm but by what they do to him
+		if ( cqcKill ) return;
+		if ( Grabbed && CqcPlayer.IsValid() && ( info.Attacker.IsValid() && info.Attacker.Root == CqcPlayer.Root || e.Instigator.IsValid() && e.Instigator.Root == CqcPlayer.Root ) )
+		{
+			e.AcceptedDamage = 0f;
+			return;
+		}
+
 		if ( melee )
 		{
 			// The game's CQC: stamina, not life (unless he is already down)
@@ -132,6 +140,12 @@ public sealed partial class MgsvSoldier : Component.IDamageable
 			sinceWinded = 0;
 		}
 		if ( KnockedOut ) return; // out cold: he feels nothing more till he wakes
+		// In somebody's hands he can only cry out
+		if ( Grabbed )
+		{
+			if ( damage.AcceptedDamage > 0 ) Grunt( false );
+			return;
+		}
 		// Shot at while he gives up: it's off (lying down he just gets up)
 		if ( HeldUp && Stamina > 0 && StopYielding( damage.Instigator ?? info.Attacker ) ) return;
 
@@ -218,9 +232,13 @@ public sealed partial class MgsvSoldier : Component.IDamageable
 		Start( (role, 0f) );
 	}
 
-	/// <summary>Stamina gone: knocked off his feet, out cold for the faint time, then the slow get-up.</summary>
-	void KnockOut( bool front, bool asleep = false )
+	/// <summary>
+	/// Stamina gone: knocked off his feet (or put down <paramref name="by"/> a move of close combat), out cold for the faint
+	/// time, then the slow get-up.
+	/// </summary>
+	void KnockOut( bool front, bool asleep = false, string by = null )
 	{
+		if ( by is null && Grabbed ) ReleaseCqc();
 		KnockedOut = true;
 		this.asleep = asleep;
 		bool onHisFace = HeldUp && HeldLying;
@@ -234,7 +252,9 @@ public sealed partial class MgsvSoldier : Component.IDamageable
 		CheckPoint = null;
 		Checking = false;
 		float seconds = MathF.Max( 1f, SoldierSettings.FaintTime );
-		if ( onHisFace ) Start( (MotionRoles.DownBack, seconds), (MotionRoles.GetUpBack, 0f) );
+		// Thrown, he lies as the throw leaves him
+		if ( CqcMoves.Find( by ) is { Then: { } lies } ) Start( (by, 0f), (lies, seconds), (lies == MotionRoles.Down ? MotionRoles.GetUp : MotionRoles.GetUpBack, 0f) );
+		else if ( onHisFace ) Start( (MotionRoles.DownBack, seconds), (MotionRoles.GetUpBack, 0f) );
 		else KnockDown( front, seconds );
 	}
 
@@ -274,6 +294,7 @@ public sealed partial class MgsvSoldier : Component.IDamageable
 			bool wasDown = woken || last is MotionRoles.GetUp or MotionRoles.GetUpBack;
 			reactionPlaying = null;
 			Lying = false;
+			if ( Grabbed ) ReleaseCqc();
 			if ( wasDown && KnockedOut )
 			{
 				KnockedOut = false;
@@ -287,12 +308,15 @@ public sealed partial class MgsvSoldier : Component.IDamageable
 				}
 			}
 			if ( HeldUp ) EndHoldUp( last );
+			// Let go of: he is after them
+			else if ( last == CqcMoves.LetGo ) Attacked( captor, captorSeen );
 			EndCurrentSchedule();
 			return;
 		}
 		reactionPlaying = part.Role;
 		reactionLength = part.Seconds > 0 ? part.Seconds : ActionLength( part.Role );
 		inReaction = 0;
+		CqcPart( part.Role );
 		PlayAction( part.Role, part.Seconds );
 	}
 
