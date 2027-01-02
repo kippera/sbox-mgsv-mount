@@ -242,6 +242,13 @@ public sealed partial class SurviveWanderer : BaseNpc
 	// Animation: the baked clips by name (the game has no notice clip for wanderers: they just turn). An attack's
 	// one-shot plays over the rest until it ends; a grab's hold loops while it holds on
 	float smoothedSpeed;
+
+	/// <summary>Host: setting off.</summary>
+	NpcStride stride;
+
+	/// <summary>Every machine: how long the blow being played lasts as an attack; its clip may run on, into the next step.</summary>
+	float blowSeconds;
+	TimeSince sinceBlow;
 	int playedSerial;
 	string oneShot;
 	bool oneShotStarted;
@@ -250,7 +257,8 @@ public sealed partial class SurviveWanderer : BaseNpc
 	{
 		if ( !Renderer.IsValid() ) return;
 		float speed = Animation.IsValid() ? Animation.MoveVelocity.WithZ( 0 ).Length : 0f;
-		smoothedSpeed = smoothedSpeed.LerpTo( speed, MathF.Min( 1f, Time.Delta * 8f ) );
+		smoothedSpeed = smoothedSpeed.LerpTo( stride.Pace( speed ), MathF.Min( 1f, Time.Delta * 20f ) );
+		Renderer.Sequence.PlaybackRate = 1f;
 		if ( AnimateBurrow() || AnimateFall() ) return;
 
 		if ( ActionSerial != playedSerial )
@@ -258,6 +266,8 @@ public sealed partial class SurviveWanderer : BaseNpc
 			playedSerial = ActionSerial;
 			oneShot = Action;
 			oneShotStarted = false;
+			blowSeconds = Profile.Attacks.Find( a => a.Role == Action )?.Seconds ?? float.MaxValue;
+			sinceBlow = 0;
 		}
 		if ( Holding && HasSequence( MotionRoles.GrabHold ) )
 		{
@@ -268,7 +278,9 @@ public sealed partial class SurviveWanderer : BaseNpc
 		if ( oneShot is not null )
 		{
 			if ( !oneShotStarted ) { oneShotStarted = true; Play( oneShot, looping: false, restart: true ); }
-			if ( Renderer.Sequence.Name == oneShot && !Renderer.Sequence.IsFinished ) return;
+			// Over and on its way again: it walks, rather than slide through the rest of the clip
+			bool walking = sinceBlow > blowSeconds && smoothedSpeed > 15f;
+			if ( Renderer.Sequence.Name == oneShot && !Renderer.Sequence.IsFinished && !walking ) return;
 			oneShot = null;
 		}
 
@@ -279,6 +291,9 @@ public sealed partial class SurviveWanderer : BaseNpc
 		else if ( Checking ) motion = MotionRoles.Check;
 		else motion = MotionRoles.Idle;
 		Play( motion, looping: true, restart: false );
+		// Its steps as quick as it goes
+		float pace = motion == MotionRoles.Run ? RunSpeed : motion == MotionRoles.Walk ? WalkSpeed : 0f;
+		if ( pace > 1f ) Renderer.Sequence.PlaybackRate = Math.Clamp( smoothedSpeed / pace, 0.5f, 1.6f );
 	}
 
 	void Play( string motion, bool looping, bool restart )

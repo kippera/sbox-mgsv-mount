@@ -18,6 +18,10 @@ public sealed partial class MgsvAnimal
 
 	GameObject quarry;
 	HuntPhase phase;
+
+	/// <summary>Host: in a blow, which may carry it forward at its clip's pace.</summary>
+	bool Lunging => phase == HuntPhase.Attack && phaseEnds > 0;
+
 	Vector3 lastSeen;
 	TimeSince sinceSeen;
 	TimeSince sinceRoute;

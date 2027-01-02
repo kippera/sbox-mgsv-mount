@@ -262,6 +262,7 @@ public sealed class SoldierFollowTask : BaseTask
 		if ( !aboard && stepping <= 0 && to.WithZ( 0 ).Length < 0.9f * metre && MathF.Abs( to.z ) < 1.5f * metre )
 		{
 			stepping = 0.8f;
+			soldier.SteppingBack = 0.8f;
 			var away = to.WithZ( 0 ).Length > 1f ? -to.WithZ( 0 ).Normal : -soldier.WorldRotation.Forward;
 			soldier.Movement.MoveTo( soldier.WorldPosition + away * 1.4f * metre, 8f, soldier.WalkSpeed, leader.GameObject );
 			return TaskResult.Running;

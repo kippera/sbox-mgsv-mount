@@ -77,8 +77,9 @@ public sealed partial class MgsvSoldier
 	/// <summary>Sets the directional-walk, aim and head parameters (every client, with the graph on).</summary>
 	void AnimateGaze( Sandbox.Animation.GraphParameters parameters, bool crouchedStill, bool acting, bool start )
 	{
-		float blend = MathF.Min( 1f, Time.Delta * 8f );
+		float blend = MathF.Min( 1f, Time.Delta * 25f );
 		var velocity = Animation.IsValid() ? Animation.MoveVelocity.WithZ( 0 ) : Vector3.Zero;
+		velocity = velocity.Normal * stride.Pace( velocity.Length );
 		var local = WorldRotation.Inverse * velocity;
 		// Strafing off: the walk is always forward at his speed, as before
 		var move = SoldierSettings.Strafe ? new Vector2( local.x, local.y ) : new Vector2( velocity.Length, 0 );

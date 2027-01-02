@@ -136,6 +136,8 @@ public sealed partial class SurviveWanderer
 	{
 		base.OnFixedUpdate();
 		TrackPin();
+		// A lunge goes at its clip's own pace
+		if ( Networking.IsHost && attack is null && Fall == WandererFall.None ) stride.Step( this, MathF.Max( RunSpeed * 1.6f, 80f ), turns: true );
 
 		if ( !IsProxy )
 		{

@@ -435,6 +435,10 @@ further than 5 m, he's taken for an object; moving in view, or closer, he's seen
 0.15), so a soldier gets his "?" and comes to look, and within 2 m finds him. Whoever already had him spotted (saw him
 get in) isn't fooled.
 
+Setting off (`NpcStride`, soldiers, wanderers and animals): s&box's mover has an NPC at full speed in a tenth of a second and
+going its way before it faces there. Its top speed grows from a slow step instead and stays low until it has turned, so that
+the legs keep up. What a soldier's arms do on the move (a reload, the radio, a signal) plays from the waist up, his legs walking on.
+
 Soldiers animate through a graph built at run time (`soldier.ag` below the model, `Code/Resource/SoldierGraphLoader.cs`,
 a spike built 2026-12-19): standing, walking and running blend by speed, stances cross-fade (0.3 s) and the notice start
 blends in and out. Console: `mgsv_ai_debug 1` (state, notice meter, sight cone), `mgsv_ai_night 0|1`,

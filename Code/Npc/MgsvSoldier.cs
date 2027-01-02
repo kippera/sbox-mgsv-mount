@@ -345,6 +345,20 @@ public sealed partial class MgsvSoldier : BaseNpc
 	float smoothedSpeed, gaitSpeed;
 	bool moving;
 
+	/// <summary>How far a one-shot is left to his upper body, his legs walking on.</summary>
+	float legs;
+
+	/// <summary>Host: setting off; and until when he steps back from somebody, his eyes on them.</summary>
+	NpcStride stride;
+	internal TimeUntil SteppingBack;
+
+	protected override void OnFixedUpdate()
+	{
+		base.OnFixedUpdate();
+		// Strafing, the mover doesn't turn him (UpdateFacing)
+		if ( Networking.IsHost ) stride.Step( this, 260f, turns: moverTurnSpeed < 0 && SteppingBack <= 0 );
+	}
+
 	/// <summary>How long the notice one-shot plays. Ground Zeroes' notice clip runs on for 11 s of looking; the start is over well before.</summary>
 	internal const float ActionSeconds = 2.5f;
 
@@ -446,6 +460,7 @@ public sealed partial class MgsvSoldier : BaseNpc
 		bool crouchedPose = Crouched && ( still || HasSequenceSafe( MotionRoles.CrouchWalk ) );
 
 		float speed = Animation.IsValid() ? Animation.MoveVelocity.WithZ( 0 ).Length : 0f;
+		speed = stride.Pace( speed );
 		smoothedSpeed = smoothedSpeed.LerpTo( speed, MathF.Min( 1f, Time.Delta * 8f ) );
 
 		if ( UseGraph() )
@@ -455,7 +470,7 @@ public sealed partial class MgsvSoldier : BaseNpc
 			moving = start || moving && speed > 5f;
 			// While he stops the walk fades out as it was
 			if ( start ) gaitSpeed = speed;
-			else if ( moving ) gaitSpeed = gaitSpeed.LerpTo( speed, MathF.Min( 1f, Time.Delta * 8f ) );
+			else if ( moving ) gaitSpeed = gaitSpeed.LerpTo( speed, MathF.Min( 1f, Time.Delta * 25f ) );
 			parameters.Set( "moving", moving );
 			parameters.Set( "speed", gaitSpeed );
 			// Dropped just before its end (the graph is fading it out by then), so that it isn't started over
@@ -464,6 +479,10 @@ public sealed partial class MgsvSoldier : BaseNpc
 			parameters.Set( "stance", sitting is not null ? ( sitting == MotionRoles.CrouchIdle ? "crouch" : sitting ) : crouchedPose ? ( InCover ? "cover" : "crouch" )
 				: Checking ? ( CheckingRight ? "check_alt" : "check" ) : OnCaution ? "check"
 				: Awareness == SoldierAwareness.Relaxed && Phase == SoldierPhase.Sneak ? "relaxed" : "alert" );
+			// On the move, what his arms do leaves his legs walking
+			if ( oneShot is not null ) legs = legs.LerpTo( moving && MotionRoles.OverLegs( oneShot ) ? 1f : 0f, sinceAction < 0.05f ? 1f : MathF.Min( 1f, Time.Delta * 8f ) );
+			parameters.Set( "legs", legs );
+			parameters.Set( "whole", 1f - legs );
 			parameters.Set( "action", oneShot ?? "none" );
 			parameters.Set( "acting", acting && !rearm );
 			return;

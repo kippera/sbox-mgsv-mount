@@ -72,6 +72,16 @@ public sealed partial class MgsvAnimal
 	}
 
 	float smoothedSpeed;
+
+	/// <summary>Host: setting off.</summary>
+	NpcStride stride;
+
+	protected override void OnFixedUpdate()
+	{
+		base.OnFixedUpdate();
+		// A lunge goes at its clip's own pace
+		if ( Networking.IsHost && !Flies && !Lunging ) stride.Step( this, MathF.Max( RunSpeed * 2f, 80f ), turns: true );
+	}
 	int playedSerial;
 	string oneShot;
 	bool oneShotStarted;
@@ -81,7 +91,7 @@ public sealed partial class MgsvAnimal
 		if ( !Renderer.IsValid() ) return;
 		if ( Renderer.UseAnimGraph ) Renderer.UseAnimGraph = false;
 		float speed = Flies ? 0f : Animation.IsValid() ? Animation.MoveVelocity.WithZ( 0 ).Length : 0f;
-		smoothedSpeed = smoothedSpeed.LerpTo( speed, MathF.Min( 1f, Time.Delta * 8f ) );
+		smoothedSpeed = smoothedSpeed.LerpTo( stride.Pace( speed ), MathF.Min( 1f, Time.Delta * 20f ) );
 
 		if ( ActionSerial != playedSerial )
 		{

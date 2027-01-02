@@ -19,7 +19,8 @@ namespace FoxEngine.Resource;
 /// check, check_alt, crouch, cover), <c>aim</c> (0 to 1: the upper-body aim layer's weight), <c>aim_yaw</c> and
 /// <c>aim_pitch</c> (degrees from his facing to the target, left and up positive), <c>look</c>, <c>look_yaw</c> and
 /// <c>look_pitch</c> (the head turn: weight, and degrees from his facing, left and up positive),
-/// <c>action</c> (the one-shot role) and <c>acting</c> (true while it plays; dropped for a frame to replay the same role).
+/// <c>action</c> (the one-shot role) and <c>acting</c> (true while it plays; dropped for a frame to replay the same role),
+/// <c>legs</c> and <c>whole</c> (weights, one less the other: a one-shot from the waist up over walking legs, or on all of him).
 /// </para>
 /// <para>
 /// Layers, bottom to top: locomotion by stance (on the ready stances a 2D blend of the eight directional ready walks, so
@@ -274,6 +275,8 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 		var roles = MotionRoles.OneShots.Concat( MotionRoles.ActionLoops ).Where( clips.ContainsKey ).ToArray();
 		var action = builder.IdParameter( "action", new[] { "none" }.Concat( roles ).ToArray() );
 		var acting = builder.BoolParameter( "acting" );
+		var legs = builder.FloatParameter( "legs", 0, 1 );
+		var whole = builder.FloatParameter( "whole", 0, 1 );
 		// Sitting in a vehicle: a stance for each seated loop his set has
 		var seated = MotionRoles.Seated.Where( clips.ContainsKey ).ToArray();
 		var stance = builder.IdParameter( "stance", new[] { "relaxed", "alert", "check", "check_alt", "crouch", "cover" }.Concat( seated ).ToArray() );
@@ -285,7 +288,9 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 		// Standing and moving are two states, each at its own pace, with a soft fade between them. A stance entered on
 		// the move starts in the walk
 		var ease = GraphBuilder.Easing.InOutSine;
-		var step = new GraphBuilder.TransitionSettings { Duration = 0.3f, BlendEasing = ease };
+		// Off in the time he takes for his first step (NpcStride); stopping is softer
+		var step = new GraphBuilder.TransitionSettings { Duration = 0.12f, BlendEasing = ease };
+		var halt = new GraphBuilder.TransitionSettings { Duration = 0.25f, BlendEasing = ease };
 		var stopped = builder.Not( moving );
 		GraphBuilder.Node Moves( GraphBuilder.Node standing, GraphBuilder.Node walking )
 		{
@@ -294,7 +299,7 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 			var walk = machine.AddState( walking );
 			machine.SetEntryCondition( walk, moving );
 			machine.AddTransition( stand, walk, moving, step );
-			machine.AddTransition( walk, stand, stopped, step );
+			machine.AddTransition( walk, stand, stopped, halt );
 			return machine;
 		}
 
@@ -375,7 +380,7 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 		// has, entered while "acting" with "action" set to its role, left as its last frames play or when the soldier
 		// drops "acting". A part another follows is held for it: leaving by itself, he had half gone back to standing
 		// when the next one pulled him in again
-		if ( roles.Length > 0 )
+		GraphBuilder.Node OneShots( string[] roles )
 		{
 			var oneShots = builder.StateMachine();
 			var off = oneShots.AddOffState();
@@ -408,8 +413,16 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 					: builder.Or( builder.Not( acting ), builder.Not( chosen ), oneShots.Completed( playing, fadeOut ) );
 				oneShots.AddTransition( playing, off, leave, Over( fadeOut ) );
 			}
-			output = builder.Layers( output ).AddLayer( oneShots, new() { Weight = builder.Constant( 1f ), IgnoreEvents = true } );
+			return oneShots;
 		}
+		var armed = aimPoses is null ? Array.Empty<string>() : roles.Where( MotionRoles.OverLegs ).ToArray();
+		if ( roles.Length > 0 ) output = builder.Layers( output ).AddLayer( OneShots( roles ), new() { Weight = armed.Length > 0 ? whole : builder.Constant( 1f ), IgnoreEvents = true } );
+		// What his arms do (a reload, the radio, a signal) again from the waist up, for when he walks meanwhile
+		if ( armed.Length > 0 )
+			output = builder.Layers( output ).AddLayer( OneShots( armed ), new()
+			{
+				Weight = legs, BoneMask = builder.BoneMask( UpperBody ), BlendMode = GraphBuilder.LayerBlendMode.Overlay, IgnoreEvents = true,
+			} );
 
 		return builder.Create( output, Path );
 	}

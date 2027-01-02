@@ -303,6 +303,10 @@ namespace FoxEngine.Formats
 		public static bool Continues( string role ) => role is RoutineSmokeStart or RoutineSmoke or RoutineShadeStart or RoutineShade or RoutineWinded
 			or KnockdownFront or KnockdownBack or Down or DownBack;
 
+		/// <summary>True for a one-shot his arms do: on the move it plays from the waist up, over his walking legs (a soldier's graph).</summary>
+		public static bool OverLegs( string role ) => role is Notice or Reload or Radio or GrenadeHigh or GrenadeLow
+			or SignalGoF or SignalGoL or SignalGoR or SignalComeF or SignalStop or SignalStopEnd or SignalWithMe;
+
 		/// <summary>True for a role played on the one-shot layer but looped (<see cref="ActionLoops"/>).</summary>
 		public static bool IsActionLoop( string role ) => Array.IndexOf( ActionLoops, role ) >= 0;
 
