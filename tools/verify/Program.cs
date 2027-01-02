@@ -21,6 +21,7 @@ using FoxEngine.Formats;
 ///   QARXML=folder     QarXmlProbe: every QAR archive against GzsTool's XML of it (kapuragu/FoxQarXml, e.g. ssd/release)
 ///   INDEX=1           IndexProbe: rebuild the index as the mount does, save and reload the cache, damage tests
 ///                     (INDEX_FULL=1 unpacks every package, INDEX_LOADONLY=1 times a cache reload, INDEX_DIR=folder)
+///   HOVER=1           HoverProbe: the Battle Gear's float driven over made-up slopes, steps and gaps (no game files)
 ///   FTEX=1            FtexProbe: convert every .ftex to DDS (FTEX_FPK=1, FTEX_PFTXS=1, FTEX_DUMP=path, FTEX_OUT=dir, ...)
 ///   FMDL=1            FmdlProbe: parse every .fmdl (FMDL_DICT, FMDL_LIST, FMDL_DUMP + FMDL_OUT, FMDL_LOD, FMDL_TOP)
 ///   FOVA=1            FovaProbe: parse every .fv2/.fova, the default variation of each white-placeholder model
@@ -87,6 +88,7 @@ static class Program
 	{
 		string tppDir = args[0], gzDir = args[1];
 		project = args[2];
+		if ( Env( "HOVER" ) != null ) return HoverProbe.Run();
 		string surviveDir = args.Length > 3 ? args[3] : "";
 		dirs["tpp"] = tppDir;
 		dirs["gz"] = gzDir;

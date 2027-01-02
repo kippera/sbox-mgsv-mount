@@ -1187,7 +1187,8 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
     over the ground), sliding a little sideways, turning tighter than a tank. Running (the default) steers from the
     view's heading like the horse: 16 m/s, 24 with Run. Duck switches to firing: it stands up, faces where the view
     looks and moves on the stick in its own frame at 6 m/s. The turret follows the view's aim on its own, quicker
-    when standing. Wrecked, its lift dies and it settles onto its pods.
+    when standing. It feels the ground at five places along each side, and one further on the way it goes (`HoverGround`), leans with it up to
+    40 degrees, floats over steps of a metre and stairs, and is held down to the ground over crests. Its pods slide on what they touch. Wrecked, its lift dies and it settles onto its pods.
   - Weapons: the primary trigger fires the main gun, switched with the weapon keys (next / previous, 1 / 2):
     - the railgun, row `ATK_BattleGear_RailGun` (16000 lethal, 4500 to vehicles), with a 3 m blast. It charges like
       REX's in MGS4: hold the trigger and it charges a level a second, up to three, then release to fire. The

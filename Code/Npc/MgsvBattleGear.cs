@@ -9,7 +9,7 @@ namespace FoxEngine.Npc;
 /// maglev machine that runs on its four leg pods, nimble at speed and turning tighter than a tank, with two postures.
 /// <list type="bullet">
 /// <item>It floats: a stiff spring holds it <see cref="RideHeight"/> over the ground under it (on its feet when it
-/// stands to fire), and it slides a little sideways rather than gripping like tyres.</item>
+/// stands to fire), leaning with the ground as it lies along its whole length (<see cref="HoverGround"/>), and it slides a little sideways rather than gripping like tyres.</item>
 /// <item>Running (the default): low on its four pods (BattleGearParts' running pose), the stick steers it from the
 /// view's heading as a horse is ridden, fast (<see cref="RunSpeed"/>, <see cref="DashSpeed"/> with Run); the turret
 /// keeps to the view on its own.</item>
@@ -35,7 +35,7 @@ public sealed class MgsvBattleGear : Component
 	[Property, Group( "Drive" )] public float Acceleration { get; set; } = 9f;
 	[Property, Group( "Drive" )] public float Grip { get; set; } = 0.55f;
 	/// <summary>How high it floats over the ground (s&amp;box units), running and squatting.</summary>
-	[Property, Group( "Drive" )] public float RideHeight { get; set; } = 10f;
+	[Property, Group( "Drive" )] public float RideHeight { get; set; } = 14f;
 	[Property, Group( "Drive" )] public float SquatHeight { get; set; } = 3f;
 
 	/// <summary>Seconds to stand up or settle back down.</summary>
@@ -81,7 +81,6 @@ public sealed class MgsvBattleGear : Component
 
 	const float Metre = SoldierSettings.Metre;
 
-	float compression;
 	bool wasDuck;
 	WwiseLoop hover;
 	bool hoverPrepared, moving;
@@ -124,11 +123,63 @@ public sealed class MgsvBattleGear : Component
 		if ( Networking.IsHost ) Arm( 0 );
 	}
 
-	/// <summary>The rest height of its pods' spring over the ground, from its origin (the pods' bottoms) up.</summary>
-	const float Reach = 50f;
+	/// <summary>
+	/// Where the ground is felt, from its origin: ahead (front first; its front and back legs reach 122 and -167 running,
+	/// 37 and -115 standing) and to either side; and from how high over its pods' bottoms.
+	/// </summary>
+	static readonly float[] RunningRows = { 125f, 62f, 0f, -85f, -168f }, StandingRows = { 42f, 12f, -28f, -72f, -115f };
+	const float Side = 58f, Above = 110f;
 
-	/// <summary>How far its weight presses the spring: stiff, so it floats steady.</summary>
+	/// <summary>How far past its ends it feels the ground as well the way it goes, seconds.</summary>
+	const float LookAhead = 0.1f;
+
+	/// <summary>How far its weight presses the float's spring: stiff, so it floats steady.</summary>
 	const float Sag = 5f;
+
+	/// <summary>How quickly it leans with the ground (a second), and the fastest, degrees a second; slowly level in the air.</summary>
+	const float Lean = 12f, LeanRate = 150f, LevelRate = 30f;
+
+	readonly float[] rows = new float[RunningRows.Length + 2];
+	readonly HoverGround.Feel[] feltLeft = new HoverGround.Feel[RunningRows.Length + 2], feltRight = new HoverGround.Feel[RunningRows.Length + 2];
+	bool? gliding;
+
+	/// <summary>The plane of the ground under it, heights from its own; null with none within reach.</summary>
+	HoverGround.Plane? FeelGround( Vector3 heading, Vector3 left, float pace )
+	{
+		var up = WorldRotation.Up;
+		if ( up.z < 0.3f ) return null; // on its side
+		var standing = Firing ? StandingRows : RunningRows;
+		for ( int i = 0; i < standing.Length; i++ ) rows[i + 1] = standing[i];
+		rows[0] = standing[0] + MathF.Max( pace, 0f ) * LookAhead;
+		rows[^1] = standing[^1] + MathF.Min( pace, 0f ) * LookAhead;
+		for ( int i = 0; i < rows.Length; i++ )
+		{
+			feltLeft[i] = At( rows[i], Side );
+			feltRight[i] = At( rows[i], -Side );
+		}
+		return HoverGround.Fit( rows, Side, feltLeft, feltRight );
+
+		HoverGround.Feel At( float x, float y )
+		{
+			var off = heading * x + left * y;
+			// From over its own underside there, however it leans
+			float own = -( up.x * off.x + up.y * off.y ) / up.z;
+			var from = WorldPosition + off + Vector3.Up * ( own + Above );
+			var hit = Scene.Trace.Ray( from, from - Vector3.Up * ( Above + HoverGround.Below ) ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "player", "ragdoll", "debris", "npc" ).Run();
+			if ( !hit.Hit ) return default;
+			// Begun inside something: a wall
+			if ( hit.StartedSolid || hit.Normal.z < 0.05f ) return new HoverGround.Feel { Hit = true, Height = own + Above, Ahead = 10f };
+			return new HoverGround.Feel { Hit = true, Height = hit.HitPosition.z - WorldPosition.z, Ahead = -hit.Normal.Dot( heading ) / hit.Normal.z, Left = -hit.Normal.Dot( left ) / hit.Normal.z };
+		}
+	}
+
+	/// <summary>Its pods slide over what they touch while its lift is on, so that an edge can't hold it; wrecked, they grip.</summary>
+	void Glide( bool on )
+	{
+		if ( gliding == on ) return;
+		gliding = on;
+		foreach ( var box in RunningShape.Concat( StandingShape ) ) if ( box.IsValid() ) box.Friction = on ? 0f : null;
+	}
 
 	/// <summary>
 	/// Host, each physics step. <paramref name="powered"/>: someone's at the controls; <paramref name="forward"/> and
@@ -142,32 +193,33 @@ public sealed class MgsvBattleGear : Component
 		{
 			// Its lift dies: it drops onto its pods and slides to a stop
 			Firing = false;
+			Glide( false );
 			return;
 		}
 		if ( duck && !wasDuck && powered ) Posture( !Firing );
 		wasDuck = duck;
-
-		// The float: a spring holding its pods' bottoms the ride height over the ground below
-		float mass = physics.Mass;
-		float gravity = Scene.PhysicsWorld.Gravity.Length * MathF.Max( body?.GravityScale ?? 1f, 0f );
-		float height = Firing ? SquatHeight : RideHeight;
-		var from = WorldPosition + Vector3.Up * Reach;
-		var trace = Scene.Trace.Ray( from, from - Vector3.Up * ( Reach + height + Sag + 40f ) ).IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "player", "ragdoll", "debris", "npc" ).Run();
-		var velocity = physics.Velocity;
-		Grounded = trace.Hit;
-		if ( trace.Hit )
-		{
-			float squeeze = Reach + height + Sag - trace.Distance;
-			float closing = ( squeeze - compression ) / dt;
-			compression = squeeze;
-			float stiffness = mass * gravity / Sag;
-			float damping = 2f * 0.9f * MathF.Sqrt( stiffness * mass );
-			physics.ApplyForce( Vector3.Up * MathF.Max( 0f, stiffness * squeeze + damping * closing ) );
-		}
-		else compression = 0f;
+		Glide( true );
 
 		var heading = WorldRotation.Forward.WithZ( 0f ).Normal;
 		var left = Vector3.Up.Cross( heading ).Normal;
+
+		// The float: a spring holding its pods' bottoms the ride height over the ground below, as it lies under its whole length
+		float mass = physics.Mass;
+		float gravity = Scene.PhysicsWorld.Gravity.Length * MathF.Max( body?.GravityScale ?? 1f, 0f );
+		float height = Firing ? SquatHeight : RideHeight;
+		var velocity = physics.Velocity;
+		var ground = FeelGround( heading, left, velocity.Dot( heading ) );
+		Grounded = ground is { } near && near.Height > -HoverGround.Below;
+		var lean = Vector3.Up;
+		if ( Grounded && ground is { } plane )
+		{
+			lean = ( Vector3.Up - heading * plane.Ahead - left * plane.Left ).Normal;
+			float squeeze = height + Sag + plane.Height;
+			// How fast the ground comes up to it: its own fall, and the slope it drives at
+			float closing = plane.Ahead * velocity.Dot( heading ) + plane.Left * velocity.Dot( left ) - velocity.z;
+			if ( gravity > 1f ) physics.ApplyForce( Vector3.Up * mass * gravity * HoverGround.Lift( squeeze, closing, Sag, gravity ) );
+		}
+
 		float yaw = WorldRotation.Yaw();
 		float viewYaw = aim is { } point && ( point - WorldPosition ).WithZ( 0f ).Length > 10f
 			? MathF.Atan2( point.y - WorldPosition.y, point.x - WorldPosition.x ).RadianToDegree() : yaw;
@@ -191,7 +243,12 @@ public sealed class MgsvBattleGear : Component
 			float along = MathF.Abs( delta ) < 70f ? 1f : MathF.Abs( delta ) < 120f ? 0.3f : 0f;
 			want = heading * stick.Length * along * ( dash ? DashSpeed : RunSpeed ) * Metre;
 		}
-		physics.AngularVelocity = new Vector3( 0f, 0f, yawRate.DegreeToRadian() );
+		// Turning about its own upright, and leaning with the ground
+		var up = WorldRotation.Up;
+		var tip = up.Cross( lean ) * ( Grounded ? Lean : 1f );
+		float fastest = ( Grounded ? LeanRate : LevelRate ).DegreeToRadian();
+		if ( tip.Length > fastest ) tip = tip.Normal * fastest;
+		physics.AngularVelocity = up * yawRate.DegreeToRadian() + tip;
 
 		if ( Grounded )
 		{
@@ -210,7 +267,9 @@ public sealed class MgsvBattleGear : Component
 		// The turret: round to the view's aim, its turn from the hull
 		if ( powered && aim is not null )
 		{
-			float wantTurret = MathX.DeltaDegrees( 0f, viewYaw - yaw );
+			// As the hull leans
+			var toward = WorldRotation.Inverse * ( aim.Value - WorldPosition );
+			float wantTurret = toward.WithZ( 0f ).Length > 10f ? MathF.Atan2( toward.y, toward.x ).RadianToDegree() : 0f;
 			float rate = ( Firing ? FireTurretRate : TurretRate ) * dt;
 			TurretYaw = MathX.DeltaDegrees( 0f, TurretYaw + Math.Clamp( MathX.DeltaDegrees( TurretYaw, wantTurret ), -rate, rate ) - yawRate * dt );
 		}

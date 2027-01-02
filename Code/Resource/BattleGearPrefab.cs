@@ -122,7 +122,6 @@ internal sealed class BattleGearPrefab : ResourceLoader<FoxMount>
 		body.MassOverride = BattleGearParts.Mass;
 		body.EnhancedCcd = true;
 		body.EnableImpactDamage = true;
-		body.Locking = new() { Pitch = true, Roll = true };
 		body.OverrideMassCenter = true;
 		body.MassCenterOverride = new Vector3( 0f, 0f, 0.9f * M );
 
