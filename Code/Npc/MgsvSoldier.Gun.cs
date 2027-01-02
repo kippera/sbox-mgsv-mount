@@ -7,7 +7,7 @@ namespace FoxEngine.Npc;
 /// His gun (stage 5b): the game's own weapon (<see cref="SoldierArms"/>) in his right hand, at CNP_RIGHT_HAND on the hand
 /// bone, following his animation. Rounds leave from its muzzle point, each with the weapon's own muzzle flash and its
 /// gunshot from TPP's banks. The equip id is synced; every machine builds the gun itself, as a local object (it is
-/// never networked). When he dies the host drops it as a loose prop where it was.
+/// never networked). When he dies the host drops it where it was, as the player's weapon of it: anyone can pick it up.
 /// </summary>
 public sealed partial class MgsvSoldier
 {
@@ -30,6 +30,8 @@ public sealed partial class MgsvSoldier
 	ModelRenderer gunRenderer;
 	WeaponLoader.Info gunInfo;
 	string gunBuilt, gunFlash, gunSound;
+	/// <summary>The player's weapon of his gun (host), loaded as he is armed so that his death doesn't wait on it.</summary>
+	PrefabFile gunPrefab;
 	bool gunShown;
 
 	/// <summary>Picks his gun (host, once he has a model) and builds or rebuilds it here when it changes (every machine).</summary>
@@ -71,6 +73,7 @@ public sealed partial class MgsvSoldier
 		gunFlash = flash?.Effect is { } path ? System.IO.Path.GetFileNameWithoutExtension( path ) : Effects.MgsvEffects.RifleFlash;
 		Effects.MgsvEffects.Preload( new[] { gunFlash } );
 		SoldierArms.Prepare( gunSound );
+		if ( !IsProxy && weapon.Prefab is { } prefab ) gunPrefab = PrefabFile.Load( prefab );
 
 		// A local object under him: never networked or saved; placed on his hand each frame (OnPreRender)
 		gunObject = new GameObject( false, "gun" );
@@ -89,6 +92,7 @@ public sealed partial class MgsvSoldier
 		gunObject = null;
 		gunRenderer = null;
 		gunInfo = null;
+		gunPrefab = null;
 		gunFlash = gunSound = null;
 	}
 
@@ -135,7 +139,8 @@ public sealed partial class MgsvSoldier
 
 	/// <summary>
 	/// Host, as his ragdoll is made (<see cref="CreateRagdoll"/>, while his bones still say where the gun is): it falls
-	/// where it was, a loose prop (his movement box goes with him, so it can collide at once).
+	/// where it was (his movement box goes with him, so it can collide at once), the player's weapon of it, or a loose
+	/// prop when there is none.
 	/// </summary>
 	void DropGun()
 	{
@@ -145,20 +150,41 @@ public sealed partial class MgsvSoldier
 			if ( !gunObject.IsValid() ) return;
 			transform = gunObject.WorldTransform;
 		}
-		var go = new GameObject( false, "mgsv_gun" );
-		go.WorldTransform = transform;
-		go.Tags.Add( "debris" );
+		var go = LooseWeapon( transform ) ?? LooseProp( transform, model );
 		go.Tags.Add( "removable" );
-		go.AddComponent<ModelRenderer>().Model = model;
-		var shell = go.AddComponent<ModelCollider>();
-		shell.Model = model;
-		var body = go.AddComponent<Rigidbody>();
-		body.EnhancedCcd = true;
-		go.Enabled = true;
-		go.NetworkSpawn();
-		body.Velocity = WorldRotation.Forward * 30f + Vector3.Up * 40f;
-		body.AngularVelocity = Vector3.Random * 3f;
+		var body = go.GetComponent<Rigidbody>();
+		if ( body.IsValid() ) body.EnhancedCcd = true;
+		go.NetworkSpawn( true, null );
+		if ( body.IsValid() )
+		{
+			body.Velocity = WorldRotation.Forward * 30f + Vector3.Up * 40f;
+			body.AngularVelocity = Vector3.Random * 3f;
+		}
 		gunBuilt = Gun = SoldierArms.None;
 		DestroyGun();
+	}
+
+	/// <summary>His gun as the player's weapon, lying loose: the magazine in it and one more, not a player's whole reserve.</summary>
+	GameObject LooseWeapon( global::Transform at )
+	{
+		if ( gunPrefab is null ) return null;
+		GameObject go = null;
+		try { go = GameObject.Clone( gunPrefab, at, null, true, null ); }
+		catch ( Exception e ) { Log.Warning( e, $"MGSV soldier {DisplayName}: couldn't drop {Gun} as a weapon" ); }
+		if ( !go.IsValid() ) return null;
+		if ( go.GetComponent<MgsvGun>() is { } gun ) gun.StartingAmmo = Math.Min( gun.StartingAmmo, gun.ClipMaxSize * 2 );
+		return go;
+	}
+
+	static GameObject LooseProp( global::Transform at, Model model )
+	{
+		var go = new GameObject( false, "mgsv_gun" );
+		go.WorldTransform = at;
+		go.Tags.Add( "debris" );
+		go.AddComponent<ModelRenderer>().Model = model;
+		go.AddComponent<ModelCollider>().Model = model;
+		go.AddComponent<Rigidbody>();
+		go.Enabled = true;
+		return go;
 	}
 }

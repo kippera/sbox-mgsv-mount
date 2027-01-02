@@ -733,7 +733,7 @@ research and plan in `docs/STAGE5_WEAPONS_RESEARCH.md`).
   `Gun` property, an equip id (synced; "none" leaves him unarmed); every machine builds the gun itself as a
   local object. Rounds leave from its `muzzle` point with its own MuzzleFlash effect, and its gunshot: the enemy's fire
   event of its sound root (`sfx_w_e_<root>_m_active`, or `_active` for handguns, `_sup_active` for a suppressed gun; the root from the receiver's row in
-  `receiverParamSetsSound`, `WeaponTables.FireSound`), from TPP's banks. Killed, he drops it as a loose prop (not yet seen in s&box; the gun in the hand, its flash and
+  `receiverParamSetsSound`, `WeaponTables.FireSound`), from TPP's banks. Killed, he drops it as the player's weapon of it, with its magazine and one more, for anyone to pick up (not yet seen in s&box; the gun in the hand, its flash and
   gunshot were, 2026-12-21). The inspector's "Gun" dropdown picks it. The UAV's machine gun also plays a gunshot per round (a rifle's,
   `sfx_w_e_ar00_m_active`: the game posts the UAV's own from code, under a name not known here).
   Their rounds, spread and damage stay the placeholder hitscan (5c's stats are the player's guns'). Console: `mgsv_soldier_guns 0|1`,

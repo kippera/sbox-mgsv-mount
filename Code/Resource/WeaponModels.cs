@@ -15,7 +15,8 @@ internal static class WeaponModels
 	const int PaintCount = 12;
 
 	/// <summary>A ready-assembled weapon by its equip id: its model ("mount://mgsvtpp/weapons/...vmdl") and the root of its fire sounds ("ar01"; null when unknown).</summary>
-	internal sealed record Equipped( string Model, string FireSound, string Group );
+	/// <summary>A soldier's weapon: its model, fire sound and group, and the player weapon of it (null when there is none).</summary>
+	internal sealed record Equipped( string Model, string FireSound, string Group, string Prefab = null );
 
 	/// <summary>Per mount (by ident): the ready-assembled weapons by equip id ("EQP_WP_East_ar_010"), for the soldiers (stage 5b).</summary>
 	static readonly Dictionary<string, Dictionary<string, Equipped>> byEquip = new( StringComparer.OrdinalIgnoreCase );
@@ -145,6 +146,14 @@ internal static class WeaponModels
 		int support = tables is null ? 0 : SupportPrefab.Register( host, context, taken, tables, catalog.Recipes );
 		int shields = ShieldPrefab.Register( host, context, taken, tables, catalog.Recipes );
 		int carried = ItemPrefab.Register( host, context, taken, catalog.Items );
+		// The player weapon of each, now they are registered: what a soldier who dies leaves (MgsvSoldier.DropGun)
+		string models = $"mount://{host.Ident}/";
+		lock ( byEquip )
+			foreach ( var (equip, weapon) in equipped.ToList() )
+			{
+				string entity = $"entities/{weapon.Model[models.Length..^".vmdl".Length]}.prefab";
+				if ( taken.Contains( entity ) ) equipped[equip] = weapon with { Prefab = models + entity };
+			}
 		// Ground Zeroes' guns, with the numbers of The Phantom Pain's of their family
 		if ( host.Game == FoxGame.Gz ) guns += GzGunPrefab.Register( host, context, taken, catalog.Recipes );
 		Log.Info( $"{host.LogName}: registered {count} weapons ({catalog.Recipes.Count( r => r.Customised )} built from parts, {guns} as player guns, {support} as support weapons, {shields} as shields, {carried} items) in {timer.ElapsedMilliseconds} ms" );
