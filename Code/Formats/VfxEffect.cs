@@ -141,6 +141,13 @@ namespace FoxEngine.Formats
 		public int Frames;
 		public float Seconds => Frames / FramesPerSecond;
 
+		/// <summary>
+		/// The frames that repeat while it is kept going: it plays in up to <see cref="LoopEnd"/>, goes round from
+		/// <see cref="LoopStart"/>, and plays out from <see cref="LoopEnd"/> when it is stopped (a wormhole opens, stays open
+		/// and shuts). Both 0: the whole of it repeats.
+		/// </summary>
+		public int LoopStart, LoopEnd;
+
 		public readonly List<VfxShape> Shapes = new List<VfxShape>();
 		public readonly List<VfxSound> Sounds = new List<VfxSound>();
 
@@ -188,6 +195,9 @@ namespace FoxEngine.Formats
 				return effect;
 			}
 			effect.Frames = Math.Max( 1, graph.Int( 0 ) );
+			// Properties 7, 8: the range; 9: how it plays (2: in, round the range, out). A range of one frame (a hold) is left
+			if ( graph.Int( 9 ) == 2 && graph.Int( 7 ) is >= 0 and var loopStart && graph.Int( 8 ) is var loopEnd && loopEnd > loopStart && loopEnd <= effect.Frames )
+				(effect.LoopStart, effect.LoopEnd) = (loopStart, loopEnd);
 			foreach ( int source in effect.inputs[graph.Index] )
 			{
 				if ( source < 0 ) continue;

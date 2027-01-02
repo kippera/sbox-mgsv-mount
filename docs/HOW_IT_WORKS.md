@@ -1295,8 +1295,10 @@ the power switch, the vehicles, the guns, the searchlights, the background sound
   wild dogs, birds, hedgehogs), out within 150 m; the co-op corners have none, and storks all have one plumage. `mgsv_map_animals` switches them. **Wormholes** (`MapWormholes`, `MgsvMapWormholes`) open in the air, 6 to 23 m up, where the
   game has them (99 places in Afghanistan, 59 in Africa, 15 on each co-op corner), as a player comes within their radius (45 m, a few 25): four times in five, on the co-op corners always. Each drops
   three pieces of scrap (co-op five) to within 5 m, ordinary props that are gone again once you are 180 m off. `mgsv_map_wormholes`: 1 those, 2 also the 30 places where wanderers come out,
-  which the game has only while you bring someone home, 0 none (saved). `mgsv_map_wormhole` (host) opens one before you, `mgsv_map_wormhole 2` one with wanderers. Guesses: what each piece of scrap looks like (the game's list is
-  encrypted), which of the game's effects the hole is, how fast things come out, and that a place opens again after ten minutes. The scrap can't be collected. Left out: chests, quests and waves. Checked offline only. See `docs/SURVIVE_MAPS_RESEARCH.md`.
+  which the game has only while you bring someone home, 0 none (saved). Those fall out of the hole, tumbling, and land on their feet
+  with the game's own clips (`SurviveWanderer.DropFrom`), and only then look about. The hole is `fx_ssd_itmwrm11_m1`, the one wormhole in each land's own list of effects: it opens, goes round its frames 40 to 80 while
+  things come out, and shuts. `mgsv_map_wormhole` (host) opens one before you, `mgsv_map_wormhole 2` one with wanderers. Guesses: what each piece of scrap looks like (the game's list is
+  encrypted), how fast things come out, the dust as a wanderer lands, and that a place opens again after ten minutes. The scrap can't be collected. Left out: chests, quests and waves. Checked offline only. See `docs/SURVIVE_MAPS_RESEARCH.md`.
 - **People and water of the open worlds** (`OpenWorld.Soldiers`, `MgsvMapGarrison`): the soldiers of the free missions, 251 at 38 places in Afghanistan and 243
   at 32 in Africa, on their day routes and in the uniforms of the side that holds the place (which letter of uniform is whose, and who carries what, is guessed).
   They and the parked jeeps and trucks (19 and 21) come when a player is near and go again behind them; the dead stay away until everyone has left, a vehicle is

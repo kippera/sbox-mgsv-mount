@@ -32,7 +32,8 @@ namespace FoxEngine.Formats
 	/// Plays an effect without drawing it: emits particles frame by frame by each shape's emitter, ages them, works out
 	/// their values (<see cref="VfxEffect.Evaluate"/>) and lets them die. The runtime draws what it holds; the verify tool
 	/// runs it headless to measure effects. A looping playback repeats its emission until <see cref="Stop"/>; either kind
-	/// stops emitting at <see cref="Stop"/> and finishes once its last particle dies.
+	/// stops emitting at <see cref="Stop"/> and finishes once its last particle dies. One with frames of its own to repeat
+	/// (<see cref="VfxEffect.LoopEnd"/>) goes round those, and at <see cref="Stop"/> plays out its end first.
 	/// <para>
 	/// When the effect would have more than <see cref="MaxParticles"/> alive at once, each shape gets a fair share of them
 	/// (max-min: a shape that needs fewer than an even share keeps what it needs, the rest split what is left), from the
@@ -68,7 +69,21 @@ namespace FoxEngine.Formats
 		public bool Finished => !Emitting && particles.Count == 0;
 
 		/// <summary>True while it may still emit.</summary>
-		public bool Emitting => !Stopped && ( Looping || frame < Effect.Frames );
+		public bool Emitting => Ranged ? Local( frame ) < Effect.Frames : !Stopped && ( Looping || frame < Effect.Frames );
+
+		/// <summary>Kept going round some of its frames only (<see cref="VfxEffect.LoopStart"/>).</summary>
+		bool Ranged => Looping && Effect.LoopEnd > Effect.LoopStart;
+
+		/// <summary>The frame since its start from which a stopped one plays out its end.</summary>
+		int leaveAt = int.MaxValue;
+
+		/// <summary>Which of its own frames a <see cref="Ranged"/> one is at, <paramref name="at"/> frames after it started.</summary>
+		float Local( float at )
+		{
+			int start = Effect.LoopStart, end = Effect.LoopEnd;
+			if ( at >= leaveAt ) return end + ( at - leaveAt );
+			return at < end ? at : start + ( at - start ) % ( end - start );
+		}
 
 		readonly List<VfxParticle> particles = new List<VfxParticle>();
 		readonly uint seed;
@@ -147,11 +162,19 @@ namespace FoxEngine.Formats
 			return share;
 		}
 
-		/// <summary>Stops emitting; particles that live as long as the effect die now, the rest run out their lives.</summary>
+		/// <summary>
+		/// Stops emitting; particles that live as long as the effect die now, the rest run out their lives. One that goes round
+		/// some of its frames plays on from their end instead, and stops there.
+		/// </summary>
 		public void Stop()
 		{
 			if ( Stopped ) return;
 			Stopped = true;
+			if ( Ranged )
+			{
+				leaveAt = Math.Max( frame, Effect.LoopEnd );
+				return;
+			}
 			foreach ( var p in particles )
 				if ( p.Infinite ) p.Dead = true;
 			Sweep();
@@ -178,8 +201,9 @@ namespace FoxEngine.Formats
 				float life;
 				if ( p.Infinite )
 				{
-					if ( !Looping && Time >= effectSeconds ) { p.Dead = true; continue; }
-					life = Looping ? ( p.Age % effectSeconds ) / effectSeconds : p.Age / effectSeconds;
+					float at = Ranged ? Local( Time * VfxEffect.FramesPerSecond ) / Effect.Frames : 0f;
+					if ( at >= 1f || !Looping && Time >= effectSeconds ) { p.Dead = true; continue; }
+					life = Ranged ? at : Looping ? ( p.Age % effectSeconds ) / effectSeconds : p.Age / effectSeconds;
 				}
 				else
 				{
@@ -206,8 +230,8 @@ namespace FoxEngine.Formats
 		void EmitFrame( int absolute )
 		{
 			int run = Math.Max( 1, Effect.Frames );
-			int local = absolute % run;
-			bool firstRun = absolute < run;
+			int local = Ranged ? (int)Local( absolute ) : absolute % run;
+			bool firstRun = absolute < ( Ranged ? Effect.LoopEnd : run );
 			if ( !measuring && budgetFor != MaxParticles )
 			{
 				budgetFor = MaxParticles;

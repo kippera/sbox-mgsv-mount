@@ -14,7 +14,8 @@ using FoxEngine.Formats;
 /// (textures and models it names found or not, sound events known to the banks or not) and played headless; the
 /// effects the mount hooks up (or VFX_EFFECTS=a,b) are listed one by one with their length, most particles alive at once,
 /// extent, shapes and what is left out. VFX_PARTS=1 lists the EffectDescriptions of Survive's creature .parts files.
-/// VFX_SIM=dir writes each listed effect's simulated particles per frame as CSV (for offline QA plots). VFX_SEED=n picks the run.
+/// VFX_SIM=dir writes each listed effect's simulated particles per frame as CSV (for offline QA plots). VFX_SEED=n picks the run,
+/// VFX_LOOP=seconds keeps each going that long before it is stopped.
 /// VFX_DUMP=dir writes every .vfx out. VFX_NODES=1 prints each listed effect's nodes (properties as floats/ints) and links.
 /// VFX_CLASS=FxLodVectorNode lists every distinct property set of that node class (raw bytes) and what it feeds.
 /// </summary>
@@ -273,13 +274,15 @@ public static class VfxProbe
 	static Summary Simulate( VfxEffect effect, StreamWriter csv )
 	{
 		var result = new Summary();
-		var playback = new VfxPlayback( effect, uint.TryParse( Env( "VFX_SEED" ), out var seed ) ? seed : 12345u, false, 512 );
+		float loop = float.TryParse( Env( "VFX_LOOP" ), NumberStyles.Float, CultureInfo.InvariantCulture, out var kept ) ? kept : 0f;
+		var playback = new VfxPlayback( effect, uint.TryParse( Env( "VFX_SEED" ), out var seed ) ? seed : 12345u, loop > 0, 512 );
 		playback.Spawned = _ => result.Spawned++;
 		const float step = 1f / VfxEffect.FramesPerSecond;
 		int frame = 0;
 		csv?.WriteLine( "frame,shape,kind,x,y,z,sx,sy,rot,r,g,b,a,cell,cols,rows,texture,additive" );
 		while ( !playback.Finished )
 		{
+			if ( loop > 0 && frame * step >= loop ) playback.Stop();
 			playback.Advance( frame == 0 ? 0f : step );
 			result.Peak = Math.Max( result.Peak, playback.Particles.Count );
 			foreach ( var p in playback.Particles )

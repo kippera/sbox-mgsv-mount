@@ -56,8 +56,8 @@ public sealed class WandererIdleSchedule : BaseSchedule
 }
 
 /// <summary>
-/// A burrower (the Mimic) buried, coming out or going under: it stays where it is until it is out (the wanderer ends
-/// this then, and picks again).
+/// A burrower (the Mimic) buried, coming out or going under, or one coming down from a wormhole: it stays where it is until
+/// it is out, or on its feet (the wanderer ends this then, and picks again).
 /// </summary>
 public sealed class WandererBurrowSchedule : BaseSchedule
 {
@@ -71,14 +71,14 @@ public sealed class WandererBurrowSchedule : BaseSchedule
 	}
 }
 
-/// <summary>Waits while the wanderer is not out of the ground, running a grab from under the floor meanwhile.</summary>
+/// <summary>Waits while the wanderer is not out of the ground or not down on it, running a grab from under the floor meanwhile.</summary>
 public sealed class WandererBurrowTask : BaseTask
 {
 	protected override TaskResult OnUpdate()
 	{
 		if ( Npc is not SurviveWanderer wanderer ) return TaskResult.Success;
 		wanderer.UpdateGroundGrab();
-		return wanderer.Burrow != BurrowState.Out ? TaskResult.Running : TaskResult.Success;
+		return wanderer.Burrow != BurrowState.Out || wanderer.Fall != WandererFall.None ? TaskResult.Running : TaskResult.Success;
 	}
 }
 

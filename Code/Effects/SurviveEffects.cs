@@ -37,15 +37,17 @@ public static class SurviveEffects
 	public const string MissileExplosion = "fx_ssd_expmsl01_s4";
 	public const string RexMissileExplosion = "fx_ssd_exprexmsl01_s2";
 	public const string RexLaser = "fx_ssd_mchrexplscan01_l1";
-	/// <summary>A wormhole of a map's opening. That it is this one of the digger's family is a guess, from the sound it posts ("sfx_m_mining_wormhole").</summary>
-	public const string Wormhole = "fx_ssd_mchwhmlin06_m5";
+	/// <summary>A wormhole in the sky over a map: the one wormhole each land's own effects list names ("afgh_common_effect" ...), and red as the game's are.</summary>
+	public const string Wormhole = "fx_ssd_itmwrm11_m1";
+	/// <summary>A wanderer landing from a height (by its name, "zombie jump ground").</summary>
+	public const string WandererLanding = "fx_ssd_chrzomjmpgnd01_s2";
 	public const string SightLine = "fx_tpp_weplgtlinred01_s0";
 
 	/// <summary>Every effect above: the only names the broadcast plays.</summary>
 	static readonly HashSet<string> Known = new( StringComparer.Ordinal )
 	{
 		WandererHit, WandererDissolve, BomberExplosion, DustBreath, DustStamp, GluttonyBite, GluttonySweep, GatlingFlash,
-		MissileLaunch, MissileExplosion, RexMissileExplosion, RexLaser, SightLine, Wormhole,
+		MissileLaunch, MissileExplosion, RexMissileExplosion, RexLaser, SightLine, Wormhole, WandererLanding,
 	};
 
 	/// <summary>
@@ -86,7 +88,7 @@ public static class SurviveEffects
 			case "ssd_aerial": return new[] { WandererDissolve };
 			case "ssd_rex": return new[] { GatlingFlash, MissileLaunch, RexMissileExplosion, RexLaser };
 			case "ssd_shagohod": return new[] { GatlingFlash };
-			case WormholeSet: return new[] { Wormhole };
+			case WormholeSet: return new[] { Wormhole, WandererLanding };
 			case "ssd_sirencamera": return new[] { SightLine, GatlingFlash };
 			default: return Array.Empty<string>();
 		}

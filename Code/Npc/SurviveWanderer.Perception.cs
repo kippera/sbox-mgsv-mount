@@ -42,7 +42,8 @@ public sealed partial class SurviveWanderer
 
 	protected override void Think()
 	{
-		if ( nextScan <= 0 )
+		// Coming out of a wormhole, it is busy with that
+		if ( nextScan <= 0 && Fall == WandererFall.None )
 		{
 			float dt = ScanInterval - nextScan;
 			nextScan = ScanInterval;

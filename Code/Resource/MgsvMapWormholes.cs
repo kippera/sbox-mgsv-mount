@@ -179,16 +179,19 @@ public sealed class MgsvMapWormholes : Component
 		return hit.Hit && !hit.StartedSolid ? mesh.GetClosestPoint( hit.HitPosition, 100f ) : null;
 	}
 
-	/// <summary>They walk on paths and can't fall, so each is there on the ground under the hole at once.</summary>
+	/// <summary>Each falls out of the hole to a place under it with paths to walk (<see cref="SurviveWanderer.DropFrom"/>); a kind that doesn't fall is there at once.</summary>
 	void SendWanderer( Hole hole, string body )
 	{
 		var aside = Rotation.FromYaw( Game.Random.Float( 0f, 360f ) );
 		if ( ( Under( hole.Position + aside.Forward * Game.Random.Float( 1f, 4f ) * Metre ) ?? Under( hole.Position ) ) is not { } place ) return;
 		if ( Scene.GetAllComponents<MgsvMapCreatures>().FirstOrDefault()?.Body( body, Game.Random.Int( 0, 9999 ).ToString() ) is not { } prefab ) return;
 		GameObject go = null;
-		try { go = GameObject.Clone( prefab, new global::Transform( place, aside ), null, true, null ); }
+		try { go = GameObject.Clone( prefab, new global::Transform( place, aside ), null, false, null ); }
 		catch ( Exception e ) { Log.Warning( $"MGSV map: {body} didn't spawn: {e.Message}" ); }
 		if ( go is null ) return;
+		// From inside the glow, its body hiding in it
+		go.GetComponent<SurviveWanderer>( true )?.DropFrom( place.WithZ( hole.Position.z - Metre ), place );
+		go.Enabled = true;
 		go.Flags |= GameObjectFlags.NotSaved;
 		go.NetworkSpawn();
 		wanderers.Add( go );

@@ -27,7 +27,7 @@ described in `HOW_IT_WORKS.md`.
   as .wav/.ogg, `SOUNDS_TREE=event` prints an event's container tree, `SOUNDS_CLIPS=1` lists each clip's events);
   for effects `VFX=1` (every .vfx read and played headless, the node classes, textures, models and sound events found,
   and each effect the mount uses listed with its length, particle count, extent and what it leaves out;
-  `VFX_SHAPES=1` adds each shape's emitter, life, cells and material, `VFX_SIM=dir` writes per-frame particle CSVs);
+  `VFX_SHAPES=1` adds each shape's emitter, life, cells and material, `VFX_SIM=dir` writes per-frame particle CSVs, `VFX_LOOP=seconds` keeps each going that long before it is stopped);
   for maps `MAP=1` (`GAME=gz`: every model, texture and collision found and read, the ground without cracks, the start on
   solid ground, the night's lights sound and at their lamps, everything breakable with its looks, collision, effect and pieces, the
   switch's lamps; with `FMDL_OUT=dir` the level drawn from above; `MAP_EXTRACT=package MAP_OUT=dir` unpacks a package; `MAP=afghanistan` or `africa` with `GAME=tpp` reads every block of an open world);

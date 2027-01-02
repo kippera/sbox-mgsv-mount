@@ -116,7 +116,10 @@ models for afar of `afgh_ruins` and of the airport as seen from the savannah nam
 - `<loc>_wormholeQuest.lua`: 19 and 11 places 8 to 10 m up with kinds and counts of wanderers, by how far the story is (1 to 10 at once; the mount draws
   one of those lists), used by quests only under `crewCarry`: while one carries a rescued crew member. **[C]**
 - No file that can be read says which model a `COL_*` name is (`.param` files are encrypted): `MapWormholes.Models` is picked by hand. **[?]**
-- The hole's effect is picked too: `fx_ssd_mchwhmlin06_m5`, one of the family of the digger's, for the sound it posts (`sfx_m_mining_wormhole`). **[?]**
+- The hole's effect is `fx_ssd_itmwrm11_m1`: the only wormhole that the lands' common effect lists (`<loc>_common_effect.fox2`) name **[C]**; that it is the one
+  for these places is read from that and from its looks (red, flat, 20 m wide, streaks under it) **[L]**. 120 frames, of which 40 to 80 repeat (header properties 7, 8; 9 = 2).
+- Wanderers' fall: `0xfc507ec1409a2bb2` and `0xfc538ad6a1beb2f7` (30 frames, looping), landing `0xfc5082a8bb9c8090` and `0xfc537543219230c6` (109 frames, each from
+  its loop's first pose), found by posing them **[L]**.
 
 ## Sound
 

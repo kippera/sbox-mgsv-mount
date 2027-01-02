@@ -99,6 +99,8 @@ public sealed class FoxEffect : Component
 	/// <summary>Stops emitting (and stops a looping one); it goes away once its last particle dies.</summary>
 	public void Stop()
 	{
+		// A kept-up one says so as it ends, when it has a sound for that (a wormhole shutting)
+		if ( !stopRequested && Looping && playback is not null && prepared is not null ) PostSounds( prepared.Effect, ending: true );
 		stopRequested = true;
 		playback?.Stop();
 	}
@@ -389,8 +391,8 @@ public sealed class FoxEffect : Component
 		return Math.Clamp( cell, 0, view.Slots - 1 );
 	}
 
-	/// <summary>Posts the effect's Wwise events at its position (Survive's banks); how many sounds started.</summary>
-	int PostSounds( VfxEffect effect )
+	/// <summary>Posts the effect's Wwise events at its position (Survive's banks), those for its end when <paramref name="ending"/>; how many sounds started.</summary>
+	int PostSounds( VfxEffect effect, bool ending = false )
 	{
 		if ( effect.Sounds.Count == 0 || mount.Game != FoxGame.Survive ) return 0;
 		var bank = CreatureSoundLoader.BankFor( mount );
@@ -399,9 +401,9 @@ public sealed class FoxEffect : Component
 		var random = new Random( Game.Random.Int( 0, int.MaxValue - 1 ) );
 		foreach ( var sound in effect.Sounds )
 		{
-			if ( sound.Event is null ) continue;
+			if ( ( ending ? sound.StopEvent : sound.Event ) is not { } posted ) continue;
 			List<WwisePlay> plays;
-			try { plays = bank.Player.Resolve( WwiseBank.Fnv1Lower( sound.Event ), null, random ); }
+			try { plays = bank.Player.Resolve( WwiseBank.Fnv1Lower( posted ), null, random ); }
 			catch ( Exception ) { continue; }
 			foreach ( var play in plays )
 			{

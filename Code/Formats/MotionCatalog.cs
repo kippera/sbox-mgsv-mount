@@ -347,6 +347,15 @@ namespace FoxEngine.Formats
 		public const string GroundGrab = "ground_grab";
 
 		/// <summary>
+		/// Survive's wanderers coming out of a wormhole: tumbling through the air (a loop) and landing on their feet out of
+		/// that loop's first pose (a one-shot, on the ground from <see cref="LandFrame"/>); the two pairs are each other's mirror.
+		/// </summary>
+		public const string Tumble = "tumble", TumbleLand = "tumble_land", Tumble2 = "tumble2", Tumble2Land = "tumble2_land";
+
+		/// <summary>The frame of the landings (60 a second) their feet are on the ground at.</summary>
+		public const int LandFrame = 20;
+
+		/// <summary>
 		/// Roles whose clips are baked where the game puts them, under the floor, rather than lifted onto it
 		/// (<see cref="CharacterPose.LiftAboveFloor"/>): the Mimic's buried lure, the clips into and out of it, and its
 		/// grab from under the floor. An attack with one of these roles is only made from under the floor.
@@ -367,6 +376,7 @@ namespace FoxEngine.Formats
 			HitFrontL, HitFrontR, HitBackL, HitBackR, HitArmL, HitArmR, HitLegL, HitLegR, HitSmall,
 			CrouchHitFront, CrouchHitBack, CrouchHitArmL, CrouchHitArmR, CrouchHitLeg, KnockdownFront, KnockdownBack, Down, DownBack, GetUp, GetUpBack,
 			Attack, Attack2, Lunge, Slam, Grab, GrabHold, Alarm, Lure, Emerge, EmergeEnd, Bury, LureUp, Attack3, GroundGrab,
+			Tumble, TumbleLand, Tumble2, Tumble2Land,
 			SitDrive, SitRide, SitTruck, SitWalker, SitGun,
 		};
 
@@ -378,7 +388,7 @@ namespace FoxEngine.Formats
 			RoutineWeapon, RoutineWatch, RoutineWinded, RoutineWindedEnd,
 			HitFrontL, HitFrontR, HitBackL, HitBackR, HitArmL, HitArmR, HitLegL, HitLegR, HitSmall,
 			CrouchHitFront, CrouchHitBack, CrouchHitArmL, CrouchHitArmR, CrouchHitLeg, KnockdownFront, KnockdownBack, GetUp, GetUpBack,
-			Attack, Attack2, Lunge, Slam, Grab, Alarm, Emerge, EmergeEnd, Bury, LureUp, Attack3, GroundGrab,
+			Attack, Attack2, Lunge, Slam, Grab, Alarm, Emerge, EmergeEnd, Bury, LureUp, Attack3, GroundGrab, TumbleLand, Tumble2Land,
 		};
 
 		/// <summary>Roles played once rather than looped.</summary>
@@ -1311,7 +1321,10 @@ namespace FoxEngine.Formats
 				( MotionRoles.Attack2, "enet/enetzmb/enetzmb_s_atk_blw_b", null ),
 				( MotionRoles.Lunge, "enet/enetzmb/enetzmb_s_atk_blw_a", null ),
 				( MotionRoles.Grab, SsdBodies + "enet/enetzmb/enetzmb_s_atk_st_f", null ),
-				( MotionRoles.GrabHold, "enet/enetzmb/enetzmb_s_atk_lp", null ) );
+				( MotionRoles.GrabHold, "enet/enetzmb/enetzmb_s_atk_lp", null ),
+				// Out of a wormhole: the tumbles in the air (#61, #433) and their landings (#63, #415), found by posing
+				( MotionRoles.Tumble, "0xfc507ec1409a2bb2", null ), ( MotionRoles.TumbleLand, "0xfc5082a8bb9c8090", null ),
+				( MotionRoles.Tumble2, "0xfc538ad6a1beb2f7", null ), ( MotionRoles.Tumble2Land, "0xfc537543219230c6", null ) );
 			Add( "ssd_dasher", ssd, HumanRig, "ssd_wanderer", SsdMtar + "zombie/Zombie_layers.mtar",
 				"Dasher: the wanderer's idle, walk and look-around, the Skulls' sprint (wmu0, 8.5 m/s) as its run",
 				( MotionRoles.Run, "wmu0/wmu0/wmu0_s_dsh_spr_a", null ) );
@@ -1324,7 +1337,9 @@ namespace FoxEngine.Formats
 				// the jump into a two-armed crystal slam (#440)
 				( MotionRoles.Attack, "0xfc53bd834f02782e", null ),
 				( MotionRoles.Attack2, "0xfc5331d5e6da5c35", null ),
-				( MotionRoles.Slam, "0xfc53b8f64144b1e8", null ) );
+				( MotionRoles.Slam, "0xfc53b8f64144b1e8", null ),
+				( MotionRoles.Tumble, "0xfc507ec1409a2bb2", null ), ( MotionRoles.TumbleLand, "0xfc5082a8bb9c8090", null ),
+				( MotionRoles.Tumble2, "0xfc538ad6a1beb2f7", null ), ( MotionRoles.Tumble2Land, "0xfc537543219230c6", null ) );
 			// The slam alone was made at the Shell's own size (its feet reach 1.22 m from the hips; the rest 0.80 to 0.84)
 			byName["ssd_shell"].Clips.Find( c => c.Role == MotionRoles.Slam ).OwnSize = true;
 			Add( "ssd_bomber", ssd, HumanRig, "ssd_wanderer", SsdMtar + "zombie/Zombie_layers.mtar",

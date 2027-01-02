@@ -17,7 +17,7 @@ public enum WandererMood { Calm, Curious, Hunting }
 /// properly it goes for at its run (the Dasher sprints) and attacks, each kind in its own way (stage 3c, see the Combat
 /// part); losing them, it goes to where they were. A sentinel (the Siren camera) flies (<see cref="SurviveFlyer"/>): it
 /// patrols about where it was put, follows whoever it has seen at a distance, watching them, and raises the alarm. The Mimic waits buried as a lure, grabs from under the floor whoever steps close, and
-/// comes out (the Burrow part).
+/// comes out (the Burrow part). One sent out of a wormhole falls from it first (the Fall part).
 /// It has the game's life and weak points and dies when its life runs out (the Damage part); a buried Mimic comes out
 /// for a hit instead, and a Bomber blows up when hurt.
 /// How fast it walks, runs and turns, what kind it is and how it attacks come from its <see cref="WandererProfile"/>.
@@ -85,7 +85,7 @@ public sealed partial class SurviveWanderer : BaseNpc
 	protected override void OnStart()
 	{
 		FoxPerception.EnsureNavMesh( Scene );
-		Home = WorldPosition;
+		Home = Fall != WandererFall.None ? fallTo : WorldPosition;
 		HomeRotation = WorldRotation;
 		// A crowd of them spawned together shouldn't all look on the same frame
 		nextScan = Game.Random.Float( 0f, ScanInterval );
@@ -97,8 +97,8 @@ public sealed partial class SurviveWanderer : BaseNpc
 
 	protected override BaseSchedule SelectSchedule()
 	{
-		// Buried, or on the way in or out: it stays where it is
-		if ( Burrow != BurrowState.Out ) return GetSchedule<WandererBurrowSchedule>();
+		// Buried, or on the way in or out (or down from a wormhole): it stays where it is
+		if ( Burrow != BurrowState.Out || Fall != WandererFall.None ) return GetSchedule<WandererBurrowSchedule>();
 
 		if ( Mood == WandererMood.Hunting && Quarry.IsValid() )
 		{
@@ -198,6 +198,7 @@ public sealed partial class SurviveWanderer : BaseNpc
 	protected override void OnUpdate()
 	{
 		base.OnUpdate();
+		UpdateFall();
 		UpdateHull();
 		ApplySac();
 		Animate();
@@ -250,7 +251,7 @@ public sealed partial class SurviveWanderer : BaseNpc
 		if ( !Renderer.IsValid() ) return;
 		float speed = Animation.IsValid() ? Animation.MoveVelocity.WithZ( 0 ).Length : 0f;
 		smoothedSpeed = smoothedSpeed.LerpTo( speed, MathF.Min( 1f, Time.Delta * 8f ) );
-		if ( AnimateBurrow() ) return;
+		if ( AnimateBurrow() || AnimateFall() ) return;
 
 		if ( ActionSerial != playedSerial )
 		{
@@ -307,7 +308,7 @@ public sealed partial class SurviveWanderer : BaseNpc
 	{
 		string fight = attack is not null ? $"\n{attack.Name}{( Holding ? " (holding)" : "" )} {(float)sinceAttack:0.0}s"
 			: lastAttack is not null && WandererSettings.Attack ? $"\nlast {lastAttack}" : "";
-		var burrow = Burrow != BurrowState.Out ? $" ({Burrow.ToString().ToLowerInvariant()})" : "";
+		var burrow = Burrow != BurrowState.Out ? $" ({Burrow.ToString().ToLowerInvariant()})" : Fall != WandererFall.None ? $" ({Fall.ToString().ToLowerInvariant()})" : "";
 		var text = $"{Mood}{burrow}{( Checking ? " (looking)" : "" )}{( Watching ? " (watching)" : "" )}\nnotice {NoticeMeter:0.00}  {LastBand}{fight}";
 		DebugOverlay.Text( WorldPosition + Vector3.Up * 84f, text, 14f, TextFlag.Center, Color.White, 0f, false );
 		if ( InterestPoint is { } point ) DebugOverlay.Sphere( new Sphere( point, 12f ), InterestUrgent ? Color.Red : Color.Yellow, 0f, default, false );
