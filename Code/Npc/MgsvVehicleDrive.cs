@@ -547,14 +547,17 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 			Vector3? goal = soldier.Awareness == SoldierAwareness.Spotted && soldier.SpottedTarget.IsValid() ? soldier.TargetPoint
 				: soldier.Phase == SoldierPhase.Alert ? soldier.LastKnown : null;
 			face = crewAiming ? AimPoint : goal;
-			if ( goal is { } point && ( point - WorldPosition ).WithZ( 0f ).Length > 25f * Metre )
+			driveHome ??= WorldPosition;
+			bool patrolling = goal is null && Patrol() is not null;
+			if ( goal is not null ) patrolTo = null;
+			if ( ( patrolling ? patrolTo : goal ) is { } point && ( patrolling || ( point - WorldPosition ).WithZ( 0f ).Length > ( soldier.SeesTarget ? 18f : 8f ) * Metre ) )
 			{
 				// Along the navmesh's path; it faces the way it walks until it's in range
 				var next = Waypoint( point );
 				if ( !crewAiming ) face = next;
 				var local = WorldTransform.PointToLocal( next );
 				float bearing = MathF.Atan2( local.y, local.x ).RadianToDegree();
-				forward = MathF.Abs( bearing ) < 45f ? 1f : 0.2f;
+				forward = MathF.Abs( bearing ) > 45f ? 0.2f : patrolling ? 0.5f : 1f;
 			}
 		}
 		bool someone = piloted || soldier is not null || Driver.IsValid() && !Disabled;
@@ -640,61 +643,196 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 
 	// A soldier at the wheel
 
+	[ConVar( "mgsv_vehicle_patrol", Help = "How far (metres) from where it was put a crewed MGSV vehicle drives about while its crew has nobody to fight; 0: it waits there" )]
+	public static float PatrolRadius { get; set; } = 70f;
+
+	const float PatrolSpeed = 6f * Metre;
+
 	TimeUntil backingOff;
 	float backSteer;
+	/// <summary>Host: since the crew's vehicle last got anywhere while it meant to.</summary>
+	TimeSince sinceMoved;
+	/// <summary>Host: where the crew's driving started from (they patrol round it), where they're patrolling to, and how long they stop or try.</summary>
+	Vector3? driveHome, patrolTo;
+	TimeUntil patrolWait, patrolUntil;
+	/// <summary>Host: in a fight, the place he moves to next round whom they're fighting, and how long he stands or tries.</summary>
+	Vector3? flankTo;
+	TimeUntil flankWait, flankUntil;
+
+	/// <summary>Host: somebody of the crew sees whom they're fighting.</summary>
+	bool CrewSees => Seat.IsValid() && Seat.GetOccupant<MgsvSoldier>() is { SeesTarget: true } || GunnerSeat.IsValid() && GunnerSeat.GetOccupant<MgsvSoldier>() is { SeesTarget: true };
 
 	/// <summary>
-	/// Host: with no player driving, a soldier at the wheel who has spotted someone (or is hunting where they were) drives
-	/// at them along the navmesh's path (round buildings and walls, a few metres of it ahead at a time; straight at them
-	/// where there's no navmesh or no path), and stops at a fighting distance (an armed vehicle's further off, so its guns
-	/// bear); blocked, he backs off turning away, then tries again.
+	/// Host: with no player driving, a soldier at the wheel drives. With nobody to fight he patrols (<see cref="Patrol"/>).
+	/// Whom he or his gunner has spotted (or where they're hunting them) he drives at along the navmesh's path (round
+	/// buildings and walls, a few metres of it ahead at a time; straight at them where there's no navmesh or no path), up to
+	/// a fighting distance, nearer while nobody aboard sees them; there he stands a few seconds, then moves to another side
+	/// of them. Blocked or stuck, he backs off turning away, then tries again.
 	/// </summary>
 	bool CrewDrive()
 	{
-		if ( Driver.IsValid() || Disabled || !Seat.IsValid() || Seat.GetOccupant<MgsvSoldier>() is not { } soldier ) return false;
-		Vector3? goal = soldier.Awareness == SoldierAwareness.Spotted && soldier.SpottedTarget.IsValid() ? soldier.TargetPoint
-			: soldier.Phase == SoldierPhase.Alert ? soldier.LastKnown : null;
+		if ( Driver.IsValid() || Disabled || !Seat.IsValid() || Seat.GetOccupant<MgsvSoldier>() is null ) return false;
+		driveHome ??= WorldPosition;
 		inBoost = false;
 		inHandbrake = false;
-		if ( goal is not { } point )
-		{
-			inThrottle = 0f;
-			inSteer = 0f;
-			return true;
-		}
-		var local = WorldTransform.PointToLocal( point );
-		float distance = local.WithZ( 0f ).Length;
-		float keep = ( Armed ? 45f : 15f ) * Metre;
-		// Steer for the path's next point some way ahead, the goal itself once it's in the open
-		var steerFor = distance > keep ? Waypoint( point ) : point;
-		var toward = WorldTransform.PointToLocal( steerFor );
-		float bearing = MathF.Atan2( toward.y, toward.x ).RadianToDegree();
 		if ( backingOff > 0f )
 		{
 			inThrottle = -0.6f;
 			inSteer = backSteer;
+			sinceMoved = 0;
 			return true;
 		}
-		// Something solid just ahead at the bumper: back off, turning the other way
-		var bumper = WorldTransform.PointToWorld( new Vector3( 0f, 0f, 40f ) );
-		var ahead = Scene.Trace.Ray( bumper, bumper + WorldRotation.Forward * ( Speed > 0f ? 6f * Metre + Speed * 0.5f : 6f * Metre ) )
-			.IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "player", "ragdoll", "debris", "npc" ).Run();
-		if ( ahead.Hit && ahead.Body is { BodyType: not PhysicsBodyType.Dynamic } && MathF.Abs( Speed ) < 2f * Metre && MathF.Abs( inThrottle ) > 0.1f )
+		Vector3 to;
+		float speed = 0f; // as fast as it likes
+		if ( ( Hunted( Seat ) ?? Hunted( GunnerSeat ) ) is { } point )
 		{
+			patrolTo = null;
+			bool sees = CrewSees;
+			float keep = ( !sees ? 8f : Armed ? 25f : 12f ) * Metre;
+			if ( flankTo is { } side && ( side.WithZ( 0f ).Distance( WorldPosition.WithZ( 0f ) ) < 8f * Metre || flankUntil <= 0f ) )
+			{
+				flankTo = null;
+				flankWait = Game.Random.Float( 3f, 6f );
+			}
+			if ( flankTo is null && point.WithZ( 0f ).Distance( WorldPosition.WithZ( 0f ) ) < keep )
+			{
+				if ( flankWait <= 0f && sees ) Flank( point, keep );
+				if ( flankTo is null )
+				{
+					// Standing to shoot: a tank turning to face them
+					inThrottle = 0f;
+					inSteer = Tracked ? Math.Clamp( Bearing( point ) / 30f, -1f, 1f ) : 0f;
+					sinceMoved = 0;
+					return true;
+				}
+			}
+			to = flankTo ?? point;
+		}
+		else
+		{
+			flankTo = null;
+			if ( Patrol() is not { } place )
+			{
+				inThrottle = 0f;
+				inSteer = 0f;
+				sinceMoved = 0;
+				return true;
+			}
+			to = place;
+			speed = PatrolSpeed;
+		}
+
+		// Steer for the path's next point some way ahead
+		float bearing = Bearing( Waypoint( to ) );
+		if ( MathF.Abs( Speed ) > 0.5f * Metre ) sinceMoved = 0;
+		// Something solid just ahead at the bumper (not a slope it can climb), or going nowhere: back off, turning the other way
+		var bumper = WorldTransform.PointToWorld( new Vector3( 0f, 0f, 40f ) );
+		var ahead = Scene.Trace.Ray( bumper, bumper + WorldRotation.Forward * ( 6f * Metre + MathF.Max( Speed, 0f ) * 0.5f ) )
+			.IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "player", "ragdoll", "debris", "npc" ).Run();
+		bool wall = ahead.Hit && ahead.Normal.z < 0.6f && ahead.Body is { BodyType: not PhysicsBodyType.Dynamic } && MathF.Abs( Speed ) < 2f * Metre && inThrottle > 0.1f;
+		if ( wall || sinceMoved > 3f )
+		{
+			// Stuck on patrol: somewhere else next
+			if ( !wall ) patrolTo = flankTo = null;
 			backingOff = 2f;
 			backSteer = bearing > 0f ? -1f : 1f;
-		}
-		if ( distance < keep )
-		{
-			// Close enough: stop, a tank turning to face them
-			inThrottle = 0f;
-			inSteer = Tracked ? Math.Clamp( bearing / 30f, -1f, 1f ) : 0f;
 			return true;
 		}
 		inSteer = Math.Clamp( bearing / 30f, -1f, 1f );
 		inThrottle = MathF.Abs( bearing ) > 100f && !Tracked ? -0.5f : MathF.Abs( bearing ) > 60f ? 0.35f : 0.75f;
 		if ( inThrottle < 0f ) inSteer = -inSteer;
+		else if ( speed > 0f ) inThrottle = Math.Clamp( ( speed - Speed ) / ( 3f * Metre ), -0.4f, inThrottle );
 		return true;
+	}
+
+	/// <summary>Which way a place lies from its nose (degrees, left positive).</summary>
+	float Bearing( Vector3 place )
+	{
+		var local = WorldTransform.PointToLocal( place );
+		return MathF.Atan2( local.y, local.x ).RadianToDegree();
+	}
+
+	/// <summary>
+	/// Host: where a crew with nobody to fight drives next: one place after another within <see cref="PatrolRadius"/> of where
+	/// they started, each with a way there wide enough for it, stopping a few seconds at each. Null while it stands.
+	/// </summary>
+	Vector3? Patrol()
+	{
+		if ( PatrolRadius <= 0f || driveHome is not { } home ) return null;
+		if ( patrolTo is { } to )
+		{
+			if ( to.WithZ( 0f ).Distance( WorldPosition.WithZ( 0f ) ) > 8f * Metre && patrolUntil > 0f ) return to;
+			patrolTo = null;
+			patrolWait = Game.Random.Float( 3f, 8f );
+		}
+		if ( patrolWait > 0f ) return null;
+		// None open this time: he looks again in a second
+		patrolWait = 1f;
+		var navmesh = Scene.NavMesh is { IsEnabled: true } mesh ? mesh : null;
+		for ( int i = 0; i < 4; i++ )
+		{
+			Vector3? found = navmesh is not null ? navmesh.GetRandomPoint( home, PatrolRadius * Metre )
+				: home + Rotation.FromYaw( Game.Random.Float( 0f, 360f ) ).Forward * PatrolRadius * Metre * MathF.Sqrt( Game.Random.Float( 0.05f, 1f ) );
+			if ( found is not { } place || place.WithZ( 0f ).Distance( WorldPosition.WithZ( 0f ) ) < 18f * Metre || !WayOpen( place ) ) continue;
+			patrolTo = place;
+			patrolUntil = 45f;
+			return place;
+		}
+		return null;
+	}
+
+	/// <summary>Host: picks the place to fight from next: another side of them, about as far off, with a way there. Tried once a second.</summary>
+	void Flank( Vector3 target, float keep )
+	{
+		flankWait = 1f;
+		var off = ( WorldPosition - target ).WithZ( 0f ).Normal;
+		for ( int i = 0; i < 4; i++ )
+		{
+			float turn = Game.Random.Float( 50f, 110f ) * ( Game.Random.Int( 0, 1 ) == 0 ? -1f : 1f );
+			var place = target.WithZ( WorldPosition.z ) + Rotation.FromYaw( turn ) * off * keep * Game.Random.Float( 0.8f, 1.2f );
+			if ( Scene.NavMesh is { IsEnabled: true } navmesh )
+			{
+				if ( navmesh.GetClosestPoint( place, 5f * Metre ) is not Vector3 snapped ) continue;
+				place = snapped;
+			}
+			if ( !WayOpen( place ) ) continue;
+			flankTo = place;
+			flankUntil = 15f;
+			return;
+		}
+	}
+
+	/// <summary>Host: whether the way to a place (the navmesh's path; with none, straight there over ground) has room for it all along.</summary>
+	bool WayOpen( Vector3 place )
+	{
+		float half = MathF.Max( 0.8f * Metre, Wheels.Count > 0 ? Wheels.Max( w => MathF.Abs( w.Rest.y ) ) : 0f ) + 0.2f * Metre;
+		var lift = Vector3.Up * ( half + 0.5f * Metre );
+		SceneTrace Clear( SceneTrace trace ) => trace.IgnoreGameObjectHierarchy( GameObject ).WithoutTags( "trigger", "player", "ragdoll", "debris", "npc" );
+		List<Vector3> way;
+		if ( Scene.NavMesh is { IsEnabled: true } navmesh )
+		{
+			if ( PathTo( navmesh, place ) is not { } path ) return false;
+			way = path;
+		}
+		else
+		{
+			way = new() { WorldPosition, place };
+			for ( float at = 0.25f; at <= 1f; at += 0.25f )
+			{
+				var over = Vector3.Lerp( WorldPosition, place, at );
+				if ( !Clear( Scene.Trace.Ray( over + Vector3.Up * 2f * Metre, over + Vector3.Down * 3f * Metre ) ).Run().Hit ) return false;
+			}
+		}
+		for ( int i = 1; i < way.Count; i++ )
+			if ( Clear( Scene.Trace.Sphere( half, way[i - 1] + lift, way[i] + lift ) ).Run() is { Hit: true, StartedSolid: false } ) return false;
+		return true;
+	}
+
+	/// <summary>The navmesh's path from here to a place, or null when there's none.</summary>
+	List<Vector3> PathTo( Sandbox.Navigation.NavMesh navmesh, Vector3 place )
+	{
+		var path = navmesh.CalculatePath( new Sandbox.Navigation.CalculatePathRequest { Start = WorldPosition, Target = place } );
+		return path.IsValid && path.Status != Sandbox.Navigation.NavMeshPathStatus.PathNotFound && path.Points.Count >= 2 ? path.Points.Select( p => p.Position ).ToList() : null;
 	}
 
 	/// <summary>The crew driver's path (refreshed every second or when the goal moves), and how far along it he is.</summary>
@@ -710,13 +848,11 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 	{
 		var navmesh = Scene.NavMesh;
 		if ( navmesh is null || !navmesh.IsEnabled ) return goal;
-		if ( route is null || sinceRoute > 1f || routeGoal.Distance( goal ) > 4f * Metre )
+		if ( sinceRoute > 1f || routeGoal.Distance( goal ) > 4f * Metre )
 		{
 			sinceRoute = 0;
 			routeGoal = goal;
-			var path = navmesh.CalculatePath( new Sandbox.Navigation.CalculatePathRequest { Start = WorldPosition, Target = goal } );
-			route = path.IsValid && path.Status != Sandbox.Navigation.NavMeshPathStatus.PathNotFound && path.Points.Count >= 2
-				? path.Points.Select( p => p.Position ).ToList() : null;
+			route = PathTo( navmesh, goal );
 		}
 		if ( route is null ) return goal;
 		// Drop the points behind or under it, then aim at the first one far enough off

@@ -15,7 +15,7 @@ namespace FoxEngine.Npc;
 /// and hurt by the blast, it stops driving and stays a burnt wreck, smoking.</item>
 /// <item>Its crew, only the NPCs page's entry's (<see cref="Crewed"/>): a soldier of its army (the east's Soviets, the
 /// west's PF) at an armed vehicle's guns, who fights from there (<see cref="MgsvVehicleDrive.GunnerSeat"/>), and one at
-/// the wheel, who drives at whom he's spotted. The entities page's comes empty unless mgsv_vehicle_crew says otherwise
+/// the wheel, who patrols round where it was put and drives at whom he's spotted. The entities page's comes empty unless mgsv_vehicle_crew says otherwise
 /// (1 the gunner, 2 the driver too). Hit, they're alert. A player who takes the wheel throws out any crew hostile to them.</item>
 /// </list>
 /// </summary>

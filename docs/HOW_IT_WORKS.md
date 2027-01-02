@@ -1044,14 +1044,16 @@ Stage 6, started 2026-12-21; built but not yet seen in s&box.
     (`mgsv_vehicle_crew` 0, the default; 1 gives armed ones a gunner, 2 every one a driver too). The gunner is a soldier
     of its side (the east's vehicles Soviets, the west's PF). Seated, he keeps looking and listening as on foot (`MgsvSoldier.SeatedThink`);
     with no player driving, the guns swing to whom he has spotted and fire, in bursts for the machine guns, once
-    they're on target and in reach. The driver drives at whom he's spotted
-    (or where he's hunting them) along the navmesh's path, steering for a point a few metres ahead on it (round
-    buildings and walls; straight on where there's no path), and stops at a fighting distance; blocked, he backs off
-    and tries again. A soldier piloting a Walker Gear walks the same paths. A player who takes the wheel throws out any crew hostile to them.
+    they're on target and in reach. With nobody to fight the
+    driver patrols: one place after another within `mgsv_vehicle_patrol` metres (70; 0 waits where it was put), each with
+    a way there wide enough for the vehicle, stopping a few seconds at each. Whom he or his gunner has spotted (or where
+    they're hunting them) he drives at along the navmesh's path, steering for a point a few metres ahead on it (round
+    buildings and walls; straight on where there's no path), up to 25 m (12 unarmed; 8 while nobody aboard sees them),
+    stands there 3 to 6 seconds, then moves to another side of them. Blocked or stuck, he backs off and tries again. A soldier piloting a Walker Gear walks the same paths. A player who takes the wheel throws out any crew hostile to them.
   - **Crewed vehicles as NPCs** (built 2026-12-22, checked offline only, not yet seen in s&box): the ten land vehicles,
     the Walker Gear and the Krokodil are also on the NPCs page (`npcs/vehicles/<id>`, "... (crewed)"), always with a
-    driver and, armed, a gunner, whatever `mgsv_vehicle_crew` says. The land vehicles wait where they're put until the crew
-    notice someone; there are no road patrols. Removed, they take those still aboard with them.
+    driver and, armed, a gunner, whatever `mgsv_vehicle_crew` says. They patrol round where they're put (no set road
+    routes). Removed, they take those still aboard with them.
   - **How crews sit** (built 2026-12-22, checked offline only, not yet seen in s&box): on the game's own seated soldier
     clips (`MotionRoles.Seated`): at a 4WD's wheel, beside it and on its sideways rear seats (the left one's clip sits
     turned 111 degrees on its root and is turned back), at a truck's wheel and beside it, piloting a Walker Gear, at the
