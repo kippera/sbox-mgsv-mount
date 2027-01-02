@@ -54,7 +54,7 @@ using FoxEngine.Formats;
 ///                         knee bend at its first and middle frames; POSE_LEGS_REACH=1 adds each clip's farthest foot
 ///                         reach from the hip (about the leg length of whoever the clip was made for)
 ///   POSE_FOLD=all|text    that hanging the never-moving bones' skin on their parents (FoldStillBones) changes no pose
-///   POSE_GROUPS=1         each mesh of the recipe: which body group choices draw it, its size and its bones
+///   POSE_GROUPS=1         each mesh of the recipe: which body group choices draw it, its size, its bones and its textures
 ///   POSE_SHAPES=huge|text the boxes huge characters collide with (CharacterShapes), see ShapesProbe; POSE_SHAPES_OUT=dir
 ///   POSE_SWEEP=n|all|text also check the bind clip on the first n catalogue recipes, all of them, or those whose id
 ///                         contains text: bone, rotation and vertex error, roots, bones
@@ -599,6 +599,9 @@ public static class PoseProbe
 			var used = new Dictionary<string, float>();
 			for ( int v = 0; v < batch.Bones.Count; v++ ) if ( batch.Weights[v] > 0 ) used[geometry.Bones[batch.Bones[v]].Name] = used.TryGetValue( geometry.Bones[batch.Bones[v]].Name, out float w ) ? w + batch.Weights[v] : batch.Weights[v];
 			Console.WriteLine( $"pose:   mesh {i}: {( batch.BodyGroup < 0 ? "always" : $"{geometry.BodyGroups[batch.BodyGroup].Name} {string.Join( "/", batch.Choices )}" )}, {System.IO.Path.GetFileName( geometry.Pieces[batch.Piece].Path )}, {batch.Mesh.Surface.Technique}, {batch.Mesh.Positions.Count} vertices, {lo:0} .. {hi:0}: {string.Join( ", ", used.OrderByDescending( u => u.Value ).Take( 8 ).Select( u => $"{u.Key} {u.Value:0}" ) )}" );
+			var surface = batch.Mesh.Surface;
+			string Map( string role, FmdlTexture texture ) => surface.Override( role ) is { } swapped ? "swapped " + System.IO.Path.GetFileName( swapped.Path ?? $"{swapped.Hash:x}" ) : texture is null ? "none" : System.IO.Path.GetFileName( texture.FtexPath ?? $"{texture.PathHash:x}" );
+			Console.WriteLine( $"pose:     material {surface.Material}, colour {Map( "Base_Tex_SRGB", surface.Color )}, normal {Map( "NormalMap_Tex_NRM", surface.Normal )}, layer {Map( "Layer_Tex_SRGB", surface.Layer )}, mask {Map( "LayerMask_Tex_LIN", surface.LayerMask )}, {surface.Blend}" );
 		}
 	}
 

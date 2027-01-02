@@ -36,7 +36,7 @@ namespace FoxEngine.Formats
 	public sealed class CharacterCatalog
 	{
 		/// <summary>Bumped whenever the rules change, so saved catalogues are rebuilt.</summary>
-		public const int Version = 9;
+		public const int Version = 10;
 
 		/// <summary>A model with fewer vertices than this whose strongest weight is the head bone (or below) has no head of its own.</summary>
 		public const int HeadVertexMinimum = SoldierTables.OwnHeadMinimum;

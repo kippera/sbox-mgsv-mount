@@ -15,6 +15,9 @@ namespace FoxEngine.Formats
 		/// <summary>Mesh group and material instance names as StrCode32 (what form variations name).</summary>
 		public readonly HashSet<uint> Names = new HashSet<uint>();
 
+		/// <summary>The textures its materials have as stored (their path hashes): what tells a woman's body from a man's of the same names.</summary>
+		public readonly HashSet<ulong> Textures = new HashSet<ulong>();
+
 		public int MeshCount;
 
 		/// <summary>Set when the model couldn't be read.</summary>
@@ -162,6 +165,7 @@ namespace FoxEngine.Formats
 					foreach ( var bone in model.Bones ) info.Bones.Add( bone.NameHash );
 					foreach ( var group in model.MeshGroups ) info.Names.Add( Code32( group.Name, group.NameHash ) );
 					foreach ( var material in model.Materials ) info.Names.Add( Code32( material.Name, material.NameHash ) );
+					foreach ( var texture in model.Textures ) if ( texture.PathHash != 0 ) info.Textures.Add( texture.PathHash );
 					info.MeshCount = model.Meshes.Count;
 				}
 				catch ( Exception e ) when ( e is InvalidDataException || e is ArgumentException || e is IndexOutOfRangeException )

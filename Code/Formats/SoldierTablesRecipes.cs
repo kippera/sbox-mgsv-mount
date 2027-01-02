@@ -138,7 +138,8 @@ namespace FoxEngine.Formats
 		/// The body model a body variation dresses. The game names it in the mission's .parts, not in the tables, so:
 		/// first a model named like the body id ("dla0_plym0_def"; for the "dds4/dds5" suits, the same name under the
 		/// variation's own folder code, "sna4_enem0_def"), then the model in the variation's character folder or package
-		/// that has the most of the mesh groups and materials the variation names.
+		/// that has the most of the mesh groups and materials the variation names, one that already wears a skin the variation
+		/// puts on before any other.
 		/// </summary>
 		public static SoldierBodyModel FindBodyModel( SoldierBody body, Resolver resolver )
 		{
@@ -214,6 +215,27 @@ namespace FoxEngine.Formats
 				}
 			}
 			if ( ownModel != null && bestOwn * 4 >= best * 3 ) { bestModel = ownModel; best = bestOwn; }
+			// Two bodies of much the same names (the swimsuits' man and woman: "dlg1_main0_def" and "dlg0_main0_def_f", whose
+			// women's variations are called "dlg1_enem0_f_v00"): the one that already wears a skin the variation puts on,
+			// as that skin is unwrapped for it and no other
+			var skins = new HashSet<ulong>();
+			if ( variation != null )
+				foreach ( var change in variation.AllChanges )
+					foreach ( var swap in change.Textures ) if ( swap.Role == BaseRole && swap.TextureHash != 0 ) skins.Add( swap.TextureHash );
+			int Worn( string model ) => skins.Count( resolver.Model( model ).Textures.Contains );
+			if ( bestModel != null && skins.Count > 0 )
+			{
+				int worn = Worn( bestModel );
+				foreach ( var model in pool )
+				{
+					if ( attached.Contains( model ) || Score( model ) is var score && score * 4 < best * 3 || Worn( model ) <= worn ) continue;
+					// Not the loose pieces of one ("wsp0_gore0_dmg" wears the wounded Skull Face's skin)
+					if ( Stem( model ).IndexOf( "_gore", StringComparison.OrdinalIgnoreCase ) >= 0 ) continue;
+					worn = Worn( model );
+					bestModel = model;
+					best = score;
+				}
+			}
 			if ( bestModel != null )
 			{
 				result.Model = bestModel;
@@ -236,6 +258,8 @@ namespace FoxEngine.Formats
 			}
 			return result;
 		}
+
+		static readonly uint BaseRole = (uint)FmdlNames.Hash( "Base_Tex_SRGB" );
 
 		static readonly System.Text.RegularExpressions.Regex VersionSuffix = new System.Text.RegularExpressions.Regex( @"_v\d+$" );
 
