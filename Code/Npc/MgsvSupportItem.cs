@@ -380,7 +380,7 @@ public sealed class MgsvSupportItem : Component, Component.IDamageable
 		foreach ( var soldier in Scene.GetAllComponents<MgsvSoldier>()
 			.Where( s => s.Health > 0 && s.Phase < SoldierPhase.Evasion && s.WorldPosition.Distance( at ) < SpeakerReach )
 			.OrderBy( s => s.WorldPosition.DistanceSquared( at ) ).Take( SpeakerDraws ).ToList() )
-			soldier.Suspect( at, urgent: false, startle: false );
+			soldier.Suspect( at, urgent: false, startle: false, FoxEngine.Formats.RadioLines.Heard );
 	}
 
 	/// <summary>On every machine: line <paramref name="index"/> of the speaker (the lines in turn), from the balloon.</summary>
@@ -486,7 +486,7 @@ public sealed class MgsvSupportItem : Component, Component.IDamageable
 		{
 			if ( soldier.Health <= 0 || soldier.Phase >= SoldierPhase.Evasion ) continue;
 			float distance = soldier.WorldPosition.Distance( at );
-			if ( distance < near ) soldier.Suspect( at, urgent: true, startle: soldier.Awareness == SoldierAwareness.Relaxed );
+			if ( distance < near ) soldier.Suspect( at, urgent: true, startle: soldier.Awareness == SoldierAwareness.Relaxed, FoxEngine.Formats.RadioLines.Explosion );
 			else if ( distance < far ) soldier.RaisePhase( SoldierPhase.Caution, at, radio: false );
 		}
 	}
@@ -496,7 +496,7 @@ public sealed class MgsvSupportItem : Component, Component.IDamageable
 	{
 		foreach ( var soldier in Scene.GetAllComponents<MgsvSoldier>() )
 			if ( soldier.Health > 0 && soldier.Phase < SoldierPhase.Evasion && soldier.WorldPosition.Distance( at ) < reach )
-				soldier.Suspect( at, urgent, startle: urgent && soldier.Awareness == SoldierAwareness.Relaxed );
+				soldier.Suspect( at, urgent, startle: urgent && soldier.Awareness == SoldierAwareness.Relaxed, FoxEngine.Formats.RadioLines.Heard );
 	}
 
 	protected override void OnUpdate()

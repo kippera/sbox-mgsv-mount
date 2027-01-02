@@ -228,7 +228,7 @@ public sealed partial class MgsvSoldier
 				if ( noise is null ) continue;
 				float range = senses.HearingRange( noise, weather ) * SoldierSettings.Metre;
 				if ( range > 0 && target.WorldPosition.Distance( WorldPosition ) <= range )
-					Suspect( target.WorldPosition, urgent: false, startle: Awareness == SoldierAwareness.Relaxed );
+					Suspect( target.WorldPosition, urgent: false, startle: Awareness == SoldierAwareness.Relaxed, RadioLines.Heard );
 			}
 
 		// Gunshots and the like, from the engine's stimulus bus (sandbox weapons put their shots on it)
@@ -240,7 +240,8 @@ public sealed partial class MgsvSoldier
 			// Friendly soldiers don't run after the shots of their own
 			if ( Faction == Factions.Ally && stimulus.Source.IsValid() && GetDisposition( stimulus.Source ) == Disposition.Friendly ) range = 0;
 			if ( range > 0 && stimulus.Position.Distance( WorldPosition ) <= range )
-				Suspect( stimulus.Position, urgent: stimulus.Kind == StimulusKinds.Gunshot, startle: Awareness == SoldierAwareness.Relaxed );
+				Suspect( stimulus.Position, urgent: stimulus.Kind == StimulusKinds.Gunshot, startle: Awareness == SoldierAwareness.Relaxed,
+					stimulus.Kind == StimulusKinds.Gunshot ? RadioLines.Gunfire : RadioLines.Heard );
 		}
 
 		ListenForProps( senses.HearingRange( "s", weather ) * SoldierSettings.Metre );
@@ -264,7 +265,7 @@ public sealed partial class MgsvSoldier
 			seen.Add( body );
 			float speed = body.Velocity.Length;
 			if ( propSpeeds.TryGetValue( body, out float before ) && before > 150f && speed < before * 0.4f )
-				Suspect( go.WorldPosition, urgent: false, startle: Awareness == SoldierAwareness.Relaxed );
+				Suspect( go.WorldPosition, urgent: false, startle: Awareness == SoldierAwareness.Relaxed, RadioLines.Heard );
 			propSpeeds[body] = speed;
 		}
 		foreach ( var gone in propSpeeds.Keys.Where( b => !seen.Contains( b ) ).ToList() ) propSpeeds.Remove( gone );

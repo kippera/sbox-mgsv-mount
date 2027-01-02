@@ -41,9 +41,10 @@ public sealed partial class MgsvSoldier
 
 	/// <summary>
 	/// Raises him to <paramref name="phase"/> (or restarts its timer) with the enemy last known at
-	/// <paramref name="where"/>, and radios it on when <paramref name="radio"/> is set.
+	/// <paramref name="where"/>, and radios it on when <paramref name="radio"/> is set (<paramref name="call"/>: what he tells the
+	/// command post, a <see cref="RadioLines"/> name).
 	/// </summary>
-	internal void RaisePhase( SoldierPhase phase, Vector3 where, bool radio )
+	internal void RaisePhase( SoldierPhase phase, Vector3 where, bool radio, string call = RadioLines.Alert )
 	{
 		if ( phase < Phase || KnockedOut ) return;
 		bool changed = phase != Phase;
@@ -56,10 +57,8 @@ public sealed partial class MgsvSoldier
 		if ( phase >= SoldierPhase.Evasion ) SquadSystem.Enlist( this );
 		if ( radio )
 		{
-			// The one who takes his side to alert calls it in (kneeling to the radio, unless he is firing)
-			if ( changed && phase == SoldierPhase.Alert && SquadCallouts.Say( this, Callouts.RadioAlert, attempted: true )
-				&& !SquadFire.Holds( this ) && !ActionPlaying )
-				PlayAction( MotionRoles.Radio );
+			// The one who takes his side to alert calls it in
+			if ( changed && phase == SoldierPhase.Alert ) SoldierRadio.Report( this, call );
 			Radio( phase, where );
 		}
 		Squad?.Know( where );
@@ -94,6 +93,7 @@ public sealed partial class MgsvSoldier
 
 		Phase = Phase - 1;
 		phaseEnds = Holds( Phase );
+		SoldierRadio.Report( this, Phase switch { SoldierPhase.Evasion => RadioLines.Lost, SoldierPhase.Caution => RadioLines.SearchOver, _ => RadioLines.StandDown } );
 		if ( Phase < SoldierPhase.Evasion )
 		{
 			if ( Phase == SoldierPhase.Caution && Squad is { } squad && ( squad.Leader == this || squad.Members.Count == 1 ) )

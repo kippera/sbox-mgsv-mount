@@ -163,7 +163,7 @@ public sealed partial class MgsvSoldier : Component.IDamageable
 			Spot( who );
 		// A friend's stray round is no reason to raise the alarm
 		else if ( Faction != Factions.Ally || !who.IsValid() || GetDisposition( who ) != Disposition.Friendly )
-			RaisePhase( SoldierPhase.Alert, origin, radio: true );
+			RaisePhase( SoldierPhase.Alert, origin, radio: true, RadioLines.Attacked );
 	}
 
 	/// <summary>The person behind an attack: whoever is at a vehicle's guns, or at its wheel, when it was the vehicle.</summary>

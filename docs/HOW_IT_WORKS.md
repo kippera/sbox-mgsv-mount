@@ -473,10 +473,19 @@ your side (the game's behind-around: 20 m out, 90° off). Now and then one throw
 the game's hand grenade model, bouncing on its own hull, and its blast). While searching quietly (evasion) they move in pairs, the follower covering his sector,
 and the leader uses the game's hand signals: sending a pair with a point, calling one back, a raised fist when someone
 hears something, then pointing his pair at it and the other round its side. Soldiers call out (contact, moving, cover
-me, reloading, grenade, man down, orders ...) through `SoldierVoice`. TPP soldiers have the full set of signals; GZ
+me, reloading, grenade, man down, orders ...) through `SoldierVoice`, and talk to their command post over the radio (below). TPP soldiers have the full set of signals; GZ
 soldiers only point forward and hold. Console: `mgsv_ai_squads 0|1`, `mgsv_ai_debug_squad 1` (squad, leader, role,
 fire turn, magazine, cover, last callout, signal), `mgsv_ai_fire_tokens`, `mgsv_ai_grenades 0|1`, `mgsv_ai_gestures
 0|1`, and the cover, flank and grenade tunables (`mgsv_ai_cover_*`, `mgsv_ai_flank_*`, `mgsv_ai_grenade_*`).
+
+Radio (`SoldierRadio`, `RadioLines`, `SoldierVoice.Radio.cs`; lines checked offline, not yet heard in s&box): a soldier calls
+his command post with his call sign, it answers him, he reports and it gives its orders. He does so on spotting someone or
+being shot at, when a friend falls, when he goes to look at something (and when it was nothing), on losing you, and when the
+search ends; the post calls when a UAV spots you. One talk at a time a side. Kill him in the middle of it and the post calls
+for him, then warns everyone (by voice only: what the soldiers know is as before). Every line is The Phantom Pain's, in
+Russian, Afrikaans or English; Ground Zeroes' and Survive's soldiers borrow the English ones, so they need it mounted.
+Within 20 m you hear him and his set; further off you listen in on your own radio. Console: `mgsv_ai_radio_voice 0|1`,
+`mgsv_ai_radio_hear` (metres, default 150), `mgsv_ai_radio_volume` (default 0.7).
 
 Aiming and moving (stage 3c, built 2026-12-20, not yet seen in s&box): in a fight the soldier points his rifle at you
 with the game's standing aim sheet (`enetasr_s_rdy_idl_w_aim_all`; GZ `enemasr_...`), eight held poses blended on a

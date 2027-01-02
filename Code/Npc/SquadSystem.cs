@@ -3,7 +3,7 @@ namespace FoxEngine.Npc;
 /// <summary>
 /// The scene's MGSV squads (host only): forms them as soldiers reach evasion or alert, ticks each a few times a second
 /// (the leader's thinking, <see cref="SoldierSquad.Think"/>), and keeps what squads share across the scene: the fire
-/// tokens (<see cref="SquadFire"/>), the cover spots taken, and the side-wide radio-call cooldown.
+/// tokens (<see cref="SquadFire"/>) and the cover spots taken.
 /// </summary>
 internal sealed class SquadSystem : GameObjectSystem<SquadSystem>
 {
@@ -12,7 +12,6 @@ internal sealed class SquadSystem : GameObjectSystem<SquadSystem>
 	internal readonly Dictionary<GameObject, List<SquadFire.Lease>> Tokens = new();
 	internal readonly Dictionary<MgsvSoldier, float> TokenBan = new();
 	internal readonly Dictionary<GameObject, float> TokenWaiting = new();
-	internal readonly Dictionary<string, float> RadioCalls = new();
 
 	/// <summary>Cover searches allowed this frame (a couple per frame across the scene).</summary>
 	internal int CoverBudget;

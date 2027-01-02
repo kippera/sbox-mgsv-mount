@@ -174,6 +174,7 @@ public sealed class SoldierCheckSchedule : BaseSchedule
 		}
 		else
 		{
+			if ( SoldierRadio.Report( soldier, soldier.CheckCall ?? RadioLines.Glimpsed ) ) soldier.CheckReported = true;
 			var spot = SoldierSpread.Near( soldier, Point, 3f );
 			if ( soldier.WorldPosition.WithZ( 0 ).Distance( spot.WithZ( 0 ) ) > 80f )
 				AddTask( new MoveToTask( spot, 60f ) { Speed = speed } );

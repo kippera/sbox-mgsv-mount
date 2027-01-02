@@ -166,7 +166,7 @@ public sealed class MgsvProjectile : Component
 		// Heard like a gunshot by the soldiers around
 		foreach ( var soldier in Scene.GetAllComponents<MgsvSoldier>() )
 			if ( soldier.Health > 0 && soldier.Phase < SoldierPhase.Evasion && soldier.WorldPosition.Distance( at ) < 60f * SoldierSettings.Metre )
-				soldier.Suspect( at, urgent: true, startle: soldier.Awareness == SoldierAwareness.Relaxed );
+				soldier.Suspect( at, urgent: true, startle: soldier.Awareness == SoldierAwareness.Relaxed, FoxEngine.Formats.RadioLines.Explosion );
 		GameObject.Destroy();
 	}
 

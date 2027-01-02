@@ -11,13 +11,12 @@ namespace FoxEngine.Formats
 	{
 		public readonly string Event, Label;
 		public VoiceLabel( string ev, string label ) { Event = ev; Label = label; }
-		public bool Radio => Event == VoiceLines.RadioEvent;
 		public override string ToString() => $"{Event}/{Label}";
 	}
 
 	/// <summary>
 	/// The soldier callouts (the squad code's names, see FoxEngine.Npc.Callouts) mapped to the game's speech labels, read
-	/// from the games' English subtitles of each label (dd_vox_ene: EVxnnn; radio dd_vox_cp_radio: CPRnnnn_00), and the
+	/// from the games' English subtitles of each label (dd_vox_ene: EVxnnn; the radio's are in <see cref="RadioLines"/>), and the
 	/// bank each language is in. cover_me and reloading have no subtitled line: their picks are the closest subtitled ones.
 	/// </summary>
 	public static class VoiceLines
@@ -34,14 +33,12 @@ namespace FoxEngine.Formats
 			: new[] { VoiceLanguage.Russian, VoiceLanguage.Afrikaans, VoiceLanguage.English, VoiceLanguage.Female, VoiceLanguage.Child };
 
 		static VoiceLabel[] Speech( params string[] labels ) => Array.ConvertAll( labels, l => new VoiceLabel( SpeechEvent, l ) );
-		static VoiceLabel[] Radio( params string[] labels ) => Array.ConvertAll( labels, l => new VoiceLabel( RadioEvent, l ) );
 
 		/// <summary>Callout name to the labels it may use, most fitting first (any of them is picked at random).</summary>
 		public static readonly Dictionary<string, VoiceLabel[]> Table = new Dictionary<string, VoiceLabel[]>
 		{
 			["notice"] = Speech( "EVN120", "EVN170", "EVN180" ),
 			["contact"] = Speech( "EVC110", "EVN150", "EVB071" ),
-			["radio_alert"] = Radio( "cpr0010_00", "CPR0410_00", "CPR0033_00" ),
 			["cover_me"] = Speech( "EVC200", "EVC190" ),
 			["moving"] = Speech( "EVC210" ),
 			["flanking"] = Speech( "EVC100" ),
@@ -139,6 +136,40 @@ namespace FoxEngine.Formats
 		/// </summary>
 		public int SkippedTakes;
 
+		/// <summary>The radio's lines (<see cref="RadioLines"/>), by voice (-1: the post) and label; and those the bank should hold but doesn't.</summary>
+		readonly Dictionary<(int, uint), List<VoiceClip>> radio = new Dictionary<(int, uint), List<VoiceClip>>();
+		public readonly List<string> RadioMissing = new List<string>();
+
+		public int RadioCount => radio.Count;
+		public IEnumerable<VoiceClip> RadioClips { get { foreach ( var clips in radio.Values ) foreach ( var clip in clips ) yield return clip; } }
+
+		/// <summary>A take of a radio line picked by a seed; null if the bank has none.</summary>
+		public VoiceClip Radio( int voice, uint label, int seed ) =>
+			radio.TryGetValue( (voice, label), out var takes ) && takes.Count > 0 ? takes[(int)( (uint)seed % (uint)takes.Count )] : null;
+
+		void BuildRadio( WwiseBank wwise, WwiseCodebooks books )
+		{
+			if ( Language == VoiceLanguage.Child || Language == VoiceLanguage.GroundZeroes ) return;
+			uint ev = WwiseBank.Fnv1Lower( VoiceLines.RadioEvent );
+			for ( int voice = RadioLines.Post; voice < 4; voice++ )
+			{
+				string speaker = voice == RadioLines.Post ? RadioLines.PostSpeaker( Language ) : VoiceLines.Speaker( Language, voice );
+				if ( speaker == null ) continue;
+				foreach ( var label in RadioLines.Needed( voice == RadioLines.Post ) )
+				{
+					var takes = new List<VoiceClip>();
+					var problems = new List<string>();
+					uint node = wwise.ResolveDialogue( ev, new[] { WwiseBank.Fnv1Lower( speaker ), label } );
+					if ( node != 0 )
+						foreach ( var variant in wwise.Variants( node ) )
+							foreach ( var wem in variant )
+								if ( Decode( wwise, wem, $"{speaker}_{label:x8}_{wem:x8}", books, problems ) is { } clip ) takes.Add( clip );
+					if ( takes.Count > 0 ) radio[(voice, label)] = takes;
+					else RadioMissing.Add( $"{speaker}/{label:x8}{( problems.Count > 0 ? ": " + problems[0] : "" )}" );
+				}
+			}
+		}
+
 		public VoiceBank( VoiceLanguage language ) { Language = language; }
 
 		/// <summary>Decodes every callout label for the four speakers from a bank package's bytes.</summary>
@@ -192,6 +223,7 @@ namespace FoxEngine.Formats
 					bank.lines[(voice, pair.Key)] = perLabel;
 				}
 			}
+			bank.BuildRadio( wwise, books );
 			return bank;
 		}
 
@@ -271,6 +303,8 @@ namespace FoxEngine.Formats
 					foreach ( var l in labels )
 						foreach ( var c in l )
 							if ( seen.Add( c ) ) total += c.Data.Length;
+				foreach ( var c in RadioClips )
+					if ( seen.Add( c ) ) total += c.Data.Length;
 				return total;
 			}
 		}

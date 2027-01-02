@@ -84,7 +84,7 @@ public sealed class UavShell : Component
 		// A pop the soldiers hear, like anything landing near them
 		foreach ( var soldier in Scene.GetAllComponents<MgsvSoldier>() )
 			if ( soldier.Health > 0 && soldier.Phase < SoldierPhase.Evasion && soldier.WorldPosition.Distance( at ) < 25f * SoldierSettings.Metre )
-				soldier.Suspect( at, urgent: false, startle: soldier.Awareness == SoldierAwareness.Relaxed );
+				soldier.Suspect( at, urgent: false, startle: soldier.Awareness == SoldierAwareness.Relaxed, FoxEngine.Formats.RadioLines.Heard );
 		GameObject.Destroy();
 	}
 }

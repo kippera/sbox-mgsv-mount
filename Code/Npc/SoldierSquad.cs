@@ -80,7 +80,10 @@ internal sealed class SoldierSquad
 		{
 			var nearest = Members.Where( m => m.IsValid() ).OrderBy( m => m.WorldPosition.Distance( position ) ).FirstOrDefault();
 			if ( nearest is not null && nearest.WorldPosition.Distance( position ) < 20f * SoldierSettings.Metre )
+			{
 				SquadCallouts.Say( nearest, Callouts.ManDown );
+				SoldierRadio.Report( nearest, FoxEngine.Formats.RadioLines.ManDown );
+			}
 		}
 		if ( Leader == soldier )
 		{

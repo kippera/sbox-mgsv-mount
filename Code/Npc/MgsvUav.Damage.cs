@@ -117,7 +117,7 @@ public sealed partial class MgsvUav
 		// Heard by every soldier around: they come running
 		foreach ( var soldier in Scene.GetAllComponents<MgsvSoldier>() )
 			if ( soldier.Health > 0 && soldier.Phase < SoldierPhase.Evasion && soldier.WorldPosition.Distance( at ) < 60f * Metre )
-				soldier.Suspect( at, urgent: true, startle: soldier.Awareness == SoldierAwareness.Relaxed );
+				soldier.Suspect( at, urgent: true, startle: soldier.Awareness == SoldierAwareness.Relaxed, FoxEngine.Formats.RadioLines.Explosion );
 		FinishDeath();
 	}
 

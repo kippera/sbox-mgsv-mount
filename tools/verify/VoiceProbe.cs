@@ -49,6 +49,18 @@ public static class VoiceProbe
 				+ $"labels resolved {bank.Resolved}, not in the tree {bank.Missing}, no playable line {bank.Failed}, takes not in the bank (skipped) {bank.SkippedTakes}; clips {bank.Bytes / 1024} KB" );
 			foreach ( var problem in bank.Problems.Take( 20 ) ) Console.WriteLine( $"{game}: voice: {language}: ! {problem}" );
 			failures += bank.Problems.Count;
+			foreach ( var line in bank.RadioMissing ) Console.WriteLine( $"{game}: voice: {language}: ! radio line {line} missing" );
+			failures += bank.RadioMissing.Count;
+			var radio = bank.RadioClips.Distinct().ToList();
+			if ( radio.Count > 0 )
+			{
+				watch.Restart();
+				// A few soldiers' lines as you hear them from afar
+				var tuned = radio.Where( c => c.Name.StartsWith( "ene_" ) ).Take( 12 ).Select( RadioLines.OverRadio ).ToList();
+				if ( tuned.Any( c => c == null || c.Data.Length < 1000 ) ) { failures++; Console.WriteLine( $"{game}: voice: {language}: ! a radio line can't be tuned" ); }
+				Console.WriteLine( $"{game}: voice: {language}: radio: {bank.RadioCount} lines, {radio.Count} takes, {radio.Sum( c => (long)c.Data.Length ) / 1024} KB; tuned in {watch.ElapsedMilliseconds / 12.0:F1} ms each" );
+				if ( outDir != null ) foreach ( var clip in radio.Take( 400 ).Concat( tuned.Where( c => c != null ) ) ) Write( outDir, $"{game}_{language}_radio_{clip.Name}", clip );
+			}
 			int pcm = 0, vorbis = 0;
 			var written = new System.Collections.Generic.HashSet<VoiceClip>();
 			for ( int voice = 0; voice < 4; voice++ )

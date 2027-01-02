@@ -22,7 +22,7 @@ described in `HOW_IT_WORKS.md`.
   for animation `MOTION=1` (every `.frig`, `.mtar` and clip decoded and checked), `MOTIONCAT=1` (the core clip sets and
   which set each character gets) and `POSE=1` (animation space checks; `POSE_CLIP=core#idle POSE_FRAMES=quarters
   POSE_OUT=dir` exports posed frames for rendering, `POSE_BAKE=all` decodes every character's clips as the mount does);
-  for sound `VOICE=1` (the MGSV soldiers' voice banks) and `SOUNDS=1` (Survive's creature banks: every bank indexed,
+  for sound `VOICE=1` (the MGSV soldiers' voice banks and their radio lines) and `SOUNDS=1` (Survive's creature banks: every bank indexed,
   every sound event in every creature clip resolved and every sound it can play decoded; `SOUNDS_OUT=dir` writes them
   as .wav/.ogg, `SOUNDS_TREE=event` prints an event's container tree, `SOUNDS_CLIPS=1` lists each clip's events);
   for effects `VFX=1` (every .vfx read and played headless, the node classes, textures, models and sound events found,

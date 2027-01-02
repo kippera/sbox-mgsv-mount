@@ -10,8 +10,6 @@ public static class Callouts
 	public const string Notice = "notice";
 	/// <summary>Spotted the enemy: "Contact!" / "Enemy spotted!".</summary>
 	public const string Contact = "contact";
-	/// <summary>Over the radio to his side: alert, with where.</summary>
-	public const string RadioAlert = "radio_alert";
 	/// <summary>"Cover me!".</summary>
 	public const string CoverMe = "cover_me";
 	/// <summary>"Moving!" / advancing.</summary>

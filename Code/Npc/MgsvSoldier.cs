@@ -154,7 +154,12 @@ public sealed partial class MgsvSoldier : BaseNpc
 	/// <summary>Something to check at <paramref name="point"/>: walk (or run) over, look around, go back to his post.</summary>
 	TimeSince sinceReplan;
 
-	internal void Suspect( Vector3 point, bool urgent, bool startle )
+	/// <summary>What he tells the command post before he goes to look (a <see cref="RadioLines"/> name), and whether he did.</summary>
+	internal string CheckCall { get; private set; }
+	internal bool CheckReported { get; set; }
+
+	/// <summary><paramref name="call"/>: what it was, for the radio.</summary>
+	internal void Suspect( Vector3 point, bool urgent, bool startle, string call = RadioLines.Glimpsed )
 	{
 		// Following somebody he doesn't wander off to look at things
 		if ( KnockedOut || Following ) return;
@@ -165,6 +170,8 @@ public sealed partial class MgsvSoldier : BaseNpc
 			return;
 		}
 		bool moved = CheckPoint is not { } old || old.Distance( point ) > 3f * SoldierSettings.Metre;
+		// A blast is heard as a shot too
+		if ( CheckPoint is null || CheckCall != RadioLines.Explosion ) CheckCall = call;
 		CheckPoint = point;
 		CheckUrgent |= urgent;
 		if ( Awareness == SoldierAwareness.Relaxed )
@@ -189,7 +196,7 @@ public sealed partial class MgsvSoldier : BaseNpc
 		Awareness = SoldierAwareness.Spotted;
 		SpottedTarget = target;
 		CheckPoint = null;
-		Checking = false;
+		Checking = CheckReported = false;
 		RaisePhase( SoldierPhase.Alert, target.WorldPosition, radio: true );
 		Squad?.Sighted( this, target );
 		// A squad member fighting from cover keeps his rhythm: popping up and seeing you is what it is for
@@ -215,6 +222,8 @@ public sealed partial class MgsvSoldier : BaseNpc
 		CheckPoint = null;
 		CheckUrgent = false;
 		Checking = false;
+		if ( CheckReported ) SoldierRadio.Report( this, RadioLines.Nothing );
+		CheckReported = false;
 		if ( Awareness == SoldierAwareness.Suspicious ) Awareness = SoldierAwareness.Relaxed;
 		NoticeMeter = MathF.Min( NoticeMeter, NoticeThreshold * 0.5f );
 	}

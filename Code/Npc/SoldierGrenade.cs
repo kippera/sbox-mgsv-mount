@@ -148,7 +148,7 @@ public sealed class SoldierGrenade : Component
 		foreach ( var npc in Scene.GetAllComponents<Sandbox.Npcs.BaseNpc>() )
 		{
 			if ( npc is MgsvSoldier soldier && soldier.Health > 0 && soldier.Phase < SoldierPhase.Evasion && soldier.WorldPosition.Distance( WorldPosition ) < 60f * SoldierSettings.Metre )
-				soldier.Suspect( WorldPosition, urgent: true, startle: soldier.Awareness == SoldierAwareness.Relaxed );
+				soldier.Suspect( WorldPosition, urgent: true, startle: soldier.Awareness == SoldierAwareness.Relaxed, FoxEngine.Formats.RadioLines.Explosion );
 		}
 		GameObject.Destroy();
 	}

@@ -218,7 +218,7 @@ public sealed partial class MgsvUav : BaseNpc
 
 	/// <summary>
 	/// Every MGSV soldier of its side in radio range goes to alert, with the enemy at <paramref name="where"/>: the
-	/// nearest calls it in on the radio (his callout, and his own radio call), the rest hear it from the UAV directly.
+	/// command post sends the nearest, over the radio, and he passes it on; the rest hear it from the UAV directly.
 	/// </summary>
 	void AlertSoldiers( Vector3 where )
 	{
@@ -235,7 +235,7 @@ public sealed partial class MgsvUav : BaseNpc
 			inRange.Add( soldier );
 			if ( distance < nearestDistance ) { nearest = soldier; nearestDistance = distance; }
 		}
-		nearest?.RaisePhase( SoldierPhase.Alert, where, radio: true );
+		nearest?.RaisePhase( SoldierPhase.Alert, where, radio: true, FoxEngine.Formats.RadioLines.Uav );
 		foreach ( var soldier in inRange )
 			if ( soldier != nearest ) soldier.RaisePhase( SoldierPhase.Alert, where, radio: false );
 	}

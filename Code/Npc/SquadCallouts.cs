@@ -1,8 +1,8 @@
 namespace FoxEngine.Npc;
 
 /// <summary>
-/// When soldiers may call out (stage 3c): each callout has a cooldown for the soldier and one for his squad, a squad
-/// never says two lines within <see cref="SoldierSettings.CalloutGap"/>, and a side radios its alert at most every 15 s.
+/// When soldiers may call out (stage 3c): each callout has a cooldown for the soldier and one for his squad, and a squad
+/// never says two lines within <see cref="SoldierSettings.CalloutGap"/>. The radio keeps its own (<see cref="SoldierRadio"/>).
 /// The cooldown starts on the attempt, whether or not the voice pipeline had a line (<see cref="SoldierVoice"/>).
 /// </summary>
 internal static class SquadCallouts
@@ -12,7 +12,6 @@ internal static class SquadCallouts
 	{
 		[Callouts.Notice] = (8f, 0f),
 		[Callouts.Contact] = (10f, 4f),
-		[Callouts.RadioAlert] = (0f, 15f),
 		[Callouts.CoverMe] = (6f, 3f),
 		[Callouts.Moving] = (5f, 3f),
 		[Callouts.Flanking] = (20f, 20f),
@@ -40,13 +39,6 @@ internal static class SquadCallouts
 			if ( squad.SinceCallout < SoldierSettings.CalloutGap ) return false;
 			if ( squadCooldown > 0 && squad.CalloutTimes.TryGetValue( callout, out var theirs ) && theirs < squadCooldown ) return false;
 		}
-		if ( callout == Callouts.RadioAlert && SquadSystem.For( soldier.Scene ) is { } system )
-		{
-			string side = soldier.Faction ?? "";
-			if ( system.RadioCalls.TryGetValue( side, out float at ) && Time.Now - at < 15f ) return false;
-			system.RadioCalls[side] = Time.Now;
-		}
-
 		soldier.CalloutTimes[callout] = 0;
 		soldier.LastCallout = callout;
 		soldier.SinceCallout = 0;

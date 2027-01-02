@@ -22,7 +22,7 @@ public static partial class SoldierVoice
 	[ConVar( "mgsv_ai_voice", Help = "MGSV soldiers speak their callouts in their own language (1) or stay silent (0)" )]
 	public static bool Enabled { get; set; } = true;
 
-	const float SoldierGap = 1.5f, RepeatGap = 6f, SquadRadius = 30f, Hearing = 4000f, RadioVolume = 0.9f;
+	const float SoldierGap = 1.5f, RepeatGap = 6f, SquadRadius = 30f, Hearing = 4000f;
 
 	sealed class Talker
 	{
@@ -70,8 +70,7 @@ public static partial class SoldierVoice
 		var clip = Resolve( soldier, callout, seed, out var ident );
 		var file = VoiceLoader.Sound( ident, clip );
 		if ( file is null ) return;
-		var radio = VoiceLines.Table[callout].Length > 0 && VoiceLines.Table[callout][0].Radio;
-		var handle = Sound.PlayFile( file, radio ? RadioVolume : 1f, 1f );
+		var handle = Sound.PlayFile( file, 1f, 1f );
 		if ( handle is null || !handle.IsValid() ) return;
 		handle.Position = soldier.EyePosition;
 		handle.Parent = go;
@@ -88,11 +87,8 @@ public static partial class SoldierVoice
 	/// <summary>The line a seed picks for this soldier: his language's bank, else English (the child soldiers' bank has no squad lines).</summary>
 	static VoiceClip Resolve( MgsvSoldier soldier, string callout, int seed, out string ident )
 	{
-		string path = soldier.Renderer?.Model?.ResourcePath ?? soldier.Renderer?.Model?.Name ?? "";
-		ident = path.Contains( "mgsvgz" ) ? "mgsvgz" : "mgsvtpp";
+		var (language, voice) = VoiceOf( soldier, out ident );
 		var mount = VoiceLoader.MountFor( ident );
-		var language = VoiceLines.ForCharacter( path, soldier.DisplayName, ident == "mgsvgz", soldier.Faction == Factions.Ally );
-		int voice = (int)( (uint)soldier.GameObject.Id.GetHashCode() % 4 );
 		var clip = VoiceLoader.Bank( mount, language )?.Pick( voice, callout, seed );
 		if ( clip is null && language != VoiceLanguage.English && language != VoiceLanguage.GroundZeroes )
 			clip = VoiceLoader.Bank( mount, VoiceLanguage.English )?.Pick( voice, callout, seed );
