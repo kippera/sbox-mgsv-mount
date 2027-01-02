@@ -465,7 +465,8 @@ namespace FoxEngine.Formats
 			{
 				// Drawn as built, or by only some choices of a body group (gear switched off by default, a look's alternative)
 				int group = outfit.Classify( p, model, mesh, visible, choices );
-				bool usable = mesh.Positions != null && mesh.Indices != null && mesh.Indices.Length >= 3 && !mesh.Has( FmdlMeshFlags.ShadowOnly );
+				bool usable = mesh.Positions != null && mesh.Indices != null && mesh.Indices.Length >= 3 && !mesh.Has( FmdlMeshFlags.ShadowOnly )
+					&& !PropBuilder.IsGameShaderOnly( model, mesh );
 				if ( !usable || ( group < 0 && !Drawn( model, mesh, visible ) ) )
 				{
 					piece.HiddenMeshes++;

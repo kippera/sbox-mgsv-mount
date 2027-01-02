@@ -286,6 +286,9 @@ namespace FoxEngine.Formats
 		{
 			if ( technique == null ) return PropLayerMode.None;
 			if ( technique.IndexOf( "LayerMul", StringComparison.Ordinal ) >= 0 ) return PropLayerMode.Multiply;
+			// Cloth ("fox3DDF_Cloth_..."): the base colour holds only the wear (dirt, blood, fading) and the layer the
+			// fabric's own colour and weave, repeated (Miller's olive shirt is a near-white base times an olive weave)
+			if ( technique.StartsWith( "fox3DDF_Cloth", StringComparison.Ordinal ) ) return PropLayerMode.Multiply;
 			if ( technique.IndexOf( "LayerBl", StringComparison.Ordinal ) >= 0 || technique.IndexOf( "LayerSRGBBl", StringComparison.Ordinal ) >= 0 ) return PropLayerMode.Blend;
 			return PropLayerMode.None;
 		}
@@ -448,7 +451,7 @@ namespace FoxEngine.Formats
 			var shown = new SortedDictionary<int, bool>();
 			foreach ( var mesh in model.Meshes )
 				if ( mesh.MeshGroup >= 0 && mesh.MeshGroup < model.MeshGroups.Count && !mesh.Has( FmdlMeshFlags.ShadowOnly ) && mesh.Positions != null
-					&& mesh.Indices != null && mesh.Indices.Length >= 3 && AllFinite( mesh.Positions ) && !IsNormalOnlyDecal( model, mesh ) )
+					&& mesh.Indices != null && mesh.Indices.Length >= 3 && AllFinite( mesh.Positions ) && !IsUndrawable( model, mesh ) )
 					shown[mesh.MeshGroup] = model.IsVisible( mesh, null );
 
 			var parts = new List<PropPart>();
@@ -499,7 +502,7 @@ namespace FoxEngine.Formats
 				}
 				// Decals that only write normal and specular (Survive's avatar faces: fox3DDC_ with no colour map) would draw
 				// as a white film
-				if ( IsNormalOnlyDecal( model, mesh ) )
+				if ( IsUndrawable( model, mesh ) )
 				{
 					geometry.HiddenMeshes++;
 					continue;
@@ -565,8 +568,18 @@ namespace FoxEngine.Formats
 			return geometry;
 		}
 
-		static bool IsNormalOnlyDecal( FmdlFile model, FmdlMesh mesh )
+		/// <summary>
+		/// A mesh only the game's own shader can draw, and which drawn as a plain surface would cover what is under it in
+		/// white: Volgin's flames, a shell round his body for the animated fire shader, with no colour map. Props and
+		/// characters leave it out.
+		/// </summary>
+		public static bool IsGameShaderOnly( FmdlFile model, FmdlMesh mesh )
+			=> mesh.Material >= 0 && mesh.Material < model.Materials.Count && model.Materials[mesh.Material].Technique == "tpp3DFW_VolginFire";
+
+		/// <summary>Also left out of props: decals that only write normal and specular (Survive's avatar faces: fox3DDC_ with no colour map), which would draw as a white film.</summary>
+		static bool IsUndrawable( FmdlFile model, FmdlMesh mesh )
 		{
+			if ( IsGameShaderOnly( model, mesh ) ) return true;
 			if ( mesh.Material < 0 || mesh.Material >= model.Materials.Count ) return false;
 			var material = model.Materials[mesh.Material];
 			return ( material.Technique ?? "" ).StartsWith( "fox3DDC_", StringComparison.Ordinal )
