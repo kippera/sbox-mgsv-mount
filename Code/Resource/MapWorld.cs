@@ -179,7 +179,7 @@ internal sealed partial class MapWorld( FoxMount host, MapEntry map, string path
 			} );
 		}
 
-		var things = new GameObject( false, "Fixtures" ) { Parent = root, NetworkMode = NetworkMode.Never };
+		var things = MapScene.Child( root, false, "Fixtures" );
 		things.Tags.Add( "world" );
 		Done( AddFixtures( things, placements ) );
 		things.Enabled = true;
@@ -224,7 +224,7 @@ internal sealed partial class MapWorld( FoxMount host, MapEntry map, string path
 		var description = collision.Create( $"{path}/{name}.vphys".ToLowerInvariant(), Surfaces() );
 		if ( description is null ) return null;
 		physics.Add( description );
-		var go = new GameObject( false, name ) { Parent = world, NetworkMode = NetworkMode.Never };
+		var go = MapScene.Child( world, false, name );
 		foreach ( var tag in tags ) go.Tags.Add( tag );
 		var collider = go.AddComponent<PhysicsCollider>();
 		collider.Static = true;
@@ -373,7 +373,7 @@ internal sealed partial class MapWorld( FoxMount host, MapEntry map, string path
 			foreach ( var (piece, _) in chunk.Skip( 1 ) )
 				mesh.AddSubMesh( material, starts[piece].Index, piece.Indices.Count, starts[piece].Vertex, piece.Vertices.Length );
 
-			var go = new GameObject( false, $"Group {aggregates++}" ) { Parent = parent, NetworkMode = NetworkMode.Never };
+			var go = MapScene.Child( parent, false, $"Group {aggregates++}" );
 			var renderer = go.AddComponent<AggregateRenderer>();
 			renderer.Model = Keep( mesh, bounds );
 			renderer.Fragments = fragments;
@@ -413,7 +413,7 @@ internal sealed partial class MapWorld( FoxMount host, MapEntry map, string path
 		var model = Keep( mesh, piece.Bounds );
 		foreach ( var place in piece.Places )
 		{
-			var go = new GameObject( false, name ) { Parent = parent, NetworkMode = NetworkMode.Never };
+			var go = MapScene.Child( parent, false, name );
 			go.WorldTransform = place;
 			var renderer = go.AddComponent<ModelRenderer>();
 			renderer.Model = model;
@@ -464,7 +464,7 @@ internal sealed partial class MapWorld( FoxMount host, MapEntry map, string path
 				mesh.Bounds = bounds;
 				triangles += cut.Indices.Count / 3;
 				decalMeshes++;
-				var go = new GameObject( false, look.Name ) { Parent = parent, NetworkMode = NetworkMode.Never };
+				var go = MapScene.Child( parent, false, look.Name );
 				var renderer = go.AddComponent<ModelRenderer>();
 				renderer.Model = Keep( mesh, bounds );
 				renderer.RenderType = ModelRenderer.ShadowRenderType.Off;
@@ -803,7 +803,7 @@ internal sealed partial class MapWorld( FoxMount host, MapEntry map, string path
 			at = place;
 		}
 
-		var lamp = new GameObject( searchlight.Head, false, "Light" ) { NetworkMode = NetworkMode.Never };
+		var lamp = MapScene.Child( searchlight.Head, false, "Light" );
 		lamp.LocalTransform = new Transform( ToEngine( parts.Source.Front ) );
 		var light = lamp.AddComponent<SpotLight>();
 		// The game's own effect has it as a light of 20 degrees and 30,000 lumens reaching 80 m; the rest as for the level's lamps
@@ -924,7 +924,7 @@ internal sealed partial class MapWorld( FoxMount host, MapEntry map, string path
 		mesh.CreateIndexBuffer( patch.Indices.Length, patch.Indices );
 		mesh.Bounds = bounds;
 		triangles += patch.Indices.Length / 3;
-		var go = new GameObject( false, name ) { Parent = parent, NetworkMode = NetworkMode.Never };
+		var go = MapScene.Child( parent, false, name );
 		var renderer = go.AddComponent<ModelRenderer>();
 		renderer.Model = Keep( mesh, bounds );
 		go.Enabled = true;

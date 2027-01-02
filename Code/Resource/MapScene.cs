@@ -150,7 +150,14 @@ internal sealed class MapScene( MapEntry map ) : SceneLoader<FoxMount>
 		return spawn.WorldPosition;
 	}
 
-	internal static GameObject Child( GameObject parent, string name ) => new( true, name ) { Parent = parent, NetworkMode = NetworkMode.Never };
+	internal static GameObject Child( GameObject parent, string name ) => Child( parent, true, name );
+
+	/// <summary>
+	/// A child in its parent's scene, which needn't be the one being played. An open world is built over many frames and may be
+	/// left between any two: with the parent gone this ends the building as cancelled.
+	/// </summary>
+	internal static GameObject Child( GameObject parent, bool enabled, string name ) =>
+		parent.IsValid() ? new( parent, enabled, name ) { NetworkMode = NetworkMode.Never } : throw new TaskCanceledException();
 
 	/// <summary>
 	/// A child, still off, with an id of our choosing. The engine gives objects random ones; an id can only be set by reading
@@ -158,7 +165,7 @@ internal sealed class MapScene( MapEntry map ) : SceneLoader<FoxMount>
 	/// </summary>
 	internal static GameObject WithId( GameObject parent, string name, Guid id )
 	{
-		var go = new GameObject( false, name ) { Parent = parent, NetworkMode = NetworkMode.Never };
+		var go = Child( parent, false, name );
 		var saved = go.Serialize();
 		saved["__guid"] = id;
 		go.Deserialize( saved );

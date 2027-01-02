@@ -1262,7 +1262,9 @@ the power switch, the vehicles, the guns, the searchlights, the background sound
   guessed from a number in the files.
 - **Afghanistan** and **Africa** (`mount://mgsvtpp/maps/afghanistan.scene`, `maps/africa.scene`): the open worlds, each 8 km across, by a clear day whose sun, haze
   and sky were picked by hand. The scene holds only light, sky and start; `MgsvMapStream` builds the rest from your files as you play. While loading: all the land at 8 m
-  under the game's pictures from above, its models for afar (391 and 354), and everything round the start, a road by a village (Afghanistan) or a base in the
+  under the game's pictures from above, its models for afar (391 and 354), what the location's common package places and the game never unloads
+  (`OpenWorld.Always`: 37 cliffs and mountains in Afghanistan, 5 mountains and 14 trees in Africa; the game's own collision files of the cliffs and mountains are empty, so you pass
+  through them), and everything round the start, a road by a village (Afghanistan) or a base in the
   savannah (Africa). From then on, a few milliseconds a frame: fine ground at 2 m with its roads and collision, things, doors and breakables within `mgsv_map_distance`
   metres of you (350, saved, 150 to 1000; the ground 120 m more), grass and bushes within 130 m, and they go again 70 m further out. The fine ground fades into the picture from
   150 to 256 m. What was broken or opened stays so when you come back. Ground under

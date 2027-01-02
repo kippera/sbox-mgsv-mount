@@ -124,7 +124,8 @@ internal sealed partial class MapWorld
 
 	GameObject Begin( GameObject parent, string name )
 	{
-		var root = new GameObject( true, name ) { Parent = parent, NetworkMode = NetworkMode.Never, IsStatic = true };
+		var root = MapScene.Child( parent, name );
+		root.IsStatic = true;
 		root.Flags |= GameObjectFlags.NotSaved;
 		root.Tags.Add( "world" );
 		return root;
@@ -214,13 +215,26 @@ internal sealed partial class MapWorld
 		End();
 	}
 
+	/// <summary>What belongs to no block and is always there (<see cref="OpenWorld.Always"/>). The game has nothing solid for its mountains.</summary>
+	public async Task BuildAlways( GameObject root, OpenWorld world )
+	{
+		var placements = new MapPlacements( _ => null, _ => null, false );
+		placements.Models.AddRange( world.Always );
+		Root = Begin( root, "Always" );
+		await AddModels( Root, placements );
+		await AddColliders( Root, "Solid", solid );
+		await AddColliders( Root, "Fences", fences, "playerclip" );
+		await AddColliders( Root, "Signs", shotsOnly, "noclip", "nonav" );
+		End();
+	}
+
 	/// <summary>A model that stands for a block from afar, or something always seen.</summary>
 	public async Task BuildFar( GameObject root, WorldFar far )
 	{
 		var model = far.Model;
 		var source = await Aside( () => MapModel.Read( model, null, MapLook.Off, host.Packages, FoxMount.ModelNames ) );
 		if ( await LookModel( source.Parts.Select( p => (p.Batch, source.Package) ) ) is not { } look ) return;
-		Root = new GameObject( false, System.IO.Path.GetFileNameWithoutExtension( model ) ) { Parent = root, NetworkMode = NetworkMode.Never };
+		Root = MapScene.Child( root, false, System.IO.Path.GetFileNameWithoutExtension( model ) );
 		Root.Flags |= GameObjectFlags.NotSaved;
 		if ( far.Place is { } place )
 		{
@@ -244,7 +258,7 @@ internal sealed partial class MapWorld
 	/// <summary>The sheets of drifting mist at the edge of the Dust.</summary>
 	public async Task BuildMist( GameObject root, MapDust dust )
 	{
-		var all = new GameObject( false, "Mist" ) { Parent = root, NetworkMode = NetworkMode.Never };
+		var all = MapScene.Child( root, false, "Mist" );
 		all.Flags |= GameObjectFlags.NotSaved;
 		Root = all;
 		var clouds = host.Files.TryGet( MapDust.Picture, out var file ) ? Load( TextureLibrary.FromArchive( file ) ) : null;
@@ -270,7 +284,7 @@ internal sealed partial class MapWorld
 					models[sheet.Model] = look = await LookModel( source.Parts.Select( p => (p.Batch, source.Package) ) );
 				}
 				if ( look is null ) continue;
-				var go = new GameObject( true, "Mist" ) { Parent = all, NetworkMode = NetworkMode.Never };
+				var go = MapScene.Child( all, "Mist" );
 				go.LocalPosition = ToEngine( sheet.Position );
 				go.LocalRotation = ToEngine( sheet.Rotation );
 				go.LocalScale = ToEngine( sheet.Scale );

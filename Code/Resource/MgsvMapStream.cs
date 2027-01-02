@@ -160,10 +160,10 @@ public sealed class MgsvMapStream : Component
 			{
 				while ( building < LoadingHands && Next( views ) is { } next ) _ = Build( next );
 				await GameTask.Yield();
-				if ( !this.IsValid() ) return;
+				if ( !this.IsValid() || !root.IsValid() ) return;
 			}
 		}
-		catch ( TaskCanceledException ) { return; }
+		catch ( Exception e ) when ( e is TaskCanceledException || !this.IsValid() ) { return; }
 		catch ( Exception e ) when ( e is InvalidDataException or IOException or ArgumentException )
 		{
 			failed = true;
@@ -208,6 +208,14 @@ public sealed class MgsvMapStream : Component
 			}
 		} ).ToArray() );
 		foreach ( var far in farModels ) if ( far.IsValid() ) far.Enabled = true;
+		if ( world.Always.Count > 0 )
+		{
+			var always = new MapWorld( mount, map, $"maps/{Map}/always", pace, looks );
+			kept.Add( always );
+			try { await always.BuildAlways( root, world ); }
+			catch ( Exception e ) when ( e is InvalidDataException or IOException or ArgumentException or IndexOutOfRangeException ) { Tell( $"what is always there: {e.Message}" ); }
+			foreach ( var problem in always.Problems.Distinct() ) Tell( problem );
+		}
 		if ( GetComponent<MgsvMapDust>() is { } edge ) await Mist( edge );
 	}
 
@@ -313,7 +321,12 @@ public sealed class MgsvMapStream : Component
 				default: await piece.World.BuildPlants( root, world, what.Number % OpenWorld.Side, what.Number / OpenWorld.Side ); break;
 			}
 		}
-		catch ( TaskCanceledException ) { return; }
+		catch ( Exception e ) when ( e is TaskCanceledException || !root.IsValid() )
+		{
+			// The level was left meanwhile
+			piece.World?.Remove();
+			return;
+		}
 		catch ( Exception e ) when ( e is InvalidDataException or IOException or ArgumentException or IndexOutOfRangeException or InvalidOperationException )
 		{
 			// What there is of it stays

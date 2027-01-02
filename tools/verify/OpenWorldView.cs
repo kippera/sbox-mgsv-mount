@@ -148,6 +148,7 @@ static class OpenWorldView
 			var things = far ? world.Far.Where( f => f.Blocks.Count == 0 || f.Blocks.Any( b => blocks.Contains( world.Blocks[b] ) ) ).Select( f => f.Place ?? new MapPlacement { Model = f.Model } ).ToList() : blocks.SelectMany( b => read( b.Number ).Everything ).ToList();
 			if ( !far && v[2] < 0.5f ) foreach ( var (column, row) in blocks.Where( b => b.Number < OpenWorld.FirstBase ).SelectMany( b => b.Cells ) ) things.AddRange( world.ReadPlants( column, row ).Models );
 			if ( !far ) things.AddRange( world.Far.Where( f => f.Blocks.Count == 0 || f.Blocks.All( b => world.Blocks[b].Packages.Count == 0 ) ).Select( f => f.Place ?? new MapPlacement { Model = f.Model } ) );
+			things.AddRange( world.Always );
 			int drawn = 0, magenta = 0;
 			foreach ( var copies in things.GroupBy( m => m.Model, StringComparer.OrdinalIgnoreCase ) )
 			{

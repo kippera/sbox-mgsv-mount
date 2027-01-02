@@ -209,6 +209,12 @@ namespace FoxEngine.Formats
 		/// <summary>Things of the common package that belong to a block, by its number (Metal Gear Survive's base).</summary>
 		internal readonly Dictionary<int, List<MapPlacement>> Shared = new Dictionary<int, List<MapPlacement>>();
 
+		/// <summary>
+		/// Things of the common package, which the game never unloads: mountains and cliffs larger than a block, and a few trees.
+		/// Metal Gear Survive's are in <see cref="Shared"/> and <see cref="Far"/> instead.
+		/// </summary>
+		public IReadOnlyList<MapPlacement> Always => Map.Partial ? Array.Empty<MapPlacement>() : Common.Models;
+
 		/// <summary>Squares under one of the pictures of the land from above.</summary>
 		public int PictureCells => Common.WorldTileColumns > 0 ? Side / Common.WorldTileColumns : Side;
 

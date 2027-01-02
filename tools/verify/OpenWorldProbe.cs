@@ -46,6 +46,31 @@ static class OpenWorldProbe
 			var list = of.ToList();
 			Console.WriteLine( $"     {what}: {list.Sum( p => p.Models.Count( m => m.Sway == null ) )} things, {list.Sum( p => p.Models.Count( m => m.Sway != null ) )} plants and stones, {list.Sum( p => p.Fixtures.Count )} fixtures (most {list.Max( p => p.Fixtures.Count )}), {list.Sum( p => p.Fixtures.Count( f => f.Door != null ) )} doors, {list.Sum( p => p.Decals.Count )} decals ({list.Sum( p => p.LostDecals )} lost), {list.Sum( p => p.Roads.Count )} roads, {list.Sum( p => p.Walls.Count )} walls, {list.Sum( p => p.Vehicles.Count )} vehicles" );
 		}
+		// What is in no block but always there: solid, in sight above the ground, and not there twice
+		if ( world.Always.Count > 0 )
+		{
+			var standing = read.Values.SelectMany( p => p.Everything ).ToLookup( m => m.Model, StringComparer.OrdinalIgnoreCase );
+			int soft = 0, open = 0, buried = 0, twice = 0, walls = 0;
+			float highest = 0;
+			foreach ( var kind in world.Always.GroupBy( m => m.Model ) )
+			{
+				var model = MapModel.Read( kind.Key, kind.First().Geom, MapLook.Off, packages, null, false );
+				int hard = model.Solid.Sum( s => s.Materials.Length );
+				// Mountains nobody gets to have a collision file with nothing in it
+				bool empty = packages.TryGet( kind.First().Geom ?? "", out var geom ) && packages.ReadMemory( geom ).Length <= 128;
+				foreach ( var thing in kind )
+				{
+					float above = model.Parts.SelectMany( p => p.Batch.Positions ).Select( p => thing.ToWorld( p ) / FmdlCoordinates.Scale ).Max( p => world.Ground.HeightAt( p.Y, p.X ) is { } land ? p.Z - land : float.MinValue );
+					walls += hard;
+					highest = MathF.Max( highest, above );
+					if ( hard == 0 && !empty ) soft++;
+					if ( empty ) open++;
+					if ( above < 1 ) buried++;
+					if ( standing[kind.Key].Any( o => Vector3.Distance( o.Position, thing.Position ) < 40 ) ) twice++;
+				}
+			}
+			Expect( soft == 0 && buried == 0 && twice == 0 && world.Common.Fixtures.Count == 0, $"{world.Always.Count} things always there ({string.Join( ", ", world.Always.GroupBy( m => Path.GetFileNameWithoutExtension( m.Model ) ).Select( g => $"{g.Count()} {g.Key}" ) )}), {walls} solid triangles; {open} the game has nothing solid for, {soft} whose collision is lost, {buried} under the ground, {twice} there twice; the highest stands {highest:0} m out of it" );
+		}
 		Sum( "squares", world.Blocks.Where( b => b.Number < OpenWorld.FirstBase ).Select( b => read[b.Number] ) );
 		Sum( "bases", bases.Select( b => read[b.Number] ) );
 		if ( world.Blocks.Any( b => b.Number >= OpenWorld.FirstBase && !b.IsBase ) ) Sum( "quarters", world.Blocks.Where( b => b.Number >= OpenWorld.FirstBase && !b.IsBase ).Select( b => read[b.Number] ) );
