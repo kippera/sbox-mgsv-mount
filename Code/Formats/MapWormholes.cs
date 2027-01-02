@@ -73,6 +73,24 @@ namespace FoxEngine.Formats
 			["COL_PlasticTank_C_WH"] = Tpp + "middle_africa/bucket/mafr_bckt003/scenes/mafr_bckt003.fmdl",
 		};
 
+		/// <summary>
+		/// One for where the game has none (another map, or a land without that kind), called for by hand: any of the scrap
+		/// above, or a company of our own making.
+		/// </summary>
+		public static MapWormhole Anywhere( bool wanderers )
+		{
+			var hole = new MapWormhole { Count = 3 };
+			if ( !wanderers ) hole.Scrap.AddRange( Models.Values.Distinct() );
+			else hole.Companies.AddRange( new[]
+			{
+				new List<(string, int)> { ("zmb4", 3) },
+				new List<(string, int)> { ("zmb4", 2), ("zmb5", 1) },
+				new List<(string, int)> { ("zmb4", 2), ("zmb2", 1) },
+				new List<(string, int)> { ("zmb4", 3), ("zmb1", 1) },
+			} );
+			return hole;
+		}
+
 		/// <summary>What the scripts expect of the engine and the game's other scripts, as far as their tables go.</summary>
 		const string Engine = "Fox = { StrCode32 = function( name ) return name end } TppGameObject = {} TppDefine = { STORY_SEQUENCE = {} } ";
 

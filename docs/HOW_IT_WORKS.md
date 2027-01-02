@@ -1297,7 +1297,8 @@ the power switch, the vehicles, the guns, the searchlights, the background sound
   three pieces of scrap (co-op five) to within 5 m, ordinary props that are gone again once you are 180 m off. `mgsv_map_wormholes`: 1 those, 2 also the 30 places where wanderers come out,
   which the game has only while you bring someone home, 0 none (saved). Those fall out of the hole, tumbling, and land on their feet
   with the game's own clips (`SurviveWanderer.DropFrom`), and only then look about. The hole is `fx_ssd_itmwrm11_m1`, the one wormhole in each land's own list of effects: it opens, goes round its frames 40 to 80 while
-  things come out, and shuts. `mgsv_map_wormhole` (host) opens one before you, `mgsv_map_wormhole 2` one with wanderers. Guesses: what each piece of scrap looks like (the game's list is
+  things come out, and shuts. `mgsv_map_wormhole` (host) opens one before you, `mgsv_map_wormhole 2` one with wanderers; both work on any map while Survive is mounted,
+  there with any of the scrap or a small company of our own making. Guesses: what each piece of scrap looks like (the game's list is
   encrypted), how fast things come out, the dust as a wanderer lands, and that a place opens again after ten minutes. The scrap can't be collected. Left out: chests, quests and waves. Checked offline only. See `docs/SURVIVE_MAPS_RESEARCH.md`.
 - **People and water of the open worlds** (`OpenWorld.Soldiers`, `MgsvMapGarrison`): the soldiers of the free missions, 251 at 38 places in Afghanistan and 243
   at 32 in Africa, on their day routes and in the uniforms of the side that holds the place (which letter of uniform is whose, and who carries what, is guessed).

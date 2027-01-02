@@ -232,17 +232,24 @@ public sealed class MgsvMapCreatures : Component
 		go.NetworkSpawn();
 	}
 
+	/// <summary>The paths of the prefabs of everyone in a mount that wears a body, in any outfit.</summary>
+	internal static List<string> Wearing( string ident, string body )
+	{
+		var found = new List<string>();
+		if ( Sandbox.Mounting.Directory.Get( ident ) is FoxMount mount )
+			lock ( mount.CreaturePrefabs )
+				foreach ( var (id, path) in mount.CreaturePrefabs.OrderBy( p => p.Id, StringComparer.Ordinal ) )
+					if ( MapCreatures.Wears( System.IO.Path.GetFileName( id ), body ) ) found.Add( path );
+		if ( found.Count == 0 ) Log.Warning( $"MGSV map: no creature {body} in {ident}" );
+		return found;
+	}
+
 	/// <summary>Its prefab: of a wanderer's many outfits always the same one in the same place, which the game leaves to chance.</summary>
 	internal PrefabFile Body( string body, string name )
 	{
 		if ( !bodies.TryGetValue( body, out var choices ) )
 		{
-			choices = new();
-			if ( Sandbox.Mounting.Directory.Get( Mount ) is FoxMount mount )
-				lock ( mount.CreaturePrefabs )
-					foreach ( var (id, path) in mount.CreaturePrefabs.OrderBy( p => p.Id, StringComparer.Ordinal ) )
-						if ( MapCreatures.Wears( System.IO.Path.GetFileName( id ), body ) && PrefabFile.Load( path ) is { } prefab ) choices.Add( prefab );
-			if ( choices.Count == 0 ) Log.Warning( $"MGSV map: no creature {body} in {Mount}" );
+			choices = Wearing( Mount, body ).Select( path => PrefabFile.Load( path ) ).Where( p => p is not null ).ToList();
 			bodies[body] = choices;
 		}
 		if ( choices.Count == 0 ) return null;

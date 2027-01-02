@@ -288,7 +288,10 @@ static class OpenWorldProbe
 			var missing = scrap.SelectMany( h => h.Scrap ).Distinct().Where( m => !packages.TryGet( m, out _ ) && !files.TryGet( m, out _ ) ).ToList();
 			Expect( scrap.Count >= 15 && scrap.All( h => h.Count > 0 && h.Radius > 0 && h.Chance > 0 ) && missing.Count == 0, $"{scrap.Count} wormholes with {string.Join( ", ", scrap.GroupBy( h => (h.Count, h.Chance) ).Select( g => $"{g.Key.Count} pieces, chance {g.Key.Chance}" ) )}, of {scrap.SelectMany( h => h.Scrap ).Distinct().Count()} models{( missing.Count > 0 ? ", not there: " + string.Join( ", ", missing ) : "" )}; {Spread( scrap )}" );
 			Expect( ( map.Location is "afgh" or "mafr" ) == ambush.Count > 0, $"{ambush.Count} wormholes with wanderers, {string.Join( ", ", ambush.Take( 4 ).Select( h => string.Join( "/", h.Companies.Select( c => string.Join( "+", c.Select( p => $"{p.Count} {p.Body}" ) ) ) ) ) )}; at most {( ambush.Count == 0 ? 0 : ambush.Max( h => h.Companies.Max( c => c.Sum( p => p.Count ) ) ) )} at once; {Spread( ambush )}" );
-			Expect( packages.WithExtension( "vfx" ).Any( f => f.Path?.EndsWith( "/fx_ssd_mchwhmlin06_m5.vfx", StringComparison.Ordinal ) == true ), "the effect of a wormhole is there" );
+			Expect( packages.WithExtension( "vfx" ).Any( f => f.Path?.EndsWith( "/fx_ssd_itmwrm11_m1.vfx", StringComparison.Ordinal ) == true ), "the effect of a wormhole is there" );
+			var anywhere = MapWormholes.Anywhere( false );
+			var lost = anywhere.Scrap.Where( m => !packages.TryGet( m, out _ ) && !files.TryGet( m, out _ ) ).ToList();
+			Expect( anywhere.Count > 0 && anywhere.Scrap.Count > 0 && lost.Count == 0, $"one called for on another map: {anywhere.Scrap.Count} models{( lost.Count > 0 ? ", not there: " + string.Join( ", ", lost ) : "" )}" );
 		}
 		if ( world.Rails.Count > 0 )
 		{
