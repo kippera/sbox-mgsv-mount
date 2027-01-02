@@ -416,6 +416,11 @@ and elbows pinch a little; soldiers' hands grip a rifle that isn't there; prison
 unarmed set, not the game's restrained poses; the horse walk and the player's walk and run may be half cycles (watch for
 a pop at the loop).
 
+### Playing as a character
+
+`Player/*.csx`, packed into the mount and given to s&box as a Sandbox game starts: see [`PLAYER.md`](PLAYER.md). Where this
+page speaks of a player addon, that is these scripts, or any other that wants the same things from the mount.
+
 ### Soldier behaviour
 
 Soldiers behave like MGSV guards (stage 3b, built 2026-12-19, not yet seen in s&box). Every armed soldier (213 TPP and 6 GZ

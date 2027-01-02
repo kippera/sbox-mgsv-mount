@@ -37,6 +37,9 @@ described in `HOW_IT_WORKS.md`.
   `WEAPONS_LIST=text`, `WEAPONS_SHOW=text` for one weapon's parts and points, `WEAPONS_RENDER=a,b WEAPONS_OUT=dir`
   exports renders with `WEAPONS_PAINT=n`, `WEAPONS_HIDDEN=1` lists the parts' hidden mesh groups, `WEAPONS_PHYSICS=1` each one's collision, `WEAPONS_STATS=<id>` a gun's stat rows, `WEAPONS_ARMS=<family>|1` the first-person arms: clips picked, where the gun rests, an OBJ from the eye with `WEAPONS_ARMS_OUT` (the gun posed by its own clip, `WEAPONS_ARMS_GUNSPACE=1` in the gun's space, `WEAPONS_ARMS_MAGAZINE=1` the magazine's path), `WEAPONS_ARMSEVENTS=<family>` the clips' motion events; `WEAPONS_GUNBONES=<family>` each part's bones and the gun clips' curves; `WEAPONS_GUNMOTION=<family>|1` the moving parts: rig, receiver moves, clips matched, OBJs posed at `WEAPONS_GUNMOTION_FRAMES` with `WEAPONS_GUNMOTION_OUT`).
 
+- `tools/breencheck/check.sh` checks the player's scripts (`Player/*.csx`) against s&box's script interpreter; it is the one
+  script that needs a .NET SDK.
+
 `GAME=survive` limits a run to Metal Gear Survive (it runs every probe The Phantom Pain does);
 `QARXML=<folder>` compares each QAR archive with GzsTool's XML listing of it (kapuragu/FoxQarXml, MIT, e.g. its
 `ssd/release` folder; kept outside the project).
@@ -56,6 +59,7 @@ C# 9 with no s&box types: the same files compile in both places.
   `CharacterRagdollSwitch`), maps (`MapScene`, `MapWorld`), animation baking (`AnimationBaker`), textures (`FtexLoader`), materials, the soldiers'
   voices (`VoiceLoader`), Survive's creature sounds (`CreatureSoundLoader`) and the weapons (`WeaponModels`,
   `WeaponLoader`).
+- `Player/*.csx` are the scripts for playing as a character, and `Code/Player/` hands them to s&box (see `PLAYER.md`).
 - `Assets/shaders/fox.shader` is the prop shader, `fox_ground.shader` the maps' ground.
 - `Code/Mounts/Tpp`, `Code/Mounts/Gz`, `Code/Mounts/Survive` hold one `BaseGameMount` per game, as in Facepunch's SourceEngine mount project.
 - `Assets/dictionary/` holds community path dictionaries. The archives name files by hash only; see

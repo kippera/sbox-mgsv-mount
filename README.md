@@ -9,6 +9,8 @@ stays in the game folders.
 - **Props**: every model in the games, with their textures and materials.
 - **Characters**: soldiers, staff, story characters, animals and Survive's creatures, each with a ragdoll, its outfit
   options as body groups and its idle animation.
+- **Play as Snake**, or anyone else from the games: spawn **MGSV Character** from The Phantom Pain's Entities page. Stances,
+  crawling, dives, close combat, the game's HUD, weapon select and items ([controls](docs/PLAYER.md)).
 - **NPCs**: MGSV soldiers who patrol, notice you, take cover, call out on the radio and fight with their real guns;
   animals that graze, flee, hunt or follow you; Survive's Wanderers and bosses with their own attacks.
 - **Weapons**: the games' guns with their own stats, sounds and effects, held by Snake's arms in first person; grenades,
