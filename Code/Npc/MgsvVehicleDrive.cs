@@ -187,6 +187,9 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 		: GunnerSeat.IsValid() && GunnerSeat.GetOccupant<MgsvSoldier>() is { } idle ? idle.GameObject
 		: Seat.IsValid() && Seat.GetOccupant<MgsvSoldier>() is { } pilot ? pilot.GameObject : GameObject.Root;
 
+	/// <summary>A mortar: it reaches over what stands between.</summary>
+	internal bool Lobs => Fixed && Primary is { Lobbed: true };
+
 	/// <summary>The vehicle's guns (turrets, cannons, machine guns): the camera aims them freely.</summary>
 	public bool Armed => Components.GetAll<MgsvVehicleGun>().Any();
 
@@ -885,6 +888,11 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 		crewAiming = false;
 		if ( Disabled || !GunnerSeat.IsValid() || GunnerSeat.GetOccupant<MgsvSoldier>() is not { } gunner ) return;
 		if ( Driver is { } driver && driver.IsValid() && ( sinceDriverFired < 3f || gunner.GetDisposition( driver.GameObject ) != Sandbox.Npcs.Disposition.Friendly ) ) return;
+		if ( Fixed && Primary is { Lobbed: true } mortar )
+		{
+			CrewLob( gunner, mortar );
+			return;
+		}
 		if ( gunner.Awareness != SoldierAwareness.Spotted || !gunner.SpottedTarget.IsValid() )
 		{
 			// At a gun of its own he has nothing else to look along: it stays on where he last knew them to be
@@ -901,6 +909,35 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 		crewTriggers = gunner.SeesTarget && !gunner.HoldsFire ? ( sinceBurst < 2f ? 3 : 1 ) : 0;
 		// A friendly one minds the players and his own in the way
 		if ( crewTriggers != 0 && gunner.Faction == Sandbox.Npcs.Factions.Ally && SquadFire.FriendInLine( gunner, gunner.EyePosition, crewPoint, 1.5f ) ) crewTriggers = 0;
+	}
+
+	/// <summary>How far a mortar crew's first round goes astray, and how near they get once they've found the range, metres.</summary>
+	const float LobMiss = 13f, LobHit = 4f;
+
+	/// <summary>Rounds it takes them to find it, and how far the target may have moved meanwhile (metres).</summary>
+	const int LobRounds = 4;
+	const float LobMoved = 15f;
+
+	Vector3 lobAt, lobAstray;
+	int lobFrom, lobShot = -1;
+
+	/// <summary>
+	/// Host: a soldier at a mortar. He needn't see anyone: he lobs at where his side last knew them to be, each round nearer
+	/// the mark until they move on, and none near his own.
+	/// </summary>
+	void CrewLob( MgsvSoldier gunner, MgsvVehicleGun mortar )
+	{
+		if ( gunner.LobTarget is not { } target ) return;
+		if ( lobShot < 0 || target.Distance( lobAt ) > LobMoved * Metre ) { lobAt = target; lobFrom = mortar.Shots; lobShot = -1; }
+		if ( lobShot != mortar.Shots )
+		{
+			lobShot = mortar.Shots;
+			float astray = MathX.Lerp( LobMiss, LobHit, Math.Clamp( ( mortar.Shots - lobFrom ) / (float)LobRounds, 0f, 1f ) ) * Metre;
+			lobAstray = Rotation.FromYaw( Game.Random.Float( 0f, 360f ) ).Forward * astray * Game.Random.Float( 0.6f, 1f );
+		}
+		crewAiming = true;
+		crewPoint = target + lobAstray;
+		crewTriggers = gunner.MayLob( crewPoint, mortar ) ? 1 : 0;
 	}
 
 	/// <summary>The torque curve's height at a share of its range, over its peak (0-1); flat when there's none.</summary>
@@ -987,6 +1024,12 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 			if ( driver.IsValid() && !driver.IsProxy && Armed && ( flight.IsValid() || walker.IsValid() || gear.IsValid() ) ) DrawGunHud( camera );
 			else if ( driver.IsValid() && !driver.IsProxy && Armed && ( Sighted ?? Primary ) is { } gun )
 			{
+				// (beside a mortar there is nothing to look through)
+				if ( gun.Lobbed )
+				{
+					DrawGunHud( camera );
+					return;
+				}
 				view.Position = gun.SightPosition();
 				if ( Fixed )
 				{

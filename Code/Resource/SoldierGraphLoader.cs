@@ -348,10 +348,22 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 				if ( from != to ) stances.AddTransition( from, to, builder.IdCompare( stance, id ), fade );
 		// Into and out of a seat at once: he's moved there, not walking
 		var snap = new GraphBuilder.TransitionSettings { Duration = 0.05f };
+		GraphBuilder.StateMachineBuilder.State atMortar = null;
 		foreach ( var role in seated )
 		{
-			var sit = stances.AddState( Loop( role ) );
+			// At a mounted machine gun, by how far up or down it points (s&box's pitch: down is more)
+			GraphBuilder.Node how = role == MotionRoles.ManGun && clips.ContainsKey( MotionRoles.ManGunUp ) && clips.ContainsKey( MotionRoles.ManGunDown )
+				? builder.BlendSpace( aimPitch ).Add( -MotionRoles.ManGunTilt, Loop( MotionRoles.ManGunUp ) ).Add( 0, Loop( role ) ).Add( MotionRoles.ManGunTilt, Loop( MotionRoles.ManGunDown ) )
+				: Loop( role );
+			var sit = stances.AddState( how );
 			var chosen = builder.IdCompare( stance, role );
+			if ( role == MotionRoles.ManMortar ) atMortar = sit;
+			// (one round after another, from the pose he waits in)
+			else if ( role == MotionRoles.ManMortarFire && atMortar is not null )
+			{
+				stances.AddTransition( atMortar, sit, chosen, snap );
+				stances.AddTransition( sit, atMortar, builder.IdCompare( stance, MotionRoles.ManMortar ), snap );
+			}
 			foreach ( var (standing, id) in named )
 			{
 				stances.AddTransition( standing, sit, chosen, snap );

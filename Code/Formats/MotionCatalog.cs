@@ -342,7 +342,19 @@ namespace FoxEngine.Formats
 			SitRearLeft = "sit_rear_l", SitRearRight = "sit_rear_r", SitTruckRide = "sit_truck_ride", SitHeli = "sit_heli", SitHorse = "sit_horse";
 
 		/// <summary>Every seated loop a soldier has.</summary>
-		public static readonly string[] Seated = { SitDrive, SitRide, SitTruck, SitWalker, SitGun, SitRearLeft, SitRearRight, SitTruckRide, SitHeli };
+		public static readonly string[] Seated = { SitDrive, SitRide, SitTruck, SitWalker, SitGun, SitRearLeft, SitRearRight, SitTruckRide, SitHeli, ManGun, ManMortar, ManMortarFire };
+
+		/// <summary>
+		/// Standing at a mounted machine gun (level, and as far up and down as its sheet goes: <see cref="ManGunTilt"/>), and
+		/// beside a mortar, ready and dropping a shell in. They are "seated" too: the gun's seat carries them round with it.
+		/// </summary>
+		public const string ManGun = "man_gun", ManGunUp = "man_gun_up", ManGunDown = "man_gun_down", ManMortar = "man_mortar", ManMortarFire = "man_mortar_fire";
+
+		/// <summary>How far up and down the gun points in <see cref="ManGunUp"/> and <see cref="ManGunDown"/> (degrees; measured: the hands 5.5 in lower and higher, 12 in behind its pivot).</summary>
+		public const float ManGunTilt = 27f;
+
+		/// <summary>The frame of <see cref="ManMortarFire"/> (60 a second) whose hands are at the muzzle, and its length.</summary>
+		public const int MortarDrop = 158, MortarFrames = 350;
 
 		/// <summary>Loops played on the one-shot layer for as long as the soldier says (the middle of a routine, lying out cold).</summary>
 		public static readonly string[] ActionLoops = { RoutineSmoke, RoutineShade, Salute, Down, DownBack, HandsUp, LieHeld, CqcMoves.Hold, CqcMoves.Drag, CqcMoves.Choke, CqcMoves.Knife };
@@ -450,7 +462,7 @@ namespace FoxEngine.Formats
 			RocketSheet, RocketReady, RocketReload, RocketStow, ShieldSheet, ShieldOut, ShieldAway, ShieldBash, ShieldStagger, ShieldRecover, ShieldHit, ShieldHitLegL, ShieldHitLegR,
 			Attack, Attack2, Lunge, Slam, Grab, GrabHold, Alarm, Lure, Emerge, EmergeEnd, Bury, LureUp, Attack3, GroundGrab,
 			Tumble, TumbleLand, Tumble2, Tumble2Land,
-			SitDrive, SitRide, SitTruck, SitWalker, SitGun,
+			SitDrive, SitRide, SitTruck, SitWalker, SitGun, ManGun, ManGunUp, ManGunDown, ManMortar, ManMortarFire,
 			CqcMoves.Grab, CqcMoves.Hold, CqcMoves.Drag, CqcMoves.ChokeStart, CqcMoves.Choke, CqcMoves.ChokeStop, CqcMoves.ChokeOut,
 			CqcMoves.KnifeStart, CqcMoves.Knife, CqcMoves.KnifeStop, CqcMoves.KnifeKill, CqcMoves.LetGo, CqcMoves.SlamFront, CqcMoves.SlamBack,
 			CqcMoves.ThrowFront, CqcMoves.ThrowBack, CqcMoves.ThrowLeft, CqcMoves.ThrowRight,
@@ -521,6 +533,7 @@ namespace FoxEngine.Formats
 			SeatDrive = "seat_drive", SeatRide = "seat_ride", SeatRearLeft = "seat_rear_l", SeatRearRight = "seat_rear_r", SeatTruck = "seat_truck",
 			SeatWalker = "seat_walker", SeatWalkerWalk = "seat_walker_walk", SeatWalkerRun = "seat_walker_run", SeatWalkerRoll = "seat_walker_roll",
 			SeatWalkerRollIdle = "seat_walker_roll_idle", SeatWalkerRollFast = "seat_walker_roll_fast", SeatGun = "seat_gun", SeatHeli = "seat_heli",
+			SeatManGun = "seat_man_gun", SeatManGunFire = "seat_man_gun_fire", SeatMortar = "seat_mortar", SeatMortarFire = "seat_mortar_fire",
 			SeatHorse = "seat_horse", SeatHorseWalk = "seat_horse_walk", SeatHorseTrot = "seat_horse_trot", SeatHorseCanter = "seat_horse_canter", SeatHorseGallop = "seat_horse_gallop";
 
 		/// <summary>
@@ -677,13 +690,18 @@ namespace FoxEngine.Formats
 			(MotionRoles.SitTruck, new[] { ("idle", SeatTruck) }),
 			(MotionRoles.SitTruckRide, new[] { ("idle", SeatRide) }),
 			(MotionRoles.SitGun, new[] { ("idle", SeatGun) }),
+			(MotionRoles.ManGun, new[] { ("idle", SeatManGun), ("fire", SeatManGunFire) }),
+			(MotionRoles.ManMortar, new[] { ("idle", SeatMortar), ("fire", SeatMortarFire) }),
 			(MotionRoles.SitHeli, new[] { ("idle", SeatHeli) }),
 			(MotionRoles.SitWalker, new[] { ("idle", SeatWalker), ("walk", SeatWalkerWalk), ("run", SeatWalkerRun), ("roll_idle", SeatWalkerRollIdle), ("roll", SeatWalkerRoll), ("roll_fast", SeatWalkerRollFast) }),
 			(MotionRoles.SitHorse, new[] { ("idle", SeatHorse), ("walk", SeatHorseWalk), ("trot", SeatHorseTrot), ("canter", SeatHorseCanter), ("gallop", SeatHorseGallop) }),
 		};
 
 		/// <summary>The gaits a seat's loops follow ("seat_gait"): the machine's pace under him; idle at rest and on a seat that doesn't move.</summary>
-		public static readonly string[] SeatGaits = { "idle", "walk", "run", "roll_idle", "roll", "roll_fast", "trot", "canter", "gallop" };
+		public static readonly string[] SeatGaits = { "idle", "walk", "run", "roll_idle", "roll", "roll_fast", "trot", "canter", "gallop", "fire" };
+
+		/// <summary>The frame of <see cref="SeatMortarFire"/> (60 a second) whose hand is at the muzzle, and its length.</summary>
+		public const int MortarDrop = 55, MortarFrames = 117;
 
 		/// <summary>
 		/// Where each of Snake's seated loops has its seat (Fox metres in the clip's space) and its lean: so that his origin is
@@ -715,6 +733,9 @@ namespace FoxEngine.Formats
 				SeatWalkerRoll => OnWalker( -12.34f ),
 				SeatWalkerRollFast => OnWalker( -12.27f ),
 				SeatGun => (Up( 0.1956f ), 0f, false),
+				// The mount's place for a soldier there: Snake stands 15.6 in nearer the gun, and crouches 2 in further back and 1.5 in to the left of it at the mortar
+				SeatManGun or SeatManGunFire => (new( 0f, 0f, -0.397f ), 0f, false),
+				SeatMortar or SeatMortarFire => (new( -0.038f, 0f, 0.05f ), 0f, false),
 				SeatHorse or SeatHorseWalk or SeatHorseTrot or SeatHorseCanter or SeatHorseGallop => (Up( 0.2286f ), 0f, false),
 				_ => null,
 			};
@@ -1093,11 +1114,22 @@ namespace FoxEngine.Formats
 				( MotionRoles.SitRearLeft, "enet/enetvcl/enetvcl_bl_idl", null ),
 				( MotionRoles.SitRearRight, "enet/enetvcl/enetvcl_br_idl", null ),
 				( MotionRoles.SitTruckRide, "enet/enetsmt/enetsmt_fr_idl", null ),
-				( MotionRoles.SitHeli, "snap/snaputh/snaputh_q_seat_idl_lp", "player2/player2_resident.mtar" ) );
+				( MotionRoles.SitHeli, "snap/snaputh/snaputh_q_seat_idl_lp", "player2/player2_resident.mtar" ),
+				// At a mounted machine gun and a mortar
+				( MotionRoles.ManGun, "enet/enethew/enethew_s_mgn_idl", null ),
+				( MotionRoles.ManGunUp, "enet/enethew/enethew_s_mgn_idl_aim_all", null ),
+				( MotionRoles.ManGunDown, "enet/enethew/enethew_s_mgn_idl_aim_all", null ),
+				( MotionRoles.ManMortar, "enet/enethew/enethew_s_mtr_fre", null ),
+				( MotionRoles.ManMortarFire, "enet/enethew/enethew_s_mtr_fre", null ) );
 			// The car clips stand on the game's seat point (CNP_ppos_*), 4 in above the mount's seats; the walker's on the
 			// walker's own origin, its seat (CNP_ppos_a, 4 in lower) here in its idle, leaning 10 degrees (VEHICLES=1 prints it)
 			foreach ( var clip in byName["tpp_soldier"].Clips )
 				if ( clip.Role == MotionRoles.SitGun ) clip.SeatAt = GunSeat;
+				// (the sheet's second and last frames: up and down, straight ahead)
+				else if ( clip.Role == MotionRoles.ManGunUp ) clip.HeldFrame = 1;
+				else if ( clip.Role == MotionRoles.ManGunDown ) clip.HeldFrame = 7;
+				else if ( clip.Role == MotionRoles.ManMortar ) clip.HeldFrame = 0;
+				else if ( clip.Role is MotionRoles.ManGun or MotionRoles.ManMortarFire ) { }
 				else if ( clip.Role == MotionRoles.SitWalker ) { clip.SeatAt = new System.Numerics.Vector3( 0f, 1.4318f, -0.3234f ); clip.SeatPitch = 9.98f; }
 				else if ( Array.IndexOf( MotionRoles.Seated, clip.Role ) >= 0 )
 				{
@@ -1211,7 +1243,11 @@ namespace FoxEngine.Formats
 			AddMoves( "gz_player", player: true, groundZeroes: true, "player/TppGzPlayer_layers.mtar" );
 			foreach ( var set in new[] { "tpp_player", "gz_player" } )
 				foreach ( var clip in byName[set].Clips )
+				{
+					// (the one clip he has there shakes with the gun)
+					if ( clip.Role == PlayerRoles.SeatManGun ) clip.HeldFrame = 0;
 					if ( PlayerRoles.SeatAt( clip.Role ) is { } seat ) { clip.SeatAt = seat.At; clip.SeatPitch = seat.Pitch; clip.SeatSteady = seat.Steady; }
+				}
 
 			// Named people's own idle and walk, from the archives their .fox2 pairs them with; the rest from the unarmed set
 			Add( "tpp_ocelot", false, HumanRig, "tpp_unarmed", "ocelot2/Ocelot2_layers.mtar", "Ocelot's own idle and walk (TppHostage2Parameter)",
@@ -1911,6 +1947,10 @@ namespace FoxEngine.Formats
 			if ( !groundZeroes )
 				clips.AddRange( new (string, string, string)[]
 				{
+					( PlayerRoles.SeatManGun, "snap/snaphw01/snaphw01_s_rdy_fre", null ),
+					( PlayerRoles.SeatManGunFire, "snap/snaphw01/snaphw01_s_rdy_fre", null ),
+					( PlayerRoles.SeatMortar, "snap/snaphw00/snaphw00_s_idl", "player2/player2_gimmick.mtar" ),
+					( PlayerRoles.SeatMortarFire, "snap/snaphw00/snaphw00_s_fre", "player2/player2_gimmick.mtar" ),
 					( PlayerRoles.SeatDrive, "snap/snapplv/snapplv_s_dve_lp", null ),
 					( PlayerRoles.SeatRide, "snap/snapplv/snapplv_s_rde_sid_sit_lp", Vehicle ),
 					( PlayerRoles.SeatRearLeft, "snap/snapplv/snapplv_s_rde_rear_sit_lp_l", Vehicle ),

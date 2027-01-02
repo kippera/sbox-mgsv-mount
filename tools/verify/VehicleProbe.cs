@@ -156,6 +156,44 @@ public static class VehicleProbe
 			}
 		}
 
+		// The bases' mortar and machine guns: their bones and points, their rows, each part's hulls, what is drawn of the gun, and the round
+		foreach ( var id in game == "tpp" ? new[] { MapPlacements.Mortar, MapPlacements.GunEast, MapPlacements.GunWest } : Array.Empty<string>() )
+		{
+			bool mortar = id == MapPlacements.Mortar;
+			var builder = new CharacterBuilder( packages, new FormVariationLibrary( index, packages ), FmdlNames.CreateDefault() );
+			foreach ( var (def, wanted) in new[] { (VehicleCatalog.Emplacement( id ), mortar ? new[] { "CNP_MUZZLE_FLASH" } : new[] { "CNP_awp_a" }), (VehicleCatalog.EmplacementGun( id ), new[] { "CNP_MUZZLE_FLASH", "CNP_REAR_SIGHT" }) } )
+			{
+				if ( def == null ) continue;
+				var model = Read( def.ModelFile ) is { } bytes ? FmdlFile.Read( bytes, fmdlNames ) : null;
+				if ( model == null ) { Fail( $"{def.Id}: model {def.ModelFile} not found" ); continue; }
+				var named = VehicleCatalog.NameBones( model, VehicleCatalog.BoneNames( def ) );
+				foreach ( var bone in mortar ? def.Bones.Append( "SKL_000_ROOT" ) : def.Bones ) if ( !named.ContainsValue( bone ) ) Fail( $"{def.Id}: bone {bone} isn't in {def.ModelFile}" );
+				var points = Read( def.ConnectFile ) is { } cnp ? ConnectPointFile.Read( cnp ) : null;
+				foreach ( var name in wanted ) if ( points?.Points.Any( p => p.Name == name ) != true ) Fail( $"{def.Id}: no {name}" );
+				var recipe = new CharacterRecipe { Id = def.Id, Group = "Vehicles", Source = def.ModelFile };
+				recipe.Models.Add( def.ModelFile );
+				var built = builder.Build( recipe );
+				foreach ( var batch in built.Batches )
+				{
+					var (low, high) = (batch.Mesh.Positions.Aggregate( System.Numerics.Vector3.Min ), batch.Mesh.Positions.Aggregate( System.Numerics.Vector3.Max ));
+					Console.WriteLine( $"{game}: vehicles: {def.Id}: {(batch.DrawnByDefault ? "drawn" : "hidden")} {batch.Mesh.Positions.Count} points, {low:0} to {high:0}" );
+				}
+				if ( def.Id != id ) continue;
+				foreach ( var (part, _) in VehicleCatalog.EmplacementParts( id ) )
+				{
+					var hulls = PieceHulls.ForVehicle( VehicleCatalog.Emplacement( id, part ), built );
+					var all = hulls.SelectMany( h => h ).DefaultIfEmpty().ToList();
+					Console.WriteLine( $"{game}: vehicles: {id} {part}: {hulls.Count} hulls, {all.Aggregate( System.Numerics.Vector3.Min ):0.0} to {all.Aggregate( System.Numerics.Vector3.Max ):0.0}" );
+					if ( hulls.Count == 0 ) Fail( $"{id}: nothing solid in its {part}" );
+				}
+			}
+			string bullet = mortar ? "BL_Mortar" : "BL_Turret", attack = mortar ? "ATK_Mortar" : id == MapPlacements.GunEast ? "ATK_Tankgun_12_7mmHeavyMachineGun_East" : "ATK_Tankgun_12_7mmHeavyMachineGun_West";
+			if ( tables.Row( "bullet", bullet ) is not { } row || !tables.Damage.ContainsKey( attack ) ) Fail( $"{id}: no bullet or attack row" );
+			else Console.WriteLine( $"{game}: vehicles: {id}: {string.Join( ", ", row )}" );
+			if ( mortar && !packages.TryGet( "/Assets/tpp/weapon/hew/Scenes/hw00_ammo0_def.fmdl", out _ ) ) Fail( $"{id}: its round's model isn't there" );
+			if ( mortar && !tables.Blasts.ContainsKey( "BLA_Mortar" ) ) Fail( $"{id}: no blast row" );
+		}
+
 		// The helicopters (no .veh): their .parts, bones the flight and guns turn, the points the prefab needs, the
 		// Blackfoot's pieces, the weapon rows and the sound events
 		var helis = VehicleCatalog.Helicopters( Read );

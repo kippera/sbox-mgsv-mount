@@ -664,12 +664,25 @@ namespace FoxEngine.Formats
 				var fixture = new MapFixture { Name = $"{Path.GetFileNameWithoutExtension( model )} {number++}", Kind = kind, Life = life, Vehicles = true, ExplosionsOnly = sturdy, Model = kind.Model, Geom = kind.Geom };
 				if ( !Locate( fixture, place, entity ) ) continue;
 				Fixtures.Add( fixture );
-				if ( Path.GetFileNameWithoutExtension( parts ) == "nad0_main0_def" ) Vehicles.Add( new MapVehicle { Id = AntiAirGun, Position = fixture.Position, Rotation = fixture.Rotation, Fixture = fixture } );
+				if ( EmplacementOf( parts ) is { } manned ) Vehicles.Add( new MapVehicle { Id = manned, Position = fixture.Position, Rotation = fixture.Rotation, Fixture = fixture } );
 			}
 		}
 
 		/// <summary>The mount's name for the M276 anti-aircraft gun.</summary>
 		public const string AntiAirGun = "m276_aa_gun";
+
+		/// <summary>And for the bases' mortar and their machine guns on tripods, the Soviets' and the West's.</summary>
+		public const string Mortar = "mortar", GunEast = "mounted_gun_east", GunWest = "mounted_gun_west";
+
+		/// <summary>Which of them stands where a level has these parts; null for anything else.</summary>
+		static string EmplacementOf( string parts ) => Path.GetFileNameWithoutExtension( parts ) switch
+		{
+			"nad0_main0_def" => AntiAirGun,
+			"hw00_main0_def" => Mortar,
+			"hw03_tpod0_def_v00" => GunEast,
+			"hw01_tpod0_def" => GunWest,
+			_ => null,
+		};
 
 		/// <summary>The kinds of vehicle a level names by number, as The Phantom Pain's vehicles: the jeep, the truck and the APC of the Marines.</summary>
 		static string VehicleOf( uint type ) => type switch { 2 => "west_lv", 3 => "west_trc", 5 => "west_wav_machinegun", _ => null };

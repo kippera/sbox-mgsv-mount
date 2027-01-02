@@ -72,7 +72,7 @@ namespace FoxEngine.Formats
 			{
 				ulong name = geometry.Bones[b].NameHash & 0xFFFFFFFFFFFFUL;
 				int up = geometry.Bones[b].Parent;
-				kept[b] = !not.Contains( name ) && (name == top || up >= 0 && up < b && kept[up]);
+				kept[b] = !not.Contains( name ) && (name == top || def.KeepUnder == VehicleDef.Root && up < 0 || up >= 0 && up < b && kept[up]);
 			}
 			return kept;
 		}

@@ -1,3 +1,4 @@
+using FoxEngine.Formats;
 using Sandbox.Npcs;
 using Sandbox.Npcs.Layers;
 using Sandbox.Npcs.Schedules;
@@ -6,9 +7,11 @@ using Sandbox.Npcs.Tasks;
 namespace FoxEngine.Npc;
 
 /// <summary>
-/// A soldier and the anti-aircraft guns that stand about (<see cref="MgsvVehicleDrive.Fixed"/>): on alert, he runs to an
-/// empty one nearby that can reach whoever it is, sits down at it and fires it, until the alert is over, they come too
-/// close, or he hasn't seen them for a while.
+/// A soldier and the guns that stand about (<see cref="MgsvVehicleDrive.Fixed"/>: anti-aircraft guns, machine guns on
+/// tripods, mortars): on alert, he runs to an empty one nearby that can reach whoever it is, mans it and fires it, until
+/// the alert is over, they come too close, or he hasn't seen them for a while. A mortar needs nobody in sight: one of
+/// those in the fight asks for it over the radio, or the post orders it, and its gunner shells where they were last
+/// known to be (<see cref="SoldierSettings.Mortars"/>).
 /// </summary>
 public sealed partial class MgsvSoldier
 {
@@ -17,6 +20,55 @@ public sealed partial class MgsvSoldier
 
 	/// <summary>Driven off a gun, or not getting to one, he leaves guns alone this long; seeing nobody this long, he gets up; seconds.</summary>
 	const float GunRest = 20f, GunPatience = 15f;
+
+	/// <summary>How far he runs for a mortar, how far from it whom it's for must be (and how near they drive him off it), and how near his own a round may come down, metres.</summary>
+	const float MortarReach = 40f, MortarNearest = 40f, MortarCrowded = 18f, MortarFarthest = 380f, MortarClear = 14f;
+
+	/// <summary>Seconds he waits for the word to begin, from reaching the mortar at the longest.</summary>
+	const float MortarWord = 9f;
+
+	bool lobReported;
+	TimeSince sinceAtGun, sinceLobWord;
+	int lobsBefore;
+
+	/// <summary>Host: where a mortar he mans shells: whom he sees, else where his side last knew them to be.</summary>
+	internal Vector3? LobTarget => Phase != SoldierPhase.Alert ? null : Awareness == SoldierAwareness.Spotted && SpottedTarget.IsValid() ? SpottedTarget.WorldPosition : LastKnown;
+
+	/// <summary>Host: he has the word to fire, it's in reach, nothing is over the muzzle and none of his own are near where it comes down.</summary>
+	internal bool MayLob( Vector3 at, MgsvVehicleGun mortar )
+	{
+		float metre = SoldierSettings.Metre;
+		if ( !lobReported || sinceLobWord < 2.5f || HoldsFire ) return false;
+		float far = at.WithZ( 0f ).Distance( mortar.WorldPosition.WithZ( 0f ) );
+		if ( far < mortar.MinRange || far > mortar.MaxRange ) return false;
+		if ( Scene.GetAllComponents<MgsvSoldier>().Any( s => s != this && s.Health > 0 && s.Faction == Faction && s.WorldPosition.Distance( at ) < MortarClear * metre ) ) return false;
+		if ( Faction == Factions.Ally && Scene.GetAllComponents<PlayerController>().Any( p => p.WorldPosition.Distance( at ) < MortarClear * metre ) ) return false;
+		var muzzle = mortar.Muzzle( out var way );
+		return !Scene.Trace.Ray( muzzle + way * 12f, muzzle + way * 15f * metre ).WithTag( "world" ).WithoutTags( "playerclip", "noclip" ).Run().Hit;
+	}
+
+	/// <summary>Host: a mortar is worth manning: someone else is there to fight meanwhile, and he isn't in the thick of it himself.</summary>
+	bool WantsMortar( MgsvVehicleDrive mortar, Vector3 threat )
+	{
+		float metre = SoldierSettings.Metre;
+		if ( !SoldierSettings.Mortars || LobTarget is null || SeesTarget && threat.Distance( WorldPosition ) < MortarNearest * metre ) return false;
+		return Scene.GetAllComponents<MgsvSoldier>().Any( s => s != this && s.Health > 0 && !s.KnockedOut && !s.IsSeated && s.Faction == Faction && s.Phase == SoldierPhase.Alert
+			&& s.WorldPosition.Distance( mortar.WorldPosition ) < SoldierSettings.RadioRange * metre );
+	}
+
+	/// <summary>Host: he sets off for a mortar: who sees them asks for it over the radio, else the post orders it.</summary>
+	internal void OrderMortar()
+	{
+		var asks = Scene.GetAllComponents<MgsvSoldier>().Where( s => s != this && s.Faction == Faction && s.Health > 0 && s.SeesTarget && !s.IsSeated )
+			.MinBy( s => s.WorldPosition.Distance( WorldPosition ) );
+		if ( asks is null || !SoldierRadio.Report( asks, RadioLines.MortarAsk ) ) SoldierRadio.Report( this, RadioLines.MortarOrder );
+	}
+
+	/// <summary>Host: he sits at a mortar that has shelled them.</summary>
+	bool Shelled => IsSeated && MgsvVehicle.Manned( Seat ) is { Lobbed: true } mortar && mortar.Shots > lobsBefore;
+
+	/// <summary>He mans what one stands at (a machine gun on its tripod, a mortar).</summary>
+	bool StandsManning => IsSeated && Seat is { SitPose: BaseChair.AnimatorSitPose.Standing };
 
 	TimeUntil gunRest;
 	TimeSince sinceCrowded, sinceGunTarget;
@@ -28,10 +80,12 @@ public sealed partial class MgsvSoldier
 	{
 		if ( Phase != SoldierPhase.Alert || !gunRest || Threat is not { } threat ) return null;
 		float metre = SoldierSettings.Metre;
-		return Scene.GetAllComponents<MgsvVehicleDrive>().Where( g => g.WorldPosition.Distance( WorldPosition ) < GunReach * metre
+		return Scene.GetAllComponents<MgsvVehicleDrive>().Where( g => g.WorldPosition.Distance( WorldPosition ) < ( g.Lobs ? MortarReach : GunReach ) * metre
 			&& IsFree( g, Faction == Factions.Ally ) && ( !g.Coming.IsValid() || g.Coming == this || g.ComingUntil )
 			&& ( !Following || Leader.WorldPosition.Distance( g.WorldPosition ) < Leash * metre )
-			&& threat.Distance( g.WorldPosition ) is var far && far > GunNearest * metre && far < GunFarthest * metre && Reaches( g, threat ) )
+			&& threat.Distance( g.WorldPosition ) is var far && ( g.Lobs
+				? far > MortarNearest * metre && far < MortarFarthest * metre && WantsMortar( g, threat )
+				: far > GunNearest * metre && far < GunFarthest * metre && Reaches( g, threat ) ) )
 			.MinBy( g => g.WorldPosition.Distance( WorldPosition ) );
 	}
 
@@ -57,14 +111,22 @@ public sealed partial class MgsvSoldier
 		base.OnSeatEnter( chair );
 		sinceCrowded = 0;
 		sinceGunTarget = 0;
+		sinceAtGun = 0;
+		lobReported = false;
+		lobsBefore = MgsvVehicle.Manned( chair )?.Shots ?? 0;
 	}
 
 	/// <summary>Host, sitting at such a gun: gets up when there is nothing more to do there.</summary>
 	void MindGun()
 	{
 		if ( GetComponentInParent<MgsvVehicleDrive>() is not { } gun || !gun.Fixed && !MansAlone ) return;
-		if ( SeesTarget ) sinceGunTarget = 0;
-		if ( Threat is not { } threat || threat.Distance( gun.WorldPosition ) > GunNearest * 0.6f * SoldierSettings.Metre ) sinceCrowded = 0;
+		if ( gun.Lobs && Phase == SoldierPhase.Alert && !lobReported && ( SoldierRadio.Report( this, RadioLines.MortarReady ) || sinceAtGun > MortarWord ) )
+		{
+			lobReported = true;
+			sinceLobWord = 0;
+		}
+		if ( SeesTarget || gun.Lobs ) sinceGunTarget = 0;
+		if ( Threat is not { } threat || threat.Distance( gun.WorldPosition ) > ( gun.Lobs ? MortarCrowded : GunNearest * 0.6f ) * SoldierSettings.Metre ) sinceCrowded = 0;
 		if ( Phase == SoldierPhase.Alert && sinceCrowded < 1.5f && sinceGunTarget < GunPatience ) return;
 		gunRest = GunRest;
 		ExitSeat( null );
@@ -86,6 +148,7 @@ public sealed class SoldierManGunSchedule : BaseSchedule
 		if ( Npc is not MgsvSoldier soldier || !Gun.IsValid() ) return;
 		Gun.Coming = soldier;
 		Gun.ComingUntil = SoldierGunTask.Longest;
+		if ( Gun.Lobs ) soldier.OrderMortar();
 		AddTask( new SoldierGunTask { Schedule = this } );
 	}
 
@@ -110,7 +173,8 @@ public sealed class SoldierGunTask : BaseTask
 
 	public SoldierManGunSchedule Schedule { get; set; }
 
-	const float Near = 110f;
+	/// <summary>How near he must get: to a seat he climbs into, or to where he stands.</summary>
+	float Near => Schedule.Gun.GunnerSeat.SitPose == BaseChair.AnimatorSitPose.Standing ? 60f : 110f;
 	TimeSince running;
 
 	protected override void OnStart()

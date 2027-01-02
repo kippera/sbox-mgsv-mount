@@ -122,6 +122,8 @@ namespace FoxEngine.Formats
 		/// gun that turns on its own. Null: everything.
 		/// </summary>
 		public string KeepUnder;
+		/// <summary>For <see cref="KeepUnder"/>: the model's root, whatever it's called.</summary>
+		public const string Root = "*";
 		public readonly List<string> KeepNot = new List<string>();
 
 		/// <summary>
@@ -460,6 +462,48 @@ namespace FoxEngine.Formats
 				case "turret": def.KeepUnder = GunTurret; def.KeepNot.Add( GunCradle ); break;
 				case "cradle": def.KeepUnder = GunCradle; def.KeepNot.Add( GunBarrels ); break;
 			}
+			return def;
+		}
+
+		/// <summary>A mortar: its tube on the ball of its base plate, and the legs hinged on the tube. A mounted machine gun: what turns on its tripod, and the gun itself.</summary>
+		public const string MortarTube = "SKL_001_UNDER", MortarLegs = "SKL_002_LEGS", MountTurret = "SKL_004_GUNBASE", MountGun = "SKL_010_GUN";
+
+		/// <summary>The parts of each thing that stands still and is manned, and the bone each turns with (null: it stands).</summary>
+		public static (string Part, string Bone)[] EmplacementParts( string id ) => id switch
+		{
+			MapPlacements.AntiAirGun => new[] { ("base", null), ("turret", GunTurret), ("cradle", GunCradle) },
+			MapPlacements.Mortar => new[] { ("base", (string)null), ("tube", MortarTube), ("legs", MortarLegs) },
+			_ => new[] { ("base", (string)null), ("turret", MountTurret) },
+		};
+
+		/// <summary>
+		/// What stands still and is manned, as a vehicle: the M276, the bases' mortar, and their machine guns on a tripod (the
+		/// Soviets' and the West's). <paramref name="part"/> as for <see cref="AntiAirGun"/>.
+		/// </summary>
+		public static VehicleDef Emplacement( string id, string part = null )
+		{
+			if ( id == MapPlacements.AntiAirGun ) return AntiAirGun( part );
+			bool mortar = id == MapPlacements.Mortar;
+			string model = "/Assets/tpp/weapon/hew/Scenes/" + (mortar ? "hw00_main0_def" : id == MapPlacements.GunEast ? "hw03_tpod0_def" : "hw01_tpod0_def");
+			var def = new VehicleDef { Id = id + ( part == null ? "" : "_" + part ), Code = "hew", ModelFile = model + ".fmdl", ConnectFile = model + ".fcnp", Mass = 500f };
+			def.Bones.AddRange( mortar ? new[] { MortarTube, MortarLegs } : new[] { MountTurret } );
+			switch ( part )
+			{
+				case "base": def.KeepUnder = VehicleDef.Root; def.KeepNot.Add( mortar ? MortarTube : MountTurret ); break;
+				case "tube": def.KeepUnder = MortarTube; def.KeepNot.Add( MortarLegs ); break;
+				case "legs": def.KeepUnder = MortarLegs; break;
+				case "turret": def.KeepUnder = MountTurret; break;
+			}
+			return def;
+		}
+
+		/// <summary>The machine gun on such a tripod (<see cref="MapPlacements.GunEast"/>, <see cref="MapPlacements.GunWest"/>); null for what has none.</summary>
+		public static VehicleDef EmplacementGun( string id )
+		{
+			if ( id is not (MapPlacements.GunEast or MapPlacements.GunWest) ) return null;
+			string model = "/Assets/tpp/weapon/hew/Scenes/" + (id == MapPlacements.GunEast ? "hw03_main0_def" : "hw01_main0_def");
+			var def = new VehicleDef { Id = id + "_gun", Code = "hew", ModelFile = model + ".fmdl", ConnectFile = model + ".fcnp", Mass = 50f };
+			def.Bones.Add( MountGun );
 			return def;
 		}
 

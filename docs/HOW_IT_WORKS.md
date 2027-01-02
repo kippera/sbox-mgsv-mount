@@ -664,6 +664,23 @@ takes over the other's post or route. Saluting takes the hand the gun is in, so 
 salute you as you come by, with a word to the Boss (`mgsv_ai_salute`). The first noise or glimpse breaks any of it off, in
 the middle of a word. Ground Zeroes' soldiers have none of these clips or lines.
 
+**Mounted machine guns and mortars.** The bases' machine guns on tripods (the Soviets' and the West's) and their mortars stand
+where the game has them on the maps, and are on the Entities page too. Anyone can man them: you with Use, as the
+anti-aircraft gun. Each is built of the game's own model and turns as it does there: the gun hangs on its tripod's point and
+tilts about its own pin (45 degrees up, 25 down, all the way round: the level's own limits) and hits as the same gun on a
+tank's cupola; the mortar's tube leans on the ball of its base plate while its legs swing to keep their feet on the ground
+(`MgsvVehicleGun.Legs`). Snake has the game's own clips at both; a soldier bends and stretches with the machine gun as it
+points up and down, and drops each round in with the game's clip of it.
+
+- *The mortar* (`MgsvVehicleGun.Lobbed`) comes down where you aim, whatever stands between: the nearer that is the steeper
+  the tube, and the round leaves as fast as it must. Its damage, blast and fall are the game's (ATK_Mortar, BLA_Mortar,
+  BL_Mortar); you hear it coming down.
+- *Soldiers* on alert run to an empty machine gun in reach that has a clear line, as to an anti-aircraft gun. A mortar (at
+  least 40 m from you) one of them mans only while another is there to fight: who sees you asks for it over the radio, or the
+  post orders it; its gunner reports ready, is told to begin, and shells where you were last known to be. His first rounds
+  miss by up to 13 m, the fourth or so by 4, until you move on 15 m; he holds his fire with his own within 14 m of the spot,
+  and gets up when you come within 18. `mgsv_ai_mortar 0` has them leave mortars alone.
+
 The UAV (stage 3e, built 2026-12-20, not yet seen in s&box; `Code/Npc/MgsvUav*.cs`, `Code/Formats/UavModel.cs`,
 research in `docs/STAGE3E_UAV_RESEARCH.md`): TPP's enemy drone is an entry under Machines on the NPCs page. Its model
 (`characters/machines/uav0_main0_def`, which replaces the static prop on the Props page) is skinned to its 15 bones and
@@ -1419,7 +1436,7 @@ the power switch, the vehicles, the guns, the searchlights, the background sound
 - **People and water of the open worlds** (`OpenWorld.Soldiers`, `MgsvMapGarrison`): the soldiers of the free missions, 251 at 38 places in Afghanistan and 243
   at 32 in Africa, on their day routes and in the uniforms of the side that holds the place (which letter of uniform is whose, and who carries what, is guessed).
   They and the parked jeeps and trucks (19 and 21) come when a player is near and go again behind them; the dead stay away until everyone has left, a vehicle is
-  found where it was left. Of the guns only the twin anti-aircraft gun can be manned. `mgsv_map_soldiers` and `mgsv_map_vehicles` work here too. Background sound and
+  found where it was left. The anti-aircraft guns, machine guns on tripods and mortars can be manned. `mgsv_map_soldiers` and `mgsv_map_vehicles` work here too. Background sound and
   placed effects as on the other levels. Puddles and swamps (`Assets/shaders/fox_water.shader`; 14 and 153 pieces) fade out where they are shallow; you wade
   through them, and how they ripple is made up. Left out: patrols that drive between places, soldiers who only come with a side mission, night routes.
 - **Animals** (`MapAnimals`, `MgsvMapAnimals`): the game's herds, packs and flocks where it has them, 116 animals in Afghanistan (goats, donkeys, wolves, two bears, ravens

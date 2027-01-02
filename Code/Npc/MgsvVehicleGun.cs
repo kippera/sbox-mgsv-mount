@@ -39,6 +39,13 @@ public sealed class MgsvVehicleGun : Component
 	[Property] public MgsvVehiclePose MountedPose { get; set; }
 	[Property] public string SpinBone { get; set; }
 	[Property] public float SpinRate { get; set; } = 1800f;
+	/// <summary>What <see cref="Mounted"/> tilts about, from where it hangs (its own axes): a machine gun's pin on its tripod.</summary>
+	[Property] public Vector3 MountPivot { get; set; }
+	/// <summary>How high the barrel points as the model is made (degrees): a mortar's tube stands straight up.</summary>
+	[Property] public float RestElevation { get; set; }
+	/// <summary>A mortar's legs, hinged on the tube: they swing so that their feet, this far below the hinge, stay on the ground.</summary>
+	[Property] public string LegBone { get; set; }
+	[Property] public float LegLength { get; set; }
 	/// <summary>The connection point its gunner looks from in first person, a little ahead of it (an iron sight); null: CNP_FPSV or above the barrel.</summary>
 	[Property] public string SightPoint { get; set; }
 	/// <summary>The muzzle: a connection point of <see cref="Pose"/>'s model (CNP_mzf_cann), else this far along the barrel.</summary>
@@ -71,6 +78,22 @@ public sealed class MgsvVehicleGun : Component
 	[Property, Group( "Round" )] public float Lethal { get; set; }
 	[Property, Group( "Round" )] public float VehicleDamage { get; set; }
 	[Property, Group( "Round" )] public float VehicleImpact { get; set; }
+	/// <summary>
+	/// A mortar: it lobs its round onto the point aimed at, whatever stands between. The nearer that is the steeper the tube
+	/// (from <see cref="MaxElevation"/> down to <see cref="MinElevation"/>), and the round leaves as fast as it must to come
+	/// down there, up to <see cref="RoundSpeed"/>.
+	/// </summary>
+	[Property, Group( "Round" )] public bool Lobbed { get; set; }
+	/// <summary>The nearest it lobs (units).</summary>
+	[Property, Group( "Round" )] public float MinRange { get; set; }
+	/// <summary>Seconds from the trigger till its gunner has dropped the round in and it goes off (then <see cref="Interval"/> till the next); a soldier's own two.</summary>
+	[Property, Group( "Round" )] public float LoadSeconds { get; set; }
+	[Property, Group( "Round" )] public float CrewLoadSeconds { get; set; }
+	[Property, Group( "Round" )] public float CrewInterval { get; set; }
+	/// <summary>The round's own model; null: a plain ball.</summary>
+	[Property, Group( "Round" )] public string RoundModel { get; set; }
+	/// <summary>A Wwise event the round makes as it comes down.</summary>
+	[Property, Group( "Effects" )] public string FallEvent { get; set; }
 	/// <summary>Kick back on the vehicle per shot (metres a second its mass is pushed).</summary>
 	[Property, Group( "Round" )] public float Recoil { get; set; }
 
@@ -137,6 +160,24 @@ public sealed class MgsvVehicleGun : Component
 	[Sync( SyncFlags.FromHost )] public float Yaw { get; private set; }
 	[Sync( SyncFlags.FromHost )] public float Elevation { get; private set; }
 
+	/// <summary>Host: where a mortar's round would come down now.</summary>
+	[Sync( SyncFlags.FromHost )] public Vector3 Landing { get; private set; }
+	/// <summary>Host: its gunner is dropping a round in.</summary>
+	[Sync( SyncFlags.FromHost )] public bool Loading { get; private set; }
+	/// <summary>Host: a soldier is at it, who takes his own time over a round.</summary>
+	[Sync( SyncFlags.FromHost )] bool ByCrew { get; set; }
+
+	/// <summary>Every machine: its gunner is at work (the gun shakes in his hands, or he loads it and ducks): how he stands there.</summary>
+	public bool Working => Loading || sinceShot < ( Lobbed ? ( ByCrew ? CrewInterval : Interval ) - 0.15f : Interval + 0.1f );
+
+	/// <summary>Host: rounds fired so far.</summary>
+	internal int Shots { get; private set; }
+
+	/// <summary>Every machine: how high it points, as drawn.</summary>
+	internal float ShownElevation => shownElevation;
+
+	TimeUntil loaded;
+
 	const float Metre = SoldierSettings.Metre;
 	TimeSince sinceShot, sinceTube;
 	int salvoLeft;
@@ -160,7 +201,8 @@ public sealed class MgsvVehicleGun : Component
 	protected override void OnStart()
 	{
 		// Ready to fire, without the spawn counting as a shot (the barrels would spin, the fire loop start)
-		sinceShot = Interval + 1f;
+		sinceShot = MathF.Max( Interval, CrewInterval ) + 1f;
+		if ( Lobbed && Networking.IsHost ) Elevation = MaxElevation;
 		var effects = new[] { MuzzleFlash, TrailEffect, BlastEffect, ChargeEffect }.Where( n => !string.IsNullOrEmpty( n ) ).ToList();
 		MgsvEffects.AllowBroadcast( effects );
 		MgsvEffects.Preload( effects );
@@ -289,14 +331,25 @@ public sealed class MgsvVehicleGun : Component
 		shownYaw = Angles.NormalizeAngle( shownYaw + Angles.NormalizeAngle( Yaw - shownYaw ) * near );
 		shownElevation += ( Elevation - shownElevation ) * near;
 		if ( !string.IsNullOrEmpty( TurretBone ) ) Pose.Turn( TurretBone, Rotation.FromYaw( shownYaw ) );
-		if ( !string.IsNullOrEmpty( BarrelBone ) && Pose.HasBone( BarrelBone ) ) Pose.Turn( BarrelBone, Rotation.FromPitch( -shownElevation ) );
+		if ( !string.IsNullOrEmpty( BarrelBone ) && Pose.HasBone( BarrelBone ) ) Pose.Turn( BarrelBone, Rotation.FromPitch( RestElevation - shownElevation ) );
+		Legs();
 		if ( Mounted.IsValid() )
 		{
 			var on = Pose.World( TurretBone );
-			Mounted.WorldPosition = on.PointToWorld( MountOffset );
 			Mounted.WorldRotation = on.Rotation * Rotation.FromPitch( -shownElevation ) * MountTurn;
+			Mounted.WorldPosition = on.PointToWorld( MountOffset + MountPivot ) - Mounted.WorldRotation * MountPivot;
 		}
 		Spin();
+	}
+
+	/// <summary>Every machine: a mortar's legs from their hinge on the tube to the ground ahead of it, as the tube leans.</summary>
+	void Legs()
+	{
+		if ( string.IsNullOrEmpty( LegBone ) || LegLength <= 0f || !Pose.HasBone( LegBone ) ) return;
+		float lean = RestElevation - shownElevation;
+		float high = Pose.ModelSpace( LegBone ).Position.z;
+		float swing = MathF.Acos( Math.Clamp( high / LegLength, 0f, 1f ) ).RadianToDegree();
+		Pose.Turn( LegBone, Rotation.FromPitch( -swing - lean ) );
 	}
 
 	/// <summary>Every machine: a rotary gun's barrels spinning up while shots come, running down after.</summary>
@@ -318,9 +371,11 @@ public sealed class MgsvVehicleGun : Component
 			// Nobody at it: a charge dies with them, rather than firing for whoever aims it next
 			charging = 0f;
 			if ( Charge != 0 ) Charge = 0;
+			if ( Loading ) Loading = false;
 			return;
 		}
 		float dt = Time.Delta;
+		ByCrew = drive.CrewAiming;
 		var aim = drive.AimPoint;
 		// A player swings a gun that stands still as fast as he looks; a soldier at it is slower
 		float turnSpeed = drive.Fixed && drive.CrewAiming ? MathF.Min( TurnSpeed, 90f ) : TurnSpeed;
@@ -339,6 +394,12 @@ public sealed class MgsvVehicleGun : Component
 			aligned = MathF.Abs( Angles.NormalizeAngle( held - Yaw ) ) < 2f;
 		}
 		else aligned = true;
+
+		if ( Lobbed )
+		{
+			Lob( drive, aim, turnSpeed * dt );
+			return;
+		}
 
 		// Elevate: in the turned turret's frame, lobbed for the round's fall
 		var muzzle = Muzzle( out _ );
@@ -401,6 +462,40 @@ public sealed class MgsvVehicleGun : Component
 		}
 	}
 
+	/// <summary>Host: a mortar's tube to the steepness for the distance, and its round dropped in and away.</summary>
+	void Lob( MgsvVehicleDrive drive, Vector3 aim, float step )
+	{
+		var pivot = Pose.World( BarrelBone ).Position;
+		float flat = Math.Clamp( ( aim - pivot ).WithZ( 0f ).Length, MinRange, MaxRange );
+		float want = MathX.Lerp( MaxElevation, MinElevation, Math.Clamp( ( flat / Metre - 60f ) / 190f, 0f, 1f ) );
+		Elevation = MathX.Approach( Elevation, want, step );
+		aligned &= MathF.Abs( want - Elevation ) < 1f;
+		// Along the way the tube points, at the height of what's aimed at
+		var ahead = ( Pose.World( Pose.ParentOf( TurretBone ) ).Rotation * Rotation.FromYaw( Yaw ) ).Forward.WithZ( 0f ).Normal;
+		Landing = ( pivot + ahead * flat ).WithZ( aim.z );
+		if ( Loading )
+		{
+			if ( !loaded ) return;
+			Loading = false;
+			Fire( drive );
+			return;
+		}
+		if ( Stowed || !aligned || !drive.TriggerDown( Slot ) || sinceShot < ( drive.CrewAiming ? CrewInterval : Interval ) ) return;
+		Loading = true;
+		loaded = drive.CrewAiming ? CrewLoadSeconds : LoadSeconds;
+	}
+
+	/// <summary>How fast a round must leave <paramref name="from"/> along <paramref name="direction"/> to come down at <paramref name="to"/>, and how long it takes.</summary>
+	(float Speed, float Seconds) LobSpeed( Vector3 from, Vector3 direction, Vector3 to )
+	{
+		float flat = MathF.Max( ( to - from ).WithZ( 0f ).Length, 1f ), rise = to.z - from.z;
+		float cos = MathF.Max( direction.WithZ( 0f ).Length, 0.01f ), tan = direction.z / cos;
+		float under = 2f * cos * cos * ( flat * tan - rise );
+		// Higher than it can lob at this steepness: as hard as it goes
+		float speed = under > 1f ? MathF.Min( MathF.Sqrt( RoundGravity * flat * flat / under ), RoundSpeed ) : RoundSpeed;
+		return (speed, flat / MathF.Max( speed * cos, 1f ));
+	}
+
 	/// <summary>Host: the salvo's next rocket, from its own tube.</summary>
 	void Tube( MgsvVehicleDrive drive )
 	{
@@ -419,6 +514,7 @@ public sealed class MgsvVehicleGun : Component
 	/// <summary>Where the gunner's sight looks from: the model's CNP_FPSV, else just above the barrel's pivot.</summary>
 	public Vector3 SightPosition()
 	{
+		if ( MountedPose.IsValid() && MountedPose.Point( SightPoint ) is { } rear ) return rear - Mounted.WorldRotation.Forward * 8f + Mounted.WorldRotation.Up * 1.5f;
 		if ( Pose.Point( SightPoint ) is { } iron ) return iron + Pose.World( BarrelBone ).Rotation.Forward * 6f;
 		if ( Pose.Point( "CNP_FPSV" ) is { } sight ) return sight;
 		if ( Mounted.IsValid() ) return Mounted.WorldPosition + Mounted.WorldRotation.Up * 12f - Mounted.WorldRotation.Forward * 10f;
@@ -436,7 +532,7 @@ public sealed class MgsvVehicleGun : Component
 			return Mounted.WorldPosition + direction * MuzzleLength;
 		}
 		var barrel = Pose.World( !string.IsNullOrEmpty( BarrelBone ) && Pose.HasBone( BarrelBone ) ? BarrelBone : TurretBone );
-		direction = barrel.Rotation.Forward;
+		direction = ( barrel.Rotation * Rotation.FromPitch( -RestElevation ) ).Forward;
 		return Pose.Point( MuzzlePoint ) ?? barrel.Position + direction * MuzzleLength;
 	}
 
@@ -477,6 +573,7 @@ public sealed class MgsvVehicleGun : Component
 		charging = 0f;
 		Charge = 0;
 		sinceShot = 0;
+		Shots++;
 		var muzzle = Muzzle( out var direction );
 		if ( Spread > 0f ) direction = ( Rotation.LookAt( direction ) * Rotation.From( Game.Random.Float( -Spread, Spread ), Game.Random.Float( -Spread, Spread ), 0f ) ).Forward;
 		// Heard by soldiers near and far when a player fires it (a crew's fight is on the radio already)
@@ -487,7 +584,8 @@ public sealed class MgsvVehicleGun : Component
 		if ( level > 0 ) ChargeShot( muzzle, level );
 		Shot( muzzle, !levelled );
 		if ( Recoil > 0f && GetComponent<Rigidbody>() is { PhysicsBody: { } body } ) body.ApplyImpulseAt( muzzle, -direction * body.Mass * Recoil * power * Metre );
-		var launched = Shell ? MgsvProjectile.Launch( this, muzzle, direction, GameObject.Root ) : null;
+		var (speed, seconds) = Lobbed ? LobSpeed( muzzle, direction, Landing ) : (RoundSpeed, 0f);
+		var launched = Shell ? MgsvProjectile.Launch( this, muzzle, direction, GameObject.Root, speed, seconds ) : null;
 		// The blast heard by the level (the full shot's is the game's heavier impact)
 		if ( launched is not null && level > 0 && ChargeBlastEvents.Count > 0 )
 		{
@@ -559,14 +657,18 @@ public sealed class MgsvVehicleGun : Component
 	public void DrawHud( Painter painter, CameraComponent camera )
 	{
 		if ( !Pose.IsValid() || Stowed ) return;
-		var muzzle = Muzzle( out var direction );
-		var trace = Scene.Trace.Ray( muzzle, muzzle + direction * 800f * Metre ).IgnoreGameObjectHierarchy( GameObject.Root ).WithoutTags( "trigger", "playerclip" ).Run();
-		var point = trace.Hit ? trace.HitPosition : trace.EndPosition;
+		var point = Landing;
+		if ( !Lobbed )
+		{
+			var muzzle = Muzzle( out var direction );
+			var trace = Scene.Trace.Ray( muzzle, muzzle + direction * 800f * Metre ).IgnoreGameObjectHierarchy( GameObject.Root ).WithoutTags( "trigger", "playerclip" ).Run();
+			point = trace.Hit ? trace.HitPosition : trace.EndPosition;
+		}
 		if ( Vector3.Dot( point - camera.View.Position, camera.View.Rotation.Forward ) <= 0f ) return;
 		var size = Screen.Size;
 		var normal = camera.PointToScreenNormal( point );
 		var at = new Vector2( normal.x * size.x, normal.y * size.y );
-		float ready = Math.Clamp( sinceShot / MathF.Max( Interval, 0.01f ), 0f, 1f );
+		float ready = Loading ? 0f : Math.Clamp( sinceShot / MathF.Max( Interval, 0.01f ), 0f, 1f );
 		float opacity = ready >= 1f ? 1f : 0.35f;
 		if ( Crosshair is null || !MgsvHud.DrawCrosshair( painter, Crosshair, at, size.y * 0.01f, opacity ) )
 		{

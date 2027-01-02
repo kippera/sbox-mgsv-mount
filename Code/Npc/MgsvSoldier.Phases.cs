@@ -106,7 +106,7 @@ public sealed partial class MgsvSoldier
 
 		Phase = Phase - 1;
 		phaseEnds = Holds( Phase );
-		SoldierRadio.Report( this, Phase switch { SoldierPhase.Evasion => RadioLines.Lost, SoldierPhase.Caution => RadioLines.SearchOver, _ => RadioLines.StandDown } );
+		SoldierRadio.Report( this, Phase switch { SoldierPhase.Evasion => Shelled ? RadioLines.MortarDone : RadioLines.Lost, SoldierPhase.Caution => RadioLines.SearchOver, _ => RadioLines.StandDown } );
 		if ( Phase < SoldierPhase.Evasion )
 		{
 			if ( Phase == SoldierPhase.Caution && Squad is { } squad && ( squad.Leader == this || squad.Members.Count == 1 ) )

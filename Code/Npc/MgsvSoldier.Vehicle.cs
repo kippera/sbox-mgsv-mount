@@ -117,6 +117,7 @@ public sealed partial class MgsvSoldier
 		if ( !IsSeated ) return null;
 		if ( SeatFiring ) return MotionRoles.CrouchIdle;
 		var role = GetComponentInParent<MgsvVehicle>()?.PoseOf( Seat ) ?? MotionRoles.SitRide;
+		if ( role == MotionRoles.ManMortar && MgsvVehicle.Manned( Seat ) is { Working: true } ) role = MotionRoles.ManMortarFire;
 		return HasSequenceSafe( role ) ? role : MotionRoles.CrouchIdle;
 	}
 }

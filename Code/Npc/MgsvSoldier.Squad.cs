@@ -128,7 +128,7 @@ public sealed partial class MgsvSoldier
 		if ( standingEye < 0 ) standingEye = EyeHeight;
 		if ( !IsProxy )
 		{
-			float want = IsSeated ? ( SeatFiring ? 40f : SeatedEye ) : Crouched ? MathF.Min( standingEye, 36f ) : standingEye;
+			float want = IsSeated && !StandsManning ? ( SeatFiring ? 40f : SeatedEye ) : Crouched ? MathF.Min( standingEye, 36f ) : standingEye;
 			if ( EyeHeight != want ) EyeHeight = want;
 		}
 

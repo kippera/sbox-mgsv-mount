@@ -88,7 +88,9 @@ public static class MotionCatalogProbe
 				bool shortPlay = clip.Role == MotionRoles.Check || clip.Role == MotionRoles.CheckAlt;
 				// TPP's cover fidget is looped on purpose (its first and last frames match; TPP has no looping cover idle)
 				// And the player's slide in a box, for as long as it goes
-				bool loopedByChoice = clip.Role == MotionRoles.CoverIdle || clip.Role == PlayerRoles.BoxDiveSlide;
+				bool loopedByChoice = clip.Role == MotionRoles.CoverIdle || clip.Role == PlayerRoles.BoxDiveSlide
+					// And firing a mounted gun and a mortar: round after round, each from the pose the last ended in
+					|| clip.Role is MotionRoles.ManMortarFire or PlayerRoles.SeatManGunFire or PlayerRoles.SeatMortarFire;
 				// A stretch of a longer clip, looped (Shagohod's drive): the stretch must lie inside the clip
 				string loopNote = clip.IsRange ? clip.RangeEnd <= info.FrameCount ? $"  (frames {clip.RangeStart}-{clip.RangeEnd} of it, looped)" : $"  ! frames {clip.RangeStart}-{clip.RangeEnd} run past its end"
 					: clip.HeldFrame >= 0 ? $"  (held: frame {Math.Min( clip.HeldFrame, info.FrameCount - 1 )} as a still pose)"

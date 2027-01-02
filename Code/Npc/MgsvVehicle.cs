@@ -78,6 +78,9 @@ public sealed class MgsvVehicle : Component, Component.IDamageable
 		return vehicle.PoseOf( chair ) ?? Formats.MotionRoles.SitRide;
 	}
 
+	/// <summary>The gun of what stands still and <paramref name="chair"/> is the seat of (a mounted machine gun, a mortar); null for any other seat.</summary>
+	internal static MgsvVehicleGun Manned( BaseChair chair ) => chair.IsValid() && chair.GetComponentInParent<MgsvVehicleDrive>() is { Fixed: true } drive ? drive.GetComponent<MgsvVehicleGun>() : null;
+
 	/// <summary>For player addons: whether whoever sits in <paramref name="chair"/> is out of sight (a tank, an APC, the Krokodil, the Battle Gear): hide the player's body.</summary>
 	public static bool RiderHidden( BaseChair chair ) => chair.IsValid() && chair.GetComponentInParent<MgsvVehicle>() is { HidesCrew: true };
 
@@ -108,6 +111,7 @@ public sealed class MgsvVehicle : Component, Component.IDamageable
 				Formats.HorseRoles.Gallop or Formats.HorseRoles.GallopLeft or Formats.HorseRoles.GallopRight or Formats.HorseRoles.Jump => "gallop",
 				_ => "idle",
 			};
+		if ( Manned( chair ) is { Working: true } ) return "fire";
 		return "idle";
 	}
 

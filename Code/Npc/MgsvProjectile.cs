@@ -44,6 +44,13 @@ public sealed class MgsvProjectile : Component
 	/// <summary>A Wwise event its blast posts where it lands (the Battle Gear's railgun hit), with the effect.</summary>
 	[Property] public string BlastEvent { get; set; }
 
+	/// <summary>A lobbed round: the Wwise event it makes as it comes down, and when (seconds from the shot).</summary>
+	[Property, Sync] public string FallEvent { get; set; }
+	[Property, Sync] public float FallAfter { get; set; }
+
+	/// <summary>How long before it lands that is heard, seconds.</summary>
+	const float FallLead = 1.4f;
+
 	/// <summary>
 	/// A vehicle gun's round: what it does to vehicles in its blast, by the game's own vehicle columns of its attack row
 	/// (damage and impact; <see cref="MgsvVehicle.GameHit"/>). Zero: vehicles take the blast as anyone does.
@@ -74,6 +81,15 @@ public sealed class MgsvProjectile : Component
 		// Its trail on every machine, riding with it
 		if ( !Application.IsDedicatedServer && !string.IsNullOrEmpty( TrailEffect ) )
 			MgsvEffects.Play( TrailEffect, WorldPosition, WorldRotation, looping: true, parent: GameObject );
+	}
+
+	bool fell;
+
+	protected override void OnUpdate()
+	{
+		if ( fell || string.IsNullOrEmpty( FallEvent ) || launched < FallAfter || Application.IsDedicatedServer ) return;
+		fell = true;
+		MgsvVehicleSounds.Play( FallEvent, WorldPosition, 1f, 150f );
 	}
 
 	protected override void OnFixedUpdate()
@@ -171,18 +187,28 @@ public sealed class MgsvProjectile : Component
 	}
 
 	/// <summary>Host: launches a vehicle gun's round (a tank shell, an autocannon's, a rocket) from <paramref name="origin"/> along <paramref name="direction"/>.</summary>
-	internal static MgsvProjectile Launch( MgsvVehicleGun gun, Vector3 origin, Vector3 direction, GameObject attacker )
+	/// <remarks><paramref name="speed"/>: how fast, when not the gun's own (a mortar's); <paramref name="seconds"/>: how long till it comes down, for the sound of it.</remarks>
+	internal static MgsvProjectile Launch( MgsvVehicleGun gun, Vector3 origin, Vector3 direction, GameObject attacker, float speed = 0f, float seconds = 0f )
 	{
 		var go = new GameObject( true, "mgsv_vehicle_round" );
 		go.WorldPosition = origin;
 		go.WorldRotation = Rotation.LookAt( direction );
 		go.Tags.Add( "projectile" );
 		var renderer = go.AddComponent<ModelRenderer>();
-		renderer.Model = Model.Sphere;
-		renderer.Tint = new Color( 0.3f, 0.28f, 0.22f );
-		go.WorldScale = gun.RoundScale;
+		if ( !string.IsNullOrEmpty( gun.RoundModel ) && Model.Load( gun.RoundModel ) is { IsError: false } own ) renderer.Model = own;
+		else
+		{
+			renderer.Model = Model.Sphere;
+			renderer.Tint = new Color( 0.3f, 0.28f, 0.22f );
+			go.WorldScale = gun.RoundScale;
+		}
 		var round = go.AddComponent<MgsvProjectile>();
-		round.Velocity = direction.Normal * gun.RoundSpeed;
+		round.Velocity = direction.Normal * ( speed > 0f ? speed : gun.RoundSpeed );
+		if ( seconds > 0f && !string.IsNullOrEmpty( gun.FallEvent ) )
+		{
+			round.FallEvent = gun.FallEvent;
+			round.FallAfter = MathF.Max( seconds - FallLead, 0.1f );
+		}
 		round.Gravity = gun.RoundGravity;
 		round.MaxDistance = gun.MaxRange;
 		round.BlastRadius = gun.BlastRadius;

@@ -40,7 +40,8 @@ namespace FoxEngine.Formats
 	{
 		public const string Alert = "alert", Attacked = "attacked", Uav = "uav", ManDown = "man_down", Lost = "lost", SearchOver = "search_over",
 			StandDown = "stand_down", Heard = "heard", Glimpsed = "glimpsed", Gunfire = "gunfire", Explosion = "explosion", Nothing = "nothing",
-			BodyFound = "body_found", Unconscious = "unconscious", CameTo = "came_to", HeldUp = "held_up", Sniped = "sniped", Reinforce = "reinforce", ShiftChange = "shift_change";
+			BodyFound = "body_found", Unconscious = "unconscious", CameTo = "came_to", HeldUp = "held_up", Sniped = "sniped", Reinforce = "reinforce", ShiftChange = "shift_change",
+			MortarAsk = "mortar_ask", MortarOrder = "mortar_order", MortarReady = "mortar_ready", MortarDone = "mortar_done";
 
 		/// <summary>The voice number of the post itself, beside the soldiers' 0 to 3.</summary>
 		public const int Post = -1;
@@ -66,7 +67,12 @@ namespace FoxEngine.Formats
 			new RadioCall { Name = HeldUp, Tone = 1, Cooldown = 20, Reports = L( "CPR0410_00" ), Replies = L( "CPR0040_01" ) },
 			new RadioCall { Name = Sniped, Tone = 2, Cooldown = 60, Reports = L( "CPR0150_00" ), Replies = L( "CPR0150_01" ) },
 			new RadioCall { Name = Reinforce, Tone = 2, Cooldown = 60, Reports = L( "CPR0090_00", "CPR0100_00" ), Replies = L( "CPR0090_01" ) },
-			new RadioCall { Name = ShiftChange, Tone = 0, Cooldown = 300, FromPost = true, Reports = L(), Replies = L( "CPR0330_00" ) } );
+			new RadioCall { Name = ShiftChange, Tone = 0, Cooldown = 300, FromPost = true, Reports = L(), Replies = L( "CPR0330_00" ) },
+			// A mortar: one in the fight asks for it, or the post orders it; its gunner is ready, and is told to begin; and after
+			new RadioCall { Name = MortarAsk, Tone = 2, Cooldown = 90, Reports = L( "CPR0182_00" ), Replies = L( "CPR0181_00" ) },
+			new RadioCall { Name = MortarOrder, Tone = 2, Cooldown = 90, FromPost = true, Reports = L( "CPR0180_01" ), Replies = L( "CPR0180_00" ) },
+			new RadioCall { Name = MortarReady, Tone = 2, Cooldown = 30, FollowUp = true, Reports = L( "CPR0190_00" ), Replies = L( "CPR0190_01" ) },
+			new RadioCall { Name = MortarDone, Tone = 1, Cooldown = 60, Reports = L( "CPR0191_00" ), Replies = L( "CPR0191_01" ) } );
 
 		static Dictionary<string, RadioCall> All( params RadioCall[] calls )
 		{

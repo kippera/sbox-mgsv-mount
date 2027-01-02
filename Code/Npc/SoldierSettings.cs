@@ -297,6 +297,9 @@ public static class SoldierSettings
 	[ConVar( "mgsv_ai_relief", Help = "Minutes, about, between MGSV soldiers of a side relieving each other at their posts (default 5; 0: never)" )]
 	public static float ReliefGap { get; set; } = 5f;
 
+	[ConVar( "mgsv_ai_mortar", Help = "MGSV soldiers man mortars that stand near a fight and shell where you were last seen (1), or leave them be (0)" )]
+	public static bool Mortars { get; set; } = true;
+
 	[ConVar( "mgsv_ai_salute", Help = "Diamond Dogs salute you as you come by (1), or don't (0)" )]
 	public static bool Salutes { get; set; } = true;
 

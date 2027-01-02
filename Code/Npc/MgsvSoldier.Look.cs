@@ -122,6 +122,8 @@ public sealed partial class MgsvSoldier
 			lookWeight = 1f; lookYaw = MathF.Sin( t * 0.9f ) * 65f; lookPitch = MathF.Sin( t * 1.3f ) * 30f;
 			parameters.Set( "look", lookWeight ); parameters.Set( "look_yaw", lookYaw ); parameters.Set( "look_pitch", lookPitch );
 		}
+		// At a mounted machine gun he bends and stretches with it
+		if ( IsSeated && MgsvVehicle.Manned( Seat ) is { } manned ) aimPitch = -manned.ShownElevation;
 		parameters.Set( "aim", aimWeight );
 		parameters.Set( "aim_shield", shieldWeight );
 		parameters.Set( "aim_rocket", rocketWeight );

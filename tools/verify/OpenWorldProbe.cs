@@ -41,6 +41,11 @@ static class OpenWorldProbe
 			slow.Add( (one.ElapsedMilliseconds, block.Name) );
 		} );
 		Console.WriteLine( $"     all blocks' lists read in {timer.ElapsedMilliseconds} ms; slowest {string.Join( ", ", slow.OrderByDescending( s => s.Item1 ).Take( 5 ).Select( s => $"{s.Item2} {s.Item1} ms" ) )}" );
+		// What can be manned, of each kind, and no two in one place
+		var manned = read.Values.SelectMany( p => p.Vehicles ).Where( v => v.Fixture != null ).ToList();
+		int together = manned.Count( v => manned.Any( o => o != v && Vector3.Distance( o.Position, v.Position ) < 20 ) );
+		Expect( manned.Any( v => v.Id == MapPlacements.Mortar ) && manned.Any( v => v.Id is MapPlacements.GunEast or MapPlacements.GunWest ),
+			$"manned: {string.Join( ", ", manned.GroupBy( v => v.Id ).Select( g => $"{g.Count()} {g.Key}" ) )}; {together} within half a metre of another" );
 		void Sum( string what, IEnumerable<MapPlacements> of )
 		{
 			var list = of.ToList();
