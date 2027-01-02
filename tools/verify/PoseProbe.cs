@@ -576,7 +576,9 @@ public static class PoseProbe
 			for ( int v = 0; v < batch.Mesh.Positions.Count; v++ ) { var nm = geometry.Bones[batch.Bones[v * 4]].Name; used[nm] = used.TryGetValue( nm, out int u ) ? u + 1 : 1; }
 			for ( int v = 0, shown = 0; v < batch.Mesh.Positions.Count && shown < 4; v++ )
 				if ( batch.Bones[v * 4] == 0 ) { shown++; Console.WriteLine( $"pose:       v{v}: {string.Join( " ", Enumerable.Range( 0, 4 ).Select( k => geometry.Bones[batch.Bones[v * 4 + k]].Name + ":" + batch.Weights[v * 4 + k].ToString( "0.###" ) ) )}" ); }
-			Console.WriteLine( $"pose:     torn in mesh {pair.Key} ({batch.Mesh.Positions.Count} vertices, piece {piece.Path}, matched {piece.MatchedBones} added {piece.AddedBones}): {pair.Value}; top bones {string.Join( ", ", used.OrderByDescending( x => x.Value ).Take( 6 ).Select( x => x.Key + " " + x.Value ) )}" );
+			string group = batch.BodyGroup >= 0 ? $", body group {geometry.BodyGroups[batch.BodyGroup].Name} choices {string.Join( "/", batch.Choices )}" : "";
+			string Parent( string bone ) { int b = geometry.Bones.FindIndex( x => x.Name == bone ); int p = b >= 0 ? geometry.Bones[b].Parent : -1; return p >= 0 ? geometry.Bones[p].Name : "none"; }
+			Console.WriteLine( $"pose:     torn in mesh {pair.Key} ({batch.Mesh.Positions.Count} vertices, piece {piece.Path}, matched {piece.MatchedBones} added {piece.AddedBones}{group}): {pair.Value}; top bones {string.Join( ", ", used.OrderByDescending( x => x.Value ).Take( 6 ).Select( x => x.Key + " " + x.Value + " (under " + Parent( x.Key ) + ")" ) )}" );
 		}
 		return (largest, torn);
 	}
