@@ -200,6 +200,53 @@ namespace FoxEngine.Formats
 		/// </summary>
 		public float GroundOffset;
 
+		/// <summary>
+		/// Hangs on its parent what hangs on a bone that never moves against it and that only switchable meshes use, which
+		/// looks exactly the same. In s&amp;box a Soviet soldier's rolled sleeves (look 1, option 1) drew a long blade from
+		/// each bare forearm, whose upper end alone uses four elbow and shoulder helpers (SKL_f95f17c46537, SKL_633d4b89fc94
+		/// and two more); posed offline it is whole, so the engine is thought not to place bones so seldom used.
+		/// The bones stay in the skeleton. Returns how many were emptied.
+		/// </summary>
+		public int FoldStillBones( ICollection<ulong> driven, IEnumerable<int> alsoDriven = null )
+		{
+			var used = new bool[Bones.Count];
+			var keep = new bool[Bones.Count];
+			if ( alsoDriven != null ) foreach ( int b in alsoDriven ) keep[b] = true;
+			foreach ( var batch in Batches )
+				for ( int i = 0; i < batch.Bones.Count; i++ )
+				{
+					if ( batch.Weights[i] <= 0 ) continue;
+					used[batch.Bones[i]] = true;
+					if ( batch.BodyGroup < 0 ) keep[batch.Bones[i]] = true;
+				}
+			var target = new int[Bones.Count];
+			int folded = 0;
+			for ( int b = 0; b < target.Length; b++ )
+			{
+				bool still = Bones[b].Parent >= 0 && !keep[b] && !driven.Contains( Bones[b].NameHash );
+				target[b] = still ? target[Bones[b].Parent] : b;
+				if ( still && used[b] ) folded++;
+			}
+			if ( folded == 0 ) return 0;
+			var merged = new List<(int Bone, float Weight)>( 4 );
+			foreach ( var batch in Batches )
+				for ( int v = 0; v + 3 < batch.Bones.Count; v += 4 )
+				{
+					merged.Clear();
+					for ( int k = 0; k < 4; k++ )
+					{
+						float weight = batch.Weights[v + k];
+						if ( weight <= 0 ) continue;
+						int bone = target[batch.Bones[v + k]], at = merged.FindIndex( m => m.Bone == bone );
+						if ( at < 0 ) merged.Add( (bone, weight) );
+						else merged[at] = (bone, merged[at].Weight + weight);
+					}
+					merged.Sort( ( x, y ) => y.Weight.CompareTo( x.Weight ) );
+					for ( int k = 0; k < 4; k++ ) (batch.Bones[v + k], batch.Weights[v + k]) = k < merged.Count ? merged[k] : (0, 0f);
+				}
+			return folded;
+		}
+
 		/// <summary>Raises everything so the lowest drawn point is at Z = 0 (see <see cref="GroundOffset"/>).</summary>
 		public void StandOnOrigin()
 		{

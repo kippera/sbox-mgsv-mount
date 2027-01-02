@@ -53,6 +53,8 @@ using FoxEngine.Formats;
 ///                         (default 0.05; 0 lists all): leg length, and the idle's (POSE_LEGS_CLIP=role) hip height and
 ///                         knee bend at its first and middle frames; POSE_LEGS_REACH=1 adds each clip's farthest foot
 ///                         reach from the hip (about the leg length of whoever the clip was made for)
+///   POSE_FOLD=all|text    that hanging the never-moving bones' skin on their parents (FoldStillBones) changes no pose
+///   POSE_GROUPS=1         each mesh of the recipe: which body group choices draw it, its size and its bones
 ///   POSE_SHAPES=huge|text the boxes huge characters collide with (CharacterShapes), see ShapesProbe; POSE_SHAPES_OUT=dir
 ///   POSE_SWEEP=n|all|text also check the bind clip on the first n catalogue recipes, all of them, or those whose id
 ///                         contains text: bone, rotation and vertex error, roots, bones
@@ -160,6 +162,7 @@ public static class PoseProbe
 			+ $"ground offset {geometry.GroundOffset:0.###} in, rig {recipe.Rig ?? "-"} ({watch.ElapsedMilliseconds} ms)" );
 		if ( geometry.IsEmpty ) { Console.WriteLine( $"{game}: pose: ! {recipe.Id} is empty" ); return failures + 1; }
 
+		if ( Env( "POSE_GROUPS" ) == "1" ) Groups( geometry );
 		failures += CheckBind( game, geometry, true );
 
 		var outDir = Env( "POSE_OUT" );
@@ -186,6 +189,7 @@ public static class PoseProbe
 		}
 
 		if ( Env( "POSE_SWEEP" ) is { } sweep ) failures += Sweep( game, catalog.Recipes, builder, sweep );
+		if ( Env( "POSE_FOLD" ) is { } fold ) failures += Fold( game, index, packages, catalog.Recipes, builder, fold );
 		if ( Env( "POSE_PACE" ) is { } paced ) Pace( game, index, packages, catalog.Recipes, builder, paced );
 		if ( Env( "POSE_PLAYER" ) is { } player ) failures += Player( game, index, packages, catalog.Recipes, builder, player );
 		if ( Env( "POSE_BAKE" ) is { } bake ) failures += BakeSweep( game, index, packages, names, catalog.Recipes, builder, bake );
@@ -583,6 +587,21 @@ public static class PoseProbe
 		return (largest, torn);
 	}
 
+	/// <summary>Each mesh: when it is drawn, its surface, its size as built and the bones it hangs on.</summary>
+	static void Groups( CharacterGeometry geometry )
+	{
+		foreach ( var group in geometry.BodyGroups ) Console.WriteLine( $"pose:   group {group.Name}: {string.Join( " | ", group.Choices.Select( c => c.Label ) )}" );
+		for ( int i = 0; i < geometry.Batches.Count; i++ )
+		{
+			var batch = geometry.Batches[i];
+			var (lo, hi) = (new Vector3( float.MaxValue ), new Vector3( float.MinValue ));
+			foreach ( var p in batch.Mesh.Positions ) (lo, hi) = (Vector3.Min( lo, p ), Vector3.Max( hi, p ));
+			var used = new Dictionary<string, float>();
+			for ( int v = 0; v < batch.Bones.Count; v++ ) if ( batch.Weights[v] > 0 ) used[geometry.Bones[batch.Bones[v]].Name] = used.TryGetValue( geometry.Bones[batch.Bones[v]].Name, out float w ) ? w + batch.Weights[v] : batch.Weights[v];
+			Console.WriteLine( $"pose:   mesh {i}: {( batch.BodyGroup < 0 ? "always" : $"{geometry.BodyGroups[batch.BodyGroup].Name} {string.Join( "/", batch.Choices )}" )}, {System.IO.Path.GetFileName( geometry.Pieces[batch.Piece].Path )}, {batch.Mesh.Surface.Technique}, {batch.Mesh.Positions.Count} vertices, {lo:0} .. {hi:0}: {string.Join( ", ", used.OrderByDescending( u => u.Value ).Take( 8 ).Select( u => $"{u.Key} {u.Value:0}" ) )}" );
+		}
+	}
+
 	/// <summary>Writes a posed frame with CharacterProbe's exporter: the skin swapped in for the export, then put back.</summary>
 	public static void Export( CharacterGeometry geometry, CharacterRagdoll ragdoll, TextureLibrary library, string suffix, List<Vector3>[] positions, List<Vector3>[] normals, string outDir )
 	{
@@ -827,6 +846,39 @@ public static class PoseProbe
 			string from = string.Join( " ", stances.Where( s => s.Item2 != null ).Select( s => $"{s.Item1} {Apart( frames[0], s.Item2 ):0}/{Apart( frames[^1], s.Item2 ):0}" ) );
 			Console.WriteLine( $"{game}: pose: pace:   {clip.Name,-26} {frames.Length / clip.FrameRate,6:0.00} s {( clip.Looping ? "loop" : "once" )}  {pace}  from/to {from}" );
 		}
+	}
+
+	/// <summary>POSE_FOLD: every clip's skin with and without the bones that never move (CharacterGeometry.FoldStillBones).</summary>
+	static int Fold( string game, FileIndex index, PackageIndex packages, List<CharacterRecipe> recipes, CharacterBuilder builder, string which )
+	{
+		var library = new MotionLibrary( path => packages.TryGet( path, out var packaged ) ? packages.Read( packaged ) : index.TryGet( path, out var location ) ? location.Read() : null, FoxContent.FromName( game ).Game );
+		int failures = 0, seen = 0, changed = 0;
+		float worst = 0;
+		foreach ( var recipe in recipes.Where( r => which == "all" || r.Id.IndexOf( which, StringComparison.OrdinalIgnoreCase ) >= 0 ) )
+		{
+			var geometry = builder.Build( recipe );
+			if ( geometry.IsEmpty || geometry.BodyGroups.Count == 0 ) continue;
+			var clips = library.ClipsFor( recipe, geometry, new List<string>() );
+			if ( clips.Count == 0 ) continue;
+			seen++;
+			var models = clips.Select( c => new CharacterPose( geometry, c ) ).SelectMany( p => new[] { p.Model( 0 ), p.Model( p.FrameCount / 2 ) } ).ToList();
+			var before = models.Select( m => CharacterPose.Skin( geometry, m ).Positions ).ToList();
+			int folded = geometry.FoldStillBones( clips.SelectMany( c => c.Tracks.Keys ).ToHashSet(), CharacterRagdoll.Build( geometry ).Bodies.Select( b => b.Bone ) );
+			if ( folded == 0 ) continue;
+			changed++;
+			float most = 0;
+			for ( int m = 0; m < models.Count; m++ )
+			{
+				var after = CharacterPose.Skin( geometry, models[m] ).Positions;
+				for ( int b = 0; b < after.Length; b++ ) for ( int v = 0; v < after[b].Count; v++ ) most = Math.Max( most, Vector3.Distance( after[b][v], before[m][b][v] ) );
+			}
+			worst = Math.Max( worst, most );
+			bool ok = most < 0.01f;
+			if ( !ok ) failures++;
+			if ( !ok || which != "all" ) Console.WriteLine( $"{game}: pose: fold: {( ok ? "" : "! " )}{recipe.Id}: {folded} bones emptied, skin moved by {most:0.00000} in at most over {models.Count} poses" );
+		}
+		Console.WriteLine( $"{game}: pose: fold: {seen} characters with switchable parts and clips, {changed} changed, the skin by {worst:0.00000} in at most; {failures} failures" );
+		return failures;
 	}
 
 	static int BakeSweep( string game, FileIndex index, PackageIndex packages, NameDictionary names, List<CharacterRecipe> recipes, CharacterBuilder builder, string which )

@@ -138,6 +138,7 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 		var bounds = new BBox( ToEngine( geometry.Min ), ToEngine( geometry.Max ) );
 		long animationMs = timer.ElapsedMilliseconds;
 		var clips = animate && !ragdoll ? Clips( geometry, problems ) : null;
+		if ( Driven( geometry, clips, problems ) is { } driven ) geometry.FoldStillBones( driven, layout.Bodies.Select( b => b.Bone ) );
 		// A soldier's graph (soldier.ag) is made from the same bones and clips: kept for it so it needn't build them again
 		if ( clips is { Count: > 0 } && clips.Any( c => c.Name == MotionRoles.Notice ) ) SoldierGraphLoader.Remember( recipe.Id, geometry, clips );
 		// The sound events in its clips, kept by model, per clip: Survive's creatures post them (CreatureSounds), and so do
@@ -273,6 +274,22 @@ internal sealed class CharacterLoader( CharacterRecipe recipe, bool ragdoll = fa
 			}
 			builder.AddMaterialGroup( group.Name ).AddMaterials( replaced );
 		}
+	}
+
+	/// <summary>The bones each character's clips move, by recipe: its ragdoll's model has no clips of its own.</summary>
+	static readonly Dictionary<string, HashSet<ulong>> drivenBones = new();
+
+	/// <summary>The bones the character's clips move (null when it has none, or nothing it wears can be switched).</summary>
+	HashSet<ulong> Driven( CharacterGeometry geometry, List<AnimationClip> clips, List<string> problems )
+	{
+		if ( geometry.BodyGroups.Count == 0 || !animate && !ragdoll ) return null;
+		string key = $"{Host.Ident}/{recipe.Id}";
+		if ( clips is null ) lock ( drivenBones ) if ( drivenBones.TryGetValue( key, out var known ) ) return known;
+		clips ??= Clips( geometry, problems );
+		if ( clips is not { Count: > 0 } ) return null;
+		var driven = clips.SelectMany( c => c.Tracks.Keys ).ToHashSet();
+		lock ( drivenBones ) drivenBones[key] = driven;
+		return driven;
 	}
 
 	/// <summary>The character's core clips, decoded for its skeleton; a failure is logged and leaves the model unanimated.</summary>
