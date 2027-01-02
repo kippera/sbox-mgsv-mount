@@ -1265,8 +1265,12 @@ the power switch, the vehicles, the guns, the searchlights, the background sound
   under the game's pictures from above, its models for afar (391 and 354), and everything round the start, a road by a village (Afghanistan) or a base in the
   savannah (Africa). From then on, a few milliseconds a frame: fine ground at 2 m with its roads and collision, things, doors and breakables within `mgsv_map_distance`
   metres of you (350, saved, 150 to 1000; the ground 120 m more), grass and bushes within 130 m, and they go again 70 m further out. The fine ground fades into the picture from
-  150 to 256 m. What was broken or opened stays so when you come back. The host also builds what is round the other players; ground under
+  150 to 256 m. What was broken or opened stays so when you come back. Ground under
   somebody who comes too fast is made at once. See "People and water of the open worlds" below.
+  With several players, each machine builds what is round its own player at its own `mgsv_map_distance`. The host also builds what is round the others, for soldiers and vehicles to stand
+  on: they take turns with its own surroundings, with up to two more pieces at once for players far apart. The start's surroundings always stay, so that whoever joins or comes back has a
+  floor. How near people and vehicles come out is the host's `mgsv_map_distance`; with a shorter one of your own you see them from further off than your fine ground reaches. What lies
+  where the host has no land is held still (tag `mgsv_held`) until it is back, also after a change of host.
 - **Mother Base (Prologue)** (`mount://mgsurvive/maps/ombs.scene`): the old base after its fall, 23 broken platforms, some tilted and sinking, and what floats
   between them, on fire by night, from Survive's own files. The game only films it, so as in Ground Zeroes' it is as solid as it looks and lit by its fires;
   the painted sky, as dark as Ground Zeroes' picture (which Survive lacks), and the start, on three platforms that bridges still join, are picked by hand. No

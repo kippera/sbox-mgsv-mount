@@ -39,8 +39,17 @@ public sealed class MgsvMapStream : Component
 	/// <summary>Metres the ground reaches beyond the things on it, and what is there must be out of the way by to go.</summary>
 	const float MoreGround = 120, Slack = 70;
 
-	/// <summary>How many are built at once: while playing, and before.</summary>
-	const int Hands = 2, LoadingHands = 6;
+	/// <summary>How many are built at once: while playing, and before. A host has one more for each player far from it, up to <see cref="MoreHands"/>.</summary>
+	const int Hands = 2, LoadingHands = 6, MoreHands = 2;
+
+	/// <summary>Metres round the start that stay, wherever everyone is: a host finds the floor there for whoever joins or comes back.</summary>
+	const float StartSight = 60;
+
+	/// <summary>What marks a thing held still over missing land. It goes wherever the thing does: to who joins, and to a new host.</summary>
+	const string HeldTag = "mgsv_held";
+
+	/// <summary>A place round which the world must be real, as far as Sight metres; Eye: with its grass, Mine: this machine's own player.</summary>
+	readonly record struct View( Vector3 At, bool Eye, bool Mine, float Sight );
 
 	/// <summary>Numbers of fixtures a block can have.</summary>
 	const int FixturesPerBlock = 4096;
@@ -58,6 +67,10 @@ public sealed class MgsvMapStream : Component
 	int building, made;
 	bool failed;
 	RealTimeUntil nextLook, nextSweep;
+
+	/// <summary>Whose turn it is to have a piece built: this machine's own player's, or another's.</summary>
+	bool othersTurn;
+	bool wasHost;
 
 	/// <summary>Counts frames, for the pace.</summary>
 	internal int Frame { get; private set; }
@@ -142,7 +155,7 @@ public sealed class MgsvMapStream : Component
 			root.WorldTransform = global::Transform.Zero;
 			await FarAway();
 			// What is round the start, nearest first
-			var views = new List<(Vector3 At, bool Eye)> { (Start, true) };
+			var views = new List<View> { new( Start, true, true, Near ) };
 			while ( Next( views ) is { } || building > 0 )
 			{
 				while ( building < LoadingHands && Next( views ) is { } next ) _ = Build( next );
@@ -218,20 +231,27 @@ public sealed class MgsvMapStream : Component
 		if ( told.Count < 40 && told.Add( problem ) ) Log.Warning( $"{mount.LogName}: {map.Title}: {problem}" );
 	}
 
-	/// <summary>Where the world must be real: this machine's eye, and for the host every player.</summary>
-	List<(Vector3 At, bool Eye)> Views()
+	/// <summary>Where the world must be real: this machine's eye, the start, and for the host every player.</summary>
+	List<View> Views()
 	{
-		var views = new List<(Vector3, bool)>();
-		if ( !Application.IsDedicatedServer && Scene.Camera is { } camera ) views.Add( (camera.WorldPosition, true) );
-		foreach ( var player in Scene.GetAllComponents<PlayerController>() ) if ( Networking.IsHost || !player.IsProxy ) views.Add( (player.WorldPosition, false) );
+		var views = new List<View> { new( Start, false, false, StartSight ) };
+		if ( !Application.IsDedicatedServer && Scene.Camera is { } camera ) views.Add( new( camera.WorldPosition, true, true, Near ) );
+		foreach ( var player in Scene.GetAllComponents<PlayerController>() ) if ( Networking.IsHost || !player.IsProxy ) views.Add( new( player.WorldPosition, false, !player.IsProxy, Near ) );
 		return views;
 	}
 
-	/// <summary>Metres a part of a block is from the nearest who needs it, less how far that may be: below zero it is wanted.</summary>
-	float Need( Part part, int number, List<(Vector3 At, bool Eye)> views )
+	/// <summary>The next to build. Players far apart take turns with this machine's own, so that none waits for all the land round another.</summary>
+	(Part Part, int Number)? NextInTurn( List<View> mine, List<View> others )
 	{
-		float sight = Math.Clamp( Sight, 150, 1000 ), best = float.MaxValue;
-		foreach ( var (at, eye) in views )
+		othersTurn = !othersTurn;
+		return othersTurn ? Next( others ) ?? Next( mine ) : Next( mine ) ?? Next( others );
+	}
+
+	/// <summary>Metres a part of a block is from the nearest who needs it, less how far that may be: below zero it is wanted.</summary>
+	float Need( Part part, int number, List<View> views )
+	{
+		float best = float.MaxValue;
+		foreach ( var (at, eye, _, sight) in views )
 		{
 			var (x, z) = Fox( at );
 			float need = part switch
@@ -247,7 +267,7 @@ public sealed class MgsvMapStream : Component
 	}
 
 	/// <summary>The part most needed of those that aren't there or on their way.</summary>
-	(Part Part, int Number)? Next( List<(Vector3 At, bool Eye)> views )
+	(Part Part, int Number)? Next( List<View> views )
 	{
 		(Part, int)? best = null;
 		float most = 0;
@@ -259,10 +279,10 @@ public sealed class MgsvMapStream : Component
 			most = need - first;
 			best = (part, number);
 		}
-		// Only squares that can be near enough are looked at: there are thousands
-		int cells = (int)MathF.Ceiling( ( Math.Clamp( Sight, 150, 1000 ) + MoreGround ) / OpenWorld.Cell ) + 1;
-		foreach ( var (at, eye) in views )
+		foreach ( var (at, eye, _, sight) in views )
 		{
+			// Only squares that can be near enough are looked at: there are thousands
+			int cells = (int)MathF.Ceiling( ( sight + MoreGround ) / OpenWorld.Cell ) + 1;
 			var (x, z) = Fox( at );
 			int column = (int)MathF.Floor( ( x - OpenWorld.Edge ) / OpenWorld.Cell ), row = (int)MathF.Floor( ( z - OpenWorld.Edge ) / OpenWorld.Cell );
 			for ( int r = Math.Max( row - cells, 0 ); r <= Math.Min( row + cells, OpenWorld.Side - 1 ); r++ )
@@ -329,10 +349,18 @@ public sealed class MgsvMapStream : Component
 		Frame++;
 		if ( failed || !IsReady || !nextLook ) return;
 		nextLook = 0.1f;
+		foreach ( var player in Scene.GetAllComponents<PlayerController>() ) if ( NeedsCatching( player ) ) Catch( player.WorldPosition );
 		var views = Views();
-		if ( views.Count == 0 ) return;
-		foreach ( var (at, eye) in views ) if ( !eye ) Catch( at );
-		while ( building < Hands && Next( views ) is { } next ) _ = Build( next );
+		var (mine, others) = (views.Where( v => v.Mine ).ToList(), views.Where( v => !v.Mine ).ToList());
+		int apart = others.Count( o => o.Sight > StartSight && !mine.Any( m => m.At.WithZ( 0 ).Distance( o.At.WithZ( 0 ) ) < o.Sight / 2 * FmdlCoordinates.Scale ) );
+		int hands = Hands + Math.Min( apart, MoreHands );
+		while ( building < hands && NextInTurn( mine, others ) is { } next ) _ = Build( next );
+		// A new host has everything of nobody's to hold from now on
+		if ( wasHost != Networking.IsHost )
+		{
+			wasHost = Networking.IsHost;
+			nextSweep = 0;
+		}
 		if ( !nextSweep ) return;
 		nextSweep = 1;
 		Hold();
@@ -346,28 +374,31 @@ public sealed class MgsvMapStream : Component
 			piece.World.Remove();
 			if ( piece.Part == Part.Things ) Version++;
 		}
-		world.Ground.Forget( ( column, row ) => views.Any( v => { var (x, z) = Fox( v.At ); return OpenWorld.Distance( column, row, 1, x, z ) < Sight + 600; } ) );
+		world.Ground.Forget( ( column, row ) => views.Any( v => { var (x, z) = Fox( v.At ); return OpenWorld.Distance( column, row, 1, x, z ) < v.Sight + 600; } ) );
 	}
-
-	readonly HashSet<Rigidbody> held = new();
 
 	/// <summary>What was left where the land has gone stays put until it is back, instead of falling out of the world.</summary>
 	void Hold()
 	{
-		held.RemoveWhere( b => !b.IsValid() );
 		foreach ( var body in Scene.GetAllComponents<Rigidbody>().ToArray() )
 		{
-			if ( body.IsProxy || !body.MotionEnabled && !held.Contains( body ) || body.GameObject.Root.GetComponent<PlayerController>().IsValid() ) continue;
+			if ( body.IsProxy ) continue;
+			bool held = body.GameObject.Tags.Has( HeldTag, false );
+			if ( !body.MotionEnabled && !held || body.GameObject.Root.GetComponent<PlayerController>().IsValid() ) continue;
 			var (x, z) = Fox( body.WorldPosition );
 			int column = (int)MathF.Floor( ( x - OpenWorld.Edge ) / OpenWorld.Cell ) / OpenWorld.Unit, row = (int)MathF.Floor( ( z - OpenWorld.Edge ) / OpenWorld.Cell ) / OpenWorld.Unit;
 			if ( x < OpenWorld.Edge || z < OpenWorld.Edge || column >= OpenWorld.Units || row >= OpenWorld.Units ) continue;
 			bool there = Has( Part.Ground, row * OpenWorld.Units + column );
-			if ( there == body.MotionEnabled ) continue;
-			body.MotionEnabled = there;
-			if ( there ) held.Remove( body );
-			else held.Add( body );
+			if ( there != body.MotionEnabled ) body.MotionEnabled = there;
+			if ( there == held ) body.GameObject.Tags.Set( HeldTag, !there );
 		}
 	}
+
+	/// <summary>
+	/// Whether land must be under a player at once. Others on foot are moved by their own machines, which see to it there;
+	/// but what they ride is moved by the host.
+	/// </summary>
+	static bool NeedsCatching( PlayerController player ) => !player.IsProxy || Networking.IsHost && player.GameObject.Root != player.GameObject;
 
 	/// <summary>Nobody falls through land that isn't there yet, however they came: the ground under them is made at once.</summary>
 	void Catch( Vector3 at )

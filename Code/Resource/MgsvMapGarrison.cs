@@ -108,7 +108,13 @@ public sealed class MgsvMapGarrison : Component
 		foreach ( var camp in world.Camps ) foreach ( int soldier in camp.Soldiers ) campOf[soldier] = camp;
 		parked = world.Parked.Select( v => new Parked { Prefab = MgsvMapVehicles.PrefabOf( v, -1 ), Position = At( v.Position ), Rotation = new Rotation( v.Rotation.X, v.Rotation.Y, v.Rotation.Z, v.Rotation.W ) } ).ToList();
 		// What the host before this one had out
-		foreach ( var vehicle in Scene.GetAllComponents<MgsvVehicle>() ) if ( vehicle.MapPlace >= 0 && vehicle.MapPlace < parked.Count ) parked[vehicle.MapPlace].Out = vehicle;
+		foreach ( var vehicle in Scene.GetAllComponents<MgsvVehicle>() )
+		{
+			if ( vehicle.MapPlace < 0 ) continue;
+			if ( vehicle.MapPlace < parked.Count ) parked[vehicle.MapPlace].Out = vehicle;
+			// The guns are numbered after them
+			else guns[vehicle.MapPlace - parked.Count] = vehicle;
+		}
 		foreach ( var soldier in Out() )
 		{
 			sent.Add( soldier.MapPost );
