@@ -28,7 +28,7 @@ public sealed partial class MgsvSoldier
 	/// </summary>
 	internal bool FireAt( GameObject target )
 	{
-		if ( !SoldierSettings.Shoot || !target.IsValid() || ActionPlaying || HoldsFire ) return false;
+		if ( !SoldierSettings.Shoot || !target.IsValid() || ActionPlaying || HoldsFire || HandsFull ) return false;
 		var muzzle = Muzzle();
 		var aim = CalculateAimPoint( target );
 		if ( muzzle.Distance( aim ) > Reach * SoldierSettings.Metre ) return false;
@@ -50,7 +50,7 @@ public sealed partial class MgsvSoldier
 	/// </summary>
 	internal bool SuppressAt( GameObject target, Vector3 point )
 	{
-		if ( !SoldierSettings.Shoot || ActionPlaying ) return false;
+		if ( !SoldierSettings.Shoot || ActionPlaying || HandsFull ) return false;
 		var muzzle = Muzzle();
 		var aim = point + Vector3.Up * 40f;
 		float distance = muzzle.Distance( aim );

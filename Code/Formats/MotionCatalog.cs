@@ -278,6 +278,7 @@ namespace FoxEngine.Formats
 		{
 			HitFrontL, HitFrontR, HitBackL, HitBackR, HitArmL, HitArmR, HitLegL, HitLegR, HitSmall,
 			CrouchHitFront, CrouchHitBack, CrouchHitArmL, CrouchHitArmR, CrouchHitLeg, KnockdownFront, KnockdownBack, Down, DownBack, GetUp, GetUpBack,
+			ShieldBash, ShieldStagger, ShieldRecover, ShieldHit, ShieldHitLegL, ShieldHitLegR,
 		};
 
 		/// <summary>
@@ -299,6 +300,26 @@ namespace FoxEngine.Formats
 		public const string HoldUp = "hold_up", HoldUpRise = "hold_up_rise", HandsUp = "hands_up", HandsLower = "hands_lower", HandsRaise = "hands_raise",
 			LieDown = "lie_down", LieHeld = "lie_held", LieUp = "lie_up", LieUpFast = "lie_up_fast", HandsDown = "hands_down", HandsDownFast = "hands_down_fast",
 			Knife = "knife";
+
+		/// <summary>
+		/// A rocket soldier (TPP): the gun put away for the launcher, the aim sheet with it on his shoulder (laid out as
+		/// <see cref="AimSheet"/>), a new rocket fitted on one knee, and the launcher put back for the gun.
+		/// </summary>
+		public const string RocketReady = "rocket_ready", RocketSheet = "rocket_sheet", RocketReload = "rocket_reload", RocketStow = "rocket_stow";
+
+		/// <summary>
+		/// A soldier with a riot shield (TPP): taken off his back and put back, the aim sheet behind it with his gun in the
+		/// other hand, the blow with it, knocked out of his guard and back into it, and hit in the body or a leg past it.
+		/// </summary>
+		public const string ShieldOut = "shield_out", ShieldAway = "shield_away", ShieldSheet = "shield_sheet", ShieldBash = "shield_bash",
+			ShieldStagger = "shield_stagger", ShieldRecover = "shield_recover",
+			ShieldHit = "shield_hit", ShieldHitLegL = "shield_hit_leg_l", ShieldHitLegR = "shield_hit_leg_r";
+
+		/// <summary>Seconds into <see cref="RocketReady"/> and <see cref="RocketStow"/> at which the two change places, into the shield's at which his hand is at his back, and into the bash at which it lands (by posing them).</summary>
+		public const float RocketReadySwap = 0.55f, RocketStowSwap = 0.75f, ShieldSwap = 0.5f, BashContact = 0.48f;
+
+		/// <summary>Pose sheets: each frame a held pose for the graph to blend between, never played.</summary>
+		public static bool IsSheet( string role ) => role is AimSheet or RocketSheet or ShieldSheet;
 
 		/// <summary>The parts of being woken or held up: they follow each other and the hit reactions directly.</summary>
 		public static readonly string[] Captive =
@@ -338,12 +359,12 @@ namespace FoxEngine.Formats
 
 		/// <summary>True for a part another always follows (a routine's start and loop, going down): held till that one starts.</summary>
 		public static bool Continues( string role ) => role is RoutineSmokeStart or RoutineSmoke or RoutineShadeStart or RoutineShade or RoutineWinded
-			or KnockdownFront or KnockdownBack or Down or DownBack
+			or KnockdownFront or KnockdownBack or Down or DownBack or ShieldStagger
 			or Nudged or NudgedBack or HoldUp or HoldUpRise or HandsUp or HandsLower or HandsRaise or LieDown or LieHeld
 			|| role != CqcMoves.LetGo && CqcMoves.Is( role );
 
 		/// <summary>True for a one-shot his arms do: on the move it plays from the waist up, over his walking legs (a soldier's graph).</summary>
-		public static bool OverLegs( string role ) => role is Notice or Reload or ReloadSniper or Radio or GrenadeHigh or GrenadeLow
+		public static bool OverLegs( string role ) => role is Notice or Reload or ReloadSniper or ShieldOut or ShieldAway or Radio or GrenadeHigh or GrenadeLow
 			or SignalGoF or SignalGoL or SignalGoR or SignalComeF or SignalStop or SignalStopEnd or SignalWithMe;
 
 		/// <summary>True for a role played on the one-shot layer but looped (<see cref="ActionLoops"/>).</summary>
@@ -420,6 +441,7 @@ namespace FoxEngine.Formats
 			CrouchHitFront, CrouchHitBack, CrouchHitArmL, CrouchHitArmR, CrouchHitLeg, KnockdownFront, KnockdownBack, Down, DownBack, GetUp, GetUpBack,
 			ReloadSniper, WakeNudge, HelpUp, HelpUpLying, Nudged, NudgedBack, WokenUp, WokenUpBack,
 			HoldUp, HoldUpRise, HandsUp, HandsLower, HandsRaise, LieDown, LieHeld, LieUp, LieUpFast, HandsDown, HandsDownFast, Knife,
+			RocketSheet, RocketReady, RocketReload, RocketStow, ShieldSheet, ShieldOut, ShieldAway, ShieldBash, ShieldStagger, ShieldRecover, ShieldHit, ShieldHitLegL, ShieldHitLegR,
 			Attack, Attack2, Lunge, Slam, Grab, GrabHold, Alarm, Lure, Emerge, EmergeEnd, Bury, LureUp, Attack3, GroundGrab,
 			Tumble, TumbleLand, Tumble2, Tumble2Land,
 			SitDrive, SitRide, SitTruck, SitWalker, SitGun,
@@ -438,6 +460,7 @@ namespace FoxEngine.Formats
 			CrouchHitFront, CrouchHitBack, CrouchHitArmL, CrouchHitArmR, CrouchHitLeg, KnockdownFront, KnockdownBack, GetUp, GetUpBack,
 			ReloadSniper, WakeNudge, HelpUp, HelpUpLying, Nudged, NudgedBack, WokenUp, WokenUpBack,
 			HoldUp, HoldUpRise, HandsLower, HandsRaise, LieDown, LieUp, LieUpFast, HandsDown, HandsDownFast, Knife,
+			RocketReady, RocketReload, RocketStow, ShieldOut, ShieldAway, ShieldBash, ShieldStagger, ShieldRecover, ShieldHit, ShieldHitLegL, ShieldHitLegR,
 			Attack, Attack2, Lunge, Slam, Grab, Alarm, Emerge, EmergeEnd, Bury, LureUp, Attack3, GroundGrab, TumbleLand, Tumble2Land,
 			CqcMoves.Grab, CqcMoves.ChokeStart, CqcMoves.ChokeStop, CqcMoves.ChokeOut, CqcMoves.KnifeStart, CqcMoves.KnifeStop, CqcMoves.KnifeKill,
 			CqcMoves.LetGo, CqcMoves.SlamFront, CqcMoves.SlamBack, CqcMoves.ThrowFront, CqcMoves.ThrowBack, CqcMoves.ThrowLeft, CqcMoves.ThrowRight,
@@ -1029,6 +1052,20 @@ namespace FoxEngine.Formats
 				( MotionRoles.HandsDown, "enet/enetasr/enetasr_s_hdu_ed_c", null ),
 				( MotionRoles.HandsDownFast, "enet/enetasr/enetasr_s_hdu_ed_d", null ),
 				( MotionRoles.Knife, "enet/enetnon/enetnon_s_atk_knife", null ),
+				// Rocket launchers and riot shields
+				( MotionRoles.RocketSheet, "enet/enetrpg/enetrpg_s_rdy_idl_el_aim_all", null ),
+				( MotionRoles.RocketReady, "enet/enetsmg/enetsmg_s_rdy_2_rpg", null ),
+				( MotionRoles.RocketReload, "enet/enetrpg/enetrpg_s_rdy_rld", null ),
+				( MotionRoles.RocketStow, "enet/enetrpg/enetrpg_s_rdy_2_smg", null ),
+				( MotionRoles.ShieldSheet, "enet/enetshd/enetshd_s_rdy_idl_aim", null ),
+				( MotionRoles.ShieldOut, "enet/enetshd/enetshd_s_shd_on_st", null ),
+				( MotionRoles.ShieldAway, "enet/enetshd/enetshd_s_shd_off_st", null ),
+				( MotionRoles.ShieldBash, "enet/enetshd/enetshd_s_atk_a", null ),
+				( MotionRoles.ShieldStagger, "enet/enetshd/enetshd_s_sdm_a", null ),
+				( MotionRoles.ShieldRecover, "enet/enetshd/enetshd_s_sdm_2s_srdy", null ),
+				( MotionRoles.ShieldHit, "enet/enetshd/enetshd_s_dm_rd_f_bd_b_r", null ),
+				( MotionRoles.ShieldHitLegL, "enet/enetshd/enetshd_s_dm_rd_f_lgl_l", null ),
+				( MotionRoles.ShieldHitLegR, "enet/enetshd/enetshd_s_dm_rd_f_lgr_r", null ),
 				// Vehicle crews (stage 6)
 				( MotionRoles.SitDrive, "enet/enetvcl/enetvcl_fl_idl", "soldier2/npc_human_common.mtar" ),
 				( MotionRoles.SitRide, "enet/enetvcl/enetvcl_fr_idl", null ),
@@ -1940,7 +1977,7 @@ namespace FoxEngine.Formats
 			set.OwnSize = OwnSizeSets.Contains( name );
 			foreach ( var (role, clip, otherMtar) in clips )
 				set.Clips.Add( new MotionClipRef { Role = role, Mtar = Under( Mtar, otherMtar ?? mtar ), Clip = Under( Bodies, clip ),
-					Looping = !MotionRoles.IsOneShot( role ) && role != MotionRoles.AimSheet && !( name == "tpp_dhorse" && HorseRoles.IsOnce( role ) )
+					Looping = !MotionRoles.IsOneShot( role ) && !MotionRoles.IsSheet( role ) && !( name == "tpp_dhorse" && HorseRoles.IsOnce( role ) )
 						&& !( PlayerRoles.IsPlayerSet( name ) && ( PlayerRoles.IsOnce( role ) || PlayerRoles.IsPose( role ) ) )
 						&& !( AnimalRoles.IsAnimalSet( name ) && AnimalRoles.IsOnce( role ) ),
 					AsAuthored = MotionRoles.IsUnderground( role ) || FlyerProfiles.Find( name ) != null, OwnSize = set.OwnSize } );

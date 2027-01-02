@@ -109,8 +109,10 @@ public sealed partial class MgsvSoldier
 	{
 		SquadFire.Release( this );
 		SquadCallouts.Say( this, Callouts.Reloading );
-		PlayAction( ReloadRole );
 		Magazine = FullMagazine;
+		// Behind a shield there is no clip of it: he keeps down for as long
+		if ( ShieldInHand ) nextRound = ActionLength( MotionRoles.Reload );
+		else PlayAction( ReloadRole );
 	}
 
 	// Crouching ---------------------------------------------------------------------------------------------------

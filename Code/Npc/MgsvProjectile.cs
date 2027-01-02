@@ -199,9 +199,10 @@ public sealed class MgsvProjectile : Component
 
 	/// <summary>
 	/// Host: launches a round of <paramref name="gun"/> from <paramref name="origin"/> along <paramref name="direction"/>,
-	/// at <paramref name="target"/> when it's guided and locked.
+	/// at <paramref name="target"/> when it's guided and locked. <paramref name="attacker"/>: a soldier who fires one like it
+	/// (<paramref name="gun"/> is then only its numbers).
 	/// </summary>
-	internal static MgsvProjectile Launch( MgsvGun gun, Vector3 origin, Vector3 direction, GameObject target )
+	internal static MgsvProjectile Launch( MgsvGun gun, Vector3 origin, Vector3 direction, GameObject target, GameObject attacker = null )
 	{
 		var go = new GameObject( true, "mgsv_launcher_round" );
 		go.WorldPosition = origin;
@@ -229,8 +230,8 @@ public sealed class MgsvProjectile : Component
 		round.CloudKind = gun.RoundKind == RoundKind.Sleep ? UavCloudKind.Sleep : UavCloudKind.Smoke;
 		round.BlastEffect = gun.RoundBlast;
 		round.TrailEffect = gun.RoundTrail;
-		round.Attacker = gun.Shooter;
-		round.Weapon = gun.GameObject;
+		round.Attacker = attacker ?? gun.Shooter;
+		if ( attacker is null ) round.Weapon = gun.GameObject;
 		go.NetworkSpawn();
 		return round;
 	}

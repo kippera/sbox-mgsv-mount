@@ -99,6 +99,7 @@ public sealed partial class MgsvSoldier
 		{
 			laidEquip = gun;
 			laidGun = DropGun( gently: true );
+			if ( ShieldInHand ) DropHeavy( gently: true );
 		}
 		if ( reactionPlaying == MotionRoles.HandsUp && sinceWatched > ( brave ? BraveWaits : MeekWaits ) ) Start( (MotionRoles.HandsLower, 0f) );
 	}

@@ -127,6 +127,9 @@ public sealed partial class MgsvSoldier : BaseNpc
 		}
 		// A comrade down that he is seeing to
 		if ( SelectCasualty() is { } tend ) return tend;
+		// A rocket, when he can; behind a shield, on towards them
+		if ( SelectRocket() is { } rocket ) return rocket;
+		if ( SelectShield() is { } shield ) return shield;
 		// A sniper keeps his distance and fights on his own
 		if ( SelectSniping() is { } snipe ) return snipe;
 		// In a squad, the squad's orders come first; with none, he fights, hunts and searches on his own as before
@@ -325,6 +328,7 @@ public sealed partial class MgsvSoldier : BaseNpc
 		UpdateSeatedAim();
 		UpdateCrouch();
 		UpdateOutfit();
+		UpdateHeavy();
 		UpdateGun();
 		UpdateGlint();
 		UpdateSeatedLook();
@@ -346,6 +350,7 @@ public sealed partial class MgsvSoldier : BaseNpc
 	{
 		if ( !IsProxy ) LeaveSquad( down: true );
 		DestroyGun();
+		DestroyHeavy();
 		base.OnDestroy();
 	}
 
@@ -442,6 +447,18 @@ public sealed partial class MgsvSoldier : BaseNpc
 		[MotionRoles.HandsDown] = (458, 458),
 		[MotionRoles.HandsDownFast] = (150, 150),
 		[MotionRoles.Knife] = (105, 0),
+		// Rocket launchers and riot shields
+		[MotionRoles.RocketReady] = (95, 0),
+		[MotionRoles.RocketReload] = (625, 0),
+		[MotionRoles.RocketStow] = (95, 0),
+		[MotionRoles.ShieldOut] = (60, 0),
+		[MotionRoles.ShieldAway] = (60, 0),
+		[MotionRoles.ShieldBash] = (117, 0),
+		[MotionRoles.ShieldStagger] = (270, 0),
+		[MotionRoles.ShieldRecover] = (117, 0),
+		[MotionRoles.ShieldHit] = (120, 0),
+		[MotionRoles.ShieldHitLegL] = (125, 0),
+		[MotionRoles.ShieldHitLegR] = (125, 0),
 	};
 
 	/// <summary>True when his model carries The Phantom Pain's clip set (GZ's has no left/right signals).</summary>

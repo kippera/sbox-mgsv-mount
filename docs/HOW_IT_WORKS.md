@@ -580,7 +580,7 @@ Hold-ups (`MgsvSoldier.HoldUp.cs`, `SoldierHoldUps`): aim at a soldier who hasn'
 and raises his hands. The use key orders him onto his face, where he stays until a comrade finds him or the alarm is
 raised. Standing, he lowers his hands once nobody has kept a gun roughly on him for 4 s, then takes his gun and raises the
 alarm. Some (`mgsv_ai_holdup_resist`, default 0.25) wait only 0.8 s and, if you are close, lunge with a knife
-(`mgsv_ai_knife_damage`, default 40; no knife is drawn in his hand yet; TPP only). Aim at him again while his hands are
+(`mgsv_ai_knife_damage`, default 40; TPP only). Aim at him again while his hands are
 coming down and they go back up. One blow knocks out a man with his hands up. His gun lies where he put it: take it and he
 draws a handgun instead. The distances, times and chances are ours, not read from the game.
 
@@ -592,7 +592,7 @@ behind you too). He lies knocked out after it. Holding him you walk backwards, s
 | Key | While you hold him |
 |---|---|
 | Use, held | Choke him; after about 3 s he is out. Let go of the key and the grip eases. |
-| Use, pressed | Knife to his throat: he talks (the game's own lines; nothing is marked yet). Pressed again, the knife goes away. |
+| Use, pressed | Knife to his throat: he talks (the game's own lines), and his comrades within `mgsv_ai_mark_reach` (default 100 m) are marked on your screen while they live. Pressed again, the knife goes away. |
 | Attack | Throws him down, forwards, or behind you when you push backwards. With the knife out: kills him. |
 | Jump | Lets go of him; he comes after you. |
 
@@ -617,6 +617,22 @@ don't count among a squad's two at a time.
 
 Every other gun fires as its kind does (`SoldierFireStyle`: bursts, pauses, spread, pellets, magazine, range; our numbers,
 the game keeps its own in code). A soldier hit from over 70 m shouts "sniper" and radios it.
+
+Launchers and riot shields (`MgsvSoldier.Heavy.cs`, `.Rocket.cs`, `.Shield.cs`; TPP's soldiers, not yet seen in s&box): a
+rifleman may spawn with one or the other on his back and a submachine gun in his hands, as the game gives them out
+(`mgsv_ai_rocket_chance`, `mgsv_ai_shield_chance`, default 0.08 each; "Launcher or shield" in the inspector; a launcher
+picked as his gun does the same). He drops it when he dies.
+
+- Launcher: with his enemy in sight, 14 to 120 m off, a clear way there and none of his own near them, he changes over, aims
+  for a second and fires the launcher's own round, with its flash, back-blast and sound (`mgsv_ai_rocket_damage`, default 90;
+  four rockets, about `mgsv_ai_rocket_gap` seconds apart, each fitted with the game's ten-second reload on one knee).
+- Shield: alert, he holds it in front and walks at you firing past it. It has its own hitbox (tag `shield`), on his back too.
+  What hits it does nothing until `mgsv_ai_shield_break` damage in quick succession (default 300), one heavy round or a
+  blast knocks it aside. Close up he strikes with it and shoves you back (`mgsv_ai_shield_bash`, default 20). Close combat
+  from the front gets you the same; from behind it works as on anyone.
+
+Where things hang on his back are the game's own points (the soldiers' `.fcnp`); how the shield sits in the hand is fitted
+by eye to the clips. The shields and the knife (`bl00`) are fixed entries in `WeaponCatalog`, as no weapon list has them.
 
 The UAV (stage 3e, built 2026-12-20, not yet seen in s&box; `Code/Npc/MgsvUav*.cs`, `Code/Formats/UavModel.cs`,
 research in `docs/STAGE3E_UAV_RESEARCH.md`): TPP's enemy drone is an entry under Machines on the NPCs page. Its model

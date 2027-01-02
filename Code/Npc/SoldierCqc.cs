@@ -23,6 +23,42 @@ internal sealed class SoldierCqc : GameObjectSystem<SoldierCqc>
 	TimeUntil nextAsk, nextSteer, nextPlayerLook;
 	bool steered;
 
+	internal static SoldierCqc Of( Scene scene ) => scene?.GetSystem<SoldierCqc>();
+
+	// Whoever has been given away under interrogation, marked on this player's screen for as long as he lives
+	readonly HashSet<MgsvSoldier> marked = new();
+
+	internal void Mark( MgsvSoldier soldier ) => marked.Add( soldier );
+
+	void DrawMarks()
+	{
+		if ( marked.Count == 0 ) return;
+		marked.RemoveWhere( s => !s.IsValid() || s.Health <= 0 );
+		if ( marked.Count == 0 || SoldierSettings.MarkReach <= 0f || Scene.Camera is not { } camera || !camera.IsValid() ) return;
+		using var painter = camera.BeginHud();
+		float unit = Screen.Height / 1080f;
+		foreach ( var soldier in marked )
+		{
+			var over = soldier.WorldPosition + Vector3.Up * ( soldier.EyeHeight + 20f );
+			var to = over - camera.WorldPosition;
+			if ( Vector3.Dot( to, camera.WorldRotation.Forward ) <= 0f ) continue;
+			var at = camera.PointToScreenNormal( over ) * new Vector2( Screen.Width, Screen.Height );
+			float metres = to.Length / SoldierSettings.Metre;
+			// A triangle on its point, a little smaller far off
+			float size = MathX.Lerp( 15f, 9f, Math.Clamp( metres / 80f, 0f, 1f ) ) * unit;
+			painter.Fill = new Color( 0.95f, 0.22f, 0.12f, 0.85f );
+			const int Rows = 8;
+			for ( int i = 0; i < Rows; i++ )
+			{
+				float half = size * 0.6f * ( Rows - i ) / Rows;
+				painter.Rect( new Rect( at.x - half, at.y - size + size * i / Rows, half * 2f, size / Rows + 0.5f ), default );
+			}
+			if ( ( at - new Vector2( Screen.Width, Screen.Height ) * 0.5f ).Length > Screen.Height * 0.12f ) continue;
+			painter.TextStyle = new TextStyle( "Roboto", 15f * unit, Color.White.WithAlpha( 0.85f ) ) { Alignment = TextFlag.Center };
+			painter.Text( $"{metres:0} m", new Rect( at.x - 60f * unit, at.y - size - 22f * unit, 120f * unit, 20f * unit ) );
+		}
+	}
+
 	public SoldierCqc( Scene scene ) : base( scene )
 	{
 		Listen( Stage.StartUpdate, 4, Tick, "MGSV close combat" );
@@ -51,6 +87,7 @@ internal sealed class SoldierCqc : GameObjectSystem<SoldierCqc>
 			player = Scene.GetAllComponents<PlayerController>().FirstOrDefault( p => !p.IsProxy );
 			if ( !player.IsValid() ) return;
 		}
+		DrawMarks();
 		if ( !combat.IsValid() )
 		{
 			// Only where there is somebody to use it on

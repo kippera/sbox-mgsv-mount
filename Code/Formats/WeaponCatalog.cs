@@ -402,9 +402,25 @@ namespace FoxEngine.Formats
 				foreach ( var decoy in decoys ) decoy.Inflated = balloon;
 			}
 
+			// What only soldiers carry: their shields (the Soviets' and the private forces': the equip table has no model for
+			// either) and the knife
+			foreach ( var (source, title, group, parts) in SoldiersOwn )
+				if ( ( exists == null || exists( parts ) ) && !catalog.Recipes.Any( r => r.Source == source ) )
+					catalog.Recipes.Add( new WeaponRecipe { Title = title, Source = source, Group = group, Parts = { new WeaponPartRef { Slot = WeaponSlot.Receiver, Parts = parts } } } );
+
 			catalog.AssignIds( taken );
 			return catalog;
 		}
+
+		/// <summary>The shields' ids are the game's; the knife has none of its own.</summary>
+		public const string SovietShield = "EQP_SLD_SV", PrivateForceShield = "EQP_SLD_PF_01", SoldierKnife = "EQP_BLD_Knife";
+
+		static readonly (string Source, string Title, string Group, string Parts)[] SoldiersOwn =
+		{
+			(SovietShield, "Soviet shield", "Shields", "/Assets/tpp/parts/weapon/sld/sd00_main0_def_v00.parts"),
+			(PrivateForceShield, "Private force shield", "Shields", "/Assets/tpp/parts/weapon/sld/sd01_main0_def_v00.parts"),
+			(SoldierKnife, "Soldier's knife", "Blades", "/Assets/tpp/parts/weapon/bld/bl00_main0_def.parts"),
+		};
 
 		/// <summary>Snake's decoy balloon (the player's: TppDecoyAssetsLoader's playerDecoyType SNAKE), drawn with its puff and pop.</summary>
 		public const string DecoyBalloon = "/Assets/tpp/parts/weapon/put/pt07_main0_def_v00.parts";

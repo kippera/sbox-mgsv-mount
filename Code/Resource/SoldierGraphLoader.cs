@@ -17,7 +17,8 @@ namespace FoxEngine.Resource;
 /// <c>speed</c> (inches per second over the ground; kept while he stops),
 /// <c>move_x</c> and <c>move_y</c> (the same velocity in his own frame: forward, left), <c>stance</c> (relaxed, alert,
 /// check, check_alt, crouch, cover), <c>aim</c> (0 to 1: the upper-body aim layer's weight), <c>aim_yaw</c> and
-/// <c>aim_pitch</c> (degrees from his facing to the target, left and up positive), <c>look</c>, <c>look_yaw</c> and
+/// <c>aim_pitch</c> (degrees from his facing to the target, left and up positive), <c>aim_shield</c> and <c>aim_rocket</c>
+/// (weights of the same layer behind a shield and with a launcher on his shoulder, over it), <c>look</c>, <c>look_yaw</c> and
 /// <c>look_pitch</c> (the head turn: weight, and degrees from his facing, left and up positive),
 /// <c>action</c> (the one-shot role) and <c>acting</c> (true while it plays; dropped for a frame to replay the same role),
 /// <c>legs</c> and <c>whole</c> (weights, one less the other: a one-shot from the waist up over walking legs, or on all of him).
@@ -69,11 +70,13 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 		string model = Path.Substring( 0, Path.Length - ChildName.Length - 1 );
 		var skeleton = BuildSkeleton( geometry, $"{model}/soldier.skel" );
 		var byRole = new Dictionary<string, Clip>( StringComparer.OrdinalIgnoreCase );
-		AnimationClip sheet = null, aimIdle = null;
+		AnimationClip sheet = null, aimIdle = null, shieldSheet = null, rocketSheet = null;
 		foreach ( var clip in clips )
 		{
 			if ( clip is not { FrameCount: > 0 } ) continue;
 			if ( clip.Name == MotionRoles.AimSheet ) { sheet ??= clip; continue; }
+			if ( clip.Name == MotionRoles.ShieldSheet ) { shieldSheet ??= clip; continue; }
+			if ( clip.Name == MotionRoles.RocketSheet ) { rocketSheet ??= clip; continue; }
 			if ( clip.Name == MotionRoles.AimIdle ) aimIdle ??= clip;
 			if ( !byRole.ContainsKey( clip.Name ) )
 				byRole[clip.Name] = BuildClip( skeleton, geometry, clip, $"{model}/{clip.Name}.anim" );
@@ -81,10 +84,14 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 
 		if ( !byRole.ContainsKey( MotionRoles.Idle ) ) return null;
 		var aimPoses = sheet is not null && aimIdle is not null && skeleton.MaskCount > 0 ? AimPoses( skeleton, geometry, sheet, aimIdle, model ) : null;
+		// Behind a shield and with a launcher up, where the right hand points its weapon
+		List<(Vector2 Angles, Clip Pose)> Held( AnimationClip of ) => aimPoses is null || of is null ? null : AimPoses( skeleton, geometry, of, aimIdle, model, of.Name, byHand: true );
+		var shieldPoses = Held( shieldSheet );
+		var rocketPoses = Held( rocketSheet );
 		int headIndex = HeadBones.Select( b => BoneIndex( geometry, b ) ).FirstOrDefault( i => i > 0, -1 );
 		Log.Info( $"FoxEngine: soldier graph for {model}: aim sheet {( sheet is null ? "missing" : "found" )}, aim idle {( aimIdle is null ? "missing" : "found" )}, "
-			+ $"masks {skeleton.MaskCount}, aim poses {aimPoses?.Count ?? 0}, head bone {( headIndex > 0 ? geometry.Bones[headIndex].Name : "none" )}, {CheckCues( byRole )}" );
-		return BuildGraph( skeleton, geometry, byRole, aimPoses, Fades( geometry, clips ) );
+			+ $"masks {skeleton.MaskCount}, aim poses {aimPoses?.Count ?? 0} (shield {shieldPoses?.Count ?? 0}, rocket {rocketPoses?.Count ?? 0}), head bone {( headIndex > 0 ? geometry.Bones[headIndex].Name : "none" )}, {CheckCues( byRole )}" );
+		return BuildGraph( skeleton, geometry, byRole, aimPoses, shieldPoses, rocketPoses, Fades( geometry, clips ) );
 	}
 
 	/// <summary>
@@ -136,16 +143,17 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 	/// The aim sheet's frames as held poses, each with the way it points the rifle relative to the ready idle (yaw left
 	/// positive, pitch up positive, degrees). The rifle's line is taken from the right shoulder (the stock) to the left
 	/// hand (the fore-grip). TPP's sheet measures as up / level / down across left, centre and right, its level centre
-	/// frame matching the ready idle to a tenth of a degree.
+	/// frame matching the ready idle to a tenth of a degree. <paramref name="byHand"/>: by the way the right hand points what
+	/// it holds instead (<see cref="Npc.SoldierArms.HandRotation"/>), for the sheets whose left hand isn't on the gun.
 	/// </summary>
-	internal static List<(Vector2 Angles, Clip Pose)> AimPoses( Skeleton skeleton, CharacterGeometry geometry, AnimationClip sheet, AnimationClip aimIdle, string model, string name = MotionRoles.AimSheet )
+	internal static List<(Vector2 Angles, Clip Pose)> AimPoses( Skeleton skeleton, CharacterGeometry geometry, AnimationClip sheet, AnimationClip aimIdle, string model, string name = MotionRoles.AimSheet, bool byHand = false )
 	{
-		int shoulder = BoneIndex( geometry, RightShoulder ), hand = BoneIndex( geometry, LeftHand );
+		int shoulder = BoneIndex( geometry, RightShoulder ), hand = BoneIndex( geometry, byHand ? Npc.SoldierArms.HandBone : LeftHand );
 		if ( shoulder < 0 || hand < 0 ) return null;
 
-		static Vector2 Direction( BoneTransform[] bones, int from, int to )
+		Vector2 Direction( BoneTransform[] bones, int from, int to )
 		{
-			var d = bones[to].Position - bones[from].Position;
+			var d = byHand ? System.Numerics.Vector3.Transform( -System.Numerics.Vector3.UnitY, bones[to].Rotation ) : bones[to].Position - bones[from].Position;
 			float yaw = MathF.Atan2( d.Y, d.X ) * 180f / MathF.PI;
 			float pitch = MathF.Atan2( d.Z, MathF.Sqrt( d.X * d.X + d.Y * d.Y ) ) * 180f / MathF.PI;
 			return new Vector2( yaw, pitch );
@@ -258,13 +266,16 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 	/// Locomotion by stance (a speed blend per stance, cross-faded when the stance changes), with one-shots on a
 	/// full-body layer above it that blends in when they start and out when they end.
 	/// </summary>
-	Graph BuildGraph( Skeleton skeleton, CharacterGeometry geometry, Dictionary<string, Clip> clips, List<(Vector2 Angles, Clip Pose)> aimPoses, Dictionary<string, (float In, float Out)> fades )
+	Graph BuildGraph( Skeleton skeleton, CharacterGeometry geometry, Dictionary<string, Clip> clips, List<(Vector2 Angles, Clip Pose)> aimPoses,
+		List<(Vector2 Angles, Clip Pose)> shieldPoses, List<(Vector2 Angles, Clip Pose)> rocketPoses, Dictionary<string, (float In, float Out)> fades )
 	{
 		var builder = new GraphBuilder().WithSkeleton( skeleton );
 		var speed = builder.FloatParameter( "speed", 0, 400 );
 		var moving = builder.BoolParameter( "moving" );
 		var moveX = builder.FloatParameter( "move_x", -400, 400 );
 		var moveY = builder.FloatParameter( "move_y", -400, 400 );
+		var aimShield = builder.FloatParameter( "aim_shield", 0, 1 );
+		var aimRocket = builder.FloatParameter( "aim_rocket", 0, 1 );
 		// Every parameter is declared before the first node: the engine refuses the graph otherwise
 		var aimYaw = builder.FloatParameter( "aim_yaw", -90, 90 );
 		var aimPitch = builder.FloatParameter( "aim_pitch", -90, 90 );
@@ -351,14 +362,16 @@ internal sealed class SoldierGraphLoader( CharacterRecipe recipe ) : ResourceLoa
 		GraphBuilder.Node output = stances;
 
 		// Aim: the sheet's held frames on a 2D blend over where the target is, played from the spine up in model space
-		if ( aimPoses is not null )
+		// (with a shield or a launcher in his hands, theirs over it)
+		foreach ( var (poses, weight) in new[] { (aimPoses, aim), (shieldPoses, aimShield), (rocketPoses, aimRocket) } )
 		{
+			if ( poses is null ) continue;
 			var sheet = builder.BlendSpace2D( aimYaw, aimPitch );
-			foreach ( var (angles, pose) in aimPoses )
+			foreach ( var (angles, pose) in poses )
 				sheet.Add( angles, builder.Clip( pose, new() { Looping = true, SampleRootMotion = false } ) );
 			output = builder.Layers( output ).AddLayer( sheet, new()
 			{
-				Weight = aim, BoneMask = builder.BoneMask( UpperBody ), BlendMode = GraphBuilder.LayerBlendMode.Overlay, IgnoreEvents = true,
+				Weight = weight, BoneMask = builder.BoneMask( UpperBody ), BlendMode = GraphBuilder.LayerBlendMode.Overlay, IgnoreEvents = true,
 			} );
 		}
 

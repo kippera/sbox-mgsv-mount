@@ -63,6 +63,11 @@ public sealed partial class MgsvSoldier : Component.IDamageable
 	{
 		var tags = hit.Tags;
 		if ( tags is null || tags.Has( "melee" ) || tags.Has( "explosion" ) ) return false;
+		if ( tags.Has( ShieldTag ) )
+		{
+			TakeOnShield( hit );
+			return false;
+		}
 		bool helmet = tags.Has( "helmet" ), armour = tags.Has( "armour" );
 		if ( !helmet && !armour ) return false;
 		if ( helmet ) LoseHelmet( hit.Position, ( hit.Position - hit.Origin ).Normal );
@@ -108,7 +113,13 @@ public sealed partial class MgsvSoldier : Component.IDamageable
 			else if ( tags.Has( "leg" ) ) scale *= 0.6f;
 			if ( tags.Has( "armour" ) && !tags.Has( "head" ) ) scale *= 0.4f;
 		}
-		if ( explosion ) pendingStamina += raw * SoldierSettings.DamageTaken;
+		// Most of a blast in front of him is the shield's
+		if ( explosion && ShieldFaces( info.Origin ) )
+		{
+			scale *= 0.3f;
+			shieldStrain += SoldierSettings.ShieldBreak;
+		}
+		if ( explosion ) pendingStamina += raw * scale;
 		e.AcceptedDamage = raw * scale;
 	}
 
@@ -168,6 +179,7 @@ public sealed partial class MgsvSoldier : Component.IDamageable
 		Attacked( damage.Instigator ?? info.Attacker, info.Origin );
 		bool hard = hurt >= KnockdownDamage || explosion && hurt + stamina >= 600f;
 		if ( hurt > 0 || stamina > 0 ) Grunt( hard );
+		if ( !Lying && ShieldInHand && MindShield( hurt > 0 || stamina > 0 ) ) return;
 		if ( Lying ) return; // already knocked down: he gets up as he was going to
 		React( tags, front, hard, glancedOnly: hurt <= 0 && stamina <= 0 && glanced > 0 );
 	}
@@ -224,6 +236,8 @@ public sealed partial class MgsvSoldier : Component.IDamageable
 				: Has( "arm" ) ? ( left ? MotionRoles.CrouchHitArmL : MotionRoles.CrouchHitArmR )
 				: Has( "leg" ) ? MotionRoles.CrouchHitLeg
 				: front ? MotionRoles.CrouchHitFront : MotionRoles.CrouchHitBack;
+		else if ( ShieldInHand )
+			role = !Has( "leg" ) ? MotionRoles.ShieldHit : left ? MotionRoles.ShieldHitLegL : MotionRoles.ShieldHitLegR;
 		else
 			role = glancedOnly ? MotionRoles.HitSmall
 				: Has( "arm" ) ? ( left ? MotionRoles.HitArmL : MotionRoles.HitArmR )
@@ -402,6 +416,7 @@ public sealed partial class MgsvSoldier : Component.IDamageable
 	{
 		// His gun falls where it was (while his bones still say where that is)
 		DropGun();
+		DropHeavy();
 		var body = Ragdoll.IsValid() ? Ragdoll.Spawn( lastHitPosition, lastHitImpulse ) : null;
 		body ??= base.CreateRagdoll();
 		SoldierCasualties.Fell( this, body, known: fellInSight );

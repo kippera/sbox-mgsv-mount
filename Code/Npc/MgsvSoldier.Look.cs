@@ -77,7 +77,7 @@ public sealed partial class MgsvSoldier
 
 	// Graph parameters, smoothed on each client
 	Vector2 smoothedMove;
-	float aimWeight, aimYaw, aimPitch, lookWeight, lookYaw, lookPitch;
+	float aimWeight, aimYaw, aimPitch, lookWeight, lookYaw, lookPitch, shieldWeight, rocketWeight;
 
 	/// <summary>Sets the directional-walk, aim and head parameters (every client, with the graph on).</summary>
 	void AnimateGaze( Sandbox.Animation.GraphParameters parameters, bool crouchedStill, bool acting, bool start )
@@ -106,6 +106,14 @@ public sealed partial class MgsvSoldier
 			aimYaw = aimYaw.LerpTo( Math.Clamp( yaw, -60f, 60f ), turn );
 			aimPitch = aimPitch.LerpTo( Math.Clamp( pitch, -60f, 50f ), turn );
 		}
+		// A shield or a launcher is held up whether or not he aims
+		shieldWeight = shieldWeight.LerpTo( ShieldInHand && !IsSeated ? 1f : 0f, turn );
+		rocketWeight = rocketWeight.LerpTo( LauncherInHand && !IsSeated ? 1f : 0f, turn );
+		if ( !aiming && ( ShieldInHand || LauncherInHand ) )
+		{
+			aimYaw = aimYaw.LerpTo( 0f, turn );
+			aimPitch = aimPitch.LerpTo( 0f, turn );
+		}
 		if ( SoldierSettings.AimTest )
 		{
 			// Sweep both layers through their range, whatever he is doing, to see whether the graph applies them
@@ -115,6 +123,8 @@ public sealed partial class MgsvSoldier
 			parameters.Set( "look", lookWeight ); parameters.Set( "look_yaw", lookYaw ); parameters.Set( "look_pitch", lookPitch );
 		}
 		parameters.Set( "aim", aimWeight );
+		parameters.Set( "aim_shield", shieldWeight );
+		parameters.Set( "aim_rocket", rocketWeight );
 		parameters.Set( "aim_yaw", aimYaw );
 		parameters.Set( "aim_pitch", aimPitch );
 

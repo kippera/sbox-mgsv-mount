@@ -51,6 +51,7 @@ public sealed partial class MgsvSoldier
 		UpdateReaction();
 		UpdateHoldUp();
 		UpdateCqc();
+		UpdateBash();
 		if ( KnockedOut || HeldUp || Grabbed ) nextScan = ScanInterval; // out cold, held up or held: sees and hears nothing
 		if ( nextScan <= 0 )
 		{
@@ -61,6 +62,7 @@ public sealed partial class MgsvSoldier
 			UpdatePhase();
 			MindLeader();
 			MindCasualties();
+			MindRocket();
 		}
 		base.Think();
 	}

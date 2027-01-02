@@ -282,6 +282,27 @@ public static class SoldierSettings
 	[ConVar( "mgsv_ai_sniper_damage", Help = "Damage of an MGSV sniper's shot (default 60)" )]
 	public static float SniperDamage { get; set; } = 60f;
 
+	[ConVar( "mgsv_ai_mark_reach", Help = "Metres within which an MGSV soldier you interrogate gives away his comrades, marked on your screen (default 100; 0: none)" )]
+	public static float MarkReach { get; set; } = 100f;
+
+	[ConVar( "mgsv_ai_rocket_chance", Help = "Chance (0-1) that a spawning MGSV rifleman has a rocket launcher on his back (default 0.08)" )]
+	public static float RocketChance { get; set; } = 0.08f;
+
+	[ConVar( "mgsv_ai_rocket_damage", Help = "Blast damage of an MGSV soldier's rocket at its centre (default 90; 0: the launcher's own)" )]
+	public static float RocketDamage { get; set; } = 90f;
+
+	[ConVar( "mgsv_ai_rocket_gap", Help = "Seconds an MGSV soldier waits between two rockets, about (default 12)" )]
+	public static float RocketGap { get; set; } = 12f;
+
+	[ConVar( "mgsv_ai_shield_chance", Help = "Chance (0-1) that a spawning MGSV rifleman has a riot shield (default 0.08)" )]
+	public static float ShieldChance { get; set; } = 0.08f;
+
+	[ConVar( "mgsv_ai_shield_break", Help = "Sandbox damage in quick succession that knocks an MGSV soldier's shield aside (default 300; one heavy round or a blast always does)" )]
+	public static float ShieldBreak { get; set; } = 300f;
+
+	[ConVar( "mgsv_ai_shield_bash", Help = "Damage of an MGSV soldier's blow with his shield (default 20)" )]
+	public static float ShieldBash { get; set; } = 20f;
+
 	[ConVar( "mgsv_ai_aim_test", Help = "Sweep every soldier's aim and head look through their range (diagnostic)" )]
 	public static bool AimTest { get; set; } = false;
 

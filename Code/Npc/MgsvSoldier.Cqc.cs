@@ -75,6 +75,12 @@ public sealed partial class MgsvSoldier
 		var to = ( WorldPosition - player.WorldPosition ).WithZ( 0 );
 		float yaw = to.Length > 1f ? Rotation.LookAt( to.Normal ).Yaw() : facing;
 		bool behind = CqcFromBehind( controller );
+		// Not past his shield: he shoves them off with it
+		if ( !behind && ShieldInHand && !Reacting )
+		{
+			Bash( player );
+			return;
+		}
 		if ( Casualty is not null ) LetGo();
 		captor = player;
 		captorSeen = player.WorldPosition;
@@ -97,6 +103,8 @@ public sealed partial class MgsvSoldier
 				laidEquip = gun;
 				laidGun = DropGun( gently: true );
 			}
+			// What he has on his back would be between them
+			DropHeavy( gently: true );
 			MeshOff();
 			Start( (CqcMoves.Grab, 0f), (CqcMoves.Hold, Forever) );
 			EndCurrentSchedule();
@@ -182,7 +190,26 @@ public sealed partial class MgsvSoldier
 		if ( CqcPlayer is null && CqcRole is null || !CqcMoves.Is( role ) ) return;
 		CqcRole = role;
 		CqcSerial++;
-		if ( role == CqcMoves.Knife ) SoldierVoice.Say( this, Callouts.Talks );
+		if ( role != CqcMoves.Knife ) return;
+		SoldierVoice.Say( this, Callouts.Talks );
+		GiveAway();
+	}
+
+	/// <summary>Host: he tells where his comrades are; who asked sees them marked from then on.</summary>
+	void GiveAway()
+	{
+		float reach = SoldierSettings.MarkReach * SoldierSettings.Metre;
+		if ( reach <= 0f || !CqcPlayer.IsValid() ) return;
+		foreach ( var comrade in Scene.GetAllComponents<MgsvSoldier>().Where( s => s != this && s.Faction == Faction && s.Health > 0 && s.WorldPosition.Distance( WorldPosition ) < reach )
+			.OrderBy( s => s.WorldPosition.Distance( WorldPosition ) ).Take( 24 ) )
+			Mark( CqcPlayer, comrade );
+	}
+
+	[Rpc.Broadcast( NetFlags.HostOnly )]
+	void Mark( GameObject player, MgsvSoldier comrade )
+	{
+		if ( !player.IsValid() || player.IsProxy || !comrade.IsValid() ) return;
+		SoldierCqc.Of( Scene )?.Mark( comrade );
 	}
 
 	/// <summary>Host, each thought: how the move ends.</summary>

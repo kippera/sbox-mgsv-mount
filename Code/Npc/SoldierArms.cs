@@ -70,12 +70,15 @@ public static class SoldierArms
 	public static readonly Rotation HandRotation = Rotation.LookAt( new Vector3( 0f, -1f, 0f ), new Vector3( 1f, 0f, 0f ) );
 
 	/// <summary>The weapons a side's riflemen, machine gunners and snipers carry.</summary>
-	sealed record Kit( string Rifle, string MachineGun, string Sniper );
+	internal sealed record Kit( string Rifle, string MachineGun, string Sniper, string Smg, string Launcher, string Shield );
 
-	static readonly Kit East = new( "EQP_WP_East_ar_010", "EQP_WP_East_mg_010", "EQP_WP_East_sr_011" );
-	static readonly Kit West = new( "EQP_WP_West_ar_010", "EQP_WP_West_mg_010", "EQP_WP_West_sr_011" );
-	static readonly Kit Skulls = new( "EQP_WP_West_ar_030", "EQP_WP_West_mg_020", "EQP_WP_West_sr_020" );
-	static readonly Kit DiamondDogs = new( "EQP_WP_West_ar_040", "EQP_WP_West_mg_020", "EQP_WP_West_sr_020" );
+	/// <summary>Diamond Dogs' shield is the player's.</summary>
+	const string DiamondDogsShield = "EQP_WP_SP_SLD_010";
+
+	static readonly Kit East = new( "EQP_WP_East_ar_010", "EQP_WP_East_mg_010", "EQP_WP_East_sr_011", "EQP_WP_East_sm_010", "EQP_WP_East_ms_010", WeaponCatalog.SovietShield );
+	static readonly Kit West = new( "EQP_WP_West_ar_010", "EQP_WP_West_mg_010", "EQP_WP_West_sr_011", "EQP_WP_West_sm_010", "EQP_WP_West_ms_010", WeaponCatalog.PrivateForceShield );
+	static readonly Kit Skulls = new( "EQP_WP_West_ar_030", "EQP_WP_West_mg_020", "EQP_WP_West_sr_020", "EQP_WP_West_sm_010", "EQP_WP_West_ms_010", WeaponCatalog.PrivateForceShield );
+	static readonly Kit DiamondDogs = new( "EQP_WP_West_ar_040", "EQP_WP_West_mg_020", "EQP_WP_West_sr_020", "EQP_WP_West_sm_010", "EQP_WP_West_ms_010", DiamondDogsShield );
 
 	/// <summary>
 	/// The equip id a soldier with this body model carries (host, when he spawns): <see cref="Override"/> when it isn't
@@ -85,15 +88,27 @@ public static class SoldierArms
 	{
 		string chosen = ( Override ?? "" ).Trim();
 		if ( chosen.Length > 0 && !chosen.Equals( "auto", StringComparison.OrdinalIgnoreCase ) ) return chosen;
-		string body = System.IO.Path.GetFileNameWithoutExtension( modelPath ?? "" ).ToLowerInvariant();
-		var kit = diamondDogs || body.StartsWith( "dd" ) ? DiamondDogs
-			: body.StartsWith( "pf" ) ? West
-			: body.StartsWith( "ws" ) ? Skulls
-			: East;
+		string body = Body( modelPath );
+		var kit = KitOf( modelPath, diamondDogs );
 		if ( body.Contains( "_mcg" ) ) return kit.MachineGun;
 		if ( body.Contains( "_snp" ) ) return kit.Sniper;
 		return kit.Rifle;
 	}
+
+	static string Body( string modelPath ) => System.IO.Path.GetFileNameWithoutExtension( modelPath ?? "" ).ToLowerInvariant();
+
+	/// <summary>What his side carries.</summary>
+	internal static Kit KitOf( string modelPath, bool diamondDogs )
+	{
+		string body = Body( modelPath );
+		return diamondDogs || body.StartsWith( "dd" ) ? DiamondDogs
+			: body.StartsWith( "pf" ) ? West
+			: body.StartsWith( "ws" ) ? Skulls
+			: East;
+	}
+
+	/// <summary>Whether a body is a plain rifleman's: who may come with a launcher or a shield instead.</summary>
+	internal static bool IsRifleman( string modelPath ) => Body( modelPath ).Contains( "_rfl" );
 
 	/// <summary>The handgun he draws when his own gun is gone.</summary>
 	internal static string Sidearm( string modelPath, bool diamondDogs ) =>

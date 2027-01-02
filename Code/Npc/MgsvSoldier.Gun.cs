@@ -44,9 +44,11 @@ public sealed partial class MgsvSoldier
 			if ( GunChoice != appliedChoice )
 			{
 				appliedChoice = GunChoice;
-				Gun = SoldierArms.EquipOf( GunChoice ) ?? SoldierArms.Pick( Renderer.Model.ResourcePath, Faction == Factions.Ally );
+				Arm( SoldierArms.EquipOf( GunChoice ) ?? SoldierArms.Pick( Renderer.Model.ResourcePath, Faction == Factions.Ally ) );
 			}
-			if ( string.IsNullOrEmpty( Gun ) ) Gun = SoldierArms.Pick( Renderer.Model.ResourcePath, Faction == Factions.Ally );
+			if ( string.IsNullOrEmpty( Gun ) ) Arm( SoldierArms.Pick( Renderer.Model.ResourcePath, Faction == Factions.Ally ) );
+			// (one set by name to a launcher)
+			else if ( IsLauncher( Gun ) ) Arm( Gun );
 		}
 		if ( Gun != gunBuilt ) BuildGun( Gun );
 		// Put away while he sits (his hands are on the controls), unless he shoots from his seat
@@ -111,13 +113,17 @@ public sealed partial class MgsvSoldier
 
 	void PlaceGun()
 	{
-		if ( gunObject.IsValid() && GunTransform( out var transform ) ) gunObject.WorldTransform = transform;
+		if ( !gunObject.IsValid() ) return;
+		// On his back while he has the launcher up
+		if ( LauncherInHand ? CarryTransform( GunOnBack, out var transform ) : GunTransform( out transform ) ) gunObject.WorldTransform = transform;
 	}
 
 	protected override void OnPreRender()
 	{
 		base.OnPreRender();
 		PlaceGun();
+		PlaceHeavy();
+		PlaceKnife();
 	}
 
 	/// <summary>His gun's muzzle (where rounds leave) and its way, or false when he holds none.</summary>
@@ -154,7 +160,16 @@ public sealed partial class MgsvSoldier
 			if ( !gunObject.IsValid() ) return null;
 			transform = gunObject.WorldTransform;
 		}
-		var go = LooseWeapon( transform ) ?? LooseProp( transform, model );
+		var go = Drop( transform, model, gunPrefab, Gun, gently );
+		gunBuilt = Gun = SoldierArms.None;
+		DestroyGun();
+		return go;
+	}
+
+	/// <summary>Host: something he had, loose in the world at <paramref name="transform"/>: the player's weapon of it, or a prop.</summary>
+	GameObject Drop( global::Transform transform, Model model, PrefabFile prefab, string equip, bool gently )
+	{
+		var go = LooseWeapon( prefab, equip, transform ) ?? LooseProp( transform, model );
 		go.Tags.Add( "removable" );
 		var body = go.GetComponent<Rigidbody>();
 		if ( body.IsValid() ) body.EnhancedCcd = true;
@@ -164,18 +179,16 @@ public sealed partial class MgsvSoldier
 			body.Velocity = WorldRotation.Forward * 30f + Vector3.Up * 40f;
 			body.AngularVelocity = Vector3.Random * 3f;
 		}
-		gunBuilt = Gun = SoldierArms.None;
-		DestroyGun();
 		return go;
 	}
 
 	/// <summary>His gun as the player's weapon, lying loose: the magazine in it and one more, not a player's whole reserve.</summary>
-	GameObject LooseWeapon( global::Transform at )
+	GameObject LooseWeapon( PrefabFile prefab, string equip, global::Transform at )
 	{
-		if ( gunPrefab is null ) return null;
+		if ( prefab is null ) return null;
 		GameObject go = null;
-		try { go = GameObject.Clone( gunPrefab, at, null, true, null ); }
-		catch ( Exception e ) { Log.Warning( e, $"MGSV soldier {DisplayName}: couldn't drop {Gun} as a weapon" ); }
+		try { go = GameObject.Clone( prefab, at, null, true, null ); }
+		catch ( Exception e ) { Log.Warning( e, $"MGSV soldier {DisplayName}: couldn't drop {equip} as a weapon" ); }
 		if ( !go.IsValid() ) return null;
 		if ( go.GetComponent<MgsvGun>() is { } gun ) gun.StartingAmmo = Math.Min( gun.StartingAmmo, gun.ClipMaxSize * 2 );
 		return go;
