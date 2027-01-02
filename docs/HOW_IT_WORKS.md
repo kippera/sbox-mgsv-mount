@@ -655,6 +655,15 @@ join in. Where there is no such place for a vehicle, four come on foot. Once the
 from level 3 an APC brings them, from 4 it may be a tank or a gun APC, at 5 a gunship; those bring no men, as in the game. Once a
 fight (twice at level 4, three times at 5), two vehicles at a time. One left standing for three minutes goes when nobody looks.
 
+At ease with each other (`SoldierChatter.cs`, `SoldierTalk.cs`): two soldiers within 6 m with nothing up get talking, if a
+player is within 60 m: the game's own recorded talks (18 Russian, 18 Afrikaans, 11 Diamond Dogs'), each line by the one
+whose voice it is, with the games' talking gestures. `mgsv_ai_chat` is about how long a soldier waits for the next one. Every
+`mgsv_ai_relief` minutes or so, and as `mgsv_ai_night` changes, one walks over to relieve another who stands guard: the
+post reminds everyone of the shift over the radio, they have a word (Russian and Afrikaans), salute, and each
+takes over the other's post or route. Saluting takes the hand the gun is in, so it hangs on his chest meanwhile. Diamond Dogs
+salute you as you come by, with a word to the Boss (`mgsv_ai_salute`). The first noise or glimpse breaks any of it off, in
+the middle of a word. Ground Zeroes' soldiers have none of these clips or lines.
+
 The UAV (stage 3e, built 2026-12-20, not yet seen in s&box; `Code/Npc/MgsvUav*.cs`, `Code/Formats/UavModel.cs`,
 research in `docs/STAGE3E_UAV_RESEARCH.md`): TPP's enemy drone is an entry under Machines on the NPCs page. Its model
 (`characters/machines/uav0_main0_def`, which replaces the static prop on the Props page) is skinned to its 15 bones and

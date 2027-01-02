@@ -68,7 +68,7 @@ internal sealed class SoldierRadio : GameObjectSystem<SoldierRadio>
 		{
 			talk.Lines.Enqueue( (true, new[] { RadioLines.Everyone[call.Tone] }, 0.15f) );
 			talk.Lines.Enqueue( (true, call.Replies, 0.4f) );
-			talk.Lines.Enqueue( (false, call.Reports, 0f) );
+			if ( call.Reports.Length > 0 ) talk.Lines.Enqueue( (false, call.Reports, 0f) );
 		}
 		else
 		{

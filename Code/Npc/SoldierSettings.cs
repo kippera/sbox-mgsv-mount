@@ -291,6 +291,15 @@ public static class SoldierSettings
 	[ConVar( "mgsv_ai_reinforce_delay", Help = "Seconds, about, from an MGSV soldier's call for reinforcements till they set out near you (default 15)" )]
 	public static float ReinforceDelay { get; set; } = 15f;
 
+	[ConVar( "mgsv_ai_chat", Help = "Seconds, about, before an MGSV soldier standing with a comrade gets talking again (default 60; 0: they never talk)" )]
+	public static float ChatGap { get; set; } = 60f;
+
+	[ConVar( "mgsv_ai_relief", Help = "Minutes, about, between MGSV soldiers of a side relieving each other at their posts (default 5; 0: never)" )]
+	public static float ReliefGap { get; set; } = 5f;
+
+	[ConVar( "mgsv_ai_salute", Help = "Diamond Dogs salute you as you come by (1), or don't (0)" )]
+	public static bool Salutes { get; set; } = true;
+
 	[ConVar( "mgsv_ai_gun_light", Help = "Chance (0-1) that an MGSV soldier who spawns by night has a light on his gun (default 0.25)" )]
 	public static float GunLights { get; set; } = 0.25f;
 

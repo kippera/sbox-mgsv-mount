@@ -115,7 +115,7 @@ public sealed partial class MgsvSoldier
 	{
 		if ( !gunObject.IsValid() ) return;
 		// On his back while he has the launcher up
-		if ( LauncherInHand ? CarryTransform( GunOnBack, out var transform ) : GunTransform( out transform ) ) gunObject.WorldTransform = transform;
+		if ( LauncherInHand ? CarryTransform( GunOnBack, out var transform ) : GunTransform( out transform ) ) gunObject.WorldTransform = LauncherInHand ? transform : Slung( transform );
 	}
 
 	protected override void OnPreRender()

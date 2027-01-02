@@ -51,6 +51,9 @@ public static class VoiceProbe
 			failures += bank.Problems.Count;
 			foreach ( var line in bank.RadioMissing ) Console.WriteLine( $"{game}: voice: {language}: ! radio line {line} missing" );
 			failures += bank.RadioMissing.Count;
+			foreach ( var line in bank.TalkMissing ) Console.WriteLine( $"{game}: voice: {language}: ! line {line} missing" );
+			failures += bank.TalkMissing.Count;
+			if ( bank.TalkCount > 0 ) Console.WriteLine( $"{game}: voice: {language}: at ease: {bank.TalkCount} lines, {bank.TalkClips.Sum( c => c.Seconds ):F0} s, {bank.TalkClips.Sum( c => (long)c.Data.Length ) / 1024} KB" );
 			var radio = bank.RadioClips.Distinct().ToList();
 			if ( radio.Count > 0 )
 			{

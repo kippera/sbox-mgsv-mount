@@ -159,6 +159,36 @@ namespace FoxEngine.Formats
 		public VoiceClip Radio( int voice, uint label, int seed ) =>
 			radio.TryGetValue( (voice, label), out var takes ) && takes.Count > 0 ? takes[(int)( (uint)seed % (uint)takes.Count )] : null;
 
+		/// <summary>What they say when nothing is up (<see cref="SoldierTalk"/>), by voice and label; and what the bank lacks of it.</summary>
+		readonly Dictionary<(int, uint), VoiceClip> talk = new Dictionary<(int, uint), VoiceClip>();
+		public readonly List<string> TalkMissing = new List<string>();
+
+		public int TalkCount => talk.Count;
+		public IEnumerable<VoiceClip> TalkClips => talk.Values;
+
+		public VoiceClip Talk( int voice, uint label ) => talk.TryGetValue( (voice, label), out var clip ) ? clip : null;
+
+		void BuildTalk( WwiseBank wwise, WwiseCodebooks books )
+		{
+			uint ev = WwiseBank.Fnv1Lower( VoiceLines.SpeechEvent );
+			for ( int voice = 0; voice < 4; voice++ )
+			{
+				string speaker = VoiceLines.Speaker( Language, voice );
+				foreach ( var label in SoldierTalk.Needed( Language, voice ) )
+				{
+					var problems = new List<string>();
+					uint node = wwise.ResolveDialogue( ev, new[] { WwiseBank.Fnv1Lower( speaker ), label } );
+					VoiceClip found = null;
+					if ( node != 0 )
+						foreach ( var variant in wwise.Variants( node ) )
+							foreach ( var wem in variant )
+								found ??= Decode( wwise, wem, $"{speaker}_{label:x8}_{wem:x8}", books, problems );
+					if ( found != null ) talk[(voice, label)] = found;
+					else TalkMissing.Add( $"{speaker}/{label:x8}{( problems.Count > 0 ? ": " + problems[0] : "" )}" );
+				}
+			}
+		}
+
 		void BuildRadio( WwiseBank wwise, WwiseCodebooks books )
 		{
 			if ( Language == VoiceLanguage.Child || Language == VoiceLanguage.GroundZeroes ) return;
@@ -239,6 +269,7 @@ namespace FoxEngine.Formats
 				}
 			}
 			bank.BuildRadio( wwise, books );
+			bank.BuildTalk( wwise, books );
 			return bank;
 		}
 
@@ -319,6 +350,8 @@ namespace FoxEngine.Formats
 						foreach ( var c in l )
 							if ( seen.Add( c ) ) total += c.Data.Length;
 				foreach ( var c in RadioClips )
+					if ( seen.Add( c ) ) total += c.Data.Length;
+				foreach ( var c in TalkClips )
 					if ( seen.Add( c ) ) total += c.Data.Length;
 				return total;
 			}

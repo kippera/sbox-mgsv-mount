@@ -258,6 +258,10 @@ namespace FoxEngine.Formats
 			RoutineStretch = "routine_stretch", RoutineNeck = "routine_neck", RoutineBrow = "routine_brow", RoutineYawn = "routine_yawn",
 			RoutineWeapon = "routine_weapon", RoutineWatch = "routine_watch", RoutineWinded = "routine_winded", RoutineWindedEnd = "routine_winded_end";
 
+		/// <summary>At ease with somebody: what his body does as he talks, a wave as he walks up, and the salute (up, held, down).</summary>
+		public const string TalkLean = "talk_lean", TalkAnswer = "talk_answer", TalkShort = "talk_short", TalkWipe = "talk_wipe", TalkHand = "talk_hand",
+			TalkPoint = "talk_point", TalkGlance = "talk_glance", Wave = "wave", SaluteStart = "salute_start", Salute = "salute", SaluteEnd = "salute_end";
+
 		/// <summary>
 		/// Hit reactions (stage 3d), one-shots: flinches standing (body hit from the front or the back, turning left or
 		/// right; either arm; either leg; a small one for a round that glances off), and crouched (front, back, arms, leg);
@@ -341,7 +345,7 @@ namespace FoxEngine.Formats
 		public static readonly string[] Seated = { SitDrive, SitRide, SitTruck, SitWalker, SitGun, SitRearLeft, SitRearRight, SitTruckRide, SitHeli };
 
 		/// <summary>Loops played on the one-shot layer for as long as the soldier says (the middle of a routine, lying out cold).</summary>
-		public static readonly string[] ActionLoops = { RoutineSmoke, RoutineShade, Down, DownBack, HandsUp, LieHeld, CqcMoves.Hold, CqcMoves.Drag, CqcMoves.Choke, CqcMoves.Knife };
+		public static readonly string[] ActionLoops = { RoutineSmoke, RoutineShade, Salute, Down, DownBack, HandsUp, LieHeld, CqcMoves.Hold, CqcMoves.Drag, CqcMoves.Choke, CqcMoves.Knife };
 
 		/// <summary>True for a role that moves straight on to the next one on the graph (a routine's parts, the hit reactions).</summary>
 		public static bool IsChained( string role ) => Array.IndexOf( Routines, role ) >= 0 || Array.IndexOf( Reactions, role ) >= 0;
@@ -358,7 +362,7 @@ namespace FoxEngine.Formats
 		}
 
 		/// <summary>True for a part another always follows (a routine's start and loop, going down): held till that one starts.</summary>
-		public static bool Continues( string role ) => role is RoutineSmokeStart or RoutineSmoke or RoutineShadeStart or RoutineShade or RoutineWinded
+		public static bool Continues( string role ) => role is RoutineSmokeStart or RoutineSmoke or RoutineShadeStart or RoutineShade or RoutineWinded or SaluteStart or Salute
 			or KnockdownFront or KnockdownBack or Down or DownBack or ShieldStagger
 			or Nudged or NudgedBack or HoldUp or HoldUpRise or HandsUp or HandsLower or HandsRaise or LieDown or LieHeld
 			|| role != CqcMoves.LetGo && CqcMoves.Is( role );
@@ -375,6 +379,7 @@ namespace FoxEngine.Formats
 		{
 			RoutineSmokeStart, RoutineSmoke, RoutineSmokeEnd, RoutineShadeStart, RoutineShade, RoutineShadeEnd,
 			RoutineStretch, RoutineNeck, RoutineBrow, RoutineYawn, RoutineWeapon, RoutineWatch, RoutineWinded, RoutineWindedEnd,
+			TalkLean, TalkAnswer, TalkShort, TalkWipe, TalkHand, TalkPoint, TalkGlance, Wave, SaluteStart, Salute, SaluteEnd,
 		};
 
 		/// <summary>The directional walks with the way each goes, facing forward: (forward, left), unit length.</summary>
@@ -437,6 +442,7 @@ namespace FoxEngine.Formats
 			AimSheet, CautionWalkB, CautionWalkL, CautionWalkR, CautionWalkFL, CautionWalkFR, CautionWalkBL, CautionWalkBR,
 			CrouchWalk, RoutineSmokeStart, RoutineSmoke, RoutineSmokeEnd, RoutineShadeStart, RoutineShade, RoutineShadeEnd,
 			RoutineStretch, RoutineNeck, RoutineBrow, RoutineYawn, RoutineWeapon, RoutineWatch, RoutineWinded, RoutineWindedEnd,
+			TalkLean, TalkAnswer, TalkShort, TalkWipe, TalkHand, TalkPoint, TalkGlance, Wave, SaluteStart, Salute, SaluteEnd,
 			HitFrontL, HitFrontR, HitBackL, HitBackR, HitArmL, HitArmR, HitLegL, HitLegR, HitSmall,
 			CrouchHitFront, CrouchHitBack, CrouchHitArmL, CrouchHitArmR, CrouchHitLeg, KnockdownFront, KnockdownBack, Down, DownBack, GetUp, GetUpBack,
 			ReloadSniper, WakeNudge, HelpUp, HelpUpLying, Nudged, NudgedBack, WokenUp, WokenUpBack,
@@ -456,6 +462,7 @@ namespace FoxEngine.Formats
 			Notice, Reload, Radio, GrenadeHigh, GrenadeLow, SignalGoF, SignalGoL, SignalGoR, SignalComeF, SignalStop, SignalStopEnd, SignalWithMe,
 			RoutineSmokeStart, RoutineSmokeEnd, RoutineShadeStart, RoutineShadeEnd, RoutineStretch, RoutineNeck, RoutineBrow, RoutineYawn,
 			RoutineWeapon, RoutineWatch, RoutineWinded, RoutineWindedEnd,
+			TalkLean, TalkAnswer, TalkShort, TalkWipe, TalkHand, TalkPoint, TalkGlance, Wave, SaluteStart, SaluteEnd,
 			HitFrontL, HitFrontR, HitBackL, HitBackR, HitArmL, HitArmR, HitLegL, HitLegR, HitSmall,
 			CrouchHitFront, CrouchHitBack, CrouchHitArmL, CrouchHitArmR, CrouchHitLeg, KnockdownFront, KnockdownBack, GetUp, GetUpBack,
 			ReloadSniper, WakeNudge, HelpUp, HelpUpLying, Nudged, NudgedBack, WokenUp, WokenUpBack,
@@ -1011,6 +1018,17 @@ namespace FoxEngine.Formats
 				( MotionRoles.RoutineWatch, "enet/enetasr/enetasr_s_pat_idl_act_o", null ),
 				( MotionRoles.RoutineWinded, "enet/enetasr/enetasr_s_pat_idl_act_sds_st", null ),
 				( MotionRoles.RoutineWindedEnd, "enet/enetasr/enetasr_s_pat_idl_act_sds_ed", null ),
+				( MotionRoles.TalkLean, "enet/enetasr/enetasr_s_pat_idl_cvn_c", null ),
+				( MotionRoles.TalkAnswer, "enet/enetasr/enetasr_s_pat_idl_cvn_ans_c", null ),
+				( MotionRoles.TalkShort, "enet/enetasr/enetasr_s_pat_idl_cvn_a", null ),
+				( MotionRoles.TalkWipe, "enet/enetasr/enetasr_s_pat_idl_cvn_cfn_b", null ),
+				( MotionRoles.TalkHand, "enet/enetasr/enetasr_s_pat_idl_cvn_cfn_h", null ),
+				( MotionRoles.TalkPoint, "enet/enetasr/enetasr_s_pat_idl_cvn_cfn_f", null ),
+				( MotionRoles.TalkGlance, "enet/enetasr/enetasr_s_pat_idl_cvn_cfn_e", null ),
+				( MotionRoles.Wave, "enet/enetasr/enetasr_s_pat_grt_a", null ),
+				( MotionRoles.SaluteStart, "enet/enetasr/enetasr_s_slt_in_f", null ),
+				( MotionRoles.Salute, "enet/enetasr/enetasr_s_slt_lp", null ),
+				( MotionRoles.SaluteEnd, "enet/enetasr/enetasr_s_slt_ed", null ),
 				// Hit reactions (stage 3d)
 				( MotionRoles.HitFrontL, "enet/enetasr/enetasr_s_dm_rd_f_bd_f_f_l", null ),
 				( MotionRoles.HitFrontR, "enet/enetasr/enetasr_s_dm_rd_f_bd_f_f_r", null ),

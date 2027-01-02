@@ -153,6 +153,8 @@ public sealed partial class MgsvSoldier : BaseNpc
 			return check;
 		}
 
+		// A word with a comrade, a relief, a salute
+		if ( SelectMeeting() is { } meeting ) return meeting;
 		// On a mounted level: the game's own route
 		if ( Route is { Count: > 0 } ) return GetSchedule<SoldierRouteSchedule>();
 		return Patrols ? GetSchedule<SoldierPatrolSchedule>() : GetSchedule<SoldierPostSchedule>();
@@ -412,6 +414,16 @@ public sealed partial class MgsvSoldier : BaseNpc
 		[MotionRoles.RoutineWatch] = (220, 0),
 		[MotionRoles.RoutineWinded] = (195, 0),
 		[MotionRoles.RoutineWindedEnd] = (180, 0),
+		[MotionRoles.TalkLean] = (214, 0),
+		[MotionRoles.TalkAnswer] = (209, 0),
+		[MotionRoles.TalkShort] = (128, 0),
+		[MotionRoles.TalkWipe] = (185, 0),
+		[MotionRoles.TalkHand] = (140, 0),
+		[MotionRoles.TalkPoint] = (180, 0),
+		[MotionRoles.TalkGlance] = (238, 0),
+		[MotionRoles.Wave] = (140, 0),
+		[MotionRoles.SaluteStart] = (65, 0),
+		[MotionRoles.SaluteEnd] = (138, 0),
 		// Hit reactions (stage 3d); the get-up after being knocked out is the game's long, groggy one
 		[MotionRoles.HitFrontL] = (80, 124),
 		[MotionRoles.HitFrontR] = (140, 154),
