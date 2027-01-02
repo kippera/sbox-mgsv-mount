@@ -274,6 +274,7 @@ public abstract class FoxMount : BaseGameMount
 		int count = 0;
 		prefabIcons.Clear();
 		lock ( SoldierPrefabs ) SoldierPrefabs.Clear();
+		lock ( CrewedVehicles ) CrewedVehicles.Clear();
 		lock ( AnimalPrefabs ) AnimalPrefabs.Clear();
 		lock ( CreaturePrefabs ) CreaturePrefabs.Clear();
 		foreach ( var recipe in Characters.Recipes )
@@ -305,6 +306,9 @@ public abstract class FoxMount : BaseGameMount
 
 	/// <summary>The soldiers' NPC prefabs this mount registered (recipe id, prefab path): vehicles' crews are picked from them.</summary>
 	internal readonly List<(string Id, string Prefab)> SoldierPrefabs = new();
+
+	/// <summary>The vehicles that come with their crew (the NPCs page's), by the vehicle's id.</summary>
+	internal readonly List<(string Id, string Prefab)> CrewedVehicles = new();
 
 	/// <summary>The animals' likewise: a level's herds are picked from them.</summary>
 	internal readonly List<(string Id, string Prefab)> AnimalPrefabs = new();

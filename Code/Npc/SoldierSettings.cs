@@ -285,6 +285,12 @@ public static class SoldierSettings
 	[ConVar( "mgsv_ai_mark_reach", Help = "Metres within which an MGSV soldier you interrogate gives away his comrades, marked on your screen (default 100; 0: none)" )]
 	public static float MarkReach { get; set; } = 100f;
 
+	[ConVar( "mgsv_ai_reinforce", Help = "Four or more MGSV soldiers in a fight that drags on or goes badly radio for reinforcements, who come by vehicle (1), or don't (0)" )]
+	public static bool Reinforce { get; set; } = true;
+
+	[ConVar( "mgsv_ai_reinforce_delay", Help = "Seconds, about, from an MGSV soldier's call for reinforcements till they set out near you (default 15)" )]
+	public static float ReinforceDelay { get; set; } = 15f;
+
 	[ConVar( "mgsv_ai_gun_light", Help = "Chance (0-1) that an MGSV soldier who spawns by night has a light on his gun (default 0.25)" )]
 	public static float GunLights { get; set; } = 0.25f;
 

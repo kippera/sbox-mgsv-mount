@@ -63,6 +63,7 @@ public sealed partial class MgsvSoldier
 			MindLeader();
 			MindCasualties();
 			MindRocket();
+			MindHaste();
 		}
 		base.Think();
 	}

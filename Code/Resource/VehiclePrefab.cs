@@ -97,6 +97,7 @@ internal sealed class VehiclePrefab( VehicleDef def, string modelPath ) : Resour
 		if ( !taken.Add( prefab + ".prefab" ) ) return;
 		loader.Tags.Add( "npc" );
 		context.Add( ResourceType.PrefabFile, prefab, loader );
+		lock ( mount.CrewedVehicles ) mount.CrewedVehicles.Add( (def.Id, $"mount://{mount.Ident}/{prefab}.prefab") );
 		mount.prefabIcons.Add( ($"mount://{mount.Ident}/{prefab}.prefab", $"mount://{mount.Ident}/{VehicleLoader.ResourcePathOf( def )}.vmdl") );
 	}
 

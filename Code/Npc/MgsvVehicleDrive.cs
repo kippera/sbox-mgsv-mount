@@ -648,6 +648,9 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 
 	const float PatrolSpeed = 6f * Metre;
 
+	/// <summary>Host: the soldier at the wheel stops and stands (his men are getting out).</summary>
+	internal bool Halts { get; set; }
+
 	TimeUntil backingOff;
 	float backSteer;
 	/// <summary>Host: since the crew's vehicle last got anywhere while it meant to.</summary>
@@ -674,7 +677,13 @@ public sealed class MgsvVehicleDrive : Component, ICameraModifier
 		if ( Driver.IsValid() || Disabled || !Seat.IsValid() || Seat.GetOccupant<MgsvSoldier>() is null ) return false;
 		driveHome ??= WorldPosition;
 		inBoost = false;
-		inHandbrake = false;
+		inHandbrake = Halts;
+		if ( Halts )
+		{
+			inThrottle = inSteer = 0f;
+			sinceMoved = 0;
+			return true;
+		}
 		if ( backingOff > 0f )
 		{
 			inThrottle = -0.6f;

@@ -20,6 +20,17 @@ public sealed partial class MgsvSoldier
 	/// <summary>Where the enemy was last known to be (seen, heard of over the radio, or heard), while alert or searching.</summary>
 	internal Vector3? LastKnown { get; private set; }
 
+	/// <summary>Host: he has come to join a fight there: on his feet, he goes to alert and for it.</summary>
+	internal Vector3? Hastens { get; set; }
+
+	void MindHaste()
+	{
+		if ( Hastens is not { } where || IsSeated ) return;
+		Hastens = null;
+		RaisePhase( SoldierPhase.Alert, where, radio: false );
+		EndCurrentSchedule();
+	}
+
 	TimeUntil phaseEnds;
 
 	/// <summary>The game's phase lengths, seconds.</summary>

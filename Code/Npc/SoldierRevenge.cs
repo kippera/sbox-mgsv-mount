@@ -38,6 +38,8 @@ internal static class SoldierRevenge
 	internal static float Shields => Of( Kind.Combat, 0f, 0f, 1f, 1f, 2f, 4f ) / 12f;
 	internal static float Rockets => Of( Kind.Vehicle, 0f, 2f, 2f, 4f ) / 12f;
 	internal static float Snipers => Of( Kind.LongRange, 0f, 2f, 2f ) / 12f;
+	/// <summary>How many times they call for more in one fight.</summary>
+	internal static int Reinforcements => (int)Of( Kind.Combat, 1f, 1f, 1f, 1f, 2f, 3f );
 	/// <summary>Times as likely to turn on who holds him up (the game's hold-up low, usual and high).</summary>
 	internal static float Resists => Of( Kind.Stealth, 1f, 1f, 1.5f, 1.5f, 2.2f, 2.2f );
 

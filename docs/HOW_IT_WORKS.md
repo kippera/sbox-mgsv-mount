@@ -647,6 +647,14 @@ player puts down stand for one of the game's missions: the way most went gains, 
 `mgsv_ai_adapt_status` lists it, `mgsv_ai_adapt_reset` clears it, `mgsv_ai_adapt 0` turns it off. Left out: the game's
 cameras, mines and decoys, its full armour, and its counts of men seen taken by balloon.
 
+Reinforcements (`SoldierReinforcements.cs`; `mgsv_ai_reinforce`): four or more soldiers on foot in a fight that has cost
+them two men, or has gone on for 45 s, radio for more (the game's own lines). `mgsv_ai_reinforce_delay` seconds later
+(default 15, give or take) a jeep or truck of their army sets out from a place on the navmesh 70 to 170 m off that no player can see,
+with a driver and up to four men. Near the fight, in sight of you, stuck or half shot up, it stops and they get out and
+join in. Where there is no such place for a vehicle, four come on foot. Once they have adapted to open fights (see above),
+from level 3 an APC brings them, from 4 it may be a tank or a gun APC, at 5 a gunship; those bring no men, as in the game. Once a
+fight (twice at level 4, three times at 5), two vehicles at a time. One left standing for three minutes goes when nobody looks.
+
 The UAV (stage 3e, built 2026-12-20, not yet seen in s&box; `Code/Npc/MgsvUav*.cs`, `Code/Formats/UavModel.cs`,
 research in `docs/STAGE3E_UAV_RESEARCH.md`): TPP's enemy drone is an entry under Machines on the NPCs page. Its model
 (`characters/machines/uav0_main0_def`, which replaces the static prop on the Props page) is skinned to its 15 bones and

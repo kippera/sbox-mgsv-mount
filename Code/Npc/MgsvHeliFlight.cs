@@ -85,6 +85,9 @@ public sealed class MgsvHeliFlight : Component
 		foreach ( var lamp in lampEffects ) if ( lamp.IsValid() ) lamp.GameObject.Destroy();
 	}
 
+	/// <summary>Host: put into the world already flying.</summary>
+	internal void InFlight() => Spin = 1f;
+
 	/// <summary>
 	/// Host, each physics step: the forces. <paramref name="powered"/>: someone's at the controls; the stick is
 	/// <paramref name="forward"/> (nose down, -1..1) and <paramref name="turn"/> (left positive); <paramref name="climb"/>

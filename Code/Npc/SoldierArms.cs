@@ -115,6 +115,9 @@ public static class SoldierArms
 			: East;
 	}
 
+	/// <summary>A private force's or XOF's, not the Soviets'.</summary>
+	internal static bool IsWestern( string modelPath ) => KitOf( modelPath, false ) != East;
+
 	/// <summary>Whether a body is a plain rifleman's: who may come with a launcher or a shield instead.</summary>
 	internal static bool IsRifleman( string modelPath ) => Body( modelPath ).Contains( "_rfl" );
 

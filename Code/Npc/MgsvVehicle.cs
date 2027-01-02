@@ -222,6 +222,10 @@ public sealed class MgsvVehicle : Component, Component.IDamageable
 	readonly List<MgsvSoldier> aboard = new();
 	readonly List<(MgsvSoldier Soldier, BaseChair Seat)> boarding = new();
 
+	/// <summary>Host, before it is in the world: how many more ride along (<see cref="SoldierReinforcements"/>), and whose side its crew is on (null: their own).</summary>
+	internal int Carries { get; set; }
+	internal string CrewSide { get; set; }
+
 	void Crew()
 	{
 		if ( MapPlace >= 0 ) boarded = true;
@@ -233,6 +237,7 @@ public sealed class MgsvVehicle : Component, Component.IDamageable
 			if ( crew >= 1 && drive?.GunnerSeat is { } gunnerSeat && Components.GetAll<MgsvVehicleGun>().Any() ) Board( gunnerSeat );
 			// A walker's pilot is its gunner: one seat, one soldier
 			if ( crew >= 2 && drive?.Seat is { } driverSeat && driverSeat != drive.GunnerSeat ) Board( driverSeat );
+			foreach ( var seat in GetComponentsInChildren<BaseChair>( true ).Where( c => c != drive?.Seat && ( c != drive?.GunnerSeat || !drive.Armed ) ).Take( Carries ).ToList() ) Board( seat );
 		}
 		for ( int i = boarding.Count - 1; i >= 0; i-- )
 		{
@@ -275,21 +280,30 @@ public sealed class MgsvVehicle : Component, Component.IDamageable
 	/// <summary>Host: a soldier of its army spawned by the seat, to sit in it.</summary>
 	void Board( BaseChair seat )
 	{
-		if ( Effects.MgsvEffects.Mount is not { } mount || string.IsNullOrEmpty( CrewKind ) ) return;
+		var at = ( seat.SeatPosition ?? seat.GameObject ).WorldTransform;
+		if ( SpawnSoldier( CrewKind, new global::Transform( at.Position, at.Rotation ) ) is not { } soldier ) return;
+		if ( CrewSide is not null ) soldier.Faction = CrewSide;
+		boarding.Add( (soldier, seat) );
+	}
+
+	/// <summary>Host: a soldier whose body is of <paramref name="kind"/> ("svs0", "pfs0"); null, and a word in the log, when there is none.</summary>
+	internal static MgsvSoldier SpawnSoldier( string kind, global::Transform at )
+	{
+		if ( Effects.MgsvEffects.Mount is not { } mount || string.IsNullOrEmpty( kind ) ) return null;
 		List<string> choices;
 		lock ( mount.SoldierPrefabs )
-			choices = mount.SoldierPrefabs.Where( p => System.IO.Path.GetFileName( p.Id ).StartsWith( CrewKind + "_", StringComparison.OrdinalIgnoreCase )
+			choices = mount.SoldierPrefabs.Where( p => System.IO.Path.GetFileName( p.Id ).StartsWith( kind + "_", StringComparison.OrdinalIgnoreCase )
 				&& !p.Id.Contains( "_dds", StringComparison.OrdinalIgnoreCase ) && !p.Id.Contains( "_unq", StringComparison.OrdinalIgnoreCase ) ).Select( p => p.Prefab ).ToList();
-		if ( choices.Count == 0 ) { Log.Warning( $"MGSV vehicle {DisplayName}: no soldiers {CrewKind} to crew it" ); return; }
-		var at = ( seat.SeatPosition ?? seat.GameObject ).WorldTransform;
+		if ( choices.Count == 0 ) { Log.Warning( $"MGSV: no soldiers {kind} to crew a vehicle" ); return null; }
 		GameObject go;
 		// Loaded first: cloning by path only finds a prefab somebody has spawned before, and says nothing
-		try { go = PrefabFile.Load( choices[Game.Random.Int( 0, choices.Count - 1 )] ) is { } prefab ? GameObject.Clone( prefab, new global::Transform( at.Position, at.Rotation ), null, true, null ) : null; }
-		catch ( Exception e ) { Log.Warning( $"MGSV vehicle {DisplayName}: its crew didn't spawn: {e.Message}" ); return; }
-		if ( go is null ) { Log.Warning( $"MGSV vehicle {DisplayName}: its crew's prefab didn't load" ); return; }
+		try { go = PrefabFile.Load( choices[Game.Random.Int( 0, choices.Count - 1 )] ) is { } prefab ? GameObject.Clone( prefab, at, null, true, null ) : null; }
+		catch ( Exception e ) { Log.Warning( $"MGSV: a vehicle's crew didn't spawn: {e.Message}" ); return null; }
+		if ( go is null ) { Log.Warning( "MGSV: a vehicle's crew's prefab didn't load" ); return null; }
 		go.NetworkSpawn();
-		if ( go.GetComponent<MgsvSoldier>() is { } soldier ) boarding.Add( (soldier, seat) );
-		else go.Destroy();
+		if ( go.GetComponent<MgsvSoldier>() is { } soldier ) return soldier;
+		go.Destroy();
+		return null;
 	}
 
 	protected override void OnUpdate()
